@@ -56,6 +56,10 @@ class FakeSettingsService {
     return computed(() => this.sets().has(name));
   }
 
+  public value(name: string): Signal<JsonValue | undefined> {
+    return computed(() => this.values().get(name));
+  }
+
   public setAsync(name: string, value: JsonValue): Promise<void> {
     this.calls.push(`set ${name} ${JSON.stringify(value)}`);
     if (!Object.isNull(this.held))
