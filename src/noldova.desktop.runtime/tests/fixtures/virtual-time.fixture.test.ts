@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import timers, { setTimeout } from "node:timers/promises";
+import { setTimeout } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -73,7 +73,7 @@ export class VirtualTimeFixtureTests {
 
   @TestMethod
   public async givesBackRealTimeWhenABoundOnAWaitItHoldsFails(): Promise<void> {
-    const realWait = timers.setTimeout;
+    const realWait = setTimeout;
     const realNow = Date.now;
 
     const failure = await Assert.throwsAsync(async () => {
@@ -83,7 +83,7 @@ export class VirtualTimeFixtureTests {
     }, Error);
 
     Assert.areEqual("The bound fired after 300 ms.", failure.message);
-    Assert.isTrue(timers.setTimeout === realWait);
+    Assert.isTrue(setTimeout === realWait);
     Assert.isTrue(Date.now === realNow);
   }
 
