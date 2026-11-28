@@ -21,6 +21,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { ModuleStatusFixture } from "../../../fixtures/module-status.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
 
 class FakeNotificationService {
   public readonly calls: string[] = [];
@@ -53,6 +54,7 @@ describe("ToastsComponent", () => {
   const run = (name: string): CommandRun => new CommandRun(QualifiedName.parse(name), null);
   let notifications: FakeNotificationService;
   let errors: unknown[];
+  let formats: TimeFormatsFixture;
 
   const toast = (id: number, options: Partial<{ severity: NotificationSeverity; open: string; actions: readonly string[]; progress: number | typeof NotificationPost.indeterminate; text: string }> = {}): Notification =>
     new Notification(String(id), id, new NotificationPost(
@@ -74,12 +76,14 @@ describe("ToastsComponent", () => {
 
   beforeEach(() => {
     notifications = new FakeNotificationService();
+    formats = new TimeFormatsFixture();
     errors = [];
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     TestBed.configureTestingModule({
       providers: [
         { provide: NotificationService, useValue: notifications },
-        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
+        formats.provider
       ]
     });
     ModuleStatusFixture.report(ModuleStatusFixture.create("notes", "Notes"));
@@ -123,6 +127,18 @@ describe("ToastsComponent", () => {
 
     expect(toasts(fixture).length).toBe(1);
     expect([isWindowInert, isRegionLive, announced()?.getAttribute("aria-live")]).toEqual([true, true, "polite"]);
+  });
+
+  it("writes a toast's time in the time format, and rewrites it when the format changes", async () => {
+    const alarm = new Notification("2", 2, new NotificationPost(QualifiedName.parse("clock.alarm"), null, "Alarm", null, NotificationSeverity.Info, null, [], null),
+      new Date(2026, 9, 3, 13, 5).toISOString(), false);
+    const fixture = await renderAsync(alarm);
+    const time = (): string | undefined => toasts(fixture)[0]?.querySelector(".nol-toast-meta")?.textContent?.split(" · ")[1]?.trim();
+    const before = time();
+    formats.use("HH:mm", "d MMM yyyy, HH:mm");
+    await fixture.whenStable();
+
+    expect([before, time()]).toEqual(["1:05 PM", "13:05"]);
   });
 
   it("names each toast's module, by the display name the runtime reports for it, and the time it was posted", async () => {

@@ -16,6 +16,7 @@ import { type CommandRun, type Notification, NotificationPost, NotificationSever
 
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import { NotificationService } from "../../services/notification.service.js";
+import { TimeFormatService } from "../../services/time-format.service.js";
 import { Resources } from "../../../resources.js";
 
 @Component({
@@ -33,7 +34,7 @@ export class NotificationsPopoverComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly time: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.timeFormat);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -56,7 +57,7 @@ export class NotificationsPopoverComponent {
   }
 
   protected timeOf(notification: Notification): string {
-    return this.time.format(new Date(notification.postedAt));
+    return this.times.time(notification.postedAt);
   }
 
   protected progressOf(notification: Notification): number | null {

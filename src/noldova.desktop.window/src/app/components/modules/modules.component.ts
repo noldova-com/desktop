@@ -38,6 +38,7 @@ import { ModuleSelectionService } from "../../services/module-selection.service.
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import { ProgramStatusService } from "../../services/program-status.service.js";
 import { SettingsService } from "../../services/settings.service.js";
+import { TimeFormatService } from "../../services/time-format.service.js";
 import { Resources } from "../../../resources.js";
 import { ModuleActionsComponent } from "../module-actions/module-actions.component.js";
 import { ModuleSwitchComponent } from "../module-switch/module-switch.component.js";
@@ -60,7 +61,7 @@ export class ModulesComponent {
   private readonly selection: ModuleSelectionService = inject(ModuleSelectionService);
   private readonly programs: ProgramStatusService = inject(ProgramStatusService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
-  private readonly time: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.programStartFormat);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(Date.now());
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -109,7 +110,7 @@ export class ModulesComponent {
 
   protected programsOf(module: ModuleStatus): readonly ProgramRow[] {
     const now = this.now();
-    return this.programs.ofModule(module.id).map(t => ProgramRow.from(t, now, this.time));
+    return this.programs.ofModule(module.id).map(t => ProgramRow.from(t, now, at => this.times.dateTime(at)));
   }
 
   protected isOpen(module: ModuleStatus, kind: string): boolean {

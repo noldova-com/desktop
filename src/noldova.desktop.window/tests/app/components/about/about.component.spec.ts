@@ -20,6 +20,7 @@ import { LinkService } from "../../../../src/app/services/link.service";
 import { UpdateService } from "../../../../src/app/services/update.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -28,6 +29,7 @@ describe("AboutComponent", () => {
   let calls: string[];
   let errors: unknown[];
   let bridge: PreloadBridgeFixture;
+  let formats: TimeFormatsFixture;
   const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const supplied: IProductAbout = {
     description: "Sample work, done together.",
@@ -46,10 +48,12 @@ describe("AboutComponent", () => {
     errors = [];
     bridge = PreloadBridgeFixture.install("darwin");
     bridge.processor = "arm64";
+    formats = new TimeFormatsFixture();
     TestBed.configureTestingModule({
       providers: [
         { provide: UpdateService, useValue: { state, act: (action: string) => calls.push(action) } },
-        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
+        formats.provider
       ]
     });
   });
@@ -242,8 +246,6 @@ describe("AboutComponent", () => {
     vi.setSystemTime(new Date(2026, 9, 6, 23, 59));
     const today = new Date(2026, 9, 6, 10, 42);
     const earlier = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3, 10, 42).getTime();
-    const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(today);
-    const dayAndTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(earlier);
     const fixture = await renderAsync();
     const probe = hostOf(fixture).appendChild(document.createElement("span"));
     probe.style.color = "var(--nol-text-muted)";
@@ -273,8 +275,8 @@ describe("AboutComponent", () => {
 
     expect(shown).toEqual([
       "Noldova Desktop Sample is up to date. | Check for updates",
-      `Noldova Desktop Sample is up to date. / Last checked ${time}. | Check for updates`,
-      `Noldova Desktop Sample is up to date. / Last checked ${dayAndTime}. | Check for updates`,
+      "Noldova Desktop Sample is up to date. / Last checked 10:42 AM. | Check for updates",
+      "Noldova Desktop Sample is up to date. / Last checked Oct 3, 10:42 AM. | Check for updates",
       "Checking for updates… | ",
       "Downloading Noldova Desktop Sample 1.3.0… 42% | ",
       "Noldova Desktop Sample 1.3.0 is ready to install. / Notes couldn't save. | Restart to update",
@@ -284,6 +286,25 @@ describe("AboutComponent", () => {
     ]);
     expect(muted).toEqual([[false], [false, true], [false, true], [false], [false], [false, true], [false], [false, true], [false, true, false]]);
     expect(calls).toEqual(["Check", "Check", "Check", "Restart", "Restart", "Check", "Check"]);
+  });
+
+  it("writes the last check in the time format today and the date and time format before today, and rewrites it when a format changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 6, 23, 59));
+    const today = new Date(2026, 9, 6, 13, 5).getTime();
+    const earlier = new Date(2026, 9, 3, 13, 5).getTime();
+    const fixture = await renderAsync();
+    const lastChecked = async (checkedAt: number): Promise<string | null | undefined> => {
+      state.set(of(UpdateStateKind.UpToDate, { checkedAt }));
+      await fixture.whenStable();
+      return hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span")[1]?.textContent;
+    };
+    const before = [await lastChecked(today), await lastChecked(earlier)];
+    formats.use("HH:mm", "d MMM yyyy, HH:mm");
+    await fixture.whenStable();
+    const changed = hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span")[1]?.textContent;
+
+    expect([...before, changed, await lastChecked(today)]).toEqual(["Last checked 1:05 PM.", "Last checked Oct 3, 1:05 PM.", "Last checked 3 Oct, 13:05.", "Last checked 13:05."]);
   });
 
   it("keeps the download's percentage out of its polite status, since the progress bar carries it", async () => {
