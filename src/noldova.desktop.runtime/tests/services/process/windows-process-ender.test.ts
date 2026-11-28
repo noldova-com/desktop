@@ -159,14 +159,18 @@ export class WindowsProcessEnderTests {
     try {
       await steps.runAsync("reading the program's first line", () => ProcessSupervisorFixture.boundAsync(ProgramFixture.readLineAsync(owned),
         () => `Reading the program's first line: process ${leader} printed none.`));
-      const took = await steps.runAsync("stopping the module's programs", () => VirtualTimeFixture.measureAsync(() => processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE)));
+      const took = await steps.runAsync("stopping the module's programs", () => ProcessSupervisorFixture.boundAsync(
+        VirtualTimeFixture.measureAsync(() => processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE)),
+        () => `Stopping the module's programs: the stop of process ${leader} did not return.`));
 
       Assert.areEqual(`${leader} SIGKILL,900201 SIGKILL,900202 SIGKILL`, simulated.signals.filter(t => t.endsWith("SIGKILL")).join(","));
       Assert.areEqual(limits.stopLimit, took);
     }
     finally {
       simulated.own(leader);
-      process.kill(leader, "SIGKILL");
+      if (!owned.hasExited) {
+        process.kill(leader, "SIGKILL");
+      }
       await steps.runAsync("ending the program", () => ProcessSupervisorFixture.boundAsync(owned.exited,
         () => `Ending the program: process ${leader} still ran after SIGKILL.`));
     }
