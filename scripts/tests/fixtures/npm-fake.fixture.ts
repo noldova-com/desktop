@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 
 export class NpmFakeFixture implements AsyncDisposable {
   private static readonly SCRIPT: string = [
@@ -39,7 +40,7 @@ export class NpmFakeFixture implements AsyncDisposable {
   }
 
   public static async createAsync(plan: readonly (readonly [number, readonly string[]])[], ending: string): Promise<NpmFakeFixture> {
-    const fake = new NpmFakeFixture(await mkdtemp(path.join(tmpdir(), "npm-fake-")));
+    const fake = new NpmFakeFixture(await FolderCreation.createTemporaryAsync("npm-fake-"));
     await writeFile(fake.script, NpmFakeFixture.SCRIPT);
     await writeFile(path.join(fake.folder, "calls.txt"), "");
     await writeFile(path.join(fake.folder, "packs.txt"), "");

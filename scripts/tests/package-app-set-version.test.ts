@@ -7,11 +7,11 @@
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const FAKE: string = [
@@ -26,7 +26,7 @@ const FAKE: string = [
 ].join("\n");
 
 async function runAsync(version: string, writes: string, status: number = 0): Promise<{ status: number | null, output: string, calls: string, manifest: string }> {
-  const folder = await mkdtemp(path.join(tmpdir(), "set-version-"));
+  const folder = await FolderCreation.createTemporaryAsync("set-version-");
   try {
     const bin = path.join(folder, "bin");
     await mkdir(bin);

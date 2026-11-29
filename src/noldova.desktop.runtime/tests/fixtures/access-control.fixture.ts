@@ -7,15 +7,18 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 export class AccessControlFixture {
   public static readSddl(target: string): string {
-    const folder = mkdtempSync(path.join(tmpdir(), "desktop-access-"));
+    const folder = path.join(tmpdir(), `desktop-access-${randomUUID()}`);
+    FolderCreation.create(folder);
     try {
       const file = path.join(folder, "access.sddl");
       AccessControlFixture.runAccessCommand([target, "/save", file]);

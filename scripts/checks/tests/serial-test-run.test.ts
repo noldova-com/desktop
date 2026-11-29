@@ -9,12 +9,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 import { RecordedTestRun } from "../recorded-test-run.ts";
 import { SerialTestRunOutcomeFixture } from "../../tests/fixtures/serial-test-run-outcome.fixture.ts";
@@ -254,7 +255,7 @@ const FAILING = [
 
 const runAsync = async (source: string, variables: Readonly<Record<string, string>> = {}): Promise<SerialTestRunOutcomeFixture> => {
   await mkdir(path.join(ROOT, "_build"), { recursive: true });
-  const folder = await mkdtemp(path.join(ROOT, "_build", "serial-test-run-"));
+  const folder = await FolderCreation.createTemporaryAsync("serial-test-run-", path.join(ROOT, "_build"));
   const tests = path.join(folder, "tests");
   const temporary = path.join(folder, "temporary");
   try {
@@ -409,7 +410,7 @@ describe("SerialTestRun", () => {
 
   it("records a failed release and what the run left in its results file, so a rerun of the failed tests can't hide them", async () => {
     await mkdir(path.join(ROOT, "_build"), { recursive: true });
-    const folder = await mkdtemp(path.join(ROOT, "_build", "serial-test-results-"));
+    const folder = await FolderCreation.createTemporaryAsync("serial-test-results-", path.join(ROOT, "_build"));
     try {
       const results = path.join(folder, "results.json");
       const { code, errors } = await runAsync(RELEASING(true), { [Resources.serialTestResultsFileVariable]: results });

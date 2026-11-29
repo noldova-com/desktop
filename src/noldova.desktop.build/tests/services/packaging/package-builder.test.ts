@@ -7,8 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +15,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import type { IBuilderRun } from "../../../src/interfaces/i-builder-run.js";
 import { PackageBuilder } from "../../../src/services/packaging/package-builder.js";
@@ -142,7 +142,7 @@ export class PackageBuilderTests {
 
   @TestMethod
   public async takesElectronBuilderFromTheAppsRootAndFailsWhereTheAppHasNone(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-builder-root-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-builder-root-");
     try {
       const builder = PackageBuilder.locateBuilder(process.cwd());
 
@@ -156,7 +156,7 @@ export class PackageBuilderTests {
 
   @TestMethod
   public async runsAsAProgramWithTheAppsElectronBuilderAndFailsWhenItExportsNoBuildAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-builder-program-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-builder-program-");
     try {
       const builder = path.join(folder, "node_modules", "electron-builder");
       await mkdir(builder, { recursive: true });
@@ -209,7 +209,7 @@ export class PackageBuilderTests {
   }
 
   private static async runAsync(test: (desktopFile: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-builder-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-builder-");
     try {
       const desktopFile = path.join(folder, "sample-app.desktop");
       await writeFile(desktopFile, PackageBuilderTests.ENTRY);

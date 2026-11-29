@@ -8,11 +8,11 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 interface IKeep {
@@ -98,7 +98,7 @@ function matches(download: string, upload: string): boolean {
 }
 
 async function checkKeptAsync(targets: string, kept: readonly string[]): Promise<{ status: number | null, output: string }> {
-  const folder = await mkdtemp(path.join(tmpdir(), "release-kept-"));
+  const folder = await FolderCreation.createTemporaryAsync("release-kept-");
   try {
     for (const target of kept)
       await mkdir(path.join(folder, "_build", "release-reports", `report-${target}`), { recursive: true });

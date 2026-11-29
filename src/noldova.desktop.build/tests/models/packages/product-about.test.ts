@@ -7,8 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
@@ -16,6 +15,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductAbout } from "../../../src/models/packages/product-about.js";
 import { ProductDeviceFolders } from "../../../src/models/packages/product-device-folders.js";
@@ -152,7 +152,7 @@ export class ProductAboutTests {
   }
 
   private static async createAppAsync(about: Readonly<Record<string, unknown>> | null, icons: readonly string[]): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "desktop-product-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-product-");
     await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { product: Object.isNull(about) ? ProductAboutTests.PRODUCT : { ...ProductAboutTests.PRODUCT, about } } }));
     for (const icon of icons)
       await ProductAboutTests.writeTextAsync(path.join(root, "assets", "icons", icon), icon);

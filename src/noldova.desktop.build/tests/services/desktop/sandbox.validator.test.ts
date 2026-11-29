@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { SandboxValidator } from "../../../src/services/desktop/sandbox.validator.js";
 
 @TestClass
@@ -68,7 +68,7 @@ export class SandboxValidatorTests {
 
   @TestMethod
   public async readsAndStatsOnlyFilesThatExistAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-sandbox-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-sandbox-");
     try {
       const file = path.join(folder, "setting");
       await writeFile(file, "1\n");

@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ContentHash } from "../../../src/services/packages/content-hash.js";
 
 @TestClass
@@ -27,7 +27,7 @@ export class ContentHashTests {
 
   @TestMethod
   public async hashesAFileByItsContentAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "content-hash-"));
+    const folder = await FolderCreation.createTemporaryAsync("content-hash-");
     try {
       await writeFile(path.join(folder, "a.txt"), "same");
       await writeFile(path.join(folder, "b.txt"), "same");
@@ -45,7 +45,7 @@ export class ContentHashTests {
 
   @TestMethod
   public async hashesATreeByItsPathsAndContentsButNotItsInstalledPackagesAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "content-hash-"));
+    const folder = await FolderCreation.createTemporaryAsync("content-hash-");
     try {
       await mkdir(path.join(folder, "src", "node_modules", "left"), { recursive: true });
       await writeFile(path.join(folder, "src", "main.ts"), "main");

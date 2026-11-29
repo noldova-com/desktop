@@ -7,13 +7,14 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mock } from "node:test";
 
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ProcessTimeoutException } from "../../../src/exceptions/process-timeout.exception.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
@@ -136,7 +137,7 @@ export class ProcessRunnerTests {
   @TestMethod
   public async refusesAProgramThatCannotStart(): Promise<void> {
     const runner = new ProcessRunner();
-    const folder = await mkdtemp(path.join(tmpdir(), "process-runner-"));
+    const folder = await FolderCreation.createTemporaryAsync("process-runner-");
     try {
       const captured = await Assert.throwsAsync(() => runner.captureAsync(ProcessRunnerTests.MISSING, [], folder, ProcessRunnerTests.LIMIT), BuildException);
       const run = await Assert.throwsAsync(() => runner.runAsync(ProcessRunnerTests.MISSING, [], folder), BuildException);
@@ -202,7 +203,7 @@ export class ProcessRunnerTests {
   @TestMethod
   public async tellsWhetherAProcessRunsAndKillsIt(): Promise<void> {
     const runner = new ProcessRunner();
-    const folder = await mkdtemp(path.join(tmpdir(), "process-runner-"));
+    const folder = await FolderCreation.createTemporaryAsync("process-runner-");
     try {
       const started = await runner.startAsync(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], folder, path.join(folder, "log.txt"));
       const wasRunning = runner.isRunning(started.id);
@@ -247,7 +248,7 @@ export class ProcessRunnerGrandchildTests {
   }
 
   private static async stopsAGrandchildHoldingTheOutputAsync(isChildEnded: boolean): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "process-runner-"));
+    const folder = await FolderCreation.createTemporaryAsync("process-runner-");
     const started = path.join(folder, "grandchild.pid");
     const ended = path.join(folder, "child.pid");
     const grandchild = `require("node:fs").writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => undefined, ${ProcessRunnerGrandchildTests.GRANDCHILD_LIFETIME})`;

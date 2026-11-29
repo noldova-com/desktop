@@ -8,8 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
@@ -17,6 +16,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { BuildCommandLine } from "@noldova/desktop.build";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 import { TarballFixture } from "./tarball.fixture.js";
 
@@ -42,7 +42,7 @@ export class InstalledAppFixture implements AsyncDisposable {
 
   public static async createAsync(product: Readonly<Record<string, unknown>> = {}, withLicense: boolean = true, packaging: Readonly<Record<string, unknown>> | null = null):
     Promise<InstalledAppFixture> {
-    const app = new InstalledAppFixture(await mkdtemp(path.join(tmpdir(), "desktop-build-")));
+    const app = new InstalledAppFixture(await FolderCreation.createTemporaryAsync("desktop-build-"));
     await app.writeAsync(["package.json"], JSON.stringify({
       name: "sample-app",
       version: "1.2.3",

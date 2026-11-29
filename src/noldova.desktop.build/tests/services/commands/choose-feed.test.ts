@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ChooseFeed } from "../../../src/services/commands/choose-feed.js";
 
 @TestClass
@@ -148,7 +148,7 @@ export class ChooseFeedTests {
   }
 
   private static async runAsync(environment: Readonly<Record<string, string>>, commandArguments: readonly string[] = [], earlier: string = String.empty): Promise<{ readonly exitCode: number; readonly output: string; readonly written: string }> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-choose-feed-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-choose-feed-");
     try {
       const file = path.join(folder, "output");
       await writeFile(file, earlier);

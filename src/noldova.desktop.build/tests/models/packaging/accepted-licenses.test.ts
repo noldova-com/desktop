@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { AcceptedLicenses } from "../../../src/models/packaging/accepted-licenses.js";
 
@@ -47,7 +47,7 @@ export class AcceptedLicensesTests {
   }
 
   private static async readAsync(licenses: object): Promise<AcceptedLicenses> {
-    const root = await mkdtemp(path.join(tmpdir(), "accepted-licenses-"));
+    const root = await FolderCreation.createTemporaryAsync("accepted-licenses-");
     try {
       await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { packaging: { acceptedLicenses: licenses } } }));
       return await AcceptedLicenses.readAsync(root);

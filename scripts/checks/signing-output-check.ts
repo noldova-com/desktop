@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { AuthenticodeCheck } from "../../src/noldova.desktop.build/src/services/packaging/authenticode-check.ts";
 import { PackagedPublisherCheck } from "../../src/noldova.desktop.build/src/services/packaging/packaged-publisher-check.ts";
 import { BuildException } from "../../src/noldova.desktop.build/src/exceptions/build.exception.ts";
@@ -54,7 +55,7 @@ export class SigningOutputCheck implements ICheck {
 
   private static async checkPackagedPublisherAsync(): Promise<readonly string[]> {
     const findings: string[] = [];
-    const folder = await mkdtemp(path.join(tmpdir(), SigningOutputCheckResources.folderPrefix));
+    const folder = await FolderCreation.createTemporaryAsync(SigningOutputCheckResources.folderPrefix);
     try {
       for (const [name, product, publisher] of SigningOutputCheckResources.passCases) {
         const line = await PackagedPublisherCheck.verifyAsync(await SigningOutputCheck.writeArchiveAsync(folder, name, product), publisher);

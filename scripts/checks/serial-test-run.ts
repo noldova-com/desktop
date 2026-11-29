@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
-import { lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { lstatSync, readdirSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -18,6 +18,7 @@ import {
   TestRunner, TestSelection, TestTimeRecord, TestingException
 } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../resources.ts";
 import { EmptyTestPartsException } from "./empty-test-parts.exception.ts";
 import { TestFiltersException } from "./test-filters.exception.ts";
@@ -142,7 +143,7 @@ export class SerialTestRun {
       this.environment[Resources.serialTestCoverageDirectoryVariable] = coverage;
       delete this.environment[Resources.serialTestNodeCoverageVariable];
     }
-    const temporary = mkdtempSync(path.join(this.environment[Resources.serialTestTemporaryRootVariable] ?? tmpdir(), Resources.serialTestTemporaryPrefix));
+    const temporary = await FolderCreation.createTemporaryAsync(Resources.serialTestTemporaryPrefix, this.environment[Resources.serialTestTemporaryRootVariable] ?? tmpdir());
     for (const variable of Resources.serialTestTemporaryVariables)
       this.environment[variable] = temporary;
     const interruption = new TestInterruption();

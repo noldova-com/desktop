@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { ReleaseFileSet } from "../../../src/services/release/release-file-set.js";
@@ -153,7 +154,7 @@ export class ReleaseFileSetTests {
   }
 
   private static async createFolderAsync(targets: readonly PackageTarget[]): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-release-files-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-release-files-");
     await mkdir(folder, { recursive: true });
     for (const target of targets)
       for (const name of target.listFileNames(ReleaseFileSetTests.PRODUCT, ReleaseFileSetTests.VERSION))

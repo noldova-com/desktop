@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { ModuleMenus } from "../../../src/services/modules/module-menus.js";
@@ -189,7 +189,7 @@ export class ModuleMenusTests {
   }
 
   private static async readAsync(content: unknown, declared: readonly string[]): Promise<ModuleMenus> {
-    const root = await mkdtemp(path.join(tmpdir(), "module-menus-"));
+    const root = await FolderCreation.createTemporaryAsync("module-menus-");
     try {
       await mkdir(path.join(root, ModuleMenusTests.ID));
       if (Object.isString(content))

@@ -7,14 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
+import { FolderCreation } from "../../../noldova.desktop.build/src/services/files/folder-creation.ts";
 import { BuildException } from "../../../noldova.desktop.build/src/exceptions/build.exception.ts";
 import type { ProcessRunner } from "../../../noldova.desktop.build/src/services/processes/process-runner.ts";
 import { ProcessTimeoutException } from "../../../noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
@@ -123,7 +123,7 @@ export class AngularPackageBuilder {
     if (files.length === 0)
       throw new BuildException(AngularPackageBuilder.formatNoEntries(this.describe(entries)));
 
-    const work = await mkdtemp(path.join(os.tmpdir(), AngularPackageBuilder.WORK_PREFIX));
+    const work = await FolderCreation.createTemporaryAsync(AngularPackageBuilder.WORK_PREFIX);
     try {
       const configuration = path.join(work, AngularPackageBuilder.PROJECT_FILE);
       await writeFile(configuration, `${JSON.stringify({

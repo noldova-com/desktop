@@ -6,15 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { rm } from "node:fs/promises";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildCommandLine } from "@noldova/desktop.build";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { ProgramRunFixture } from "../fixtures/program-run.fixture.js";
 
 @TestClass
@@ -95,7 +94,7 @@ export class BuildCommandLineTests {
   }
 
   private static async createFolderAsync(): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-build-command-line-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-build-command-line-");
     return {
       path: folder,
       [Symbol.asyncDispose]: async (): Promise<void> => {

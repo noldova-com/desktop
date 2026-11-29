@@ -6,20 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { OmittedOptionals } from "../../../src/models/packaging/omitted-optionals.js";
 
 @TestClass
 export class OmittedOptionalsTests {
   @TestMethod
   public async readsTheOptionalDependenciesEachPackageLeavesOut(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "omitted-optionals-"));
+    const root = await FolderCreation.createTemporaryAsync("omitted-optionals-");
     try {
       await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { packaging: { omittedOptionals: {
         "sample@1.0.0": { dependencies: ["native-a", "native-b"], reason: "Never loaded." }

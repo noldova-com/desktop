@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackagedSandbox } from "../../../src/services/packaging/packaged-sandbox.js";
 
@@ -171,7 +171,7 @@ export class PackagedSandboxTests {
     isSandboxed: boolean,
     prepareAsync?: (folder: string) => Promise<void>,
     pauseAsync?: (milliseconds: number, folder: string) => Promise<void>): Promise<string> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-packaged-sandbox-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
     let now = 1_000_000;
     try {
       for (const fake of processes)

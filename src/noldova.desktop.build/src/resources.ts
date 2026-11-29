@@ -2031,6 +2031,8 @@ export class Resources {
   public static readonly fileStatusCall: string = "fstat";
   public static readonly fileReadChunkSize: number = 65536;
   public static readonly folderMode: number = 0o777;
+  public static readonly temporaryNameLength: number = 6;
+  public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   public static readonly reportSignedChecked: string = "signed and checked";
   public static readonly reportSignedUnchecked: string = "signed but not checked";
   public static readonly reportUnsignedChecked: string = "unsigned but marked checked";

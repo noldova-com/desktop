@@ -7,13 +7,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { MacUpdateArchiveCheck } from "../../../src/services/packaging/mac-update-archive-check.js";
 import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
@@ -160,7 +160,7 @@ export class MacUpdateArchiveCheckTests {
 
   private static async withOutputAsync(extracted: Tree, run: (check: MacUpdateArchiveCheck, output: string, runner: ExtractingRunner, work: string) => Promise<void>):
     Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "mac-update-archive-"));
+    const folder = await FolderCreation.createTemporaryAsync("mac-update-archive-");
     try {
       const output = path.join(folder, "out");
       const work = path.join(folder, "archive-check");

@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
 import { Resources } from "../../../src/resources.js";
@@ -196,7 +196,7 @@ export class ProductIdentityTests {
 
   @TestMethod
   public async readsTheProductFromTheRootsManifestOrRefusesWithoutOneAsync(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "product-identity-"));
+    const root = await FolderCreation.createTemporaryAsync("product-identity-");
     try {
       const missing = await Assert.throwsAsync(() => ProductIdentity.readAsync(root), BuildException);
       await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { product: ProductIdentityTests.PRODUCT } }));

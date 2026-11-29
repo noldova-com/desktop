@@ -7,14 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { PackageReport } from "../../../src/models/packaging/package-report.js";
 
 @TestClass
@@ -86,7 +86,7 @@ export class PackageReportTests {
   }
 
   private static async withFolderAsync(run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-report-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-report-");
     try {
       await run(folder);
     }

@@ -7,13 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessTimeoutException } from "../../../src/exceptions/process-timeout.exception.js";
 import { InstalledPackage } from "../../../src/models/packaging/installed-package.js";
@@ -917,7 +918,7 @@ export class PackageInstallerTests {
   }
 
   private static async withFolderAsync(run: (folder: string, installFolder: string, installer: (runner: ProcessRunner) => PackageInstaller) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-build-installer-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-build-installer-");
     try {
       const local = path.join(folder, "local");
       await run(folder, path.join(local, "Programs", PackageInstallerTests.PRODUCT.slug),

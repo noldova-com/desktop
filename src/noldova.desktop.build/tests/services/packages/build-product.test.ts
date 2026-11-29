@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { BuildVariant } from "../../../src/models/modules/build-variant.js";
 import { BuildProduct } from "../../../src/services/packages/build-product.js";
@@ -175,7 +175,7 @@ export class BuildProductTests {
   }
 
   private static async createRootAsync(fields: Readonly<Record<string, unknown>>): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "build-product-"));
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: { ...BuildProductTests.PRODUCT, ...fields } } }));
     return root;
   }

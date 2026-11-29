@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { WorkflowStepFixture } from "./fixtures/workflow-step.fixture.ts";
 
 const WORKFLOW: readonly string[] = readFileSync(path.resolve(import.meta.dirname, "..", "..", ".github", "workflows", "release-app.yml"), "utf8").split(/\r?\n/);
@@ -39,7 +38,7 @@ function findStep(lines: readonly string[], text: string): number {
 }
 
 async function checkEntryAsync(usage: string): Promise<{ status: number | null, output: string }> {
-  const folder = await mkdtemp(path.join(tmpdir(), "release-lock-entry-"));
+  const folder = await FolderCreation.createTemporaryAsync("release-lock-entry-");
   try {
     const services = path.join(folder, "desktop.build", "package", "services");
     await mkdir(services, { recursive: true });

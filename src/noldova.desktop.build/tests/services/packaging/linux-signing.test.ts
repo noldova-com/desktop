@@ -7,13 +7,13 @@
  */
 
 import { createHash, generateKeyPairSync, type KeyObject, verify } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { LinuxSigning } from "../../../src/services/packaging/linux-signing.js";
@@ -118,7 +118,7 @@ export class LinuxSigningTests {
   }
 
   private static async withFolderAsync(action: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-linux-signing-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-linux-signing-");
     try {
       await action(folder);
     }

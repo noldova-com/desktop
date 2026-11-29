@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
@@ -41,7 +41,7 @@ export class NpmCommandTests {
 
   @TestMethod
   public async keepsNodesCompileCacheOutOfTheTemporaryFolderATestGivesNpm(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "npm-command-"));
+    const folder = await FolderCreation.createTemporaryAsync("npm-command-");
     try {
       const temporary = path.join(folder, "temporary");
 
