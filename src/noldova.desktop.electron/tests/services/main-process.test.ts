@@ -606,6 +606,32 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async quitsWithoutAskingInANewWindowWhenAMainProcessFailureReleasesItDuringATrayQuit(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    const stopping = Promise.withResolvers<Response>();
+    const answers = [stopping.promise];
+    fixture.connection.deferred.set("desktop.stop", () => answers.shift() ?? Promise.resolve(Response.success("r", null)));
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    fixture.click("Quit Noldova Desktop Sample");
+    await Condition.waitAsync(() => MainProcessTests.stops(fixture.connection).length === 1);
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+    stopping.resolve(MainProcessTests.busy());
+    await Condition.waitAsync(() => fixture.electron.windows.length === 2 || MainProcessTests.stops(fixture.connection).length === 2);
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
+  }
+
+  @TestMethod
   public async asksInANewWindowOnceItHasPaintedWhenQuitFromTheTrayWithWorkAndNoWindowOpen(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));

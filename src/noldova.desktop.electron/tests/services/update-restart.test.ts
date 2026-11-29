@@ -36,6 +36,8 @@ import { FakeUpdater } from "../fixtures/fake-updater.fixture.js";
 
 @TestClass
 export class UpdateRestartTests {
+  private static readonly QUIT_ANSWER: number = 2;
+
   @TestMethod
   @TestData("win32")
   @TestData("linux")
@@ -399,6 +401,28 @@ export class UpdateRestartTests {
       Assert.areEqual(0, UpdateRestartTests.quitQuestions(window).length);
       Assert.areEqual(0, handoff.handedOff.length);
       Assert.isFalse(electron.app.calls.includes("exit 0"));
+    }, target, false);
+  }
+
+  @TestMethod
+  public async opensNoWindowToAskAboutWorkOnceAMainProcessFailureReleasesItDuringTheRestart(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    const target = new FakeRuntimeConnection();
+    const working = Promise.withResolvers<Response>();
+    target.deferred.set("desktop.work", () => working.promise);
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, mainProcess) => {
+      const window = MainProcessStartFixture.firstWindow(electron);
+      await Condition.waitAsync(() => target.calls.includes("desktop.work"));
+      window.destroy();
+      electron.dialog.answers.push(UpdateRestartTests.QUIT_ANSWER);
+      for (const listener of mainProcess.exceptionListeners)
+        listener(new Error("The pipe broke."));
+      await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+      working.resolve(Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+      await Condition.waitAsync(() => electron.windows.length === 2 || target.isClosed);
+
+      Assert.areEqual(1, electron.windows.length);
+      Assert.areEqual(0, handoff.handedOff.length);
     }, target, false);
   }
 

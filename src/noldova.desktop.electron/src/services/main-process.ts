@@ -576,6 +576,8 @@ export class MainProcess {
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
+    if (this.isReleased)
+      return null;
     const open = this.focus() ?? this.open();
     return await open.whenPaintedAsync() ? open : null;
   }
