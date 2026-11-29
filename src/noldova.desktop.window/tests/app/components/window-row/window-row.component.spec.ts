@@ -520,6 +520,7 @@ describe("WindowRowComponent", () => {
     const before = bridge.changes.length;
     const other = document.createElement("div");
     document.body.append(other);
+    onTestFinished(() => other.remove());
     const end = (target: HTMLElement, propertyName: string): boolean => target.dispatchEvent(new TransitionEvent("transitionend", { propertyName, bubbles: true }));
 
     end(other, "opacity");
@@ -528,7 +529,6 @@ describe("WindowRowComponent", () => {
     const unrelated = bridge.changes.length;
     end(backdrop, "opacity");
     await settle(fixture);
-    other.remove();
     dialog.close();
 
     expect(shown).toEqual([true, 0]);
@@ -799,6 +799,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     field.focus();
 
     const fixture = TestBed.createComponent(WindowRowComponent);
@@ -810,7 +811,6 @@ describe("WindowRowComponent", () => {
 
     expect(fixture.nativeElement.querySelector("nol-menu-bar, .nol-window-row-menu")).toBeNull();
     expect(document.activeElement).toBe(field);
-    field.remove();
   });
 
   it("focuses the first menu with F10 or a lone Alt, not with Alt used in a chord or after a click, and Escape gives the focus back", async () => {
@@ -819,6 +819,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -850,7 +851,6 @@ describe("WindowRowComponent", () => {
     focused.push(document.activeElement);
 
     expect(focused).toEqual([field, first, field, first, first]);
-    field.remove();
   });
 
   it("leaves the focus where it is on F10 or a lone Alt that a field handled or that came during composition", async () => {
@@ -859,6 +859,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const handled = new Set<string>();
     const handle = (event: KeyboardEvent): void => {
       if (handled.has(`${event.type} ${event.key}`))
@@ -901,7 +902,6 @@ describe("WindowRowComponent", () => {
     visit([], () => press(field, "F10"));
 
     expect(focused).toEqual([field, field, field, field, field, field, first]);
-    field.remove();
   });
 
   it("keeps the focus on the first menu at Escape when F10 came from an element that isn't an HTML element", async () => {
@@ -911,6 +911,7 @@ describe("WindowRowComponent", () => {
     const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     drawing.setAttribute("tabindex", "0");
     document.body.append(drawing);
+    onTestFinished(() => drawing.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -921,7 +922,6 @@ describe("WindowRowComponent", () => {
     press(drawing, "F10");
     const menu = document.activeElement;
     press(first, "Escape");
-    drawing.remove();
 
     expect([start, menu, document.activeElement]).toEqual([drawing, first, first]);
   });
@@ -957,6 +957,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -970,7 +971,6 @@ describe("WindowRowComponent", () => {
     const stayed = document.activeElement;
 
     expect([focused, stayed]).toEqual([button, button]);
-    field.remove();
   });
 
   it("does not move focus to a menu on macOS", async () => {
@@ -979,6 +979,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -988,7 +989,6 @@ describe("WindowRowComponent", () => {
 
     expect(document.activeElement).toBe(field);
     expect(fixture.nativeElement.querySelector("nol-menu-bar")).toBeNull();
-    field.remove();
   });
 
   it("puts the actions placed at the start right after the menu, the search field next and the others at the end", async () => {
