@@ -520,6 +520,7 @@ describe("WindowRowComponent", () => {
     const before = bridge.changes.length;
     const other = document.createElement("div");
     document.body.append(other);
+    onTestFinished(() => other.remove());
     const end = (target: HTMLElement, propertyName: string): boolean => target.dispatchEvent(new TransitionEvent("transitionend", { propertyName, bubbles: true }));
 
     end(other, "opacity");
@@ -528,7 +529,6 @@ describe("WindowRowComponent", () => {
     const unrelated = bridge.changes.length;
     end(backdrop, "opacity");
     await settle(fixture);
-    other.remove();
     dialog.close();
 
     expect(shown).toEqual([true, 0]);
@@ -799,6 +799,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     field.focus();
 
     const fixture = TestBed.createComponent(WindowRowComponent);
@@ -810,7 +811,6 @@ describe("WindowRowComponent", () => {
 
     expect(fixture.nativeElement.querySelector("nol-menu-bar, .nol-window-row-menu")).toBeNull();
     expect(document.activeElement).toBe(field);
-    field.remove();
   });
 
   it("focuses the first menu with F10 or a lone Alt, not with Alt used in a chord or after a click, and Escape gives the focus back", async () => {
@@ -819,6 +819,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -850,7 +851,57 @@ describe("WindowRowComponent", () => {
     focused.push(document.activeElement);
 
     expect(focused).toEqual([field, first, field, first, first]);
-    field.remove();
+  });
+
+  it("leaves the focus where it is on F10 or a lone Alt that a field handled or that came during composition", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const handled = new Set<string>();
+    const handle = (event: KeyboardEvent): void => {
+      if (handled.has(`${event.type} ${event.key}`))
+        event.preventDefault();
+    };
+    field.addEventListener("keydown", handle);
+    field.addEventListener("keyup", handle);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const first = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item");
+    const focused: (Element | null)[] = [];
+    const visit = (keys: readonly string[], act: () => void): void => {
+      for (const key of keys)
+        handled.add(key);
+      field.focus();
+      act();
+      focused.push(document.activeElement);
+      handled.clear();
+    };
+
+    visit(["keydown F10"], () => press(field, "F10"));
+    visit([], () => press(field, "F10", "keydown", { isComposing: true }));
+    visit(["keydown Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit(["keyup Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt", "keydown", { isComposing: true });
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup", { isComposing: true });
+    });
+    visit([], () => press(field, "F10"));
+
+    expect(focused).toEqual([field, field, field, field, field, field, first]);
   });
 
   it("keeps the focus on the first menu at Escape when F10 came from an element that isn't an HTML element", async () => {
@@ -860,6 +911,7 @@ describe("WindowRowComponent", () => {
     const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     drawing.setAttribute("tabindex", "0");
     document.body.append(drawing);
+    onTestFinished(() => drawing.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -870,7 +922,6 @@ describe("WindowRowComponent", () => {
     press(drawing, "F10");
     const menu = document.activeElement;
     press(first, "Escape");
-    drawing.remove();
 
     expect([start, menu, document.activeElement]).toEqual([drawing, first, first]);
   });
@@ -906,6 +957,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -919,7 +971,6 @@ describe("WindowRowComponent", () => {
     const stayed = document.activeElement;
 
     expect([focused, stayed]).toEqual([button, button]);
-    field.remove();
   });
 
   it("does not move focus to a menu on macOS", async () => {
@@ -928,6 +979,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -937,7 +989,6 @@ describe("WindowRowComponent", () => {
 
     expect(document.activeElement).toBe(field);
     expect(fixture.nativeElement.querySelector("nol-menu-bar")).toBeNull();
-    field.remove();
   });
 
   it("puts the actions placed at the start right after the menu, the search field next and the others at the end", async () => {
@@ -1273,6 +1324,22 @@ describe("WindowRowComponent", () => {
     expect([empty, isUnavailable(button), button.getAttribute("aria-label"), button.textContent.trim()]).toEqual([true, false, "Settings", "settings"]);
     expect(tooltipOf(fixture, ".nol-window-row-settings")).toBe("Settings (Ctrl+,)");
     expect(layout.layout().documents.active?.key).toBe(ShellDocuments.settingsTab.key);
+  });
+
+  it("names a module action's key in its tooltip while the action can run, and only its title while it can't or has no key", () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.newNote", "New note", null, "Mod+Alt+N", async () => null),
+      new CommandContribution("notes.print", "Print", null, "Mod+Alt+P", async () => null, () => false),
+      new CommandContribution("notes.share", "Share", null, null, async () => null)
+    ]);
+    const action = (name: string, title: string, command: string): TopBarAction => new TopBarAction(new TopBarActionContribution(name, new TopBarActionState("note_add", title, command)), () => undefined);
+    TestBed.inject(BarItemsService).set([], [action("notes.compose", "New note", "notes.newNote"), action("notes.print", "Print", "notes.print"), action("notes.share", "Share", "notes.share")]);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+
+    expect(["notes.compose", "notes.print", "notes.share"].map(t => tooltipOf(fixture, `[data-nol-item="${t}"]`))).toEqual(["New note (Ctrl+Alt+N)", "Print", "Share"]);
   });
 
   it("names only the action in a button's tooltip once the person has taken its key away", () => {

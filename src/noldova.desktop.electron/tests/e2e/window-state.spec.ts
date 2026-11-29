@@ -76,6 +76,9 @@ test.describe("window state", () => {
 
     await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
     expect(await readLayout(mainProcess)).toEqual({ payload: layout });
+    const dropped = /^main: \S+ Window error: The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: The field is required\.$/;
+    await expect.poll(() => mainProcess.failures.some(t => dropped.test(t))).toBe(true);
+    expect(mainProcess.acceptFailures(dropped)).toHaveLength(1);
     await mainProcess.checkpointAsync("window-state-restarted");
   });
 });

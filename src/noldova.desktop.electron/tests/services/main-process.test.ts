@@ -531,6 +531,24 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async opensNoWindowWhenItQuitsAfterAMainProcessFailureWithOnlyTheTrayIconOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.isUndefined(fixture.electron.tray.shown);
+  }
+
+  @TestMethod
   public async asksInANewWindowOnceItHasPaintedWhenQuitFromTheTrayWithWorkAndNoWindowOpen(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));

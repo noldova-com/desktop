@@ -952,6 +952,7 @@ export class Resources {
   public static readonly repeatedNodeId: string = "Each group and split in a layout has its own id.";
   public static readonly repeatedViewType: string = "A view or document type is registered once.";
   public static readonly unknownTab: string = "A tab names a view or a document.";
+  public static readonly jsonPathSeparator: string = ": ";
   public static readonly invalidLayoutPart: string = "The value does not describe a valid part of a layout.";
   public static readonly unknownNode: string = "A node is a split, with children, or a group, with tabs.";
   public static readonly appMenu: string = "desktop.app";
@@ -1588,6 +1589,10 @@ export class Resources {
   public static formatSearchPlaceholder(names: readonly string[]): string {
     const listed = names.length < 2 ? names.join(String.empty) : [names.slice(0, -1).join(", "), ...names.slice(-1)].join(" and ");
     return `Search ${listed}`;
+  }
+
+  public static formatLayoutDropped(reason: string): string {
+    return `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: ${reason}`;
   }
 
   public static formatSearchSourceFailed(name: string, error: unknown): string {
