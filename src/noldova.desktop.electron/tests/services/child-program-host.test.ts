@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { mkdtemp, open, rm } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { devNull, tmpdir } from "node:os";
 import path from "node:path";
@@ -24,6 +24,7 @@ import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { PosixAddonVariantFixture } from "../fixtures/posix-addon-variant.fixture.js";
 import { SpawnPatchFixture } from "../fixtures/spawn-patch.fixture.js";
+import { TemporaryFolderFixture } from "../fixtures/temporary-folder.fixture.js";
 import { WaitFixture } from "../fixtures/wait.fixture.js";
 
 const MISSING = path.join(path.dirname(process.execPath), "noldova-desktop-missing-program");
@@ -83,7 +84,7 @@ export class ChildProgramHostTests {
 
   @TestMethod
   public async startsADetachedProgramInTheGivenFolderAndAnswersOnceItHasStarted(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "cr-"));
+    const folder = await TemporaryFolderFixture.createAsync("cr-");
     try {
       const started = await ChildProgramHostTests.answerAsync(port =>
         new ChildProgramHost(process.platform, 5000).startDetachedAsync(process.execPath, ["-e", ChildProgramHostTests.START_WRITER, port], { ...process.env, RELAUNCH_ANSWER: "relaunched" }, folder));
@@ -153,7 +154,7 @@ export class ChildProgramHostTests {
   @PlatformFixture.linuxOnly()
   @TestMethod
   public async startsADetachedProgramOnLinuxWithoutTheDescriptorsTheMainProcessHolds(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "cf-"));
+    const folder = await TemporaryFolderFixture.createAsync("cf-");
     const file = path.join(folder, "descriptors");
     try {
       new ChildProgramHost("linux", 5000).startDetached("/bin/sh", ["-c", "ls /proc/self/fd > \"$0.part\" && mv \"$0.part\" \"$0\"", file], process.env, () => undefined);
@@ -208,7 +209,7 @@ export class ChildProgramHostTests {
       await ChildProgramHostTests.startInElectronAsync(PosixAddonVariantFixture.BUILT, []);
       return;
     }
-    const folder = await mkdtemp(path.join(tmpdir(), "cp-"));
+    const folder = await TemporaryFolderFixture.createAsync("cp-");
     try {
       const addon = await PosixAddonVariantFixture.buildAsync(PosixAddonVariantFixture.BUILT, folder);
       const mainProcess = ElectronMainFixture.start("posix-start-main.fixture.js", ["--ozone-platform=headless", addon, path.join(folder, "descriptors")]);
@@ -229,7 +230,7 @@ export class ChildProgramHostTests {
   @PlatformFixture.macOnly()
   @TestMethod
   public async startsAProgramPlainlyWhenTheDisclaimedSpawnFailsAndAsItsOwnResponsibleProcessWhenItDoesNotOnMacOS(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-spawn-failure-"));
+    const folder = await TemporaryFolderFixture.createAsync("desktop-spawn-failure-");
     const started: number[] = [];
     try {
       const addon = new NativeAddon<IPosixProcessAddon>(await PosixAddonVariantFixture.buildAsync(PosixAddonVariantFixture.SPAWN_FAILURE_HOOK, folder), ["startDetached"]);
@@ -264,7 +265,7 @@ export class ChildProgramHostTests {
   }
 
   private static async startInElectronAsync(build: string, switches: readonly string[]): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "cp-"));
+    const folder = await TemporaryFolderFixture.createAsync("cp-");
     const file = path.join(folder, "descriptors");
     const environment = { ...process.env };
     delete environment["DISPLAY"];
