@@ -7,10 +7,10 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { StepRun } from "./step-run.ts";
 import { WorkflowStepFixture } from "./workflow-step.fixture.ts";
 
@@ -56,7 +56,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
   }
 
   public static async createAsync(files: Readonly<Record<string, object>>, registry: object): Promise<ModuleRangeFolderFixture> {
-    const fixture = new ModuleRangeFolderFixture(await mkdtemp(path.join(tmpdir(), "module-range-")));
+    const fixture = new ModuleRangeFolderFixture(await FolderCreation.createTemporaryAsync("module-range-"));
     for (const [file, content] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(fixture.folder, file)), { recursive: true });
       await writeFile(path.join(fixture.folder, file), JSON.stringify(content));

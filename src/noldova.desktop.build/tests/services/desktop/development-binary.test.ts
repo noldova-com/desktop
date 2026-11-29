@@ -7,14 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { DevelopmentBinary } from "../../../src/services/desktop/development-binary.js";
@@ -169,7 +169,7 @@ export class DevelopmentBinaryTests {
 
   @TestMethod
   public async failsAsAProgramInAFolderWithoutAnAppAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-development-program-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-development-program-");
     try {
       const run = await ProgramRunFixture.runAsync(import.meta.resolve("../../../src/services/desktop/development-binary.js"), [], folder);
 

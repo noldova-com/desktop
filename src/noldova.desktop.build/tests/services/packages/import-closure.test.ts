@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ContentHash } from "../../../src/services/packages/content-hash.js";
 import { ImportClosure } from "../../../src/services/packages/import-closure.js";
 
@@ -19,7 +19,7 @@ import { ImportClosure } from "../../../src/services/packages/import-closure.js"
 export class ImportClosureTests {
   @TestMethod
   public async followsRelativeImportsThatExistInsideTheRootAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "import-closure-"));
+    const folder = await FolderCreation.createTemporaryAsync("import-closure-");
     try {
       const root = path.join(folder, "root");
       await mkdir(path.join(root, "lib"), { recursive: true });
@@ -39,7 +39,7 @@ export class ImportClosureTests {
 
   @TestMethod
   public async hashesEachFileOfTheClosureByItsPathFromTheRootAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "import-closure-"));
+    const folder = await FolderCreation.createTemporaryAsync("import-closure-");
     try {
       await mkdir(path.join(folder, "lib"), { recursive: true });
       await writeFile(path.join(folder, "main.js"), "import \"./lib/a.js\";\n");

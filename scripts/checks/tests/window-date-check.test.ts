@@ -7,14 +7,14 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { ProcessRunner } from "../../../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { Git } from "../../../src/noldova.desktop.build/src/services/repository/git.ts";
 import { Resources } from "../../resources.ts";
@@ -30,7 +30,7 @@ const SPEC = "src/noldova.desktop.window/tests/app/components/clock/clock.compon
 const RUNTIME = "src/noldova.desktop.runtime/src/services/clock.ts";
 
 async function checkAsync(files: Readonly<Record<string, string>>): Promise<CheckResult> {
-  const root = await mkdtemp(path.join(tmpdir(), "window-date-check-"));
+  const root = await FolderCreation.createTemporaryAsync("window-date-check-");
   try {
     for (const [file, text] of Object.entries(files)) {
       await mkdir(path.join(root, path.dirname(file)), { recursive: true });

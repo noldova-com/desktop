@@ -7,13 +7,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageManifest } from "../../../src/models/packages/package-manifest.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
@@ -319,7 +319,7 @@ export class AddonBuilderTests {
   }
 
   private static async createRootAsync(): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "addon-builder-"));
+    const root = await FolderCreation.createTemporaryAsync("addon-builder-");
     await AddonBuilderTests.writeAsync(path.join(root, "src", "noldova.desktop.protocol", "src", "native", "pty-unix.c"), "unix source");
     await AddonBuilderTests.writeAsync(path.join(root, "src", "noldova.desktop.protocol", "src", "native", "pty-win.c"), "windows source");
     return root;

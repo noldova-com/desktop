@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -14,6 +14,7 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ModuleRange } from "../../../src/services/commands/module-range.js";
 
 @TestClass
@@ -124,7 +125,7 @@ export class ModuleRangeTests {
 
   @TestMethod
   public async throwsADeclarationFailureThatIsNeitherJsonNorAMissingFileAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-module-range-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-module-range-");
     try {
       await mkdir(path.join(folder, ModuleRangeTests.MODULE_FILE), { recursive: true });
       const command = new ModuleRange(folder, { PUBLISHED_VERSIONS: ModuleRangeTests.PUBLISHED, GITHUB_OUTPUT: path.join(folder, "output") }, new PassThrough(), "noldova-desktop-release");
@@ -170,7 +171,7 @@ export class ModuleRangeTests {
 
   @TestMethod
   public async readsNoPublishedVersionsWhenTheVariableIsUnsetAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-module-range-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-module-range-");
     try {
       await mkdir(path.join(folder, "src", "notes"), { recursive: true });
       await writeFile(path.join(folder, ModuleRangeTests.MODULE_FILE), JSON.stringify({ noldovaDesktop: ">=0.0.70 <0.1.0" }));
@@ -218,7 +219,7 @@ export class ModuleRangeTests {
   private static async runAsync(
     declaration: unknown, environment: Readonly<Record<string, string>> = {}, manifest: unknown = ModuleRangeTests.pinning("0.0.70")
   ): Promise<{ readonly exitCode: number; readonly output: string; readonly written: string }> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-module-range-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-module-range-");
     try {
       await mkdir(path.join(folder, "src", "notes"), { recursive: true });
       if (!Object.isNull(declaration))

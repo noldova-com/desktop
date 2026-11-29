@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { RootManifest } from "../../../src/models/packages/root-manifest.js";
 import { Resources } from "../../../src/resources.js";
@@ -124,7 +124,7 @@ export class RootManifestTests {
   }
 
   private static async createFolderAsync(manifest?: string): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-root-manifest-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-root-manifest-");
     if (!Object.isUndefined(manifest))
       await writeFile(path.join(folder, "package.json"), manifest);
     return {

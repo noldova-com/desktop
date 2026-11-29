@@ -8,12 +8,12 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
 import { StartedProcess } from "../../../src/services/processes/started-process.js";
@@ -24,7 +24,7 @@ export class StartedProcessTests {
 
   @TestMethod
   public async namesTheSignalThatEndedTheProcessAndNoExitCode(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "started-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("started-process-");
     try {
       const started = await new ProcessRunner().startAsync(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], folder, path.join(folder, "log.txt"));
       started.signal("SIGTERM");
@@ -43,7 +43,7 @@ export class StartedProcessTests {
 
   @TestMethod
   public async answersThatAProcessStillRunsWhenItOutlastsTheWait(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "started-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("started-process-");
     try {
       const started = await new ProcessRunner().startAsync(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], folder, path.join(folder, "log.txt"));
 
@@ -63,7 +63,7 @@ export class StartedProcessTests {
 
   @TestMethod
   public async refusesToNameTheIdOfAProcessThatNeverStarted(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "started-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("started-process-");
     try {
       const child = spawn(path.join(folder, "missing-program"), [], { cwd: folder });
       const failed = once(child, "error");
@@ -82,7 +82,7 @@ export class StartedProcessTests {
 
   @TestMethod
   public async namesTheExitCodeOfAProcessThatExitedByItself(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "started-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("started-process-");
     try {
       const started = await new ProcessRunner().startAsync(process.execPath, ["-e", "process.exit(3)"], folder, path.join(folder, "log.txt"));
 
@@ -99,7 +99,7 @@ export class StartedProcessTests {
 
   @TestMethod
   public async endsTheWaitForItsExitOnlyOnceTheProcessExits(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "started-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("started-process-");
     try {
       const started = await new ProcessRunner().startAsync(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], folder, path.join(folder, "log.txt"));
       const exit = started.waitForExitAsync();

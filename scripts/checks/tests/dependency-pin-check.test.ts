@@ -7,14 +7,14 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { ProcessRunner } from "../../../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { Git } from "../../../src/noldova.desktop.build/src/services/repository/git.ts";
 import { RepositoryFiles } from "../../structure/repository-files.ts";
@@ -48,7 +48,7 @@ async function checkNodeTypesAsync(peer: string): Promise<CheckResult> {
 }
 
 async function checkManifestsAsync(manifests: readonly (readonly [string, Readonly<Record<string, unknown>>])[]): Promise<CheckResult> {
-  const root = await mkdtemp(path.join(tmpdir(), "dependency-pin-check-"));
+  const root = await FolderCreation.createTemporaryAsync("dependency-pin-check-");
   try {
     for (const [file, manifest] of manifests) {
       await mkdir(path.join(root, path.dirname(file)), { recursive: true });

@@ -9,15 +9,15 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PinnedPackage } from "../../../src/models/packaging/pinned-package.js";
 import { WindowsSigningAccount } from "../../../src/models/packaging/windows-signing-account.js";
@@ -275,7 +275,7 @@ export class TrustedSigningModuleTests {
   }
 
   private static async createFolderAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "trusted-signing-"));
+    const folder = await FolderCreation.createTemporaryAsync("trusted-signing-");
     return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true }) };
   }
 }

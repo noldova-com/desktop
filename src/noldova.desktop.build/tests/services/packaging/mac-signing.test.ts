@@ -7,13 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductDeviceFolders } from "../../../src/models/packages/product-device-folders.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
@@ -153,7 +154,7 @@ export class MacSigningTests {
 
   @TestMethod
   public async writesTheNotarizationKeyForElectronBuilderAndRemovesItWhenDisposed(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "mac-signing-"));
+    const folder = await FolderCreation.createTemporaryAsync("mac-signing-");
     try {
       const signing = new MacSigning(new NotarizingRunner([]), path.join(folder, "signing"), {}, MacSigningTests.credentials());
       const key = path.join(folder, "signing", "notarization-key.p8");
@@ -181,7 +182,7 @@ export class MacSigningTests {
 
   @TestMethod
   public async verifiesNoPackageWhenGivenNone(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "mac-signing-"));
+    const folder = await FolderCreation.createTemporaryAsync("mac-signing-");
     try {
       const signing = new MacSigning(new NotarizingRunner([]), folder, {}, MacSigningTests.credentials());
 

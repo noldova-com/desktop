@@ -7,7 +7,7 @@
  */
 
 import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -17,6 +17,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageReport } from "../../../src/models/packaging/package-report.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
@@ -1452,7 +1453,7 @@ export class PackageSmokeTests {
   }
 
   private static async createParentAsync(): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-package-smoke-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-package-smoke-");
     return {
       path: folder,
       [Symbol.asyncDispose]: async (): Promise<void> => {

@@ -7,13 +7,13 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 import { AngularTestProject } from "../angular-test-project.ts";
 
@@ -27,7 +27,7 @@ const STAND_IN = [
 const folders: string[] = [];
 
 const createAsync = async (): Promise<string> => {
-  const root = await mkdtemp(path.join(tmpdir(), "angular-test-environment-"));
+  const root = await FolderCreation.createTemporaryAsync("angular-test-environment-");
   folders.push(root);
   const cli = path.join(root, "node_modules", "@angular", "cli", "bin", "ng.js");
   await mkdir(path.dirname(cli), { recursive: true });

@@ -8,15 +8,15 @@
 
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { AcceptedLicenses } from "../../../src/models/packaging/accepted-licenses.js";
 import { LockedPackage } from "../../../src/models/packaging/locked-package.js";
@@ -369,7 +369,7 @@ export class ThirdPartyPackageTests {
   }
 
   private static async createFolderAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "third-party-package-"));
+    const folder = await FolderCreation.createTemporaryAsync("third-party-package-");
     return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true }) };
   }
 }

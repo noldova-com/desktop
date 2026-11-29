@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import path from "node:path";
+import { rm } from "node:fs/promises";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { TemporaryFolder } from "../../src/services/processes/temporary-folder.js";
 
 export class RecordingTemporaryFolderFixture extends TemporaryFolder {
@@ -31,7 +31,7 @@ export class RecordingTemporaryFolderFixture extends TemporaryFolder {
   public override async createAsync(_platform: string, prefix: string): Promise<string> {
     if (!Object.isNull(this.createFailure))
       throw this.createFailure;
-    const folder = await mkdtemp(path.join(this.parent, prefix));
+    const folder = await FolderCreation.createTemporaryAsync(prefix, this.parent);
     this.created.push(folder);
     return folder;
   }

@@ -7,13 +7,13 @@
  */
 
 import type { PathLike } from "node:fs";
-import { type FileHandle, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { type FileHandle, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ByteFile } from "../../../src/services/files/byte-file.js";
 
 @TestClass
@@ -77,7 +77,7 @@ export class ByteFileTests {
   }
 
   private static async withFileAsync(bytes: Buffer, test: (file: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-build-byte-file-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-build-byte-file-");
     try {
       const file = path.join(folder, "file.bin");
       await writeFile(file, bytes);

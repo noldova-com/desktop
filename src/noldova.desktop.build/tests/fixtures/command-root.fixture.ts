@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 
 export class CommandRootFixture implements AsyncDisposable {
   public readonly path: string;
@@ -18,7 +19,7 @@ export class CommandRootFixture implements AsyncDisposable {
   }
 
   public static async createAsync(): Promise<CommandRootFixture> {
-    const root = new CommandRootFixture(await mkdtemp(path.join(tmpdir(), "desktop-build-command-")));
+    const root = new CommandRootFixture(await FolderCreation.createTemporaryAsync("desktop-build-command-"));
     await writeFile(path.join(root.path, "package.json"), JSON.stringify({ version: "1.0.0" }));
     await root.writeModuleAsync("clock", {});
     await root.writeModuleAsync("notes", { clock: "1.0.0", tasks: "1.0.0" });

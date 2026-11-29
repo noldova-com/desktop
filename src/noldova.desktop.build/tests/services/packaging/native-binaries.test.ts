@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { NativeBinaries } from "../../../src/services/packaging/native-binaries.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
@@ -81,7 +81,7 @@ export class NativeBinariesTests {
   }
 
   private static async createFolderAsync(files: Readonly<Record<string, Buffer>>): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "native-binaries-"));
+    const folder = await FolderCreation.createTemporaryAsync("native-binaries-");
     for (const [name, content] of Object.entries(files)) {
       const file = path.join(folder, ...name.split("/"));
       await FolderFixture.ensureAsync(path.dirname(file));

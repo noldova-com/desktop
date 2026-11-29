@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { RootManifest } from "../../../src/models/packages/root-manifest.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
@@ -439,7 +440,7 @@ export class PackageStageTests {
 
   private static async stallAsync(script: string, stall: number, listing: ((folder: string) => ListingCommandFixture) | null = null,
     wait: number = Number.POSITIVE_INFINITY): Promise<StallRunFixture> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-stage-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-stage-");
     try {
       const runner = await TemporaryFolderRunnerFixture.createAsync(path.join(folder, "temporary"), TemporaryFolderRunnerFixture.stallAfter(stall),
         Object.isNull(listing) ? null : listing(folder), wait);
@@ -469,7 +470,7 @@ export class PackageStageTests {
   private static async createStageAsync(packages: Readonly<Record<string, Readonly<Record<string, unknown>>>> = PackageStageTests.PACKAGES):
     Promise<StageFolderFixture> {
     const end = TemporaryFolderRunnerFixture.startTest();
-    const folder = await mkdtemp(path.join(tmpdir(), "package-stage-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-stage-");
     const archives = new Map<string, string>();
     for (const [name, fields] of Object.entries(packages)) {
       const archive = path.join(folder, `${name}-${String(fields["version"])}.tgz`);

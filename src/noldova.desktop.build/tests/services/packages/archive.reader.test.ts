@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { ArchiveReader } from "../../../src/services/packages/archive.reader.js";
@@ -47,7 +48,7 @@ export class ArchiveReaderTests {
 
   @TestMethod
   public async refusesAFileThatIsNotGzippedAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "archive-reader-"));
+    const folder = await FolderCreation.createTemporaryAsync("archive-reader-");
     try {
       const archive = path.join(folder, "plain.tgz");
       await writeFile(archive, "not gzipped");
@@ -85,7 +86,7 @@ export class ArchiveReaderTests {
   }
 
   private static async readAsync(entries: readonly ITarballEntry[], hasEnd: boolean = true): Promise<ReadonlyMap<string, Buffer>> {
-    const folder = await mkdtemp(path.join(tmpdir(), "archive-reader-"));
+    const folder = await FolderCreation.createTemporaryAsync("archive-reader-");
     try {
       const archive = path.join(folder, "package.tgz");
       await writeFile(archive, TarballFixture.createEntries(entries, hasEnd));

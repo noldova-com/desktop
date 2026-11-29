@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { TypeOnlyPeers } from "../../../src/models/packaging/type-only-peers.js";
 
@@ -43,7 +43,7 @@ export class TypeOnlyPeersTests {
   }
 
   private static async readAsync(peers: object): Promise<TypeOnlyPeers> {
-    const root = await mkdtemp(path.join(tmpdir(), "type-only-peers-"));
+    const root = await FolderCreation.createTemporaryAsync("type-only-peers-");
     try {
       await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { packaging: { typeOnlyPeers: peers } } }));
       return await TypeOnlyPeers.readAsync(root);

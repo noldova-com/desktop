@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 
 export class SourceTreeFixture implements AsyncDisposable {
@@ -20,7 +20,7 @@ export class SourceTreeFixture implements AsyncDisposable {
   }
 
   public static async createAsync(files: Readonly<Record<string, string>> = {}): Promise<SourceTreeFixture> {
-    const tree = new SourceTreeFixture(await mkdtemp(path.join(tmpdir(), "desktop-build-tree-")));
+    const tree = new SourceTreeFixture(await FolderCreation.createTemporaryAsync("desktop-build-tree-"));
     await tree.writeAsync(files);
     return tree;
   }

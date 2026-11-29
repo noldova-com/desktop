@@ -6,19 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { InstalledPackages } from "../../../src/services/packages/installed-packages.js";
 
 @TestClass
 export class InstalledPackagesTests {
   @TestMethod
   public async listsScopedNestedAndLinkedPackagesButNotHiddenEntriesOrFilesAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       const modules = path.join(folder, "node_modules");
       await InstalledPackagesTests.writePackageAsync(path.join(modules, "plain"), { name: "plain-real" });
@@ -49,7 +49,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async listsNothingWithoutInstalledPackagesAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       Assert.areEqual(0, (await InstalledPackages.listAsync(folder)).length);
     }
@@ -60,7 +60,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async fallsBackOnTheFolderNameForAManifestThatIsMissingOrNotJsonOrHasNoNameAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       await mkdir(path.join(folder, "missing"));
       await mkdir(path.join(folder, "broken"));
@@ -82,7 +82,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async passesOnAFailureToReadTheManifestOtherThanAMissingFileAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       await mkdir(path.join(folder, "package.json"));
 
@@ -97,7 +97,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async readsTheDependencyNamesOfTheAskedFieldsThatAreObjectsAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       await InstalledPackagesTests.writePackageAsync(folder, { dependencies: { a: "1", b: "2" }, optionalDependencies: { c: "3" }, peerDependencies: { d: "4" }, devDependencies: ["e"] });
 
@@ -114,7 +114,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async readsTheVersionOrNothingWhenItIsNotTextAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       await InstalledPackagesTests.writePackageAsync(path.join(folder, "versioned"), { version: "1.2.3" });
       await InstalledPackagesTests.writePackageAsync(path.join(folder, "numbered"), { version: 1 });
@@ -129,7 +129,7 @@ export class InstalledPackagesTests {
 
   @TestMethod
   public async resolvesAPackageFromTheNearestFolderUpToTheRootAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "installed-packages-"));
+    const folder = await FolderCreation.createTemporaryAsync("installed-packages-");
     try {
       const root = path.join(folder, "root");
       const from = path.join(root, "a", "b");

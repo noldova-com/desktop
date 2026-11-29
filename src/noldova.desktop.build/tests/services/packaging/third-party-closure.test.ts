@@ -7,13 +7,13 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageManifest } from "../../../src/models/packages/package-manifest.js";
 import { OmittedOptionals } from "../../../src/models/packaging/omitted-optionals.js";
@@ -263,7 +263,7 @@ export class ThirdPartyClosureTests {
 
   private static async withClosureAsync<T>(packages: Readonly<Record<string, unknown>>, run: (closure: ThirdPartyClosure) => T,
     installed: Readonly<Record<string, unknown>> | string | null = null, target: PackageTarget = ThirdPartyClosureTests.LINUX, lockfile: string | null = null): Promise<T> {
-    const root = await mkdtemp(path.join(tmpdir(), "desktop-closure-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-closure-");
     try {
       await writeFile(path.join(root, "package-lock.json"), lockfile ?? JSON.stringify({ lockfileVersion: 3, packages }));
       if (!Object.isNull(installed)) {

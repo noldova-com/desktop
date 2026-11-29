@@ -7,13 +7,13 @@
  */
 
 import { realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 
 export class DevelopmentFolderFixture implements AsyncDisposable {
@@ -49,7 +49,7 @@ export class DevelopmentFolderFixture implements AsyncDisposable {
   }
 
   public static async createAsync(): Promise<DevelopmentFolderFixture> {
-    const folder = new DevelopmentFolderFixture(realpathSync(await mkdtemp(path.join(tmpdir(), "desktop-development-"))));
+    const folder = new DevelopmentFolderFixture(realpathSync(await FolderCreation.createTemporaryAsync("desktop-development-")));
     await folder.writeAsync(["package.json"], JSON.stringify({
       name: "sample-app", version: "1.2.3", desktop: { protocolVersion: 1, modules: [], product: DevelopmentFolderFixture.PRODUCT }
     }));

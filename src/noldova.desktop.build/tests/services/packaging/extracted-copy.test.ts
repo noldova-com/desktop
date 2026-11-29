@@ -6,20 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ExtractedCopy } from "../../../src/services/packaging/extracted-copy.js";
 
 @TestClass
 export class ExtractedCopyTests {
   @TestMethod
   public async isPresentWhileItsRecordOrItsExtractionIsThere(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-extracted-copy-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-extracted-copy-");
     try {
       const record = path.join(folder, "copy.log");
       const extraction = path.join(folder, "extraction");
@@ -43,7 +43,7 @@ export class ExtractedCopyTests {
 
   @TestMethod
   public async leavesItsCopyAloneWhenTheMainProcessEndsOrIsKilled(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-extracted-copy-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-extracted-copy-");
     try {
       const record = path.join(folder, "copy.log");
       const copy = new ExtractedCopy(record, path.join(folder, "extraction"));

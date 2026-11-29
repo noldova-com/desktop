@@ -7,13 +7,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ElectronDistribution } from "../../../src/services/packaging/electron-distribution.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
@@ -68,7 +68,7 @@ export class ElectronDistributionTests {
   }
 
   private static async createFolderAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "electron-distribution-"));
+    const folder = await FolderCreation.createTemporaryAsync("electron-distribution-");
     return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true }) };
   }
 }
