@@ -121,6 +121,7 @@ export class MainProcess {
   private readonly events: RuntimeEvents;
   private readonly earlyEvents: Event[] = [];
   private readonly policy: SenderPolicy;
+  private isReleased: boolean = false;
 
   private constructor(options: IMainProcessOptions) {
     const { electron, process, settings, installation, log } = options;
@@ -326,7 +327,6 @@ export class MainProcess {
     });
     recovery.attach(log, () => application.services.shellOpener.openLogFolderAsync(), () => {
       try {
-        application.phase.isExiting = true;
         application.release();
       }
       finally {
@@ -571,7 +571,7 @@ export class MainProcess {
   }
 
   private followTrayIcon(isShown: boolean): void {
-    if (!isShown && !this.phase.isExiting && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
+    if (!isShown && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
       this.open();
   }
 
@@ -601,6 +601,7 @@ export class MainProcess {
   }
 
   private release(): void {
+    this.isReleased = true;
     this.updates.stop();
     this.trays.release();
   }
