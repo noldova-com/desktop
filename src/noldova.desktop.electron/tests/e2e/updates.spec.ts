@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import os from "node:os";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-import { ProductInfo } from "@noldova/desktop.runtime";
+import { FolderCreation, ProductInfo } from "@noldova/desktop.runtime";
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { CleanupSteps } from "./fixtures/cleanup-steps.ts";
@@ -36,7 +35,7 @@ const NOT_AN_APP_IMAGE = "This copy of Noldova Desktop Sample doesn't run from a
 
 const withReadyUpdateAsync = async (
   testInfo: TestInfo, run: (update: IReadyUpdate) => Promise<void>, options: { readonly isReady?: boolean; readonly isAppImage?: boolean } = {}): Promise<void> => {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-updates-"));
+  const folder = await FolderCreation.createTemporaryAsync("desktop-updates-");
   const device = path.join(folder, "device");
   const cache = path.join(folder, "cache");
   const contents = Buffer.from(`Noldova Desktop Sample ${VERSION}`);

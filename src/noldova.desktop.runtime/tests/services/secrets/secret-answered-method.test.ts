@@ -22,7 +22,7 @@ import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js
 import { MachineSecretBackend } from "../../../src/services/secrets/machine-secret-backend.js";
 import { SecretAnsweredMethod } from "../../../src/services/secrets/secret-answered-method.js";
 import { SecretTable } from "../../../src/services/secrets/secret-table.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class SecretAnsweredMethodTests {

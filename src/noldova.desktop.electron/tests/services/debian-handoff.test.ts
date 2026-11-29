@@ -7,8 +7,7 @@
  */
 
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -16,6 +15,7 @@ import {
   DebianHandoff, DebianInstallerMissingException, DebianPackageNotInstalledException, DebianUpdateArgumentsRefusedException, DebianUpdateInstallerMissingException,
   UpdateChangedBeforeHandoffException, UpdateReadyRecord, UpdateSignatureCheck, UpdateUnsignedAtHandoffException
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 
@@ -215,7 +215,7 @@ export class DebianHandoffTests {
   }
 
   private static async withDownloadAsync(run: (download: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-debian-handoff-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-debian-handoff-");
     try {
       const download = join(folder, "Noldova Desktop Sample-linux-x64.deb");
       await writeFile(download, "Noldova Desktop Sample 1.3.0");

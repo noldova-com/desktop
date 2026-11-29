@@ -2534,6 +2534,30 @@ export declare class FolderCreation {
   public static createAsync(folder: string, mode?: number, create?: typeof mkdir): Promise<string | undefined>;
 
   /**
+   * Creates a new folder for the process's user only, `0o700` less the
+   * process's umask, named by the prefix and 6 random letters and digits, as
+   * Node.js's `mkdtemp` does; when `EPERM` is answered for the folder and it
+   * is there, as on a Windows Dev Drive, it is kept, without trying again.
+   *
+   * @param prefix The start of the folder's name.
+   * @param parent The folder to create it in, which must exist; the
+   * operating system's temporary folder by default.
+   * @param create Creates the folder, Node.js's `mkdir` by default.
+   * @returns A promise of the folder's path.
+   * @throws Error When the folder can't be created, the parent is missing, or
+   * `EPERM` is answered and no folder is there.
+   * @example
+   * ```ts
+   * import { FolderCreation } from "@noldova/desktop.runtime";
+   *
+   * export async function stageAsync(): Promise<string> {
+   *   return await FolderCreation.createTemporaryAsync("notes-export-");
+   * }
+   * ```
+   */
+  public static createTemporaryAsync(prefix: string, parent?: string, create?: typeof mkdir): Promise<string>;
+
+  /**
    * Creates the folder and every missing folder above it, waiting for each, as
    * {@link FolderCreation.createAsync} does.
    *

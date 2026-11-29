@@ -7,13 +7,13 @@
  */
 
 import { existsSync } from "node:fs";
-import fs, { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import fs, { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateCheckLock, UpdateCheckerUnknownException } from "@noldova/desktop.electron";
 import { UpdateProcess } from "@noldova/desktop.protocol";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { ErrorCode } from "../../src/models/error-code.js";
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
@@ -299,7 +299,7 @@ export class UpdateCheckLockTests {
   }
 
   private static async withFolderAsync(run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-check-lock-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-check-lock-");
     try {
       await run(folder);
     }

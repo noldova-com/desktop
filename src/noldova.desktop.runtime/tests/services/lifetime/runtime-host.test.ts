@@ -28,7 +28,7 @@ import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class RuntimeHostTests {
@@ -345,7 +345,7 @@ export class RuntimeHostTests {
   @TestMethod
   public removesItsOwnAppImageExtractionAndRecordWhenItStops(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
-      await using extraction = await TemporaryFolderFixture.createAsync();
+      await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
       const host = await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       await new AppImageCopyRecord(new UpdateProcess(process.pid, 0, 1, "runtime"), extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
@@ -359,7 +359,7 @@ export class RuntimeHostTests {
   @TestMethod
   public removesItsOwnAppImageExtractionAndRecordWhenItCannotStart(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
-      await using extraction = await TemporaryFolderFixture.createAsync();
+      await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
       const [holder] = await RuntimeHostTests.PRESENCE.stampAsync([[process.pid, "runtime launcher"]]);
       if (Object.isUndefined(holder))
         throw new Error("The process table does not list the test's process.");

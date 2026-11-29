@@ -9,20 +9,19 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateProcess } from "@noldova/desktop.protocol";
-import { AppImageCopyCleanup, AppImageCopyRecord, DataDirectory, ProcessPresence } from "@noldova/desktop.runtime";
+import { AppImageCopyCleanup, AppImageCopyRecord, DataDirectory, FolderCreation, ProcessPresence } from "@noldova/desktop.runtime";
 
 import { ArchiveSwitchFixture } from "../../fixtures/archive-switch.fixture.js";
 import { DescriptorFolderPatchFixture } from "../../fixtures/descriptor-folder-patch.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -40,7 +39,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async createsTheLogsFolderWhenThereIsNone(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const diagnostics = new TextOutputFixture();
 
@@ -52,12 +51,12 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async removesTheExtractionOfAHolderThatIsGoneFromTheTemporaryFolderOnlyAndKeepsTheRecordOfOneElsewhere(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    await using orphaned = await TemporaryFolderFixture.createAsync();
-    await using held = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+    await using orphaned = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+    await using held = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const nested = path.join(folder.path, "desktop-runtime-Ab3dE6");
-    const misnamed = await mkdtemp(path.join(tmpdir(), "copy-"));
+    const misnamed = await FolderCreation.createTemporaryAsync("copy-");
     try {
       await mkdir(nested);
       const gone = AppImageCopyCleanupTests.restarted(process.pid);
@@ -82,7 +81,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async endsTheRecordedMountProcessOfALauncherThatIsGoneOnlyWhenItsStartMatches(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const orphaned = path.join(directory.logsFolder, AppImageCopyCleanupTests.ORPHANED);
     const mounter = spawn(process.execPath, [ProgramFixture.file, ProgramFixture.FOREVER], { stdio: "ignore", windowsHide: true });
@@ -115,7 +114,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async endsTheMountProcessARecordDoesNotNameYetByItsOutputWhenTheLauncherIsGone(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const logs = directory.logsFolder;
     const mounter = spawn(process.execPath, [ProgramFixture.file, ProgramFixture.FOREVER], { stdio: "ignore", windowsHide: true });
@@ -151,7 +150,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async keepsARecordThatNamesNoMountProcessAndItsOutputUntilAStartCanListTheProcesses(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const record = path.join(directory.logsFolder, AppImageCopyCleanupTests.ORPHANED);
     const output = `${record}.mount`;
@@ -184,8 +183,8 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async removesItsOwnExtractionAndRecordWhileItsHolderStillRuns(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    await using extraction = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+    await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const file = path.join(folder.path, AppImageCopyCleanupTests.HELD);
     await new AppImageCopyRecord(await AppImageCopyCleanupTests.stampAsync(process.pid), extraction.path).writeAsync(file);
     const diagnostics = new TextOutputFixture();
@@ -199,8 +198,8 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async removesAnExtractionWithElectronsArchiveSupportOffAndThenBackAsItWas(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    await using extraction = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+    await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const file = path.join(folder.path, AppImageCopyCleanupTests.HELD);
     await new AppImageCopyRecord(await AppImageCopyCleanupTests.stampAsync(process.pid), extraction.path).writeAsync(file);
     using archiveSwitch = new ArchiveSwitchFixture(extraction.path);
@@ -212,7 +211,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async leavesItsOwnRecordThatStillNamesAMountProcessForTheNextStart(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const file = path.join(folder.path, AppImageCopyCleanupTests.HELD);
     await new AppImageCopyRecord(await AppImageCopyCleanupTests.stampAsync(process.pid), null, AppImageCopyCleanupTests.restarted(process.pid)).writeAsync(file);
     const diagnostics = new TextOutputFixture();
@@ -225,7 +224,7 @@ export class AppImageCopyCleanupTests {
 
   @TestMethod
   public async reportsItsOwnRecordItCannotReadWithoutFailing(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const file = path.join(folder.path, AppImageCopyCleanupTests.UNREADABLE);
     await mkdir(file);
     const diagnostics = new TextOutputFixture();
@@ -239,7 +238,7 @@ export class AppImageCopyCleanupTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async keepsAndReportsARecordWhoseOutputCannotBeResolved(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const record = path.join(directory.logsFolder, AppImageCopyCleanupTests.ORPHANED);
     const output = `${record}.mount`;
@@ -257,7 +256,7 @@ export class AppImageCopyCleanupTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async keepsAndReportsARecordWhoseOutputIsAJunctionToItself(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const record = path.join(directory.logsFolder, AppImageCopyCleanupTests.ORPHANED);
     const output = `${record}.mount`;

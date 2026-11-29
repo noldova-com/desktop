@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { MainProcessLogFixture } from "./fixtures/main-process-log.fixture.ts";
 
@@ -20,7 +20,7 @@ test.describe("the harness's reading of main-process failures from the main proc
   let file: string;
 
   test.beforeEach(async () => {
-    folder = await mkdtemp(path.join(os.tmpdir(), "desktop-main-process-log-"));
+    folder = await FolderCreation.createTemporaryAsync("desktop-main-process-log-");
     file = path.join(folder, "main.log");
   });
 

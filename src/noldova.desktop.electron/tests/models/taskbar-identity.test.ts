@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TaskbarIdentity } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class TaskbarIdentityTests {
@@ -62,7 +62,7 @@ export class TaskbarIdentityTests {
 
   @TestMethod
   public async givesALinkedCheckoutTheIdOfTheFolderItLinksTo(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "desktop-taskbar-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-taskbar-");
     try {
       const checkout = path.join(root, "checkout");
       const linked = path.join(root, "linked");

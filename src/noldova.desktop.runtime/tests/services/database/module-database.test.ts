@@ -16,7 +16,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataDirectory, Migration, MigrationException, ModuleDatabase, UnknownSchemaException } from "@noldova/desktop.runtime";
 
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class ModuleDatabaseTests {

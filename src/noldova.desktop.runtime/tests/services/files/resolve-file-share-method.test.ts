@@ -19,7 +19,7 @@ import { ClientClosures } from "../../../src/services/endpoint/client-closures.j
 import { FileGrantTable } from "../../../src/services/files/file-grant-table.js";
 import { FileIdentity } from "../../../src/services/files/file-identity.js";
 import { ResolveFileShareMethod } from "../../../src/services/files/resolve-file-share-method.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass

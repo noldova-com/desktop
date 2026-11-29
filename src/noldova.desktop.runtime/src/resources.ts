@@ -202,6 +202,11 @@ export class Resources {
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
   public static readonly folderMode: number = 0o777;
+  public static readonly temporaryNameLength: number = 6;
+  public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  public static readonly temporaryFolderFixturePrefix: string = "noldova-test-";
+  public static readonly temporaryFolderRemoveRetries: number = 20;
+  public static readonly temporaryFolderRemoveDelay: number = 25;
   public static readonly exclusiveWriteFlag: string = "wx";
   public static readonly temporarySuffix: string = ".tmp";
   public static readonly removalIntentSuffix: string = ".removing";

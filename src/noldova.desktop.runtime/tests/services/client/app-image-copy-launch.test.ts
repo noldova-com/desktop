@@ -26,7 +26,7 @@ import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 

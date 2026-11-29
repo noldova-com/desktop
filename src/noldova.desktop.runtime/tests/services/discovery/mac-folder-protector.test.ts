@@ -27,7 +27,7 @@ import { CommandOutcomeFixture } from "../../fixtures/command-outcome.fixture.js
 import { MacListingFixture } from "../../fixtures/mac-listing.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SystemCommandFixture } from "../../fixtures/system-command.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class MacFolderProtectorTests {

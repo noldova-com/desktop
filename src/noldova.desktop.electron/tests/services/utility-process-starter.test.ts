@@ -7,15 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetachedStartReply, DetachedStartRequest, RuntimeStarterEndedException, RuntimeStarterFailedException, UtilityProcessStarter } from "@noldova/desktop.electron";
-import type { IProcessStarter } from "@noldova/desktop.runtime";
+import { FolderCreation, type IProcessStarter } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
@@ -106,7 +105,7 @@ export class UtilityProcessStarterTests {
   @PlatformFixture.windowsOnly()
   @TestMethod
   public async keepsTheMainProcessesHandlesOutOfTheRuntimeOnWindows(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "nol-utility-"));
+    const root = await FolderCreation.createTemporaryAsync("nol-utility-");
     const mainProcess = ElectronMainFixture.start("utility-start-main.fixture.js", [root]);
     try {
       await mainProcess.ended;
@@ -129,7 +128,7 @@ export class UtilityProcessStarterTests {
   @PlatformFixture.windowsOnly()
   @TestMethod
   public async endsAStarterWhoseMainProcessEndedBeforeAcknowledgingOnWindows(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "nol-utility-"));
+    const root = await FolderCreation.createTemporaryAsync("nol-utility-");
     const mainProcess = ElectronMainFixture.start("utility-orphan-main.fixture.js", [root]);
     try {
       await mainProcess.ended;

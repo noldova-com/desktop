@@ -20,7 +20,7 @@ import { LineProcessStarterFixture } from "../../fixtures/line-process-starter.f
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProfileChangeFixture } from "../../fixtures/profile-change.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 

@@ -22,7 +22,7 @@ import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RuntimePartFixture } from "../../fixtures/runtime-part.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
 

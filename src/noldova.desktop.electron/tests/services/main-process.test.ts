@@ -7,8 +7,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -18,7 +17,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity, Event, Failure, FailureCode, PreShellData, Response, RuntimeHandover, ShellEvents, UpdateProcess, UpdateSaved } from "@noldova/desktop.protocol";
-import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
+import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -140,7 +139,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async recordsItsQuitAtTheEndOfTheLogOfTheMainProcessThatOwnsTheDataDirectory(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const owned = join(data, "owned");
       const unused = join(data, "unused");
@@ -697,7 +696,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async givesItsLauncherTheInstallationInTheDeviceFolderItIsGiven(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const environment = { SystemRoot: process.env["SystemRoot"] };
       const installations: Installation[] = [];
@@ -722,7 +721,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async opensNoWindowAndExitsWhileAnotherMainProcessInstallsAnUpdate(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       electron.dialog.answers.push(0);
@@ -753,7 +752,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async removesABarrierAnUpdateLeftBeforeItsHandoffLogsItAndOpensItsWindow(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const environment = { SystemRoot: process.env["SystemRoot"] };
@@ -777,7 +776,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async logsWhenItsLaunchBarriersFolderStopsBeingWatched(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const environment = { SystemRoot: process.env["SystemRoot"] };
@@ -814,7 +813,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsAndLogsWhenItCannotTellThePersonThatAnUpdateIsInstalling(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       electron.dialog.failure = new Error("No display");
@@ -857,7 +856,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsWhenItLosesTheRuntimeAfterAnotherMainProcessClosedTheInstallation(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const launcher = new FakeRuntimeLauncher();
@@ -886,7 +885,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async savesEveryWindowForAnUpdateAndQuitsWhenAnotherMainProcessClosesTheInstallation(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const launcher = new FakeRuntimeLauncher();
@@ -2105,7 +2104,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async writesAnErrorItsMainProcessDoesNotCatchToItsLogRedactedAndOffersTheLogFolderInItsOwnBox(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2135,7 +2134,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async stopsItsTrayHostMonitorWhenItQuitsAfterAMainProcessFailure(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2157,7 +2156,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async exitsAfterAMainProcessFailureOnlyOnceItsLogNoLongerHoldsItsFileOpen(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       using closes = new HeldCloseFixture(data);
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2211,7 +2210,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async startsItsLogOnceARuntimeOwnsTheDataDirectoryAndNeverInDataFromBeforeTheShell(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const owned = join(data, "owned");
       const refused = join(data, "refused");
@@ -2243,7 +2242,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsOrOpensTheLogFolderAsThePersonChoosesForAWindowWhosePageStops(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const quitting = new FakeElectron();
       quitting.dialog.answers.push(1);
@@ -2515,7 +2514,7 @@ export class MainProcessTests {
   }
 
   private static async withDataAsync(test: (data: string, launcher: FakeRuntimeLauncher, electron: FakeElectron, process: FakeMainProcessEnvironment) => Promise<void>): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const launcher = new FakeRuntimeLauncher();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);

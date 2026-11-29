@@ -7,8 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -16,6 +15,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DeviceFileStore } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DeviceFileStoreTests {
@@ -110,7 +110,7 @@ export class DeviceFileStoreTests {
   }
 
   private static async withFolderAsync(run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-device-files-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-device-files-");
     try {
       await run(folder);
     }

@@ -9,8 +9,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -18,7 +17,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents, UpdateReady } from "@noldova/desktop.protocol";
-import { DataDirectory, Installation, ProductInfo, RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, Installation, ProductInfo, RuntimeDiscovery } from "@noldova/desktop.runtime";
 import { type IIpcEvent, InstallerNotHeldException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -432,7 +431,7 @@ export class UpdateRestartTests {
     beforeRestartAsync: (mainProcess: FakeMainProcessEnvironment, installation: Installation) => Promise<unknown> = () => Promise.resolve(),
     start: (electron: FakeElectron, trusted: IIpcEvent) => unknown = (electron, trusted) => electron.ipcMain.invoke("desktop:updateAction", trusted, "Restart")): Promise<void> {
     await UpdateRestartTests.withReadyFileAsync(async record => {
-      const folder = await mkdtemp(join(tmpdir(), "desktop-restart-"));
+      const folder = await FolderCreation.createTemporaryAsync("desktop-restart-");
       try {
         const files = new FakeDeviceFiles();
         files.updateReady.kept = record;
@@ -481,7 +480,7 @@ export class UpdateRestartTests {
   }
 
   private static async withReadyFileAsync(run: (record: JsonObject) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-ready-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-ready-");
     try {
       const file = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(file, "Noldova Desktop Sample 999.0.0");

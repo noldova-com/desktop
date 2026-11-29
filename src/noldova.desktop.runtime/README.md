@@ -33,7 +33,7 @@ The context hands the part its database, settings, log, secrets, tools, permissi
 | Entry point | What it holds |
 |---|---|
 | `@noldova/desktop.runtime` | The interfaces a runtime part implements and uses, the models and enums they take and return, the exceptions the package throws, all extending `RuntimeException`, and the client side, such as `RuntimeClient` and `RuntimeLauncher`, that the main process and the command line use. |
-| `@noldova/desktop.runtime/testing` | `FakeRuntimePartContext` and the fakes of everything it hands a runtime part, from `FakeModuleDatabase` to `FakeAppShortcuts`, for a module's own tests, as [Testing a module](../../documents/MODULES.md#testing-a-module) says. |
+| `@noldova/desktop.runtime/testing` | `FakeRuntimePartContext` and the fakes of everything it hands a runtime part, from `FakeModuleDatabase` to `FakeAppShortcuts`, and `TemporaryFolderFixture`, a temporary folder of the test's own that it removes when disposed, for a module's own tests, as [Testing a module](../../documents/MODULES.md#testing-a-module) says. |
 
 The declaration file of each entry point, `api/index.d.ts` and `api/testing.d.ts`, documents every member with its contract and examples.
 

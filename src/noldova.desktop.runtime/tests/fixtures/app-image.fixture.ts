@@ -7,11 +7,11 @@
  */
 
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { AppImageProgramNotStartedException } from "../exceptions/app-image-program-not-started.exception.js";
 import { WaitFixture } from "./wait.fixture.js";
@@ -85,7 +85,7 @@ export class AppImageFixture implements AsyncDisposable {
   }
 
   public static async createAsync(): Promise<AppImageFixture> {
-    const fixture = new AppImageFixture(await mkdtemp(path.join(tmpdir(), "nol-app-image-")));
+    const fixture = new AppImageFixture(await FolderCreation.createTemporaryAsync("nol-app-image-"));
     await mkdir(path.join(fixture.folder, "payload"), { recursive: true });
     await mkdir(fixture.root, { recursive: true });
     await mkdir(fixture.temporary, { recursive: true });

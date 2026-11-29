@@ -6,8 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomInt } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import "@noldova/context.core";
 
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
@@ -24,6 +29,18 @@ export class FolderCreation {
     }
   }
 
+  public static async createTemporaryAsync(prefix: string, parent: string = tmpdir(), create: typeof mkdir = mkdir): Promise<string> {
+    const folder = path.join(parent, `${prefix}${FolderCreation.drawName()}`);
+    try {
+      await create(folder, { mode: Resources.privateFolderMode });
+    }
+    catch (error) {
+      if (!SystemErrorCode.is(error, Resources.deniedFolderCode) || !await FolderCreation.isFolderAsync(folder))
+        throw error;
+    }
+    return folder;
+  }
+
   public static create(folder: string, create: typeof mkdirSync = mkdirSync): string | undefined {
     try {
       return create(folder, { recursive: true, mode: Resources.folderMode });
@@ -33,6 +50,10 @@ export class FolderCreation {
         throw error;
       return undefined;
     }
+  }
+
+  private static drawName(): string {
+    return Array.from({ length: Resources.temporaryNameLength }, () => Resources.temporaryNameCharacters.charAt(randomInt(Resources.temporaryNameCharacters.length))).join(String.empty);
   }
 
   private static async isFolderAsync(folder: string): Promise<boolean> {

@@ -9,14 +9,13 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AppImageRestart } from "@noldova/desktop.electron";
-import { ChildProcessStarter, type IProcessStarter } from "@noldova/desktop.runtime";
+import { ChildProcessStarter, FolderCreation, type IProcessStarter } from "@noldova/desktop.runtime";
 
 import { LinuxLaunchFixture } from "../fixtures/linux-launch.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
@@ -56,7 +55,7 @@ export class AppImageRestartTests {
   @TestMethod
   public async restartsTheProgramOfADebianInstallOnLinuxOnly(): Promise<void> {
     using _launch = new LinuxLaunchFixture();
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-debian-restart-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-debian-restart-");
     try {
       const program = path.join(folder, "noldova-desktop");
       const calls: [string, readonly string[], NodeJS.ProcessEnv, string][] = [];
@@ -118,7 +117,7 @@ export class AppImageRestartTests {
   @TestMethod
   public async givesBashTheStartTimeFromTheProcessStatusAfterTheLastParenthesisOfTheName(): Promise<void> {
     using _launch = new LinuxLaunchFixture();
-    const folder = await mkdtemp(path.join(tmpdir(), "nol-restart-status-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-restart-status-");
     try {
       const calls: [string, readonly string[], NodeJS.ProcessEnv, string][] = [];
       const fields = ["S", ...Array.from({ length: 18 }, (_, i) => String(i + 4)), "98765", "2048"];
@@ -296,7 +295,7 @@ export class AppImageRestartTests {
   }
 
   private static async runInFolderAsync(action: (folder: string, image: string, marker: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "nol-restart-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-restart-");
     try {
       const image = path.join(folder, "Noldova Desktop Sample.AppImage");
       const marker = path.join(folder, "started");

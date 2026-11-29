@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateProcess } from "@noldova/desktop.protocol";
-import { RuntimeBuild, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
+import { FolderCreation, RuntimeBuild, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 import { UpdateBarrierWatch } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -290,7 +290,7 @@ export class UpdateBarrierWatchTests {
 
   @TestMethod
   public async checksOnceStartedAndReportsAndChecksEachChangeInTheFolderUntilItQuits(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "nol-barrier-watch-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     try {
       using watches = new FolderWatchFixture(folder);
       const watch = this.create(folder);
@@ -321,7 +321,7 @@ export class UpdateBarrierWatchTests {
 
   @TestMethod
   public async closesTheWatchWhenStopped(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "nol-barrier-watch-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     try {
       using watches = new FolderWatchFixture(folder);
       const watch = this.create(folder);
@@ -341,7 +341,7 @@ export class UpdateBarrierWatchTests {
 
   @TestMethod
   public async logsAFolderItCannotWatchAndChecksNothing(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "nol-barrier-watch-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     const missing = join(folder, "missing");
     try {
       const watch = this.create(missing);
@@ -362,7 +362,7 @@ export class UpdateBarrierWatchTests {
 
   @TestMethod
   public async logsAndClosesAWatchThatFails(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "nol-barrier-watch-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-barrier-watch-");
     try {
       using watches = new FolderWatchFixture(folder);
       const watch = this.create(folder);

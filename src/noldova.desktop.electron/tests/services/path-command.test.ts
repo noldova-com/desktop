@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PathCommand, PathCommandException, PathCommandOutcome } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { PathCommandFilesFixture } from "../fixtures/path-command-files.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
@@ -188,7 +188,7 @@ export class PathCommandTests {
   }
 
   private static async runInFolderAsync(action: (folder: string, target: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-path-command-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-path-command-");
     try {
       const target = path.join(folder, "Noldova Desktop Sample.app", "Contents", "Resources", "bin", "noldova-desktop");
       await mkdir(path.dirname(target), { recursive: true });

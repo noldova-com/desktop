@@ -17,7 +17,7 @@ import { DataDirectory, DiscoveryPublisher, DiscoveryReader, DiscoveryUnreadable
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FolderProtectorFixture } from "../../fixtures/folder-protector.fixture.js";
 import { HeldReadFixture } from "../../fixtures/held-read.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class DiscoveryReaderTests {

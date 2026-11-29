@@ -21,7 +21,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { ForegroundProcessGroupReader } from "../../../src/services/process/foreground-process-group.reader.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 class AnsweringCommand extends SystemCommand {
   private readonly answer: () => Promise<string>;

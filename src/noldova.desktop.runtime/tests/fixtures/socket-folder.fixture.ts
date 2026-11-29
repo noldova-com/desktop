@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path from "node:path";
+
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 export class SocketFolderFixture implements AsyncDisposable {
   private static readonly POSIX_ROOT: string = "/tmp";
@@ -21,7 +22,7 @@ export class SocketFolderFixture implements AsyncDisposable {
 
   public static async createAsync(prefix: string): Promise<SocketFolderFixture> {
     const root = process.platform === "win32" ? tmpdir() : SocketFolderFixture.POSIX_ROOT;
-    return new SocketFolderFixture(await mkdtemp(path.join(root, prefix)));
+    return new SocketFolderFixture(await FolderCreation.createTemporaryAsync(prefix, root));
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

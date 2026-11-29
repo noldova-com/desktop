@@ -20,7 +20,7 @@ import { FolderWatchFixture } from "../../fixtures/folder-watch.fixture.js";
 import { PausedReadFixture } from "../../fixtures/paused-read.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { UnreadableFileFixture } from "../../fixtures/unreadable-file.fixture.js";
 import { UnreadableReadFixture } from "../../fixtures/unreadable-read.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";

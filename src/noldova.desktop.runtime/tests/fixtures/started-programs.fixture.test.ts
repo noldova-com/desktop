@@ -17,7 +17,7 @@ import { ErrorCodeFixture } from "./error-code.fixture.js";
 import { PlatformFixture } from "./platform.fixture.js";
 import { ProgramFixture } from "./program.fixture.js";
 import { StartedProgramsFixture } from "./started-programs.fixture.js";
-import { TemporaryFolderFixture } from "./temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class StartedProgramsFixtureTests {

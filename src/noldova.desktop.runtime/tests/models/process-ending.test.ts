@@ -14,7 +14,7 @@ import { ProcessTableFixture } from "../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../fixtures/simulated-processes.fixture.js";
-import { TemporaryFolderFixture } from "../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { WindowsProcessApiFixture } from "../fixtures/windows-process-api.fixture.js";
 
 @TestClass

@@ -9,7 +9,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { TemporaryFolderFixture } from "./temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
 export class AddonModuleFixture implements AsyncDisposable {
   public static readonly TARGET: string = "fixture-x64";

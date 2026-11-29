@@ -8,13 +8,13 @@
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { DataDirectory, OwnershipLock } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, OwnershipLock } from "@noldova/desktop.runtime";
 
 import { ChildRunFixture } from "./fixtures/child-run.fixture.ts";
 import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
@@ -71,7 +71,7 @@ test.describe("the harness's teardown", () => {
   };
 
   test("finds no runtime to stop in a directory whose ownership file is not a database, and fails on any other error reading it", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     try {
       const corrupt = path.join(folder, "corrupt");
       const unreadable = path.join(folder, "unreadable");
@@ -91,7 +91,7 @@ test.describe("the harness's teardown", () => {
   });
 
   test("waits until every process has left the process list, however long it runs", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const holder = await startHolderAsync(folder, path.join(folder, "holder"));
     let awaited: readonly number[] = [];
     let isSettled = false;
@@ -116,7 +116,7 @@ test.describe("the harness's teardown", () => {
   });
 
   test("gives up at its limit and names each process that still runs", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const holder = await startHolderAsync(folder, path.join(folder, "holder"));
     try {
       const running = await ProcessListFixture.waitForExitAsync([holder.pid ?? 0], 500);
@@ -293,7 +293,7 @@ test.describe("the harness's teardown", () => {
     await mkdir(temporary, { recursive: true });
     const base = TestRoots.baseFor(temporary);
     const started = (await ProcessStartTimes.readAsync([])).own;
-    const endedFolder = await mkdtemp(path.join(base, "ui-run-"));
+    const endedFolder = await FolderCreation.createTemporaryAsync("ui-run-", base);
     try {
       await WholeFile.writeAsync(path.join(endedFolder, TestRoots.MARKER), new UiRun(process.pid, started + 1000).id);
 
@@ -314,7 +314,7 @@ test.describe("the harness's teardown", () => {
 
   test("a test folder without a run marker, such as another harness's, only makes the run's teardown warn, and is left alone", async ({}, testInfo) => {
     test.setTimeout(childRunTestLimit);
-    const unmarked = await mkdtemp(path.join(os.tmpdir(), "desktop-ui-w00-"));
+    const unmarked = await FolderCreation.createTemporaryAsync("desktop-ui-w00-");
     try {
       const run = await ChildRunFixture.startAsync(testInfo.outputPath("child-run"), "unmarked", "it ends at once");
       const code = await run.endAsync(childRunLimit);
@@ -331,7 +331,7 @@ test.describe("the harness's teardown", () => {
 
   test("a folder that a worker began to create but never marked only makes the run's teardown warn, and is left alone", async ({}, testInfo) => {
     test.setTimeout(childRunTestLimit);
-    const staging = await mkdtemp(path.join(os.tmpdir(), "desktop-ui-new-"));
+    const staging = await FolderCreation.createTemporaryAsync("desktop-ui-new-");
     try {
       const run = await ChildRunFixture.startAsync(testInfo.outputPath("child-run"), "staging", "it ends at once");
       const code = await run.endAsync(childRunLimit);
@@ -348,7 +348,7 @@ test.describe("the harness's teardown", () => {
 
   test("the cleanup of ended runs stops the processes of a run whose runner's id now has another start time, sets apart those of other checkouts' runs, "
     + "and leaves a run whose runner still runs alone", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const records = new RunRecords(path.join(folder, "results"));
     const started = (await ProcessStartTimes.readAsync([])).own;
     const ended = { run: new UiRun(process.pid, started + 1000), root: path.join(folder, "ended") };
@@ -393,7 +393,7 @@ test.describe("the harness's teardown", () => {
 
   test("the cleanup of ended runs removes a folder that a worker of an ended run began to create and marked, also in that run's temporary folder, which it then removes, "
     + "leaves a live run's alone, and the deletion of folders an earlier cleanup renamed is tried again", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const started = (await ProcessStartTimes.readAsync([])).own;
     const endedRun = new UiRun(process.pid, started + 1000);
     const liveRun = new UiRun(process.pid, started);
@@ -428,7 +428,7 @@ test.describe("the harness's teardown", () => {
   });
 
   test("an ended run's temporary folder that still holds a test folder, or a folder a worker began to create, is kept, and one that is gone is no failure", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const withRoot = path.join(folder, "ui-run-root01");
     const withStaging = path.join(folder, "ui-run-new001");
     const emptied = path.join(folder, "ui-run-empty1");
@@ -561,7 +561,7 @@ test.describe("the harness's teardown", () => {
   });
 
   test("the cleanup of a run's records goes on past an entry it cannot clean up, then fails naming each failure and each process it killed, and keeps the records", async () => {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-teardown-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-teardown-");
     const root = path.join(folder, "root");
     const dataDirectory = path.join(root, "data");
     await mkdir(dataDirectory, { recursive: true });
