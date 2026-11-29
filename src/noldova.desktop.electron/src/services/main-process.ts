@@ -326,6 +326,7 @@ export class MainProcess {
     });
     recovery.attach(log, () => application.services.shellOpener.openLogFolderAsync(), () => {
       try {
+        application.phase.isExiting = true;
         application.release();
       }
       finally {
@@ -570,7 +571,7 @@ export class MainProcess {
   }
 
   private followTrayIcon(isShown: boolean): void {
-    if (!isShown && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
+    if (!isShown && !this.phase.isExiting && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
       this.open();
   }
 
