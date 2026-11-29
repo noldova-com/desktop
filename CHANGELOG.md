@@ -4,6 +4,22 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.20
+
+Modules and apps must act on two points:
+- `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.45 or later, below 0.1.0.
+- A class of a module's or app's own that implements `IWindowPartContext`, such as a recording test fake, adds `productName`, or it no longer compiles; a module that uses `FakeWindowPartContext` needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part learns the name of the app it runs in from its context's `productName`, the name the window starts with, so a module that shows or sends the app's name, such as in a token's description, names no app itself; `FakeWindowPartContext` stands in for it as a property a test answers.
+- Once the main process is released, for a crash recovery, an exit or a quit, no window opens before it exits: not when the tray icon goes, not from a second instance, the macOS Dock or a late start, and a quit or update restart already in flight goes on without asking.
+- F10 and a lone Alt leave alone a key a field handled or one typed during composition, and a module action's tooltip names its key while the action can run.
+- A search source withdrawn while search is open has its calls aborted, loses its results and is asked no more; a source's failure is logged to the window's log under its module, and a saved layout the window can't read is logged there with the reason, without the layout's names.
+- The packages make their temporary folders through `FolderCreation`, which keeps a folder a Windows Dev Drive answered `EPERM` for; `@noldova/desktop.runtime` gains `FolderCreation.createTemporaryAsync`, and its testing entry `TemporaryFolderFixture`.
+- A test change with no effect on the packages: the child program host's tests make their temporary folders the same way.
+- The ui-components packages are pinned to 0.0.45.
+
 ## 0.0.19
 
 Modules and apps must act on one point:
