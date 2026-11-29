@@ -452,6 +452,13 @@ A spec reads such an element through the same fixture instead: `DomFixture.one(r
 Code that runs in the page, inside a Playwright `evaluate`, can't reach the fixture, so it reads with the typed generic, `document.querySelector<HTMLElement>(…)`, and throws an error that names the selector when the result is `null`.
 It reads one line at a time: it refuses an assertion that a line break splits from its expression, a line that starts with `as HTMLElement` or a code line that ends in `as`, but a read that a line break splits after its `=` passes, as does an untyped `nativeElement` passed to a typed parameter.
 
+### Window dates
+
+Desktop's own window writes every date and time it shows, in About, the Modules list, the notifications popover and the toasts, through `TimeFormatService`, so each follows `desktop.timeFormat` and `desktop.dateTimeFormat` as they change, as a module's do ([MODULES.md](documents/MODULES.md#settings-and-their-scopes)).
+The Window dates check, `scripts/checks/window-date-check.ts`, reads the script files and the `.html` templates under `src/noldova.desktop.window/src/`, but not the `.d.ts` declarations or the styles, naming the file and line of each line it refuses.
+In a script it refuses `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, Angular's `formatDate` and `DatePipe`, and in a template the `date` pipe, such as `{{ at | date: "short" }}`.
+It reads one line at a time and can't tell a date from a number: a type such as `Intl.DateTimeFormatOptions` passes, and `toLocaleString` on a number fails too, since a number takes `Intl.NumberFormat`.
+
 ## License
 
 Noldova Desktop is licensed under the [MIT License](LICENSE).

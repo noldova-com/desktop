@@ -82,8 +82,6 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
   public static readonly contextMenuEvent: "contextmenu" = "contextmenu";
-  public static readonly timeFormat: Readonly<Intl.DateTimeFormatOptions> = { hour: "numeric", minute: "2-digit" };
-  public static readonly dayAndTimeFormat: Readonly<Intl.DateTimeFormatOptions> = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
   public static readonly languageNamesFormat: Readonly<Intl.DisplayNamesOptions> = { type: "language", languageDisplay: "standard" };
   public static readonly maximumProgress: number = 100;
   public static readonly idListSeparator: string = " ";
@@ -1013,7 +1011,6 @@ export class Resources {
   public static readonly programExited: string = "Exited, its processes still run";
   public static readonly pathSeparators: RegExp = /[\\/]/u;
   public static readonly minuteDuration: number = 60_000;
-  public static readonly programStartFormat: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
   public static readonly moduleSelector: string = "[data-module]";
   public static readonly moduleData: string = "module";
   public static readonly bridgeName: string = "desktop";

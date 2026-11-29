@@ -18,6 +18,7 @@ import type { IProductAbout } from "../../interfaces/i-product-about.js";
 import { BuildTokens } from "../../models/build-tokens.js";
 import type { UpdateState } from "../../models/update-state.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
+import { TimeFormatService } from "../../services/time-format.service.js";
 import { UpdateService } from "../../services/update.service.js";
 import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
@@ -35,8 +36,7 @@ import { Resources } from "../../../resources.js";
 })
 export class AboutComponent {
   private readonly updates: UpdateService = inject(UpdateService);
-  private readonly time: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.timeFormat);
-  private readonly dayAndTime: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.dayAndTimeFormat);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly statusElement: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("statusLine");
   private readonly document: Document = inject(DOCUMENT);
   private readonly appearance: AppearanceService = inject(AppearanceService);
@@ -120,7 +120,7 @@ export class AboutComponent {
   }
 
   private formatChecked(checkedAt: number): string {
-    return new Date(checkedAt).toDateString() === new Date().toDateString() ? this.time.format(checkedAt) : this.dayAndTime.format(checkedAt);
+    return new Date(checkedAt).toDateString() === new Date().toDateString() ? this.times.time(checkedAt) : this.times.shortDateTime(checkedAt);
   }
 
   private keepFocus(): void {

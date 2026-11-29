@@ -25,7 +25,7 @@ export class ProgramRow {
     this.details = details;
   }
 
-  public static from(status: ProgramStatus, now: number, time: Intl.DateTimeFormat): ProgramRow {
+  public static from(status: ProgramStatus, now: number, formatStarted: (at: number) => string): ProgramRow {
     const name = status.program.split(Resources.pathSeparators).filter(t => t.length > 0).at(-1) ?? status.program;
     const minutes = Math.max(0, Math.floor((now - status.started.getTime()) / Resources.minuteDuration));
     return new ProgramRow(
@@ -33,6 +33,6 @@ export class ProgramRow {
       name,
       status.program,
       status.hasExited ? Resources.programExited : Resources.formatRunningFor(minutes),
-      Resources.formatProgramDetails(status.program, status.processId, time.format(status.started)));
+      Resources.formatProgramDetails(status.program, status.processId, formatStarted(status.started.getTime())));
   }
 }

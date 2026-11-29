@@ -450,6 +450,10 @@ export class Resources {
   public static readonly webViewNamesRefusedMethodsOwner: string = "the protocol's refused methods";
   public static readonly webViewNamesRefusedDomainsOwner: string = "the protocol's refused domains";
   public static readonly nativeElementAssertionCheckTitle: string = "nativeElement assertions";
+  public static readonly windowDateCheckTitle: string = "Window dates";
+  public static readonly windowDateFolderPrefix: string = "src/noldova.desktop.window/src/";
+  public static readonly windowDateFormatters: readonly RegExp[] = [/\bIntl\.DateTimeFormat\b/, /\.toLocale(?:Date|Time)?String\s*\(/, /\bformatDate\s*\(/, /\bDatePipe\b/];
+  public static readonly windowDateTemplateFormatters: readonly RegExp[] = [/\|\s*date\b/];
   public static readonly nativeElementCall: string = String.raw`\((?:[^()]|\([^()]*\))*\)`;
   public static readonly nativeElementStep: string = String.raw`(?:\s*(?:\??\.[\w$]+|${Resources.nativeElementCall}|\[[^\]]*\]))`;
   public static readonly nativeElementChain: string = String.raw`[\w$]+${Resources.nativeElementStep}*?\.nativeElement`;
@@ -1098,6 +1102,14 @@ export class Resources {
 
   public static formatNativeElementChecked(count: number): string {
     return `Read ${count} test files under ${Resources.sourceFolderPrefix} for an unchecked nativeElement or query read.${Resources.lineEnd}`;
+  }
+
+  public static formatWindowDateFinding(file: string, line: number): string {
+    return `${file}:${line} formats a date with Intl.DateTimeFormat, toLocale*String, formatDate, DatePipe or the date pipe; write it with TimeFormatService instead, so it follows the time and date format settings, as README.md, Window dates, says.${Resources.lineEnd}`;
+  }
+
+  public static formatWindowDateChecked(count: number): string {
+    return `Read ${count} script and template files under ${Resources.windowDateFolderPrefix} for a date formatted without TimeFormatService.${Resources.lineEnd}`;
   }
 
   public static formatWindowImportFinding(location: string, specifier: string): string {

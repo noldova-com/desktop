@@ -44,6 +44,7 @@ import { UpdateTestRunCheck } from "./checks/update-test-run-check.ts";
 import { VersionFileCaseCheck } from "./checks/version-file-case-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
 import { WebViewNamesCheck } from "./checks/web-view-names-check.ts";
+import { WindowDateCheck } from "./checks/window-date-check.ts";
 import { WindowImportCheck } from "./checks/window-import-check.ts";
 import { WindowNodeLoadCheck } from "./checks/window-node-load-check.ts";
 import { ModuleCatalog } from "../src/noldova.desktop.build/src/services/modules/module-catalog.ts";
@@ -228,6 +229,7 @@ export class Test {
       new CommentCheck(this.root, files),
       new TestWaitCheck(this.root, files),
       new NativeElementAssertionCheck(this.root, files),
+      new WindowDateCheck(this.root, files),
       new FieldOrderCheck(this.root, files),
       new BucketNameCheck(files, syntax),
       new InterfaceNameCheck(files, syntax),
