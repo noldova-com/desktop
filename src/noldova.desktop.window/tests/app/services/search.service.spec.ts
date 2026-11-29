@@ -75,11 +75,12 @@ describe("SearchService", () => {
   it("drops a source withdrawn while the session is open: aborts its call, shows none of its results and asks it no more", async () => {
     const asked: string[] = [];
     const signals: AbortSignal[] = [];
-    const late = Promise.withResolvers<SearchAnswer>();
+    let answerLate: (answer: SearchAnswer) => void = () => undefined;
+    const late = new Promise<SearchAnswer>(resolve => answerLate = resolve);
     const chats = new SearchSourceContribution("chat.chats", "chats", "chats", "chats", null, "search", () => Promise.resolve([]), (query, signal) => {
       asked.push(query);
       signals.push(signal);
-      return late.promise;
+      return late;
     });
     const notes = source("notes.notes", "notes", () => Promise.resolve(new SearchAnswer([])));
     modules.set([chats, notes]);
@@ -90,7 +91,7 @@ describe("SearchService", () => {
     modules.set([notes]);
     TestBed.tick();
     const aborted = signals.map(t => t.aborted);
-    late.resolve(new SearchAnswer([new SearchResult("c1", "plan", String.empty, () => Promise.resolve())]));
+    answerLate(new SearchAnswer([new SearchResult("c1", "plan", String.empty, () => Promise.resolve())]));
     await Promise.resolve();
     session.search("plans");
     await vi.waitFor(() => expect(session.isSearching()).toBe(false));
