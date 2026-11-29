@@ -37,6 +37,7 @@ import { TabReveal } from "../models/layout/tab-reveal.js";
 import { ViewRegistry } from "../models/layout/view-registry.js";
 import type { ViewTab } from "../models/layout/view-tab.js";
 import { LayoutStoreService } from "./layout-store.service.js";
+import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutReader } from "./layout.reader.js";
 import { SettingsService } from "./settings.service.js";
 import { StartupService } from "./startup.service.js";
@@ -46,6 +47,7 @@ import { TabLabelService } from "./tab-label.service.js";
 export class LayoutService {
   private readonly store: ILayoutStore = inject(LayoutStoreService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly startup: StartupService = inject(StartupService);
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly labels: TabLabelService = inject(TabLabelService);
@@ -382,6 +384,7 @@ export class LayoutService {
     catch (error) {
       if (!(error instanceof JsonException))
         throw error;
+      this.bridge.logError(null, Resources.formatLayoutDropped(error.message.slice(error.path.length + Resources.jsonPathSeparator.length)));
       return null;
     }
   }

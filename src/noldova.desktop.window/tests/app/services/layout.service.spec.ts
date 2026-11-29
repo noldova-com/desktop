@@ -864,6 +864,21 @@ describe("LayoutService", () => {
     expect(service.layout().toJson()).toEqual(Layout.createDefault(registry).toJson());
   });
 
+  it("logs why it dropped an unreadable layout to the window's log, without the layout's names or titles", async () => {
+    await store.writeAsync({ ...prepared().toJson(), version: 99 });
+    await service.loadAsync();
+    await store.writeAsync({ ...prepared().toJson(), titles: { [LayoutFixture.plan.key]: 3 } });
+    await service.loadAsync();
+    await store.writeAsync(prepared().toJson());
+    await service.loadAsync();
+
+    expect(bridge.errorsLogged).toEqual([
+      [null, `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Layout format version 99 is not supported; this build reads version ${prepared().toJson()["version"]}.`],
+      [null, "The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Expected a string."]
+    ]);
+    expect(bridge.errorsLogged.some(([, text]) => text.includes(LayoutFixture.plan.key))).toBe(false);
+  });
+
   it("writes only a layout that changed since it was loaded or last saved", async () => {
     await loadAsync(prepared());
     const write = vi.spyOn(store, "writeAsync");
