@@ -1520,6 +1520,24 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public get agentControl(): Signal<AgentControlState | null>;
 
   /**
+   * Stands in for {@link IWindowPartContext.productName}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerProductName(fake: FakeWindowPartContext): void {
+   *   fake.answer("productName", "Example Product");
+   * }
+   * ```
+   */
+  public get productName(): string;
+
+  /**
    * Stands in for {@link IWindowPartContext.openBelowWindowRowAsync}. Records
    * each call, which {@link Fake.callsOf} reads, and returns what the answer
    * that {@link Fake.answer} gives returns; while unanswered, the promise it

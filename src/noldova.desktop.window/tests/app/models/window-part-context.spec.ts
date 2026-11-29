@@ -30,6 +30,7 @@ import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { MenuRowContribution } from "../../../src/app/models/menu-row-contribution";
 import { PlaceholderContribution } from "../../../src/app/models/placeholder-contribution";
+import { ProductName } from "../../../src/app/models/product-name";
 import { SearchAnswer } from "../../../src/app/models/search-answer";
 import { SearchSourceContribution } from "../../../src/app/models/search-source-contribution";
 import { SettingsPageContribution } from "../../../src/app/models/settings-page-contribution";
@@ -175,6 +176,17 @@ describe("WindowPartContext", () => {
     expect(() => context.onSettingChanged("clock.speed", () => undefined)).toThrowError(WindowPartAccessException);
     await expect(context.writeSettingAsync("tasks.size", 1)).rejects.toThrowError(WindowPartAccessException);
     await expect(context.resetSettingAsync("desktop.mode")).rejects.toThrowError(WindowPartAccessException);
+  });
+
+  it("names the app by the name it started the window with", () => {
+    const started = ProductName.current;
+    ProductName.use("Example Product");
+    try {
+      expect(new WindowPartContext(new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused"))), host).productName).toBe("Example Product");
+    }
+    finally {
+      ProductName.use(started);
+    }
   });
 
   it("reaches its optional dependencies' names and hears them turn on or off, each listener apart, until stopped or withdrawn", () => {

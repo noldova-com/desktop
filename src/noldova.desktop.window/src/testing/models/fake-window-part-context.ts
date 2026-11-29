@@ -105,6 +105,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
     return this.propertyOf("agentControl", this.answers.agentControl);
   }
 
+  public get productName(): string {
+    return this.propertyOf("productName", this.answers.productName);
+  }
+
   public openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null> {
     return this.answerOfAsync("openBelowWindowRowAsync", [load], this.answers.openBelowWindowRowAsync, t => t<T>(load));
   }

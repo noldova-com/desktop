@@ -97,6 +97,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   isDependencyActive: FakeMember.answered(t => t.isDependencyActive("git")),
   onDependencyChanged: FakeMember.listened(t => t.onDependencyChanged(() => undefined)),
   agentControl: FakeMember.property(t => t.agentControl),
+  productName: FakeMember.property(t => t.productName),
   openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };
 

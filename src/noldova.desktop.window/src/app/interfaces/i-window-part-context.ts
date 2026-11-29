@@ -51,6 +51,7 @@ export interface IWindowPartContext {
   readonly secrets: IWindowSecrets;
   readonly timeFormats: TimeFormatService;
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly productName: string;
 
   registerView(view: ViewContribution): void;
   registerDocument(document: DocumentContribution): void;
