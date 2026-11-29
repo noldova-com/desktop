@@ -18,7 +18,7 @@ import { DiagnosticRedactor, LogFile, LogFileClosedException } from "@noldova/de
 import { ClosePatchFixture } from "../../fixtures/close-patch.fixture.js";
 import { ShortWriteFixture } from "../../fixtures/short-write.fixture.js";
 import { SlowWriteFixture } from "../../fixtures/slow-write.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class LogFileTests {

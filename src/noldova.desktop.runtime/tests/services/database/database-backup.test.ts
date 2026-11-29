@@ -18,7 +18,7 @@ import { BackupGuard, BackupVerificationException, DatabaseBackup } from "@noldo
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass

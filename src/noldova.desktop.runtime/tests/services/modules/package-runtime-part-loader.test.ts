@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleLoadException, PackageRuntimePartLoader } from "@noldova/desktop.runtime";
 
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class PackageRuntimePartLoaderTests {

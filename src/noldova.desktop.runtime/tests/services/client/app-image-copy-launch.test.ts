@@ -26,7 +26,7 @@ import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WindowsProcessApiFixture } from "../../fixtures/windows-process-api.fixture.js";
 
@@ -209,7 +209,7 @@ export class AppImageCopyLaunchTests {
     const [extraction = String.empty] = await readdir(temporary.path);
     const root = path.join(temporary.path, extraction, "squashfs-root");
     Assert.areEqual(runtime.pid, processId);
-    Assert.isTrue(/^desktop-runtime-[A-Za-z0-9]{6}$/.test(extraction), extraction);
+    Assert.isTrue(/^desktop-runtime-[0-9a-f]{12}$/.test(extraction), extraction);
     Assert.areEqual(`${root}/noldova-desktop|entry.js|${root}/resources/app.asar`, started.map(t => t.join("|")).join(","));
     Assert.areEqual(root, environments[0]?.["APPDIR"]);
     Assert.areEqual(`${runtime.pid} runtime|${path.join(temporary.path, extraction)}`, `${copy?.holder.processId} ${copy?.holder.role}|${copy?.extraction}`);

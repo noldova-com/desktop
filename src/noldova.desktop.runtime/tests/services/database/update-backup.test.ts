@@ -17,7 +17,7 @@ import { BackupVerificationException, DataDirectory, UpdateBackup } from "@noldo
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass

@@ -63,7 +63,7 @@ import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fi
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
 

@@ -15,7 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ProcessTableRowUnreadableException } from "../../../src/exceptions/process-table-row-unreadable.exception.js";
 import { LinuxProcessStart } from "../../../src/services/process/linux-process-start.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class LinuxProcessStartTests {

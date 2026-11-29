@@ -23,7 +23,7 @@ import { PosixPeerProcessApi } from "../../../src/services/process/posix-peer-pr
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class PosixPeerProcessApiTests {

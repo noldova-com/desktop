@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IPermissionsContext, IRuntimeFiles,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -2209,4 +2209,62 @@ export declare class FakeAppShortcuts extends Fake<IAppShortcuts> implements IAp
    * ```
    */
   public raiseChanged(): void;
+}
+
+/**
+ * A new folder for a test, for the process's user only, that it removes when
+ * disposed, with `await using`: made by
+ * {@link FolderCreation.createTemporaryAsync}, so a Windows Dev Drive's `EPERM`
+ * for a folder it made doesn't fail the test.
+ *
+ * @example
+ * ```ts
+ * import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+ *
+ * export async function withFolderAsync(use: (folder: string) => Promise<void>): Promise<void> {
+ *   await using folder = await TemporaryFolderFixture.createAsync("notes-");
+ *   await use(folder.path);
+ * }
+ * ```
+ */
+export declare class TemporaryFolderFixture implements AsyncDisposable {
+  /**
+   * The folder's path.
+   */
+  public readonly path: string;
+
+  private constructor(folder: string);
+
+  /**
+   * Creates a new folder in the operating system's temporary folder.
+   *
+   * @param prefix The start of the folder's name, `noldova-test-` by default.
+   * @returns A promise of the fixture holding the folder.
+   * @throws Error When the folder can't be created.
+   * @example
+   * ```ts
+   * import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function folderAsync(): Promise<TemporaryFolderFixture> {
+   *   return await TemporaryFolderFixture.createAsync();
+   * }
+   * ```
+   */
+  public static createAsync(prefix?: string): Promise<TemporaryFolderFixture>;
+
+  /**
+   * Removes the folder and everything in it, trying again while a file in it
+   * is still held, as on Windows.
+   *
+   * @returns A promise that settles once the folder is gone.
+   * @example
+   * ```ts
+   * import type { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function removeAsync(folder: TemporaryFolderFixture): Promise<void> {
+   *   await folder[Symbol.asyncDispose]();
+   * }
+   * ```
+   */
+  public [Symbol.asyncDispose](): Promise<void>;
 }

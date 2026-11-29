@@ -60,7 +60,7 @@ import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";

@@ -28,7 +28,7 @@ import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class RuntimeHostTests {

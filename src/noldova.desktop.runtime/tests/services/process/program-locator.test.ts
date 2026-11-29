@@ -27,7 +27,7 @@ import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixt
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { StatsFixture } from "../../fixtures/stats.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 type SkippedVariant = "a link to nothing" | "a link loop" | "a folder" | "a refused file that is not a link" | "a refused link that lstat cannot read" | "a refused link";
 type ReadStats = (file: string) => Promise<Stats>;

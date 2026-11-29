@@ -18,7 +18,7 @@ import { ChildProcessStarter, LaunchStartFailedException } from "@noldova/deskto
 
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { PosixProcessApiFixture } from "../../fixtures/posix-process-api.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass

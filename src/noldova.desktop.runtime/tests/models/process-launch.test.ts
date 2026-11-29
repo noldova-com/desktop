@@ -17,7 +17,7 @@ import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { ProcessSupervisorFixture } from "../fixtures/process-supervisor.fixture.js";
 import { ProgramFixture } from "../fixtures/program.fixture.js";
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
-import { TemporaryFolderFixture } from "../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { WindowsProcessApiFixture } from "../fixtures/windows-process-api.fixture.js";
 
 @TestClass

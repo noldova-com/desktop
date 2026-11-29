@@ -19,7 +19,7 @@ import { Installation, ProcessPresence, UpdateBarrier, UpdateBarrierState, Updat
 
 import { SystemErrorCode } from "../../../src/models/system-error-code.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class InstallationTests {

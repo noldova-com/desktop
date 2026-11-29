@@ -15,7 +15,7 @@ import { ShellDatabase } from "../../../src/services/database/shell-database.js"
 import { ShellMigrations } from "../../../src/services/database/shell-migrations.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { SecretTable } from "../../../src/services/secrets/secret-table.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class SecretTableTests {

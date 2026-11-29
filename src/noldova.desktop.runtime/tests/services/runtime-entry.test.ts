@@ -18,7 +18,7 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass

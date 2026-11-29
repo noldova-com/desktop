@@ -15,7 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataDirectory, DataDirectoryOwnedException, OwnershipLock, OwnershipReleasedException } from "@noldova/desktop.runtime";
 
 import { OwnerProcessFixture } from "../../fixtures/owner-process.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class OwnershipLockTests {

@@ -25,7 +25,7 @@ import { LinuxProcessFolderFixture } from "../../fixtures/linux-process-folder.f
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TestStepFixture } from "../../fixtures/test-step.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class MainProcessCheckTests {

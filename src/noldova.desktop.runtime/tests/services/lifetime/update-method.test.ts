@@ -13,7 +13,7 @@ import { FailureCode, Request, ShellEvents, ShellMethods, UpdateReady, UpdateReq
 import { RuntimeBuild, ServerSettings } from "@noldova/desktop.runtime";
 
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 
 @TestClass

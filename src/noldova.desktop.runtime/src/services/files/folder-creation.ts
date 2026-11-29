@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomBytes } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
@@ -22,6 +25,18 @@ export class FolderCreation {
         throw error;
       return undefined;
     }
+  }
+
+  public static async createTemporaryAsync(prefix: string, parent: string = tmpdir(), create: typeof mkdir = mkdir): Promise<string> {
+    const folder = path.join(parent, `${prefix}${randomBytes(Resources.temporaryNameBytes).toString(Resources.temporaryNameEncoding)}`);
+    try {
+      await create(folder, { mode: Resources.privateFolderMode });
+    }
+    catch (error) {
+      if (!SystemErrorCode.is(error, Resources.deniedFolderCode) || !await FolderCreation.isFolderAsync(folder))
+        throw error;
+    }
+    return folder;
   }
 
   public static create(folder: string, create: typeof mkdirSync = mkdirSync): string | undefined {
