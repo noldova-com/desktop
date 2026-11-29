@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,7 +16,7 @@ import "@noldova/context.core";
 import type { MenuItemConstructorOptions } from "electron";
 
 import { Assert } from "@noldova/context.testing";
-import { Installation, type LaunchSettings, type ProductTrayItem } from "@noldova/desktop.runtime";
+import { FolderCreation, Installation, type LaunchSettings, type ProductTrayItem } from "@noldova/desktop.runtime";
 import { MainProcess, MainProcessSettings, type IIpcEvent, type IUpdateCheckLock, type IUpdater } from "@noldova/desktop.electron";
 
 import { Condition } from "./condition.fixture.js";
@@ -122,7 +121,7 @@ export class MainProcessStartFixture {
   }
 
   public static async withIconsAsync(names: readonly string[], run: (icons: string, moduleUrl: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), "desktop-app-icons-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-app-icons-");
     try {
       const icons = join(root, "assets", "icons");
       await mkdir(join(icons, "tray"), { recursive: true });

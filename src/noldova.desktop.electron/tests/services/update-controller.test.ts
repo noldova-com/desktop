@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ExceptionOptions } from "@noldova/context.exceptions";
@@ -18,6 +17,7 @@ import {
   AppImageHandoff, AppImageReplacement, DatabasesNotBackedUpException, InstallerNotHeldException, UpdateCheckerUnknownException, UpdateController, UpdateDownloadInterruptedException, UpdateDownloadMismatchException,
   UpdateFeedUnreachableException, UpdateNoLongerOfferedException, type UpdateReadyRecord, UpdateStateKind, type UpdateStatus, UpdateUnderWayException
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
@@ -67,7 +67,7 @@ class UpdateControllerFixture {
 
   public static async runAsync(run: (fixture: UpdateControllerFixture) => Promise<void>, mustMove: boolean = false, isDownloaded: boolean = true, canRestart: boolean = true,
     refusal: string | null = null): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-controller-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-controller-");
     try {
       const fixture = new UpdateControllerFixture(folder, mustMove, canRestart, refusal);
       if (isDownloaded) {
@@ -278,7 +278,7 @@ export class UpdateControllerTests {
 
   @TestMethod
   public async refusesAnAppImageWhoseFolderCannotBeWrittenBeforeDownloadingAnything(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-unwritable-app-image-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-unwritable-app-image-"));
     try {
       const image = join(folder, "Noldova Desktop Sample.AppImage");
       await writeFile(image, "Noldova Desktop Sample 1.2.0");
@@ -942,7 +942,7 @@ export class UpdateControllerTests {
 
   @TestMethod
   public async hashesAFileInBase64(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-hash-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-hash-");
     try {
       const file = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(file, "Noldova Desktop Sample 1.3.0");

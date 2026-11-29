@@ -9,8 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
@@ -19,7 +18,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response, UpdateProcess, UpdateReady } from "@noldova/desktop.protocol";
-import { ConnectionClosedException, type IProcessStarter, Installation, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
+import { ConnectionClosedException, FolderCreation, Installation, type IProcessStarter, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
 import {
   AppImageRestart, DatabasesNotBackedUpException, type IUpdateTarget, InstallerNotHeldException, InstallerUnsignedException, ProcessesNotExitedException,
   UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
@@ -812,7 +811,7 @@ export class UpdateStopTests {
   }
 
   private async runAsync(test: (installation: Installation, folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-stop-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-stop-");
     try {
       await test(new Installation(join(folder, "installation"), t => this.presence.isRunningAsync(t)), folder);
     }

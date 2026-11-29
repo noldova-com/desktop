@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { BuildIdentity } from "@noldova/desktop.protocol";
@@ -15,6 +14,7 @@ import {
   ClientSettings,
   DataDirectory,
   DiscoveryPublisher,
+  FolderCreation,
   LaunchSettings,
   OwnershipLock,
   RuntimeDiscovery,
@@ -47,7 +47,7 @@ export class FakeRuntimeFixture implements AsyncDisposable {
   }
 
   public static async ownAsync(): Promise<FakeRuntimeFixture> {
-    const root = await mkdtemp(path.join(tmpdir(), "nol-fake-"));
+    const root = await FolderCreation.createTemporaryAsync("nol-fake-");
     const dataDirectory = new DataDirectory(path.join(root, "data"));
     const lock = OwnershipLock.acquire(dataDirectory);
     const server = await RuntimeServerFixture.startAsync();

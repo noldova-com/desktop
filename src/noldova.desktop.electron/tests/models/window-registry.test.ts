@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile, lstat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Response, FileGrant } from "@noldova/desktop.protocol";
-import { FileIdentity } from "@noldova/desktop.runtime";
+import { FileIdentity, FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -229,7 +228,7 @@ export class WindowRegistryTests {
   }
 
   private static async runAsync(test: (window: IGrantingWindow) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-file-grants-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-file-grants-");
     try {
       const connection = new FakeRuntimeConnection();
       connection.answers.set("notes.open", Response.success("r", null));

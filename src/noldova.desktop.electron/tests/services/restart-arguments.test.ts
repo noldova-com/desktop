@@ -8,14 +8,14 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DeviceFolder, Installation, ProductInfo, RuntimeBuild } from "@noldova/desktop.runtime";
+import { DeviceFolder, FolderCreation, Installation, ProductInfo, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -226,7 +226,7 @@ export class RestartArgumentsTests {
   }
 
   private static async withRestartAsync(platform: string, argv: readonly string[], isPackaged: boolean, run: (restarted: Restarted) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-restart-arguments-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-restart-arguments-");
     try {
       await run(new Restarted(folder, platform, argv, isPackaged));
     }

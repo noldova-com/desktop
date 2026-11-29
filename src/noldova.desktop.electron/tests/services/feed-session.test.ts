@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DailyCheckMark, FeedRequestGuard, FeedSession, type IFeedNetSession } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class FeedSessionTests {
@@ -68,7 +68,7 @@ export class FeedSessionTests {
   }
 
   private static async withGuardAsync(test: (guard: FeedRequestGuard) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "feed-session-"));
+    const folder = await FolderCreation.createTemporaryAsync("feed-session-");
     try {
       const mark = new DailyCheckMark(join(folder, "last-daily-update-check"), () => new Date(2026, 10, 8, 9), () => undefined);
       await test(new FeedRequestGuard("https://updates.example.test/", ["sample-app", "1.2.3", "linux", "x64"], mark, () => undefined));

@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, type PathLike, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -15,6 +16,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
 @TestClass
 export class FolderCreationTests {
@@ -110,6 +112,74 @@ export class FolderCreationTests {
     await writeFile(path.join(folder.path, "file"), "");
 
     const error = Assert.throws(() => FolderCreation.create(target, () => {
+      throw FolderCreationTests.fail(code, target);
+    }), Error);
+
+    Assert.areEqual(`${code}: operation not permitted, mkdir '${target}'`, error.message);
+  }
+
+  @TestMethod
+  public async makesANewFolderOfItsOwnUnderTheTemporaryFolderEachTime(): Promise<void> {
+    await using first = await TemporaryFolderFixture.createAsync();
+    await using second = await TemporaryFolderFixture.createAsync();
+
+    Assert.areEqual(JSON.stringify([tmpdir(), tmpdir()]), JSON.stringify([path.dirname(first.path), path.dirname(second.path)]));
+    Assert.isTrue(/^noldova-test-[0-9a-f]{12}$/.test(path.basename(first.path)) && first.path !== second.path, `${first.path} ${second.path}`);
+    Assert.isTrue(statSync(first.path).isDirectory() && statSync(second.path).isDirectory());
+  }
+
+  @TestMethod
+  public async makesTheTemporaryFolderInTheParentItIsGivenAndOnlyThatFolder(): Promise<void> {
+    await using parent = await TemporaryFolderFixture.createAsync();
+    const asked: string[] = [];
+
+    const folder = await FolderCreation.createTemporaryAsync("stage-", parent.path, async (target, options) => {
+      asked.push(`${String(target)} ${JSON.stringify(options)}`);
+      await mkdir(target, options);
+      return undefined;
+    });
+
+    Assert.areEqual(`${folder} {"mode":448}`, asked.join());
+    Assert.areEqual(parent.path, path.dirname(folder));
+    Assert.isTrue(path.basename(folder).startsWith("stage-") && statSync(folder).isDirectory());
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async makesTheTemporaryFolderForItsOwnerOnlyAsMkdtempDoes(): Promise<void> {
+    await using parent = await TemporaryFolderFixture.createAsync();
+
+    const folder = await FolderCreation.createTemporaryAsync("stage-", parent.path);
+
+    Assert.areEqual((0o700).toString(8), (statSync(folder).mode & 0o777).toString(8));
+  }
+
+  @TestMethod
+  public async keepsTheTemporaryFolderItMadeWhenWindowsStillAnswersEperm(): Promise<void> {
+    await using parent = await TemporaryFolderFixture.createAsync();
+    let made = "";
+
+    const folder = await FolderCreation.createTemporaryAsync("stage-", parent.path, async (target: PathLike) => {
+      made = String(target);
+      await mkdir(made);
+      throw FolderCreationTests.fail("EPERM", made);
+    });
+
+    Assert.areEqual(made, folder);
+    Assert.isTrue(statSync(folder).isDirectory());
+  }
+
+  @TestMethod
+  @TestData("EPERM", false)
+  @TestData("EACCES", true)
+  public async passesOnATemporaryFolderFailureUnlessEpermMeetsTheFolder(code: string, isMade: boolean): Promise<void> {
+    await using parent = await TemporaryFolderFixture.createAsync();
+    let target = "";
+
+    const error = await Assert.throwsAsync(() => FolderCreation.createTemporaryAsync("stage-", parent.path, async (folder: PathLike) => {
+      target = String(folder);
+      if (isMade)
+        await mkdir(target);
       throw FolderCreationTests.fail(code, target);
     }), Error);
 

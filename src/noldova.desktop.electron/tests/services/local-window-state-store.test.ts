@@ -7,12 +7,12 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FolderCreation } from "@noldova/desktop.runtime";
 import { DeviceFileStore } from "../../src/services/device-file-store.js";
 import { LocalWindowStateStore } from "../../src/services/local-window-state-store.js";
 
@@ -103,7 +103,7 @@ export class LocalWindowStateStoreTests {
   }
 
   private static async withFolderAsync(run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-window-state-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-window-state-");
     try {
       await run(folder);
     }

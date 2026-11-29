@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -17,6 +16,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents } from "@noldova/desktop.protocol";
 import { UpdateFeedUnreachableException } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
@@ -295,7 +295,7 @@ export class UpdateBridgeTests {
   }
 
   private static async withReadyFileAsync(run: (record: JsonObject) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-ready-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-ready-");
     try {
       const file = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(file, "Noldova Desktop Sample 999.0.0");

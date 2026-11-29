@@ -8,8 +8,8 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CliEntry } from "@noldova/desktop.cli";
-import { RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
+import { FolderCreation, RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
 
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
 import { WaitFixture } from "../fixtures/wait.fixture.js";
@@ -50,7 +50,7 @@ export class CliEntryTests {
 
   @TestMethod
   public async endsTheProgramAfterItsResultEvenWhileAnotherTaskWouldKeepItRunning(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-cli-entry-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-cli-entry-");
     try {
       const keeper = path.join(folder, "keeper.mjs");
       await writeFile(keeper, "setInterval(() => undefined, 60_000);\n");

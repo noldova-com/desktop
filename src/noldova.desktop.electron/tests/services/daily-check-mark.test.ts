@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DailyCheckMark } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DailyCheckMarkTests {
@@ -119,7 +119,7 @@ export class DailyCheckMarkTests {
   }
 
   private static async withFolderAsync(test: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "daily-check-mark-"));
+    const folder = await FolderCreation.createTemporaryAsync("daily-check-mark-");
     try {
       await test(folder);
     }

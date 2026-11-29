@@ -7,14 +7,13 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MainProcessLog } from "@noldova/desktop.electron";
-import { DataDirectory, DiagnosticRedactor } from "@noldova/desktop.runtime";
+import { DataDirectory, DiagnosticRedactor, FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -229,7 +228,7 @@ export class MainProcessLogTests {
   }
 
   private static async runAsync(test: (folder: string, directory: DataDirectory) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-main-process-log-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-log-");
     try {
       const directory = new DataDirectory(path.join(folder, "data"));
       await mkdir(directory.root);

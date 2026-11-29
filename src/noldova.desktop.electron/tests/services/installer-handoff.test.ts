@@ -8,8 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -17,6 +16,7 @@ import {
   InstallerHandoff, InstallerNotCopiedException, InstallerNotHeldException, InstallerUnsignedException, StaleUpdateException, UpdateChangedBeforeHandoffException,
   UpdateReadyRecord
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { ErrorCode } from "../../src/models/error-code.js";
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
@@ -65,7 +65,7 @@ class InstallerHandoffFixture {
   }
 
   public static async runAsync(run: (fixture: InstallerHandoffFixture) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-installer-handoff-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-installer-handoff-");
     try {
       const fixture = new InstallerHandoffFixture(folder);
       await mkdir(dirname(fixture.download), { recursive: true });

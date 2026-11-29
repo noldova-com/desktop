@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { BuildIdentity, QualifiedName, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
-import { DataDirectory, ProductInfo, RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, ProductInfo, RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
 
 import { WaitFixture } from "./wait.fixture.js";
 
@@ -311,7 +311,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
     const installed = path.resolve(path.dirname(RuntimeEntry.entryPath), "..");
     const builds = path.resolve(installed, "..", "..", "..", "_build", "cli-test-builds");
     await mkdir(builds, { recursive: true });
-    const folder = await mkdtemp(path.join(builds, `${productVersion}-`));
+    const folder = await FolderCreation.createTemporaryAsync(`${productVersion}-`, builds);
     const copy = path.join(folder, "node_modules", "@noldova", "desktop.runtime");
     await ProbeBuildFixture.linkAsync(installed, copy);
     const identity = new BuildIdentity(productVersion, RuntimeBuild.identity.protocolVersion, `${RuntimeBuild.identity.fingerprint}-${productVersion}`);

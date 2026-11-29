@@ -6,13 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type IWindowsSignature, WindowsProcessApi } from "@noldova/desktop.runtime";
+import { FolderCreation, type IWindowsSignature, WindowsProcessApi } from "@noldova/desktop.runtime";
 import { PublisherCheck } from "@noldova/desktop.electron";
 
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
@@ -109,7 +108,7 @@ export class PublisherCheckTests {
   @PlatformFixture.windowsOnly()
   @TestMethod
   public async readsRealSignaturesWithoutHoldingTheEventLoopOnWindows(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "nol-publisher-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-publisher-");
     try {
       const unsigned = path.join(folder, "Noldova Desktop Sample's ünsigned installer.exe");
       await writeFile(unsigned, "MZ");

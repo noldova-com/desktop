@@ -7,13 +7,12 @@
  */
 
 import { rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Event, ShellEvents, UpdateProcess } from "@noldova/desktop.protocol";
-import { DataDirectory, LaunchTimedOutException, NoRuntimeException, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, LaunchTimedOutException, NoRuntimeException, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
 import { UpdateRuntimeNotFoundException, UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateTargetConnector } from "@noldova/desktop.electron";
 
 import { FakeProcessPresence } from "../fixtures/fake-process-presence.fixture.js";
@@ -224,7 +223,7 @@ export class UpdateTargetConnectorTests {
   }
 
   private async runAsync(action: (root: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), "nol-update-target-"));
+    const root = await FolderCreation.createTemporaryAsync("nol-update-target-");
     try {
       await action(root);
     }

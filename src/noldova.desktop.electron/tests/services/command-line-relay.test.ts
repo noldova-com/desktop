@@ -7,14 +7,14 @@
  */
 
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CommandLineRelay } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 const MISSING = path.join(path.dirname(process.execPath), "noldova-desktop-missing-program");
 const ENTRY = "process.stdout.write(JSON.stringify([process.argv.slice(2), process.env.ELECTRON_RUN_AS_NODE, process.env.RELAY_ANSWER])); process.stderr.write('warned'); process.exit(7);";
@@ -59,7 +59,7 @@ export class CommandLineRelayTests {
 
   @TestMethod
   public async runsTheEntryInNodeModeWithTheArgumentsAndReturnsItsExitCodeAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-command-line-relay-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-command-line-relay-");
     try {
       const entry = path.join(folder, "cli-entry.cjs");
       await writeFile(entry, ENTRY);

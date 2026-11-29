@@ -9,14 +9,13 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateProcess } from "@noldova/desktop.protocol";
-import { AppImageCopyCleanup, AppImageCopyRecord, DataDirectory, ProcessPresence } from "@noldova/desktop.runtime";
+import { AppImageCopyCleanup, AppImageCopyRecord, DataDirectory, FolderCreation, ProcessPresence } from "@noldova/desktop.runtime";
 
 import { ArchiveSwitchFixture } from "../../fixtures/archive-switch.fixture.js";
 import { DescriptorFolderPatchFixture } from "../../fixtures/descriptor-folder-patch.fixture.js";
@@ -57,7 +56,7 @@ export class AppImageCopyCleanupTests {
     await using held = await TemporaryFolderFixture.createAsync("desktop-runtime-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     const nested = path.join(folder.path, "desktop-runtime-Ab3dE6");
-    const misnamed = await mkdtemp(path.join(tmpdir(), "copy-"));
+    const misnamed = await FolderCreation.createTemporaryAsync("copy-");
     try {
       await mkdir(nested);
       const gone = AppImageCopyCleanupTests.restarted(process.pid);

@@ -7,13 +7,14 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SpellingDictionaries } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class SpellingDictionariesTests {
@@ -84,7 +85,7 @@ export class SpellingDictionariesTests {
   }
 
   private static async withFoldersAsync(action: (source: string, profile: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), "desktop-dictionaries-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-dictionaries-");
     try {
       await mkdir(join(root, "source"));
       await action(join(root, "source"), join(root, "profile"));

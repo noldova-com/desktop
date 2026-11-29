@@ -7,15 +7,14 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFile, lstat, mkdtemp, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, lstat, rename, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, FileGrant, Response as RuntimeAnswer } from "@noldova/desktop.protocol";
 import { SharedFileServer } from "@noldova/desktop.electron";
-import { FileIdentity } from "@noldova/desktop.runtime";
+import { FileIdentity, FolderCreation } from "@noldova/desktop.runtime";
 
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { FakeWindowSession } from "../fixtures/fake-window-session.fixture.js";
@@ -196,7 +195,7 @@ export class SharedFileServerTests {
   }
 
   private static async runAsync(test: (serving: IServing) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-shared-files-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-shared-files-");
     try {
       const file = path.join(folder, "photo.png");
       await writeFile(file, SharedFileServerTests.BYTES);

@@ -7,7 +7,7 @@
  */
 
 import { createHash, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -16,6 +16,7 @@ import type { UpdateInfo } from "electron-updater";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UpdateReadyRecord, UpdateSignatureCheck } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class UpdateSignatureCheckTests {
@@ -150,7 +151,7 @@ export class UpdateSignatureCheckTests {
   }
 
   private static async withFileAsync(action: (file: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "update-signature-"));
+    const folder = await FolderCreation.createTemporaryAsync("update-signature-");
     try {
       const file = path.join(folder, UpdateSignatureCheckTests.NAME);
       await writeFile(file, UpdateSignatureCheckTests.CONTENT);

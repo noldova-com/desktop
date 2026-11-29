@@ -7,8 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -16,6 +15,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Response, FileGrant } from "@noldova/desktop.protocol";
 import type { IIpcEvent } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
@@ -64,7 +64,7 @@ export class FileDialogsTests {
 
   @TestMethod
   public async savesTheBytesToTheFileThePersonChoosesOnTheWindowThatAskedAndLogsWhatFailed(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const process = new FakeMainProcessEnvironment("linux");
       const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
@@ -121,7 +121,7 @@ export class FileDialogsTests {
 
   @TestMethod
   public async startsTheSaveDialogWhereTheSystemLastWasAndLogsWhyWhenTheDownloadsFolderIsNotFound(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const process = new FakeMainProcessEnvironment("linux");
       const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
@@ -155,7 +155,7 @@ export class FileDialogsTests {
 
   @TestMethod
   public async keepsTheOldFileAndLeavesNoPartWhenTheNewOneCannotReplaceIt(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const process = new FakeMainProcessEnvironment("linux");
       const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
@@ -207,7 +207,7 @@ export class FileDialogsTests {
 
   @TestMethod
   public async savesNothingWhenTheWindowClosesWhileTheSaveDialogIsOpen(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = await MainProcessStartFixture.startReadyAsync("linux");
       const window = MainProcessStartFixture.firstWindow(electron);
@@ -414,7 +414,7 @@ export class FileDialogsTests {
   }
 
   private static async runAsync(test: (window: IGrantingWindow) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-file-grants-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-file-grants-");
     try {
       const connection = new FakeRuntimeConnection();
       connection.answers.set("notes.open", Response.success("r", null));

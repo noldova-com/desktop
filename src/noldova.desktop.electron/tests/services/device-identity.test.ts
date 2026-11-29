@@ -6,18 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DeviceIdentity, DeviceIdentityException } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DeviceIdentityTests {
   @TestMethod
   public async createsAnIdentityOnceAndKeepsIt(): Promise<void> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-device-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-device-");
     try {
       const device = path.join(folder, "nested");
 
@@ -35,7 +35,7 @@ export class DeviceIdentityTests {
 
   @TestMethod
   public async givesMainProcessesThatStartTogetherOneIdentityAndLeavesNoDraft(): Promise<void> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-device-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-device-");
     try {
       const ids = await Promise.all(Array.from({ length: 8 }, () => DeviceIdentity.readOrCreateAsync(folder)));
 
@@ -49,7 +49,7 @@ export class DeviceIdentityTests {
 
   @TestMethod
   public async refusesAnIdentityFileItCannotUse(): Promise<void> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-device-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-device-");
     try {
       for (const text of ["{", "{\"id\":1}", "{\"id\":\"not-a-uuid\"}"]) {
         await writeFile(path.join(folder, "device.json"), text);
@@ -64,7 +64,7 @@ export class DeviceIdentityTests {
 
   @TestMethod
   public async refusesAnIdentityPathItCannotRead(): Promise<void> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "desktop-device-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-device-");
     try {
       await mkdir(path.join(folder, "device.json"));
 

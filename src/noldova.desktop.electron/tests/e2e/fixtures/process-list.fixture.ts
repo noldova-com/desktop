@@ -7,12 +7,12 @@
  */
 
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
 import "@noldova/context.core";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { StartTimeInvalidException } from "../exceptions/start-time-invalid.exception.ts";
 import { StatusStartMissingException } from "../exceptions/status-start-missing.exception.ts";
@@ -189,7 +189,7 @@ export class ProcessListFixture {
         "Microsoft.PowerShell.Core\\ForEach-Object { \"$($_.Id) $($_.ThreadState) $(if ($_.ThreadState -eq 'Wait') { $_.WaitReason } else { '-' }) $([long]$_.TotalProcessorTime.TotalMilliseconds) ms\" }"]);
     if (process.platform !== "darwin")
       return await ProcessListFixture.runReportingAsync("ps", ["-L", "-o", "tid=,stat=,wchan:32=,time=,comm=", "-p", String(processId)]);
-    const folder = await mkdtemp(path.join(os.tmpdir(), ProcessListFixture.SAMPLE_PREFIX));
+    const folder = await FolderCreation.createTemporaryAsync(ProcessListFixture.SAMPLE_PREFIX);
     try {
       const file = path.join(folder, ProcessListFixture.SAMPLE_FILE);
       const output = await ProcessListFixture.runReportingAsync("sample", [String(processId), ProcessListFixture.SAMPLE_SECONDS, "-file", file]);

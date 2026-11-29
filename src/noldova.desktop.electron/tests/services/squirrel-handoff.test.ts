@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -16,6 +15,7 @@ import {
   type IShipItProcess, ShipItNotFoundException, SquirrelHandoff, StaleUpdateException, UpdateChangedBeforeHandoffException, UpdateFeedUnreachableException,
   UpdateNoLongerOfferedException, UpdateNotStagedException, UpdateNotStagedInTimeException, UpdateReadyRecord
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeNativeUpdater } from "../fixtures/fake-native-updater.fixture.js";
@@ -64,7 +64,7 @@ class SquirrelHandoffFixture {
   }
 
   public static async runAsync(run: (fixture: SquirrelHandoffFixture) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-squirrel-handoff-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-squirrel-handoff-");
     try {
       const fixture = new SquirrelHandoffFixture(folder);
       await mkdir(dirname(fixture.updater.packagePath), { recursive: true });

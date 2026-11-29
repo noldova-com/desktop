@@ -7,14 +7,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ShipItNotRemovedException, ShipItProcess, ShipItUnreadableException } from "@noldova/desktop.electron";
-import { CommandFailedException, SystemCommand } from "@noldova/desktop.runtime";
+import { CommandFailedException, FolderCreation, SystemCommand } from "@noldova/desktop.runtime";
 
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { WaitFixture } from "../fixtures/wait.fixture.js";
@@ -145,7 +144,7 @@ export class ShipItProcessTests {
     const bundle = `com.noldova.desktop.test-${randomUUID()}`;
     const command = new SystemCommand();
     const shipIt = new ShipItProcess(bundle, command);
-    const folder = await mkdtemp(path.join(os.tmpdir(), "ship-it-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("ship-it-process-");
     const domain = `user/${process.getuid?.() ?? 0}`;
     try {
       await command.runAsync("/bin/launchctl", ["bootstrap", domain, await ShipItProcessTests.writeJobAsync(folder, `${bundle}.ShipIt`)]);
