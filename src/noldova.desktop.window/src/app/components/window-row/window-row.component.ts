@@ -196,8 +196,9 @@ export class WindowRowComponent {
   }
 
   protected pressed(event: KeyboardEvent): void {
-    this.isAltAlone = event.key === Resources.altKey && !event.repeat;
-    if (event.key === Resources.functionKey && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey)
+    const isHandled = event.defaultPrevented || event.isComposing;
+    this.isAltAlone = event.key === Resources.altKey && !event.repeat && !isHandled;
+    if (event.key === Resources.functionKey && !isHandled && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey)
       this.focusMenu(event);
     else if (event.key === Resources.escapeKey && this.isReturnable(event.target) && !Object.isNull(this.returnFocus))
       this.giveFocusBack(event, this.returnFocus);
@@ -208,7 +209,7 @@ export class WindowRowComponent {
   }
 
   protected released(event: KeyboardEvent): void {
-    const isAlone = this.isAltAlone && event.key === Resources.altKey;
+    const isAlone = this.isAltAlone && event.key === Resources.altKey && !event.defaultPrevented && !event.isComposing;
     this.isAltAlone = false;
     if (isAlone)
       this.focusMenu(event);

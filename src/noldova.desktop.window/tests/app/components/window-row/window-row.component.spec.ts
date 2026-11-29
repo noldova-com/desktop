@@ -853,6 +853,57 @@ describe("WindowRowComponent", () => {
     field.remove();
   });
 
+  it("leaves the focus where it is on F10 or a lone Alt that a field handled or that came during composition", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    const handled = new Set<string>();
+    const handle = (event: KeyboardEvent): void => {
+      if (handled.has(`${event.type} ${event.key}`))
+        event.preventDefault();
+    };
+    field.addEventListener("keydown", handle);
+    field.addEventListener("keyup", handle);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const first = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item");
+    const focused: (Element | null)[] = [];
+    const visit = (keys: readonly string[], act: () => void): void => {
+      for (const key of keys)
+        handled.add(key);
+      field.focus();
+      act();
+      focused.push(document.activeElement);
+      handled.clear();
+    };
+
+    visit(["keydown F10"], () => press(field, "F10"));
+    visit([], () => press(field, "F10", "keydown", { isComposing: true }));
+    visit(["keydown Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit(["keyup Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt", "keydown", { isComposing: true });
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup", { isComposing: true });
+    });
+    visit([], () => press(field, "F10"));
+
+    expect(focused).toEqual([field, field, field, field, field, field, first]);
+    field.remove();
+  });
+
   it("keeps the focus on the first menu at Escape when F10 came from an element that isn't an HTML element", async () => {
     PreloadBridgeFixture.install("win32");
     useNotesMenus([]);
@@ -1273,6 +1324,22 @@ describe("WindowRowComponent", () => {
     expect([empty, isUnavailable(button), button.getAttribute("aria-label"), button.textContent.trim()]).toEqual([true, false, "Settings", "settings"]);
     expect(tooltipOf(fixture, ".nol-window-row-settings")).toBe("Settings (Ctrl+,)");
     expect(layout.layout().documents.active?.key).toBe(ShellDocuments.settingsTab.key);
+  });
+
+  it("names a module action's key in its tooltip while the action can run, and only its title while it can't or has no key", () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.newNote", "New note", null, "Mod+Alt+N", async () => null),
+      new CommandContribution("notes.print", "Print", null, "Mod+Alt+P", async () => null, () => false),
+      new CommandContribution("notes.share", "Share", null, null, async () => null)
+    ]);
+    const action = (name: string, title: string, command: string): TopBarAction => new TopBarAction(new TopBarActionContribution(name, new TopBarActionState("note_add", title, command)), () => undefined);
+    TestBed.inject(BarItemsService).set([], [action("notes.compose", "New note", "notes.newNote"), action("notes.print", "Print", "notes.print"), action("notes.share", "Share", "notes.share")]);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+
+    expect(["notes.compose", "notes.print", "notes.share"].map(t => tooltipOf(fixture, `[data-nol-item="${t}"]`))).toEqual(["New note (Ctrl+Alt+N)", "Print", "Share"]);
   });
 
   it("names only the action in a button's tooltip once the person has taken its key away", () => {
