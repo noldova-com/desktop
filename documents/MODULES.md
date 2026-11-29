@@ -203,6 +203,7 @@ After it installs the packages it builds, the build also refuses, for the whole 
 ### What stays product-neutral
 
 - A module names no app: the app configures it through its published API and the bindings of [TOOLS.md](TOOLS.md#calls).
+- A module that shows or sends the app's name, such as in the description of a token it asks a server for, reads it from its window part context's `productName`, the app's `desktop.product.name`, the same as the window's `IWindowInputs.productName`.
 - Adding a module changes the app's `desktop.modules` and its dependencies, and no source of Noldova Desktop or of the module.
 
 ## Lifecycle

@@ -53,6 +53,7 @@ import { MenuItem } from "./menu-item.js";
 import type { MenuRowContribution } from "./menu-row-contribution.js";
 import { NotificationHandle } from "./notification-handle.js";
 import type { PlaceholderContribution } from "./placeholder-contribution.js";
+import { ProductName } from "./product-name.js";
 import type { SearchSourceContribution } from "./search-source-contribution.js";
 import type { SettingsPageContribution } from "./settings-page-contribution.js";
 import type { SettingsRow } from "./settings/settings-row.js";
@@ -104,6 +105,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly secrets: WindowSecrets;
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
+  public readonly productName: string;
 
   public constructor(source: WindowPartSource, host: IWindowPartHost) {
     this.moduleId = source.moduleId;
@@ -114,6 +116,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => host.requestAsync(method, payload));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
+    this.productName = ProductName.current;
   }
 
   public get views(): readonly ViewContribution[] {

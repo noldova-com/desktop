@@ -1770,6 +1770,24 @@ export interface IWindowPartContext {
   readonly agentControl: Signal<AgentControlState | null>;
 
   /**
+   * The name of the app the window part runs in, the app's
+   * `desktop.product.name`, which the window starts with as its inputs'
+   * `productName`. A module names no app itself, so it reads this where it
+   * shows or sends the app's name, such as the description of a token it
+   * asks a server for.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tokenDescription(context: IWindowPartContext): string {
+   *   return `${context.productName} sign-in`;
+   * }
+   * ```
+   */
+  readonly productName: string;
+
+  /**
    * Registers one of the module's views.
    *
    * @param view The view, which the module declares in
