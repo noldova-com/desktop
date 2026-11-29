@@ -20,6 +20,7 @@ import { Git } from "../../../src/noldova.desktop.build/src/services/repository/
 import { RepositoryFiles } from "../../structure/repository-files.ts";
 import { DependencyPinCheck } from "../dependency-pin-check.ts";
 import { DependencyPinCheckResources } from "../dependency-pin-check.resources.ts";
+import { CheckResult } from "./fixtures/check-result.ts";
 
 const WINDOW_FILE = "src/noldova.desktop.window/package.json";
 const FIXTURE_FILE = "src/noldova.desktop.electron/tests/e2e/fixtures/modules/packages/beacon.window/package.json";
@@ -32,21 +33,21 @@ const NODE_TYPES_PIN = "26.6.6";
 const NODE_TYPES_RANGE = ">=26.6.6 <27.0.0";
 const RANGE_FORM = ">=<lowest version> <first version refused>, such as >=0.0.70 <0.1.0";
 
-async function checkAsync(windowPeer: string, fixturePeer: string): Promise<{ passed: boolean; output: string }> {
+async function checkAsync(windowPeer: string, fixturePeer: string): Promise<CheckResult> {
   return await checkManifestsAsync([
     [WINDOW_FILE, { name: WINDOW, version: "__VERSION__", peerDependencies: { [PROTOCOL]: windowPeer } }],
     [FIXTURE_FILE, { name: "@noldova/desktop.fixture.packages.beacon.window", version: "__VERSION__", peerDependencies: { [WINDOW]: fixturePeer } }]
   ]);
 }
 
-async function checkNodeTypesAsync(peer: string): Promise<{ passed: boolean; output: string }> {
+async function checkNodeTypesAsync(peer: string): Promise<CheckResult> {
   return await checkManifestsAsync([
     ["package.json", { name: "noldova-desktop", devDependencies: { [NODE_TYPES]: NODE_TYPES_PIN } }],
     [RUNTIME_FILE, { name: "@noldova/desktop.runtime", version: "__VERSION__", peerDependencies: { [NODE_TYPES]: peer }, peerDependenciesMeta: { [NODE_TYPES]: { optional: true } } }]
   ]);
 }
 
-async function checkManifestsAsync(manifests: readonly (readonly [string, Readonly<Record<string, unknown>>])[]): Promise<{ passed: boolean; output: string }> {
+async function checkManifestsAsync(manifests: readonly (readonly [string, Readonly<Record<string, unknown>>])[]): Promise<CheckResult> {
   const root = await mkdtemp(path.join(tmpdir(), "dependency-pin-check-"));
   try {
     for (const [file, manifest] of manifests) {
@@ -59,7 +60,7 @@ async function checkManifestsAsync(manifests: readonly (readonly [string, Readon
     const output = new PassThrough();
     output.on("data", (t: Buffer) => chunks.push(t.toString()));
     const passed = await new DependencyPinCheck(root, new RepositoryFiles(root, git)).runAsync(output);
-    return { passed, output: chunks.join("") };
+    return new CheckResult(passed, chunks.join(""));
   }
   finally {
     await rm(root, { recursive: true, force: true });

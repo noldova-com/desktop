@@ -455,7 +455,8 @@ It reads one line at a time: it refuses an assertion that a line break splits fr
 ### Window dates
 
 Desktop's own window writes every date and time it shows, in About, the Modules list, the notifications popover and the toasts, through `TimeFormatService`, so each follows `desktop.timeFormat` and `desktop.dateTimeFormat` as they change, as a module's do ([MODULES.md](documents/MODULES.md#settings-and-their-scopes)).
-The Window dates check, `scripts/checks/window-date-check.ts`, reads every source file under `src/noldova.desktop.window/src/` but the `.d.ts` declarations, and fails on each line that calls `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString` or `toLocaleTimeString`, naming the file and line.
+The Window dates check, `scripts/checks/window-date-check.ts`, reads the script files and the `.html` templates under `src/noldova.desktop.window/src/`, but not the `.d.ts` declarations or the styles, naming the file and line of each line it refuses.
+In a script it refuses `Intl.DateTimeFormat`, `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString`, Angular's `formatDate` and `DatePipe`, and in a template the `date` pipe, such as `{{ at | date: "short" }}`.
 It reads one line at a time and can't tell a date from a number: a type such as `Intl.DateTimeFormatOptions` passes, and `toLocaleString` on a number fails too, since a number takes `Intl.NumberFormat`.
 
 ## License

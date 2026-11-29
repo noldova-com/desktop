@@ -29,9 +29,10 @@ export class WindowDateCheck implements ICheck {
     const sourceFiles = (await this.files.listAsync()).filter(t => WindowDateCheck.isWindowSource(t));
     const findings: string[] = [];
     for (const file of sourceFiles) {
+      const formatters = file.endsWith(Resources.htmlExtension) ? Resources.windowDateTemplateFormatters : Resources.windowDateFormatters;
       const lines = (await readFile(path.join(this.root, file), Resources.encoding)).split(Resources.lineEnd);
       lines.forEach((line, index) => {
-        if (Resources.windowDateFormatters.some(t => t.test(line)))
+        if (formatters.some(t => t.test(line)))
           findings.push(Resources.formatWindowDateFinding(file, index + 1));
       });
     }
@@ -43,7 +44,9 @@ export class WindowDateCheck implements ICheck {
   }
 
   private static isWindowSource(file: string): boolean {
-    return file.startsWith(Resources.windowDateFolderPrefix) && Resources.sourceScriptExtensions.has(path.posix.extname(file)) &&
-      !file.endsWith(Resources.declarationsExtension);
+    if (!file.startsWith(Resources.windowDateFolderPrefix) || file.endsWith(Resources.declarationsExtension))
+      return false;
+    const extension = path.posix.extname(file);
+    return extension === Resources.htmlExtension || Resources.sourceScriptExtensions.has(extension);
   }
 }
