@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 
 import { PeerProcess } from "../../src/models/peer-process.js";
-import { TemporaryFolderFixture } from "./temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
 export class LinuxProcessFolderFixture implements AsyncDisposable {
   public static readonly START: string = "88123";
