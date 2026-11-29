@@ -16,7 +16,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 export class TemporaryFolderFixture {
   public static async createAsync(prefix: string, create: typeof mkdir = mkdir): Promise<string> {
     const folder = path.join(tmpdir(), `${prefix}${randomBytes(6).toString("hex")}`);
-    await FolderCreation.createAsync(folder, undefined, create);
+    await FolderCreation.createAsync(folder, 0o700, create);
     return folder;
   }
 }

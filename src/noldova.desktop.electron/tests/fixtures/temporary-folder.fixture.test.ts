@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { PlatformFixture } from "./platform.fixture.js";
 import { TemporaryFolderFixture } from "./temporary-folder.fixture.js";
 
 @TestClass
@@ -29,6 +30,18 @@ export class TemporaryFolderFixtureTests {
     finally {
       await rm(first, { recursive: true, force: true });
       await rm(second, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async makesTheFolderForItsOwnerOnlyAsMkdtempDoes(): Promise<void> {
+    const folder = await TemporaryFolderFixture.createAsync("tf-");
+    try {
+      Assert.areEqual((0o700).toString(8), (statSync(folder).mode & 0o777).toString(8));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
     }
   }
 
