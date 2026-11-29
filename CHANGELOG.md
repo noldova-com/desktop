@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.19
+
+Modules and apps must act on one point:
+- `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.39 or later, below 0.1.0.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A tab row too narrow for its tabs scrolls sideways again, in the document groups and the docks alike: a vertical wheel over the row scrolls it, a thin overlay thumb at its bottom edge shows while the pointer is over the row and drags, and the active tab, or a tab that takes the focus, scrolls into view whole between the row's start and its buttons, moving only the row.
+- Desktop's own window writes its dates through `TimeFormatService`, so About, the Modules list, the notifications popover and the toasts follow the `desktop.timeFormat` and `desktop.dateTimeFormat` settings as they change; the Window dates check refuses `Intl.DateTimeFormat`, `toLocale*String`, `formatDate`, `DatePipe` and the `date` pipe in the window's source.
+- A module's settings page reads the Settings document's `WindowPartTokens.shown`, so a page that pauses while hidden pauses while another document is in front of Settings, and Escape in a text setting's field puts the stored text back and drops a refused entry and its message, as it does in a number setting's.
+- At a first start with a saved layout, a document a part asks for after it has activated, while a later part still activates, opens as the person's documents do, so a command run in that time, such as TeamRun's "Connect outside agents", opens its document.
+- A runtime's idle grace starts only once its first client has connected; until then it waits for its launch timeout, 20 s by default or the launcher's own, `RuntimeOptions.launchTimeoutMilliseconds` and `--launch-timeout`, and a runtime no client reaches by then stops, writes why to its standard error and exits with code 1.
+- A test change with no effect on the packages: the Windows ender's stop-limit test names the phase it waits in and bounds its waits.
+- The workflows are pinned to .github v2.54.0, whose Windows arm64 install and package-test job works on a Dev Drive, and the ui-components packages to 0.0.39.
+
 ## 0.0.18
 
 Modules and apps must act on four points:
