@@ -7,7 +7,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { randomInt } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -25,6 +26,20 @@ export class NpmCi {
     return NpmCi.attempt(npm, commandArguments, root).status;
   }
 
+  public static createLogsFolder(parent: string = tmpdir(), create: typeof mkdirSync = mkdirSync): string {
+    const name = Array.from({ length: Resources.npmCiLogsNameLength }, () => Resources.npmCiLogsNameCharacters.charAt(randomInt(Resources.npmCiLogsNameCharacters.length))).join("");
+    const folder = path.join(parent, `${Resources.npmCiLogsPrefix}${name}`);
+    try {
+      create(folder, { mode: Resources.npmCiLogsMode });
+    }
+    catch (error) {
+      const code: unknown = error instanceof Error && Resources.npmCiErrorCodeField in error ? error[Resources.npmCiErrorCodeField] : undefined;
+      if (code !== Resources.npmCiLogsDeniedCode || !statSync(folder, { throwIfNoEntry: false })?.isDirectory())
+        throw error;
+    }
+    return folder;
+  }
+
   public static isStalledRead(log: string): boolean {
     return Resources.npmCiErrorCodePattern.test(log) && Resources.npmCiReadPattern.test(log);
   }
@@ -34,7 +49,7 @@ export class NpmCi {
   }
 
   private static attempt(npm: string, commandArguments: readonly string[], root: string): { status: number, log: string } {
-    const logs = mkdtempSync(path.join(tmpdir(), Resources.npmCiLogsPrefix));
+    const logs = NpmCi.createLogsFolder();
     const status = spawnSync(process.execPath, [npm, ...commandArguments], { cwd: root, stdio: Resources.buildStdio,
       env: { ...process.env, [Resources.npmCiLogsVariable]: logs } }).status ?? Resources.failedExitCode;
     return { status, log: readdirSync(logs).sort().map(t => readFileSync(path.join(logs, t), "utf8")).join(Resources.lineEnd) };

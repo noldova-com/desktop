@@ -96,6 +96,11 @@ export class Resources {
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildInstallCommand: string = "install";
   public static readonly npmCiLogsPrefix: string = "npm-ci-logs-";
+  public static readonly npmCiLogsMode: number = 0o700;
+  public static readonly npmCiLogsNameLength: number = 6;
+  public static readonly npmCiLogsNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  public static readonly npmCiLogsDeniedCode: string = "EPERM";
+  public static readonly npmCiErrorCodeField: "code" = "code";
   public static readonly npmCiLogsVariable: string = "npm_config_logs_dir";
   public static readonly npmCiErrorCodePattern: RegExp = /^\d+ error code (ETIMEDOUT|ECONNRESET)\r?$/m;
   public static readonly npmCiReadPattern: RegExp = /^\d+ error (syscall read|network aborted)\r?$/m;
