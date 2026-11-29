@@ -549,6 +549,63 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async opensNoWindowWhenStartedAgainOnceAMainProcessFailureReleasesIt(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+    fixture.electron.app.emit("second-instance");
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowFromTheDockOnceAMainProcessFailureReleasesItOnMacOS(): Promise<void> {
+    const electron = new FakeElectron();
+    const process = new FakeMainProcessEnvironment("darwin");
+    await MainProcessStartFixture.startAsync(electron, process);
+    await MainProcessStartFixture.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+    electron.app.emit("activate");
+
+    Assert.areEqual(1, electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowWhenItsLaunchBarrierPassesOnceAMainProcessFailureReleasesIt(): Promise<void> {
+    const electron = new FakeElectron();
+    const process = new FakeMainProcessEnvironment("linux");
+    const launcher = new FakeRuntimeLauncher();
+    const recording = Promise.withResolvers<boolean>();
+    await MainProcessStartFixture.startAsync(electron, process, launcher, undefined, undefined, undefined, undefined, () => recording.promise);
+    await electron.app.becomeReadyAsync();
+    electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+    recording.resolve(true);
+    await Condition.waitAsync(() => launcher.calls.length > 0);
+
+    Assert.areEqual(0, electron.windows.length);
+  }
+
+  @TestMethod
   public async asksInANewWindowOnceItHasPaintedWhenQuitFromTheTrayWithWorkAndNoWindowOpen(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));

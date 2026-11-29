@@ -416,12 +416,12 @@ export class MainProcess {
     session.setPermissionCheckHandler(() => false);
     this.router.listen();
     electron.app.on(Resources.activateEvent, () => {
-      if (this.phase.hasPassedBarrier && this.windows.size === 0 && !this.quits.isQuitting)
+      if (this.phase.hasPassedBarrier && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting)
         this.open();
     });
     void Promise.all([barrier, this.appearance.readAsync(), this.deviceState.readAsync(),
       this.placement.readStateAsync()]).then(([isClear, , state, saved]) => {
-      if (this.phase.isExiting)
+      if (this.phase.isExiting || this.isReleased)
         return;
       if (!isClear) {
         this.exitNow();
@@ -612,7 +612,7 @@ export class MainProcess {
   }
 
   private reopen(): void {
-    if (this.phase.hasPassedBarrier && !this.phase.isExiting && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
+    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
       this.open();
   }
 
