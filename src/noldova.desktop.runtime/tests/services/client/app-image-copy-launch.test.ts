@@ -209,7 +209,7 @@ export class AppImageCopyLaunchTests {
     const [extraction = String.empty] = await readdir(temporary.path);
     const root = path.join(temporary.path, extraction, "squashfs-root");
     Assert.areEqual(runtime.pid, processId);
-    Assert.isTrue(/^desktop-runtime-[0-9a-f]{12}$/.test(extraction), extraction);
+    Assert.isTrue(/^desktop-runtime-[A-Za-z0-9]{6}$/.test(extraction), extraction);
     Assert.areEqual(`${root}/noldova-desktop|entry.js|${root}/resources/app.asar`, started.map(t => t.join("|")).join(","));
     Assert.areEqual(root, environments[0]?.["APPDIR"]);
     Assert.areEqual(`${runtime.pid} runtime|${path.join(temporary.path, extraction)}`, `${copy?.holder.processId} ${copy?.holder.role}|${copy?.extraction}`);

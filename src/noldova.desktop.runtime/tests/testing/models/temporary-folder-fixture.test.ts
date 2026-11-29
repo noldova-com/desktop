@@ -22,8 +22,8 @@ export class TemporaryFolderFixtureTests {
     await using named = await TemporaryFolderFixture.createAsync("notes-export-");
 
     Assert.areEqual(JSON.stringify([tmpdir(), tmpdir()]), JSON.stringify([path.dirname(standard.path), path.dirname(named.path)]));
-    Assert.isTrue(/^noldova-test-[0-9a-f]{12}$/.test(path.basename(standard.path)), standard.path);
-    Assert.isTrue(/^notes-export-[0-9a-f]{12}$/.test(path.basename(named.path)), named.path);
+    Assert.isTrue(/^noldova-test-[A-Za-z0-9]{6}$/.test(path.basename(standard.path)), standard.path);
+    Assert.isTrue(/^notes-export-[A-Za-z0-9]{6}$/.test(path.basename(named.path)), named.path);
     Assert.isTrue(statSync(standard.path).isDirectory() && statSync(named.path).isDirectory());
   }
 

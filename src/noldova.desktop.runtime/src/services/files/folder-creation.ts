@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import "@noldova/context.core";
 
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
@@ -28,7 +30,7 @@ export class FolderCreation {
   }
 
   public static async createTemporaryAsync(prefix: string, parent: string = tmpdir(), create: typeof mkdir = mkdir): Promise<string> {
-    const folder = path.join(parent, `${prefix}${randomBytes(Resources.temporaryNameBytes).toString(Resources.temporaryNameEncoding)}`);
+    const folder = path.join(parent, `${prefix}${FolderCreation.drawName()}`);
     try {
       await create(folder, { mode: Resources.privateFolderMode });
     }
@@ -48,6 +50,10 @@ export class FolderCreation {
         throw error;
       return undefined;
     }
+  }
+
+  private static drawName(): string {
+    return Array.from({ length: Resources.temporaryNameLength }, () => Resources.temporaryNameCharacters.charAt(randomInt(Resources.temporaryNameCharacters.length))).join(String.empty);
   }
 
   private static async isFolderAsync(folder: string): Promise<boolean> {

@@ -8,7 +8,7 @@
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -293,7 +293,7 @@ test.describe("the harness's teardown", () => {
     await mkdir(temporary, { recursive: true });
     const base = TestRoots.baseFor(temporary);
     const started = (await ProcessStartTimes.readAsync([])).own;
-    const endedFolder = await mkdtemp(path.join(base, "ui-run-"));
+    const endedFolder = await FolderCreation.createTemporaryAsync("ui-run-", base);
     try {
       await WholeFile.writeAsync(path.join(endedFolder, TestRoots.MARKER), new UiRun(process.pid, started + 1000).id);
 
@@ -314,7 +314,7 @@ test.describe("the harness's teardown", () => {
 
   test("a test folder without a run marker, such as another harness's, only makes the run's teardown warn, and is left alone", async ({}, testInfo) => {
     test.setTimeout(childRunTestLimit);
-    const unmarked = await mkdtemp(path.join(os.tmpdir(), "desktop-ui-w00-"));
+    const unmarked = await FolderCreation.createTemporaryAsync("desktop-ui-w00-");
     try {
       const run = await ChildRunFixture.startAsync(testInfo.outputPath("child-run"), "unmarked", "it ends at once");
       const code = await run.endAsync(childRunLimit);
@@ -331,7 +331,7 @@ test.describe("the harness's teardown", () => {
 
   test("a folder that a worker began to create but never marked only makes the run's teardown warn, and is left alone", async ({}, testInfo) => {
     test.setTimeout(childRunTestLimit);
-    const staging = await mkdtemp(path.join(os.tmpdir(), "desktop-ui-new-"));
+    const staging = await FolderCreation.createTemporaryAsync("desktop-ui-new-");
     try {
       const run = await ChildRunFixture.startAsync(testInfo.outputPath("child-run"), "staging", "it ends at once");
       const code = await run.endAsync(childRunLimit);

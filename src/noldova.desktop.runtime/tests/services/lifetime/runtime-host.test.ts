@@ -345,7 +345,7 @@ export class RuntimeHostTests {
   @TestMethod
   public removesItsOwnAppImageExtractionAndRecordWhenItStops(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
-      await using extraction = await TemporaryFolderFixture.createAsync();
+      await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
       const host = await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(), null, RuntimeHostTests.PRESENCE, RuntimeHostTests.START_LOG);
       await new AppImageCopyRecord(new UpdateProcess(process.pid, 0, 1, "runtime"), extraction.path).writeAsync(RuntimeHostTests.locateCopyRecord(fixture));
 
@@ -359,7 +359,7 @@ export class RuntimeHostTests {
   @TestMethod
   public removesItsOwnAppImageExtractionAndRecordWhenItCannotStart(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
-      await using extraction = await TemporaryFolderFixture.createAsync();
+      await using extraction = await TemporaryFolderFixture.createAsync("desktop-runtime-");
       const [holder] = await RuntimeHostTests.PRESENCE.stampAsync([[process.pid, "runtime launcher"]]);
       if (Object.isUndefined(holder))
         throw new Error("The process table does not list the test's process.");

@@ -2535,7 +2535,7 @@ export declare class FolderCreation {
 
   /**
    * Creates a new folder for the process's user only, `0o700` less the
-   * process's umask, named by the prefix and 12 random hexadecimal digits, as
+   * process's umask, named by the prefix and 6 random letters and digits, as
    * Node.js's `mkdtemp` does; when `EPERM` is answered for the folder and it
    * is there, as on a Windows Dev Drive, it is kept, without trying again.
    *

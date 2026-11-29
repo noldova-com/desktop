@@ -124,7 +124,7 @@ export class FolderCreationTests {
     await using second = await TemporaryFolderFixture.createAsync();
 
     Assert.areEqual(JSON.stringify([tmpdir(), tmpdir()]), JSON.stringify([path.dirname(first.path), path.dirname(second.path)]));
-    Assert.isTrue(/^noldova-test-[0-9a-f]{12}$/.test(path.basename(first.path)) && first.path !== second.path, `${first.path} ${second.path}`);
+    Assert.isTrue(/^noldova-test-[A-Za-z0-9]{6}$/.test(path.basename(first.path)) && first.path !== second.path, `${first.path} ${second.path}`);
     Assert.isTrue(statSync(first.path).isDirectory() && statSync(second.path).isDirectory());
   }
 
