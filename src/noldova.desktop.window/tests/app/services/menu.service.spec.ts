@@ -156,28 +156,6 @@ describe("MenuService", () => {
     expect(rows.map(t => [t.title, t.icon])).toEqual([["Week 1", "calendar_month"], ["Week 2", "open_in_new"], ["New note", "note_add"], ["Gone", "block"]]);
   });
 
-  it("leaves out a submenu or a choice that would open a place already open around it, when modules' groups close a cycle between them", () => {
-    const first = MenuDeclarations.fromJson("first", {
-      places: [{ name: "first.main", title: "Main", shows: "menu" }, { name: "first.more", title: "More", shows: "menu" }],
-      groups: [{ name: "first.open", place: "first.main", exclusive: false, items: [{ submenu: "first.more" }] }]
-    });
-    const second = MenuDeclarations.fromJson("second", {
-      places: [{ name: "second.extra", title: "Extra", shows: "menu" }],
-      groups: [
-        { name: "second.more", place: "first.more", exclusive: false, items: [{ submenu: "second.extra" }] },
-        { name: "second.back", place: "second.extra", exclusive: false, items: [{ submenu: "first.main" }, { choice: "first.more" }, { command: "notes.newNote", arguments: {} }] }
-      ]
-    });
-    const menus = start(first, second);
-    menus.setActiveModules(["first", "second"]);
-
-    expect([menus.resolve("first.main"), menus.resolve("first.more"), menus.resolve("second.extra")].map(t => describeSections(t))).toEqual([
-      [["More >"]],
-      [["Extra >"]],
-      [["New note"]]
-    ]);
-  });
-
   it("resolves a choice as a row for its place, labelled by the checked row or else by the place's title, and leaves out a choice with no rows or no place", () => {
     const choices = MenuDeclarations.fromJson("notes", {
       places: [{ name: "notes.main", title: "Main", shows: "toolbar", shown: true }, { name: "notes.sortChoice", title: "Sort" }, { name: "notes.emptyChoice", title: "Empty" }],

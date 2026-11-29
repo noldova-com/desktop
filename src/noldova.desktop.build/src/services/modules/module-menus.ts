@@ -60,7 +60,7 @@ export class ModuleMenus {
     const groupNames = groups.map(t => t.name);
     if (new Set(groupNames).size < groupNames.length)
       throw fail(Resources.menusGroupRepeated);
-    ModuleMenus.refuseCycles(groups, (place, path) => fail(Resources.formatMenusCycle(place, path)));
+    ModuleMenus.refuseCycles(groups, fail);
     return new ModuleMenus(places, groups);
   }
 
@@ -86,22 +86,6 @@ export class ModuleMenus {
 
   public toJson(): Readonly<Record<string, unknown>> {
     return { places: this.places.map(t => t.toJson()), groups: this.groups.map(t => t.toJson()) };
-  }
-
-  public static refuseCycles(groups: readonly MenuGroup[], fail: (place: string, path: readonly string[]) => BuildException): void {
-    const edges = new Map<string, string[]>();
-    for (const group of groups)
-      for (const item of group.items)
-        if (!Object.isNull(item.submenu) || !Object.isNull(item.choice))
-          edges.set(group.place, [...edges.get(group.place) ?? [], item.submenu ?? String(item.choice)]);
-    const visit = (place: string, path: readonly string[]): void => {
-      if (path.includes(place))
-        throw fail(place, path);
-      for (const next of edges.get(place) ?? [])
-        visit(next, [...path, place]);
-    };
-    for (const place of edges.keys())
-      visit(place, []);
   }
 
   private static readPlace(value: unknown, declared: readonly string[], pages: readonly string[], fail: (problem: string) => BuildException): MenuPlace {
@@ -199,6 +183,22 @@ export class ModuleMenus {
     if (record.has(Resources.labelField) && (!Object.isString(label) || String.isNullOrWhitespace(label)))
       throw fail(Resources.formatMenusItemLabelInvalid(command, group));
     return new MenuItem(command, { ...commandArguments }, null, Object.isString(label) ? label : null);
+  }
+
+  private static refuseCycles(groups: readonly MenuGroup[], fail: (problem: string) => BuildException): void {
+    const edges = new Map<string, string[]>();
+    for (const group of groups)
+      for (const item of group.items)
+        if (!Object.isNull(item.submenu) || !Object.isNull(item.choice))
+          edges.set(group.place, [...edges.get(group.place) ?? [], item.submenu ?? String(item.choice)]);
+    const visit = (place: string, path: readonly string[]): void => {
+      if (path.includes(place))
+        throw fail(Resources.formatMenusCycle(place, path));
+      for (const next of edges.get(place) ?? [])
+        visit(next, [...path, place]);
+    };
+    for (const place of edges.keys())
+      visit(place, []);
   }
 
   private static readRecord(value: unknown, fields: readonly string[], fail: (problem: string) => BuildException, problem: string): ReadonlyMap<string, unknown> {

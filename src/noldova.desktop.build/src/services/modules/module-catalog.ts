@@ -25,7 +25,6 @@ import { VersionRange } from "../../models/modules/version-range.ts";
 import { ModuleInventory } from "../../models/modules/module-inventory.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { FileErrors } from "../files/file-errors.ts";
-import { ModuleMenus } from "./module-menus.ts";
 import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 
@@ -157,7 +156,6 @@ export class ModuleCatalog {
         new Set(reachable.flatMap(t => t.menus.places.filter(u => !Object.isNull(u.toolbar)).map(u => u.name))),
         new Set(reachable.flatMap(t => t.contributions.get(Resources.commandsKind) ?? [])));
     }
-    ModuleMenus.refuseCycles(declarations.flatMap(t => t.menus.groups), (place, path) => new BuildException(Resources.formatCatalogMenusCycle(place, path)));
   }
 
   private static checkPlaceholders(declarations: readonly ModuleDeclaration[]): void {

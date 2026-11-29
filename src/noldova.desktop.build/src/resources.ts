@@ -2318,10 +2318,6 @@ export class Resources {
     return `opens ${place} inside itself: ${[...path, place].join(" > ")}`;
   }
 
-  public static formatCatalogMenusCycle(place: string, path: readonly string[]): string {
-    return `The modules' menus open ${place} inside itself: ${[...path, place].join(" > ")}.`;
-  }
-
   public static formatCatalogIdsRepeated(folders: readonly string[]): string {
     return `Module ids repeat in the build: ${folders.join(", ")}.`;
   }
