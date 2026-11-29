@@ -56,10 +56,15 @@ export class MenuService {
   }
 
   public resolve(place: string, context: JsonObject = {}): readonly MenuSection[] {
+    return this.resolveIn(place, context, new Set());
+  }
+
+  private resolveIn(place: string, context: JsonObject, outer: ReadonlySet<string>): readonly MenuSection[] {
+    const opened = new Set([...outer, place]);
     return this.active()
       .flatMap(t => t.groups)
       .filter(t => t.place === place)
-      .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context))))
+      .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context, opened))))
       .filter(t => t.rows.length > 0);
   }
 
@@ -75,13 +80,13 @@ export class MenuService {
     }
   }
 
-  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject): readonly (CommandRow | SubmenuRow)[] {
+  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject, opened: ReadonlySet<string>): readonly (CommandRow | SubmenuRow)[] {
     if (!Object.isNull(item.submenu)) {
       const place = this.findPlace(item.submenu);
-      return Object.isNull(place) || this.resolve(place.name, context).length === 0 ? [] : [new SubmenuRow(place.name, place.title, place.icon, context)];
+      return Object.isNull(place) || opened.has(place.name) || this.resolveIn(place.name, context, opened).length === 0 ? [] : [new SubmenuRow(place.name, place.title, place.icon, context)];
     }
     if (!Object.isNull(item.choice))
-      return this.resolveChoice(item.choice, context);
+      return this.resolveChoice(item.choice, context, opened);
     const name = String(item.command);
     const commandArguments = { ...context, ...item.commandArguments };
     const command = this.commands.commands().find(t => t.name === name);
@@ -94,9 +99,9 @@ export class MenuService {
       this.commands.isChecked(name, commandArguments))];
   }
 
-  private resolveChoice(placeName: string, context: JsonObject): readonly SubmenuRow[] {
+  private resolveChoice(placeName: string, context: JsonObject, opened: ReadonlySet<string>): readonly SubmenuRow[] {
     const place = this.findPlace(placeName);
-    const rows = Object.isNull(place) ? [] : this.resolve(place.name, context).flatMap(t => t.rows);
+    const rows = Object.isNull(place) || opened.has(place.name) ? [] : this.resolveIn(place.name, context, opened).flatMap(t => t.rows);
     if (Object.isNull(place) || rows.length === 0)
       return [];
     const checked = rows.find(t => !t.isSubmenu && t.isChecked);
