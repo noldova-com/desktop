@@ -360,6 +360,7 @@ describe("SettingRowComponent", () => {
     render(SettingsFixture.greeting);
     fixture.debugElement.query(By.css("input")).triggerEventHandler("change", foreign);
     fixture.debugElement.query(By.css("input")).triggerEventHandler("input", foreign);
+    fixture.debugElement.query(By.css("input")).triggerEventHandler("keydown.escape", foreign);
 
     expect(numberShown).toEqual([null, "14"]);
     expect([changes, drafts]).toEqual([[], []]);
@@ -405,6 +406,35 @@ describe("SettingRowComponent", () => {
       ["github.com,gitlab.com", String.empty, "null", "false"]
     ]);
     expect(changes).toEqual(["github.com,gitlab.com"]);
+  });
+
+  it("puts the stored text back with Escape, dropping a refused entry, its message and the draft, and lets Escape through when there is nothing to put back", async () => {
+    const row = renderChecked("github.com");
+    const field = DomFixture.oneOf(row, "input", HTMLInputElement);
+    const passed: string[] = [];
+    const listen = (event: KeyboardEvent): number => passed.push(event.key);
+    document.addEventListener("keydown", listen);
+    let reverted: unknown[] = [];
+
+    try {
+      field.focus();
+      await userEvent.keyboard("{Escape}");
+      field.value = "git hub.com";
+      field.dispatchEvent(new Event("change"));
+      fixture.detectChanges();
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+      reverted = [field.value, row.querySelector("[role=alert]"), field.getAttribute("aria-invalid")];
+      field.value = "gitlab.com";
+      field.dispatchEvent(new Event("input"));
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+    } finally {
+      document.removeEventListener("keydown", listen);
+    }
+
+    expect(reverted).toEqual(["github.com", null, null]);
+    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], ["github.com", "gitlab.com", "github.com"]]);
   });
 
   it("shows its check's message for a stored text the check refuses, without changing it, until the text is fixed", () => {

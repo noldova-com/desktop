@@ -131,6 +131,19 @@ export class SettingRowComponent {
       this.drafted.emit(event.target.value);
   }
 
+  protected revertText(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement))
+      return;
+    const stored = this.asString(this.current());
+    if (Object.isNull(this.entry()) && Object.isNull(this.error()) && event.target.value === stored)
+      return;
+    event.stopPropagation();
+    event.target.value = stored;
+    this.entry.set(null);
+    this.error.set(null);
+    this.drafted.emit(stored);
+  }
+
   protected commitText(event: Event): void {
     if (!(event.target instanceof HTMLInputElement))
       return;

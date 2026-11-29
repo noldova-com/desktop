@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, type InputSignal, type Signal, type Type, inject, input } from "@angular/core";
+import { Component, ErrorHandler, type InputSignal, type Signal, type Type, type WritableSignal, inject, input, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { ModuleState } from "@noldova/desktop.protocol";
@@ -24,7 +24,7 @@ import { DomFixture } from "../../../fixtures/dom.fixture";
 import { ModuleStatusFixture } from "../../../fixtures/module-status.fixture";
 import { WindowPartContextHostFixture } from "../../../fixtures/window-part-context-host.fixture";
 
-const injected: { context: unknown; shown: boolean | null; isActiveDocument: boolean }[] = [];
+const injected: { context: unknown; shown: Signal<boolean>; isActiveDocument: boolean }[] = [];
 
 @Component({
   selector: "nol-spec-account-page",
@@ -32,8 +32,7 @@ const injected: { context: unknown; shown: boolean | null; isActiveDocument: boo
 })
 class FakeAccountComponent {
   public constructor() {
-    const shown: Signal<boolean> = inject(WindowPartTokens.shown);
-    injected.push({ context: inject(WindowPartTokens.context), shown: shown(), isActiveDocument: inject(WindowPartTokens.activeDocument)() });
+    injected.push({ context: inject(WindowPartTokens.context), shown: inject(WindowPartTokens.shown), isActiveDocument: inject(WindowPartTokens.activeDocument)() });
   }
 }
 
@@ -48,6 +47,7 @@ class SettingsPageHostHostComponent {
 
 describe("SettingsPageHostComponent", () => {
   let errors: unknown[];
+  let isShown: WritableSignal<boolean>;
   const source = new WindowPartSource("clock", [], [], [], [], [], [], [], () => Promise.reject(new Error("unused")), [], [], [{ name: "clock.account", title: "Account" }]);
   const context = new WindowPartContext(source, new WindowPartContextHostFixture());
   const entry = (moduleId: string, loadComponent: () => Promise<Type<unknown>>): SettingsPageEntry =>
@@ -56,7 +56,10 @@ describe("SettingsPageHostComponent", () => {
   beforeEach(() => {
     errors = [];
     injected.length = 0;
-    TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }] });
+    isShown = signal(true);
+    TestBed.configureTestingModule({
+      providers: [{ provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }, { provide: WindowPartTokens.shown, useValue: isShown.asReadonly() }]
+    });
   });
 
   async function renderAsync(shown: SettingsPageEntry): Promise<ComponentFixture<SettingsPageHostComponent>> {
@@ -70,13 +73,15 @@ describe("SettingsPageHostComponent", () => {
 
   const texts = (host: HTMLElement, selector: string): readonly string[] => DomFixture.all(host, selector).map(t => t.textContent?.trim() ?? String.empty);
 
-  it("shows the module's page with the module's context, as shown, and nothing else once it has loaded", async () => {
+  it("shows the module's page with the module's context and the Settings document's shown, and nothing else once it has loaded", async () => {
     const host = DomFixture.host(await renderAsync(entry("clock", () => Promise.resolve(FakeAccountComponent))));
+    const shownBefore = injected[0]?.shown();
+    isShown.set(false);
 
     expect([texts(host, ".nol-spec-account"), host.querySelectorAll("nol-spinner").length, host.querySelectorAll("nol-module-failure-card").length]).toEqual([["Signed in"], 0, 0]);
     expect(injected).toHaveLength(1);
     expect(injected[0]?.context).toBe(context);
-    expect(injected[0]?.shown).toBe(true);
+    expect([shownBefore, injected[0]?.shown()]).toEqual([true, false]);
     expect(injected[0]?.isActiveDocument).toBe(false);
     expect(errors).toEqual([]);
   });

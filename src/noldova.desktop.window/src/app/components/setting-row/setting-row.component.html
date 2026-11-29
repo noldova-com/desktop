@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
         (change)="commitNumber($event)" (keydown.escape)="revertNumber($event)" />
     }
     @case (kinds.Text) {
-      <input nol-text-field type="text" [attr.aria-label]="definition().title" [attr.aria-invalid]="message() ? true : null" [attr.aria-describedby]="describedBy()" [attr.maxlength]="definition().type.maxLength" [value]="fieldText()" (input)="draftText($event)" (change)="commitText($event)" />
+      <input nol-text-field type="text" [attr.aria-label]="definition().title" [attr.aria-invalid]="message() ? true : null" [attr.aria-describedby]="describedBy()" [attr.maxlength]="definition().type.maxLength" [value]="fieldText()" (input)="draftText($event)" (change)="commitText($event)" (keydown.escape)="revertText($event)" />
     }
     @case (kinds.Action) {
       <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="describedBy()" [disabled]="!canRun()" (click)="run.emit()">

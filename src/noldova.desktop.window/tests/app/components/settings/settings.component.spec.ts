@@ -203,6 +203,7 @@ describe("SettingsComponent", () => {
         { provide: GalleryTokens.component, useFactory: () => gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: SettingsService, useValue: settings },
+        { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
       ]
     });
