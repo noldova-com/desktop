@@ -9,6 +9,7 @@
 import type { PathLike } from "node:fs";
 import { type FileHandle, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -23,7 +24,10 @@ export class TextFileTests {
   @TestMethod
   public async readsAFileAsUtf8(): Promise<void> {
     await TextFileTests.withFileAsync(TextFileTests.LONG_TEXT, async file => {
-      Assert.areEqual(TextFileTests.LONG_TEXT, await TextFile.readAsync(file));
+      const written: string[] = [];
+
+      Assert.areEqual(TextFileTests.LONG_TEXT, await TextFile.readAsync(file, undefined, TextFileTests.createLog(written)));
+      Assert.areEqual(0, written.length);
     });
   }
 
@@ -32,10 +36,14 @@ export class TextFileTests {
     await TextFileTests.withFileAsync(TextFileTests.LONG_TEXT, async file => {
       const asked: string[] = [];
 
-      const text = await TextFile.readAsync(file, TextFileTests.fail("EINVAL", "fstat", file, asked));
+      const written: string[] = [];
+
+      const text = await TextFile.readAsync(file, TextFileTests.fail("EINVAL", "fstat", file, asked), TextFileTests.createLog(written));
 
       Assert.areEqual(TextFileTests.LONG_TEXT, text);
       Assert.areEqual(file, asked.join());
+      Assert.areEqual(`Reading ${file}: fstat answered EINVAL, so the file was read again through its open handle.
+`, written.join(String.empty));
     });
   }
 
@@ -52,9 +60,12 @@ export class TextFileTests {
   @TestData("ENOENT", "open")
   public async passesOnAnyOtherFailure(code: string, call: string): Promise<void> {
     await TextFileTests.withFileAsync(TextFileTests.LONG_TEXT, async file => {
-      const error = await Assert.throwsAsync(() => TextFile.readAsync(file, TextFileTests.fail(code, call, file, [])), Error);
+      const written: string[] = [];
+
+      const error = await Assert.throwsAsync(() => TextFile.readAsync(file, TextFileTests.fail(code, call, file, []), TextFileTests.createLog(written)), Error);
 
       Assert.areEqual(`${code}: ${call} '${file}'`, error.message);
+      Assert.areEqual(0, written.length);
     });
   }
 
@@ -66,6 +77,15 @@ export class TextFileTests {
       const error = await Assert.throwsAsync(() => TextFile.readAsync(missing, TextFileTests.fail("EINVAL", "fstat", missing, [])), Error);
 
       Assert.isTrue(error.message.startsWith("ENOENT: no such file or directory, open '"), error.message);
+    });
+  }
+
+  private static createLog(written: string[]): Writable {
+    return new Writable({
+      write: (chunk: Buffer, _: BufferEncoding, done: () => void): void => {
+        written.push(String(chunk));
+        done();
+      }
     });
   }
 

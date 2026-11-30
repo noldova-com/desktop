@@ -35,12 +35,21 @@ export class FileErrorsTests {
   }
 
   @TestMethod
+  public readsAFileErrorsCodeAndSystemCall(): void {
+    const error = Object.assign(new Error("EINVAL"), { code: "EINVAL", syscall: "fstat" });
+
+    Assert.areEqual("EINVAL fstat", `${FileErrors.codeOf(error)} ${FileErrors.callOf(error)}`);
+  }
+
+  @TestMethod
   public takesNoOtherValueForAFileError(): void {
     for (const error of [new Error("no code"), Object.assign(new Error("number"), { code: 2 }), { code: "ENOENT" }, { code: "EINVAL", syscall: "fstat" }, "ENOENT", null, undefined]) {
+      Assert.areEqual(String.empty, FileErrors.codeOf(error));
       Assert.isFalse(FileErrors.isMissing(error));
       Assert.isFalse(FileErrors.isUnreachable(error));
       Assert.isFalse(FileErrors.isDenied(error));
       Assert.isFalse(FileErrors.isUnsized(error));
+      Assert.areEqual(String.empty, FileErrors.callOf(error));
     }
   }
 

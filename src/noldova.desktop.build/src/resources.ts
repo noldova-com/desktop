@@ -4342,6 +4342,11 @@ export class Resources {
     return `Building ${packageName}'s Windows addon ${addon} needs ${toolchain}, and node-gyp found no Visual Studio with it. Install it and run npm run build again.`;
   }
 
+  public static formatUnsizedFileReread(file: string, code: string, call: string): string {
+    return `Reading ${file}: ${call} answered ${code}, so the file was read again through its open handle.
+`;
+  }
+
   public static formatAddonHeadersRetried(folder: string, attempt: number, pause: number, text: string): string {
     return `Downloading Node.js's headers into ${folder} stalled with exit code ${Resources.addonHeadersStalledExitCode} on try ${attempt} of ${Resources.addonHeadersAttempts}, `
       + `so the build tries again in ${pause / Resources.millisecondsPerSecond} seconds:\n${text}\n`;
