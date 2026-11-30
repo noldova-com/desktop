@@ -68,6 +68,8 @@ export class WebViewHost {
   private lastPress: number = 0;
   private isFlushing: boolean = false;
   private claimed: OpenWebView | null = null;
+  private attaching: OpenWebView | null = null;
+  private readonly unbound: Map<OpenWebView, number> = new Map();
 
   public constructor(
     engine: IWebViewEngine,
@@ -126,6 +128,7 @@ export class WebViewHost {
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
     this.forget(open);
+    this.unbound.delete(open);
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
@@ -385,6 +388,8 @@ export class WebViewHost {
   }
 
   private claim(windowId: number, partition: string, view: string): boolean {
+    const named = this.views.get(view) ?? null;
+    this.attaching = !Object.isNull(named) && named.windowId === windowId && named.partition === partition ? named : null;
     const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
     if (!Object.isNull(claimed))
       this.forget(claimed);
@@ -394,13 +399,36 @@ export class WebViewHost {
 
   private restore(windowId: number, contents: IWebViewContents): void {
     const open = this.claimed;
+    const attaching = this.attaching;
     this.claimed = null;
+    this.attaching = null;
+    if (!Object.isNull(attaching) && attaching !== open && attaching.windowId === windowId)
+      this.watchUnbound(attaching, contents);
     if (Object.isNull(open) || open.windowId !== windowId)
       return;
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
     void open.bindAsync(contents, true);
+  }
+
+  private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
+    this.unbound.set(open, contents.id);
+    const lose = (): void => {
+      if (this.unbound.get(open) !== contents.id || contents.isDestroyed())
+        return;
+      this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
+      this.end(open);
+    };
+    contents.on(Resources.destroyedEvent, () => {
+      if (this.unbound.get(open) === contents.id)
+        this.unbound.delete(open);
+    });
+    contents.on(Resources.renderProcessGoneEvent, lose);
+    contents.on(Resources.didFailLoadEvent, (_event, code, _description, _url, isMainFrame) => {
+      if (isMainFrame && code !== Resources.webViewAbortedLoadCode)
+        lose();
+    });
   }
 
   private forget(open: OpenWebView): void {
@@ -454,6 +482,7 @@ export class WebViewHost {
 
   private end(open: OpenWebView): void {
     this.views.delete(open.info.id);
+    this.unbound.delete(open);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);
