@@ -144,6 +144,26 @@ export declare enum PathCommandOutcome {
 }
 
 /**
+ * What a close request asks of a window's page.
+ */
+export declare enum CloseRequestKind {
+  /**
+   * The window is closing: ask the documents that have a close check whether they may close, then save.
+   */
+  Close = "Close",
+
+  /**
+   * The app is quitting: only ask the documents that have a close check whether they may close; nothing saves.
+   */
+  Ask = "Ask",
+
+  /**
+   * The app is quitting and its documents were asked already: only save.
+   */
+  Save = "Save"
+}
+
+/**
  * How quitting goes on after the question about work in progress.
  */
 export declare enum QuitOutcome {
@@ -323,7 +343,23 @@ export interface IQuitHost {
   isLast(prompt: IQuitPrompt): boolean;
 
   /**
-   * Asks every open window to save, as closing it would.
+   * Asks the open windows' documents that have a close check whether they may close, one window at a time, stopping
+   * at the first window that keeps a document open; nothing saves.
+   *
+   * @returns A promise of whether every window's documents may close.
+   * @example
+   * ```ts
+   * import type { IQuitHost } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(host: IQuitHost): Promise<boolean> {
+   *   return host.askAllAsync();
+   * }
+   * ```
+   */
+  askAllAsync(): Promise<boolean>;
+
+  /**
+   * Asks every open window to save, without asking its documents again.
    *
    * @returns A promise of whether every window saved; a window whose save failed keeps Noldova Desktop Sample open.
    * @example
@@ -1745,8 +1781,8 @@ export declare class QuitCoordinator {
 
 /**
  * Closes windows and quits Noldova Desktop Sample. Closing the last window quits only when Noldova Desktop Sample cannot keep running without
- * windows. Quitting saves every window first, then asks the runtime to stop if it is idle unless another client uses
- * it; while work is in progress it asks the person, saves again after the answer, and then stops the work or asks the
+ * windows. Quitting asks the windows' documents first, one window at a time, then saves every window, then asks the runtime to stop if it is idle unless another client uses
+ * it; while work is in progress it asks the person, saves again after the answer without asking the documents again, and then stops the work or asks the
  * runtime again to stop if it is idle. One quit runs at a time.
  */
 export declare class QuitFlow implements ICloseGuard {
@@ -1792,7 +1828,7 @@ export declare class QuitFlow implements ICloseGuard {
    * Quits Noldova Desktop Sample, or joins the quit already running.
    *
    * @returns A promise of `null` once Noldova Desktop Sample exits, or of why it stayed open: `Stayed` when the person kept it open,
-   * `SaveFailed` when a window could not save.
+   * `KeptOpen` when the person kept open a document that asked whether it may close, `SaveFailed` when a window could not save.
    * @example
    * ```ts
    * import type { QuitAnswer } from "@noldova/desktop.protocol";
@@ -6711,14 +6747,15 @@ export declare class CommandLineRelay {
 }
 
 /**
- * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save
- * stays open, while a window that is gone or does not answer in time does not block closing.
+ * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
+ * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
+ * not block closing. A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a close request with its id to the window; returns `false` when the window is gone.
+   * @param send Sends a close request with its id, and what it asks, to the window; returns `false` when the window is gone.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -6728,13 +6765,14 @@ export declare class CloseCoordinator {
    * export const coordinator: CloseCoordinator = new CloseCoordinator(() => true, 5000);
    * ```
    */
-  public constructor(send: (requestId: string) => boolean, timeout: number);
+  public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
 
   /**
    * Asks the window to save.
    *
-   * @returns A promise of `true` when the window may close: it saved, it is gone or it did not answer in time; `false`
-   * when it reported a failed save.
+   * @param kind What the request asks; `Close` by default.
+   * @returns A promise of `true` when the window may close: it saved, or its documents may close, it is gone or it did
+   * not answer in time; `false` when it reported a failed save or a document kept open.
    * @example
    * ```ts
    * import { CloseCoordinator } from "@noldova/desktop.electron";
@@ -6743,7 +6781,7 @@ export declare class CloseCoordinator {
    * export const canClose: boolean = await coordinator.requestAsync();
    * ```
    */
-  public requestAsync(): Promise<boolean>;
+  public requestAsync(kind?: CloseRequestKind): Promise<boolean>;
 
   /**
    * Takes the window's answer to a request.
@@ -6761,7 +6799,22 @@ export declare class CloseCoordinator {
   public answer(requestId: unknown, isSaved: unknown): boolean;
 
   /**
-   * Lets every waiting request close, as when the window is gone.
+   * Waits past the timeout for a request, while the window asks its documents whether they may close; their questions
+   * can take as long as the person does.
+   *
+   * @param requestId The request's id, as the window sent it.
+   * @returns `true` when the request was waiting on its timeout; `false` for an unknown, settled or already held id.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const isHeld: boolean = new CloseCoordinator(() => true, 5000).hold("unknown");
+   * ```
+   */
+  public hold(requestId: unknown): boolean;
+
+  /**
+   * Lets every waiting request close, held ones too, as when the window is gone or its page went away or reloaded.
    *
    * @example
    * ```ts
@@ -7056,10 +7109,30 @@ export declare class OpenWindow implements IQuitPrompt {
   public whenPagePaintedAsync(): Promise<boolean>;
 
   /**
-   * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds.
+   * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
+   * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
+   * asking, counts as letting them close; so does one that goes away or reloads while a document asks.
    *
-   * @returns A promise of whether the page saved; a failed bounds save is logged and does not count.
+   * @returns A promise of whether every document the page asked may close.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(open: OpenWindow): Promise<boolean> {
+   *   return open.askAsync();
+   * }
+   * ```
+   */
+  public askAsync(): Promise<boolean>;
+
+  /**
+   * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
+   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
+   * it may close, when the window waits for its answer until the page answers, goes away or reloads.
+   *
+   * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
+   * quit asked them already.
+   * @returns A promise of whether the page saved and every document it asked may close; a failed bounds save is logged and does not count.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";
@@ -7069,7 +7142,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public saveAsync(): Promise<boolean>;
+  public saveAsync(kind?: CloseRequestKind.Close | CloseRequestKind.Save): Promise<boolean>;
 
   /**
    * Closes the window at once, without its guard or another save, because Noldova Desktop Sample is exiting.

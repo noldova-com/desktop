@@ -27,6 +27,7 @@ import type { Tab } from "../../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
+import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
@@ -846,6 +847,21 @@ describe("TabGroupComponent", () => {
 
     tab(1, 1).dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 0, bubbles: true }));
     expect(begin).toHaveBeenCalledWith(LayoutFixture.search, expect.any(PointerEvent));
+  });
+
+  it("asks a document's close check before its close button closes it, and keeps the tab while the check refuses", async () => {
+    await renderAsync();
+    const asked: string[] = [];
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+
+    tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    update();
+    const afterRefused = layout.layout().documents.tabs;
+    tab(0, 0).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
+
+    expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);
   });
 
   it("moves focus to the tab that becomes active when the focused tab closes, and leaves focus in another group alone", async () => {

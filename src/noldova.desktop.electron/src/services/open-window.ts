@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { CloseRequestKind } from "../enums/close-request-kind.js";
 import { WindowStateUnavailableException } from "../exceptions/window-state-unavailable.exception.js";
 import type { ICloseGuard } from "../interfaces/i-close-guard.js";
 import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
@@ -51,7 +52,7 @@ export class OpenWindow implements IQuitPrompt {
     this.key = key;
     this.log = log;
     this.guard = guard;
-    this.coordinator = new CloseCoordinator(t => this.sendRequest(Resources.closeRequestChannel, t), Resources.closeAnswerTimeout);
+    this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
     this.closing = undefined;
@@ -66,6 +67,11 @@ export class OpenWindow implements IQuitPrompt {
         return;
       event.preventDefault();
       this.closing ??= this.closeWhenSavedAsync();
+    });
+    window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
+    window.webContents.on(Resources.didStartNavigationEvent, t => {
+      if (t.isMainFrame && !t.isSameDocument)
+        this.coordinator.release();
     });
     window.once(Resources.closedEvent, () => {
       this.painted.resolve(false);
@@ -137,8 +143,12 @@ export class OpenWindow implements IQuitPrompt {
     return true;
   }
 
-  public async saveAsync(): Promise<boolean> {
-    if (!await this.coordinator.requestAsync())
+  public askAsync(): Promise<boolean> {
+    return this.coordinator.requestAsync(CloseRequestKind.Ask);
+  }
+
+  public async saveAsync(kind: CloseRequestKind.Close | CloseRequestKind.Save = CloseRequestKind.Close): Promise<boolean> {
+    if (!await this.coordinator.requestAsync(kind))
       return false;
     if (this.window.isDestroyed())
       return true;
@@ -188,10 +198,10 @@ export class OpenWindow implements IQuitPrompt {
       this.closeNow();
   }
 
-  private sendRequest(channel: string, requestId: string): boolean {
+  private sendRequest(channel: string, requestId: string, ...values: readonly string[]): boolean {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
-    this.window.webContents.send(channel, requestId);
+    this.window.webContents.send(channel, requestId, ...values);
     return true;
   }
 }

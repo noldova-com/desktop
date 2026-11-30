@@ -13,6 +13,6 @@ import { QuitAnswer } from "@noldova/desktop.protocol";
 export class QuitAnswerTests {
   @TestMethod
   public namesEveryAnswerByItsMember(): void {
-    Assert.areEqual("Stayed,SaveFailed", Object.values(QuitAnswer).join(","));
+    Assert.areEqual("Stayed,SaveFailed,KeptOpen", Object.values(QuitAnswer).join(","));
   }
 }

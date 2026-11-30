@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { FailureCode, QuitAnswered, ShellMethods, StopPolicy, StopRequest, WorkReport } from "@noldova/desktop.protocol";
 
+import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { IQuitControlParts } from "../interfaces/i-quit-control-parts.js";
 import { Resources } from "../resources.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
@@ -30,6 +31,7 @@ export class QuitControl {
       isExiting: () => parts.phase.isExiting,
       keepsRunningWithoutWindows: () => parts.keepsRunningWithoutWindows(),
       isLast: t => parts.windows.isLast(t),
+      askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
       stopAsync: t => this.stopAsync(t),
       findPromptAsync: () => parts.findPromptAsync(),
@@ -71,8 +73,16 @@ export class QuitControl {
     }
   }
 
+  private async askAllAsync(): Promise<boolean> {
+    for (const window of this.parts.windows.all) {
+      if (!await window.askAsync())
+        return false;
+    }
+    return true;
+  }
+
   private async saveAllAsync(): Promise<boolean> {
-    const saved = await Promise.all(this.parts.windows.all.map(t => t.saveAsync()));
+    const saved = await Promise.all(this.parts.windows.all.map(t => t.saveAsync(CloseRequestKind.Save)));
     return saved.every(t => t);
   }
 

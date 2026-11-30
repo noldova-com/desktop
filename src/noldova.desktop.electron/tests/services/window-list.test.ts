@@ -24,6 +24,18 @@ import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixtu
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 
+class SentCloseRequest {
+  public readonly window: number;
+  public readonly requestId: string;
+  public readonly kind: string;
+
+  public constructor(window: number, requestId: string, kind: string) {
+    this.window = window;
+    this.requestId = requestId;
+    this.kind = kind;
+  }
+}
+
 @TestClass
 export class WindowListTests {
   private static readonly KEY: string = "window-0f1e2d3c-4b5a-4968-8776-655443322110";
@@ -244,6 +256,33 @@ export class WindowListTests {
     Assert.areEqual(false, opened);
     Assert.areEqual(1, electron.windows.length);
     Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([files.windowList.reads, files.windowList.writes.length]));
+  }
+
+  @TestMethod
+  public async asksTheWindowsInTurnWhenQuittingAndStopsWithoutSavingAtTheFirstThatKeepsADocumentOpen(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    electron.answersCloseAsks = false;
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, undefined, files);
+    await WindowListTests.openSecondAsync(electron, files);
+
+    electron.app.quit();
+    await Condition.waitAsync(() => WindowListTests.closeRequestsOf(electron).length === 1);
+    const [asked] = WindowListTests.closeRequestsOf(electron);
+    Assert.isDefined(asked);
+    await setImmediate();
+    const isAlone = WindowListTests.closeRequestsOf(electron).length === 1;
+    electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, false);
+    await setImmediate();
+    await setImmediate();
+
+    Assert.isTrue(isAlone);
+    Assert.areEqual("Ask", WindowListTests.closeRequestsOf(electron).map(t => t.kind).join(","));
+    Assert.isTrue(electron.windows.every(t => !t.isGone));
+  }
+
+  private static closeRequestsOf(electron: FakeElectron): readonly SentCloseRequest[] {
+    return electron.windows.flatMap(t => t.webContents.sent.filter(u => u[0] === "desktop:closeRequest").map(u => new SentCloseRequest(t.webContents.id, String(u[1]), String(u[2]))));
   }
 
   private static startAsync(platform: string, launcher: FakeRuntimeLauncher, electron: FakeElectron = new FakeElectron(), device: FakeDeviceIdentity = new FakeDeviceIdentity(),

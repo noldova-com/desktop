@@ -9,6 +9,8 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 - Each part is a package of its own, and parts that exchange messages keep their models in the module's protocol package.
 - Everything that belongs to a module lives in its folder: its parts and their tests, styles, assets, migrations and its document.
 - A module's document, its `README.md`, holds these sections, leaving out those that don't apply: purpose; parts and dependencies; published API; contributions; data, meaning its database, its files and what it keeps per device; behaviour; and open points.
+- A window part may call its context from an Angular `effect` or `computed`: each context call, and each call back through what it returns, such as a top bar action's `update` or a notification's `dismiss`, reads the window's own state untracked, so the caller never comes to depend on it and the call's own changes never run the effect again.
+  Signals the context hands out, such as `agentControl`, `keyOf` and `viewDockOf`, stay tracked when the part reads them.
 
 ### Testing a module
 
@@ -315,6 +317,15 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - A window part with an undo of its own gives it to the window with the context's `provideUndo({ canUndo, undoAsync })`, which returns a function that withdraws it; deactivation withdraws it too.
 - A window holds one provider at a time, from whichever module, and refuses a second with `UndoProviderTakenException`, so a module provides Undo only for the part that owns the window's main content.
 - Edit → Undo and Mod+Z reach the provider only while nothing editable has the focus; a text field, an editable element, a registered selection source and a web view's page keep their native undo, as [WINDOW.md](WINDOW.md) describes.
+
+## Closing a document
+
+- A window part asks before the person closes one of its own documents, such as "Save changes?", with the context's `registerCloseCheck(document, instance => Promise<boolean>)`, which returns a function that withdraws it; deactivation withdraws it too.
+  The document is one its module declares, with one check each; `false` keeps the tab open.
+- The tab's close button, Close tab, Close other tabs, Close tabs to the right and a group's Close all ask the checks of the tabs they close one at a time, in tab order, and stop at the first `false`: that tab and the ones after it stay open, and the ones before it close.
+  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile doesn't ask again.
+- The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
+- Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
 
 ## Contributions
 
