@@ -1,0 +1,49 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.nol-setting-list-items {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--nol-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nol-setting-list-line,
+.nol-setting-list-editor {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-height: var(--nol-field-height);
+}
+
+.nol-setting-list-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nol-setting-list-editor {
+  align-self: stretch;
+}
+
+.nol-setting-list-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}

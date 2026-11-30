@@ -103,7 +103,8 @@ export class ModuleSettings {
     const kind = record?.get(Resources.kindField);
     const fields = kind === Resources.choiceType && record?.has(Resources.dynamicField) === true ? Resources.settingDynamicChoiceFields
       : kind === Resources.textType && record?.has(Resources.checkedField) === true ? Resources.settingCheckedTextFields
-        : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
+        : kind === Resources.listType ? [Resources.maxLengthField, ...Resources.settingListOptionalFields.filter(t => record?.has(t) === true)]
+          : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
     if (Object.isNull(record) || Object.isUndefined(fields) || record.size !== fields.length + 1 || !fields.every(t => record.has(t)))
       throw fail(Resources.settingTypeInvalid);
     switch (kind) {
@@ -126,6 +127,9 @@ export class ModuleSettings {
       }
       case Resources.modulesType:
         return t => Array.isArray(t) && t.every(ModuleSettings.isText) && new Set(t).size === t.length;
+      case Resources.listType:
+        return ModuleSettings.readList(record.get(Resources.maxLengthField), record.has(Resources.checkedField) ? record.get(Resources.checkedField) : true,
+          record.has(Resources.settingSplitField) ? record.get(Resources.settingSplitField) : [], fail);
       case Resources.actionType:
         if (!commands.includes(String(record.get(Resources.commandField))) || !ModuleSettings.isText(record.get(Resources.labelField)))
           throw fail(Resources.settingActionInvalid);
@@ -158,6 +162,13 @@ export class ModuleSettings {
 
   private static record(value: unknown): Map<string, unknown> | null {
     return Object.isPlainObject(value) ? new Map<string, unknown>(Object.entries(value)) : null;
+  }
+
+  private static readList(maxLength: unknown, checked: unknown, split: unknown, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
+    const isSplit = Array.isArray(split) && split.every(t => Object.isString(t) && t.length > 0) && new Set(split).size === split.length;
+    if (!Number.isInteger(maxLength) || Number(maxLength) <= 0 || checked !== true || !isSplit)
+      throw fail(Resources.settingListInvalid);
+    return t => Array.isArray(t) && t.every(u => ModuleSettings.isText(u) && String(u).length <= Number(maxLength));
   }
 
   private static isText(value: unknown): boolean {

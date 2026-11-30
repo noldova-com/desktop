@@ -1,0 +1,227 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import type {} from "@vitest/browser-playwright";
+import { page, userEvent } from "vitest/browser";
+
+import { DefaultTheme, type Theme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { SettingListComponent } from "../../../../src/app/components/setting-list/setting-list.component";
+import { DomFixture } from "../../../fixtures/dom.fixture";
+
+describe("SettingListComponent", () => {
+  let fixture: ComponentFixture<SettingListComponent>;
+  let changes: (readonly string[])[];
+
+  function render(items: readonly string[], check: ((value: string) => string | null) | null = null, theme: Theme = DefaultTheme.theme, mode: ThemeMode = ThemeMode.Light): HTMLElement {
+    AppearanceFixture.apply(theme, mode);
+    fixture = TestBed.createComponent(SettingListComponent);
+    fixture.componentRef.setInput("label", "Ignored files");
+    fixture.componentRef.setInput("describedBy", "notes-ignored-description");
+    fixture.componentRef.setInput("items", items);
+    fixture.componentRef.setInput("maxLength", 40);
+    fixture.componentRef.setInput("check", check);
+    fixture.componentInstance.changed.subscribe(t => changes.push(t));
+    fixture.detectChanges();
+    return DomFixture.host(fixture);
+  }
+
+  function withoutSpaces(value: string): string | null {
+    return value.includes(" ") ? "Enter a pattern without spaces." : null;
+  }
+
+  function texts(list: HTMLElement): readonly string[] {
+    return DomFixture.all(list, ".nol-setting-list-text").map(t => t.textContent ?? String.empty);
+  }
+
+  function field(list: HTMLElement): HTMLInputElement {
+    return DomFixture.oneOf(list, ".nol-setting-list-field", HTMLInputElement);
+  }
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  beforeEach(() => {
+    changes = [];
+  });
+
+  afterEach(() => {
+    AppearanceFixture.reset();
+  });
+
+  it("shows each item in order with Edit and Remove named by the item, then Add item, as a group named and described like its setting", () => {
+    const list = render(["*.log", "dist", "*.log"]);
+
+    expect([list.getAttribute("role"), list.getAttribute("aria-label"), list.getAttribute("aria-describedby")]).toEqual(["group", "Ignored files", "notes-ignored-description"]);
+    expect(texts(list)).toEqual(["*.log", "dist", "*.log"]);
+    expect(DomFixture.all(list, ".nol-setting-list-edit").map(t => t.getAttribute("aria-label"))).toEqual(["Edit *.log", "Edit dist", "Edit *.log"]);
+    expect(DomFixture.all(list, ".nol-setting-list-remove").map(t => t.getAttribute("aria-label"))).toEqual(["Remove *.log", "Remove dist", "Remove *.log"]);
+    expect(DomFixture.one(list, ".nol-setting-list-add").textContent?.trim()).toBe("Add item");
+  });
+
+  it("shows only Add item for an empty list", () => {
+    const list = render([]);
+
+    expect([list.querySelector("ul"), DomFixture.all(list, "button").map(t => t.textContent?.trim())]).toEqual([null, ["Add item"]]);
+  });
+
+  it("adds a trimmed item from the keyboard alone, and takes focus back to Add item", async () => {
+    const list = render(["dist"]);
+
+    DomFixture.one(list, ".nol-setting-list-add").focus();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+    const opened = [document.activeElement === field(list), field(list).value, field(list).getAttribute("aria-label"), field(list).getAttribute("maxlength")];
+    await userEvent.keyboard("  *.tmp {Enter}");
+    await settle();
+
+    expect(opened).toEqual([true, String.empty, "Ignored files item", "40"]);
+    expect(changes).toEqual([["dist", "*.tmp"]]);
+    expect([list.querySelector(".nol-setting-list-field"), document.activeElement === DomFixture.one(list, ".nol-setting-list-add")]).toEqual([null, true]);
+  });
+
+  it("edits an item in place with its text, saves it with Enter or OK, and takes focus back to its Edit", async () => {
+    const list = render(["*.log", "dist"]);
+
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-edit")[1]).focus();
+    await userEvent.keyboard("{Enter}");
+    await settle();
+    const opened = [document.activeElement === field(list), field(list).value, texts(list)];
+    await userEvent.clear(field(list));
+    await userEvent.keyboard("build{Enter}");
+    await settle();
+    const refocused = document.activeElement === DomFixture.all(list, ".nol-setting-list-edit")[1];
+    await page.getByRole("button", { name: "Edit *.log" }).click();
+    await settle();
+    await userEvent.clear(field(list));
+    await userEvent.type(field(list), "*.txt");
+    await page.getByRole("button", { name: "OK" }).click();
+    await settle();
+
+    expect(opened).toEqual([true, "dist", ["*.log"]]);
+    expect([refocused, changes]).toEqual([true, [["*.log", "build"], ["*.txt", "dist"]]]);
+  });
+
+  it("closes the field without a change on Escape, which it keeps from the page, on Cancel, and on a blank item", async () => {
+    const list = render(["dist"]);
+    const passed: string[] = [];
+    const listen = (event: KeyboardEvent): number => passed.push(event.key);
+    document.addEventListener("keydown", listen);
+    let closed: readonly unknown[] = [];
+
+    try {
+      await page.getByRole("button", { name: "Edit dist" }).click();
+      await settle();
+      await userEvent.keyboard("x{Escape}");
+      await settle();
+      closed = [list.querySelector(".nol-setting-list-field"), document.activeElement === DomFixture.one(list, ".nol-setting-list-edit")];
+      await page.getByRole("button", { name: "Add item" }).click();
+      await settle();
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await settle();
+      await page.getByRole("button", { name: "Add item" }).click();
+      await settle();
+      await userEvent.keyboard("   {Enter}");
+      await settle();
+    } finally {
+      document.removeEventListener("keydown", listen);
+    }
+
+    expect(closed).toEqual([null, true]);
+    expect([changes, passed.includes("Escape"), texts(list), list.querySelector(".nol-setting-list-field")]).toEqual([[], false, ["dist"], null]);
+  });
+
+  it("removes an item and takes focus to the next item's Remove, or to Add item after the last", async () => {
+    const list = render(["a", "b", "c"]);
+
+    await page.getByRole("button", { name: "Remove b" }).click();
+    fixture.componentRef.setInput("items", changes[0]);
+    await settle();
+    const next = document.activeElement?.getAttribute("aria-label");
+    DomFixture.present(DomFixture.all(list, ".nol-setting-list-remove")[1]).focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.componentRef.setInput("items", changes[1]);
+    await settle();
+
+    expect([next, changes]).toEqual(["Remove c", [["a", "c"], ["a"]]]);
+    expect(document.activeElement === DomFixture.one(list, ".nol-setting-list-add")).toBe(true);
+  });
+
+  it("refuses an item its check answers with a message under the field, keeps the typed text, and saves it once fixed", async () => {
+    const list = render(["dist"], withoutSpaces);
+
+    await page.getByRole("button", { name: "Add item" }).click();
+    await settle();
+    await userEvent.keyboard("a b{Enter}");
+    await settle();
+    const message = DomFixture.one(list, "[role=alert]");
+    const refused = [field(list).value, field(list).getAttribute("aria-invalid"), field(list).getAttribute("aria-describedby") === message.id, message.textContent?.trim(), [...changes]];
+    await userEvent.clear(field(list));
+    await userEvent.keyboard("ab{Enter}");
+    await settle();
+
+    expect(refused).toEqual(["a b", "true", true, "Enter a pattern without spaces.", []]);
+    expect([changes, list.querySelector("[role=alert]")]).toEqual([[["dist", "ab"]], null]);
+  });
+
+  it("names a stored item its check refuses with the message under it, describing its Edit, and leaves the item as stored", () => {
+    const list = render(["dist", "a b"], withoutSpaces);
+    const messages = DomFixture.all(list, "[role=alert]");
+    const message = DomFixture.present(messages[0]);
+
+    expect(messages.map(t => t.textContent?.trim())).toEqual(["Enter a pattern without spaces."]);
+    expect(DomFixture.closest(message, "li").getAttribute("data-item")).toBe("1");
+    expect(DomFixture.all(list, ".nol-setting-list-edit").map(t => t.getAttribute("aria-describedby"))).toEqual([null, message.id]);
+    expect([texts(list), changes]).toEqual([["dist", "a b"], []]);
+  });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes) {
+      it(`lines each item's text from the list's start with Remove at its end, at least a field high, in the ${theme.id} theme in ${mode} mode`, () => {
+        const list = render(["*.log", "a much longer pattern that wraps"], null, theme, mode);
+        list.style.width = "16rem";
+        const host = list.getBoundingClientRect();
+        const height = AppearanceFixture.measureLook("field-height");
+        const measured = DomFixture.all(list, ".nol-setting-list-line").map(line => {
+          const box = line.getBoundingClientRect();
+          const text = DomFixture.one(line, ".nol-setting-list-text").getBoundingClientRect();
+          const remove = DomFixture.one(line, ".nol-setting-list-remove").getBoundingClientRect();
+          return [Math.round(text.left - host.left), Math.round(host.right - remove.right), Math.round(box.height) >= Math.round(height), text.right <= remove.left];
+        });
+        const add = DomFixture.one(list, ".nol-setting-list-add").getBoundingClientRect();
+
+        expect(measured).toEqual([[0, 0, true, true], [0, 0, true, true]]);
+        expect([Math.round(add.left - host.left), list.scrollWidth <= list.clientWidth]).toEqual([0, true]);
+      });
+
+      it(`stretches the field from the list's start with OK and Cancel at its end, and puts a refusal under the field from its start, in the ${theme.id} theme in ${mode} mode`, async () => {
+        const list = render(["dist"], withoutSpaces, theme, mode);
+        list.style.width = "24rem";
+        await page.getByRole("button", { name: "Edit dist" }).click();
+        await settle();
+        await userEvent.clear(field(list));
+        await userEvent.keyboard("a b{Enter}");
+        await settle();
+        const host = list.getBoundingClientRect();
+        const input = field(list).getBoundingClientRect();
+        const ok = DomFixture.one(list, ".nol-setting-list-save").getBoundingClientRect();
+        const cancel = DomFixture.one(list, ".nol-setting-list-cancel").getBoundingClientRect();
+        const message = DomFixture.one(list, "[role=alert]").getBoundingClientRect();
+        const gap = AppearanceFixture.measureLook("space-2");
+
+        expect([Math.round(input.left - host.left), Math.round(host.right - cancel.right), Math.round(ok.left - input.right - gap), Math.round(cancel.left - ok.right - gap)])
+          .toEqual([0, 0, 0, 0]);
+        expect([Math.round(input.top + input.height / 2 - (ok.top + ok.height / 2)), Math.round(message.left - input.left), message.top >= input.bottom]).toEqual([0, 0, true]);
+      });
+    }
+});

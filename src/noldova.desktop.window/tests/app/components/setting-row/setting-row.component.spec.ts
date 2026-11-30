@@ -631,6 +631,32 @@ describe("SettingRowComponent", () => {
       });
     }
 
+  it("shows a list's items with Add item, saves a removal as the row's change, and resets it", async () => {
+    const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), ["*.tmp"], "Notes", "Links");
+    const row = render(ignored, ["*.log", "dist"], true);
+    const list = DomFixture.one(row, ".nol-setting-row-control nol-setting-list");
+
+    await page.getByRole("button", { name: "Remove *.log" }).click();
+    await page.getByRole("button", { name: "Reset Ignored files" }).click();
+
+    expect([list.getAttribute("aria-label"), list.getAttribute("aria-describedby")?.split(" ")[0]]).toEqual(["Ignored files", DomFixture.one(row, ".nol-setting-row-description").id]);
+    expect([changes, resets]).toEqual([[["dist"]], 1]);
+  });
+
+  it("checks a list's stored items one at a time, never the whole list, and shows no row message for it", () => {
+    const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80, true), [], "Notes", "Links");
+    const asked: string[] = [];
+    const row = render(ignored, ["dist", "a b"], true);
+    fixture.componentRef.setInput("check", (text: string): string | null => {
+      asked.push(text);
+      return text.includes(" ") ? "Enter a pattern without spaces." : null;
+    });
+    fixture.detectChanges();
+
+    expect(asked).toEqual(["dist", "a b"]);
+    expect([DomFixture.all(row, "[role=alert]").length, DomFixture.one(row, "nol-setting-list [role=alert]").textContent?.trim()]).toEqual([1, "Enter a pattern without spaces."]);
+  });
+
   it("treats a value that is not a list of names as no modules", () => {
     const row = render(SettingsFixture.mutedModules, "clock");
 

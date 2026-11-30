@@ -881,6 +881,7 @@ export class Resources {
   public static readonly choiceType: string = "Choice";
   public static readonly modulesType: string = "Modules";
   public static readonly actionType: string = "Action";
+  public static readonly listType: string = "List";
   public static readonly deviceLocality: string = "Device";
   public static readonly sharedLocality: string = "Shared";
   public static readonly reservedCommands: readonly string[] = ["status", "commands", "run", "open", "quit", "help"];
@@ -1000,6 +1001,8 @@ export class Resources {
   ]);
   public static readonly settingDynamicChoiceFields: readonly string[] = [Resources.dynamicField];
   public static readonly settingCheckedTextFields: readonly string[] = [Resources.maxLengthField, Resources.checkedField];
+  public static readonly settingSplitField: string = "split";
+  public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
   public static readonly settingChoiceOptionFieldCount: number = 2;
   public static readonly settingFieldsInvalid: string = `must have exactly the fields ${Resources.settingFields.join(", ")}`;
@@ -1009,10 +1012,13 @@ export class Resources {
   public static readonly settingScopesInvalid: string =
     `must list distinct scopes, each one its module declares among its ${Resources.settingScopesKind} or a dependency's, and none for a device setting`;
   public static readonly settingTypeInvalid: string =
-    "must have a type of kind Boolean, Choice, Number, Text, Modules or Action, with exactly that kind's fields, a choice either options or dynamic, and a text optionally checked";
+    "must have a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split";
   public static readonly settingDynamicChoiceInvalid: string = "must have a dynamic choice type whose dynamic is true";
   public static readonly settingTextMaxLengthInvalid: string = "must have a text type whose maxLength is a positive integer";
   public static readonly settingCheckedTextInvalid: string = "must have a checked text type whose checked is true";
+  public static readonly settingListInvalid: string =
+    "must have a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators";
   public static readonly settingActionInvalid: string = "must have an action type whose command is one its module declares and whose label is not blank";
   public static readonly settingChoiceInvalid: string =
     "must have a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank";

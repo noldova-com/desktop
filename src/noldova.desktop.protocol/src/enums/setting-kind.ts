@@ -14,5 +14,6 @@ export enum SettingKind {
   Modules = "Modules",
   KeyBindings = "KeyBindings",
   Languages = "Languages",
-  Action = "Action"
+  Action = "Action",
+  List = "List"
 }

@@ -2171,8 +2171,9 @@ export interface IWindowPartContext {
   refreshSettingOptions(setting: string): void;
 
   /**
-   * Supplies the check of one of the module's checked text settings.
-   * When the person commits a value in Settings, Settings asks the check:
+   * Supplies the check of one of the module's checked text or list
+   * settings. When the person commits a value in Settings, or an item of a
+   * list, Settings asks the check:
    * a message refuses the value, which Settings doesn't save, and the field
    * keeps the refused text with the message under it until the person's
    * next commit, even when an earlier save lands meanwhile. Settings also
@@ -2186,13 +2187,13 @@ export interface IWindowPartContext {
    * doesn't make Settings ask again.
    *
    * @param setting The setting's name, which the module's `settings.json`
-   * declares as a `Text` with `"checked": true`.
+   * declares as a `Text` or a `List` with `"checked": true`.
    * @param check Returns the message that tells the person why a value is
    * refused, in their terms, or `null` to accept it.
    * @returns A function that stops supplying it; deactivation stops it
    * too, and a later call for the same setting replaces the check.
    * @throws Error synchronously when the setting belongs to another module
-   * or is not a checked text.
+   * or is not a checked text or list.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";

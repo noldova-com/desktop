@@ -195,7 +195,8 @@ export class SettingsService {
   }
 
   private accept(definition: SettingDefinition, text: string, scope: string, device: string): JsonValue | undefined {
-    const value = SettingsService.parse(text);
+    const parsed = SettingsService.parse(text);
+    const value = Object.isUndefined(parsed) ? undefined : definition.type.fromStored(parsed);
     if (!Object.isUndefined(value) && definition.type.accepts(value))
       return value;
     const report = Resources.formatSettingReport(definition.name.text, scope, device);
