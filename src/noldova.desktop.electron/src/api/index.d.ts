@@ -6134,11 +6134,18 @@ export declare class MainProcessSettings {
   public readonly preloadPath: string;
 
   /**
+   * Whether the app opens more than one window, as its product's `manyWindows` says; false for an app that keeps one window,
+   * which offers no New Window and keeps no list of windows.
+   */
+  public readonly isManyWindows: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
    * @param windowIndexPath The built window's `index.html`; not whitespace only.
    * @param preloadPath The compiled preload script; not whitespace only.
+   * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -6147,13 +6154,14 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
    *
    * @param moduleDirectory The folder of the main process's compiled entry point.
    * @param platform The operating system.
+   * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6162,7 +6170,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean): MainProcessSettings;
 
   /**
    * The `file:` URL of the window's `index.html`, the only page the window may show.
@@ -6576,6 +6584,25 @@ export declare class WindowState {
   public static createDefault(area: ScreenArea): WindowState;
 
   /**
+   * The state of a new window opened from another: the source's size, no larger than the work area of the display that
+   * shows most of the source, 32 pixels down and right of it; a side that would pass that work area's edge starts at
+   * the edge instead. Not maximized.
+   *
+   * @param source The normal bounds of the window the new one opens from.
+   * @param workAreas The work areas of every display.
+   * @param primary The primary display's work area, used when no display shows the source.
+   * @returns The new window's state.
+   * @example
+   * ```ts
+   * import { ScreenArea, WindowState } from "@noldova/desktop.electron";
+   *
+   * export const state: WindowState = WindowState.cascadeFrom(new ScreenArea(100, 80, 1280, 800), [new ScreenArea(0, 0, 1920, 1040)],
+   *   new ScreenArea(0, 0, 1920, 1040));
+   * ```
+   */
+  public static cascadeFrom(source: ScreenArea, workAreas: readonly ScreenArea[], primary: ScreenArea): WindowState;
+
+  /**
    * Reads a saved state, growing a size below the window's minimum to it.
    *
    * @param value The saved JSON.
@@ -6900,6 +6927,12 @@ export declare class OpenWindow implements IQuitPrompt {
   public readonly window: IMainProcessWindow;
 
   /**
+   * The key the window's bounds and layout are kept under, which stays across restarts: `main` for the first window,
+   * and `window-` and a random UUID for each other one.
+   */
+  public readonly key: string;
+
+  /**
    * Asks the page to save before the window closes.
    */
   public readonly coordinator: CloseCoordinator;
@@ -6934,6 +6967,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param platform The operating system's name, as Node reports it.
    * @param isPlacedByCompositor Whether the system places each window it shows, as a Wayland compositor does, so the
    * window's bounds keep the saved position rather than the system's; false when left out.
+   * @param key The key the window's bounds and layout are kept under; `main` when left out.
    * @example
    * ```ts
    * import { type ICloseGuard, type IMainProcessLog, type IMainProcessWindow, type IDisplayHost, OpenWindow } from "@noldova/desktop.electron";
@@ -6943,7 +6977,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean,
+    key?: string);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
@@ -7338,7 +7373,9 @@ export declare class MainProcess {
    * @param createDeviceFile Creates the store of one of this device's files in the same folder: `appearance.json`, the
    * last appearance preferences, which the main process reads before it opens a window, so the window's first frame already
    * has them, and keeps as the window reports them; and `device-state.json`, which records the one-time hints the
-   * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it.
+   * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
+   * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
+   * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window.
    * @param createPathCommand Creates the service that links the command line on the macOS PATH for the program the
    * main process runs from; the window's "Install command in PATH" command runs it and shows what happened.
    * @param recordMainProcessAsync Records this main process in its installation, as {@link MainProcessRecord.recordAsync} does, while
@@ -7366,6 +7403,9 @@ export declare class MainProcess {
    * reads them, or `null` for the menu every app gets without a list: the work, the unread notifications, Stop agents, Open, Do not
    * disturb and Quit. The main process takes the stop key system-wide only when the list holds the `agents` item. Restart to update
    * stays first while an update is ready, and a separator at either end of the menu or next to another one is left out.
+   * @param isManyWindows Whether the app opens more than one window, as the build's `desktop.product.manyWindows` says and
+   * `ProductInfo.isManyWindows` reads it; false when left out, and the app then keeps one window, offers no New Window and keeps no
+   * `window-list.json`, and launching it again brings that window forward.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -7400,7 +7440,8 @@ export declare class MainProcess {
     readUpdateFeed: () => string | null,
     createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
-    tray?: readonly ProductTrayItem[] | null): Promise<void>;
+    tray?: readonly ProductTrayItem[] | null,
+    isManyWindows?: boolean): Promise<void>;
 }
 
 /**

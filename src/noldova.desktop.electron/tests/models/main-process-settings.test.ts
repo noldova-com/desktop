@@ -22,6 +22,8 @@ export class MainProcessSettingsTests {
     const settings = MainProcessSettings.fromModule(module, "linux");
 
     Assert.areEqual("linux", settings.platform);
+    Assert.isFalse(settings.isManyWindows);
+    Assert.isTrue(MainProcessSettings.fromModule(module, "linux", true).isManyWindows);
     Assert.areEqual(resolve("repository", "_build", "window", "browser", "index.html"), settings.windowIndexPath);
     Assert.areEqual(join(module, "preload.cjs"), settings.preloadPath);
     Assert.areEqual(pathToFileURL(settings.windowIndexPath).href, settings.windowUrl);

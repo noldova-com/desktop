@@ -202,4 +202,5 @@ else
       return { updater: feed, handoff: createHandoff(installation, feed, t => check.checkAsync(t), t => signature.checkReadyAsync(t), logsFolder, log) };
     },
     (installation, log) => new UpdateCheckLock(installation.folder, async () => (await presence.stampAsync([[process.pid, Resources.clientName]]))[0] ?? null, t => presence.isRunningAsync(t), log),
-    ProductInfo.current.tray);
+    ProductInfo.current.tray,
+    ProductInfo.current.isManyWindows);

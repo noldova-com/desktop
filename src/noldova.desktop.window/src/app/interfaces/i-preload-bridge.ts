@@ -12,6 +12,7 @@ export interface IPreloadBridge {
   readonly platform: string;
   readonly processor: string;
   readonly appearance: unknown;
+  readonly isManyWindows: boolean;
 
   notifyReady(appearance: JsonObject): void;
   notifyAppearance(appearance: JsonObject): void;

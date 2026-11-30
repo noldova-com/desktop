@@ -234,6 +234,10 @@ export class Resources {
     [DockSide.Bottom]: "dock_to_bottom"
   };
   public static readonly closeTabCommand: string = "desktop.closeTab";
+  public static readonly newWindowCommand: string = "desktop.newWindow";
+  public static readonly newWindowTitle: string = "New window";
+  public static readonly newWindowGlyph: IconName = "new_window";
+  public static readonly newWindowKey: string = "Mod+Shift+N";
   public static readonly keepTabCommand: string = "desktop.keepTab";
   public static readonly renameTabCommand: string = "desktop.renameTab";
   public static readonly closeOtherTabsCommand: string = "desktop.closeOtherTabs";
@@ -774,6 +778,7 @@ export class Resources {
   public static readonly suggestionLimit: number = 5;
   public static readonly fieldMenuSlack: number = 1;
   public static readonly closeGroup: string = "desktop.close";
+  public static readonly newGroup: string = "desktop.new";
   public static readonly tabMoveToMenu: string = "desktop.tabMoveTo";
   public static readonly tabSplitMenu: string = "desktop.tabSplit";
   public static readonly tabDockMenu: string = "desktop.tabDock";

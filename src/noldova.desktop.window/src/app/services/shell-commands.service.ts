@@ -11,7 +11,7 @@ import { EnvironmentInjector, Injectable, afterNextRender, inject } from "@angul
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { EditAction, type KeyChord, LinkPolicy, ShellKeys } from "@noldova/desktop.protocol";
+import { EditAction, type KeyChord, LinkPolicy, ShellKeys, WindowAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
@@ -129,6 +129,8 @@ export class ShellCommandsService {
     new CommandContribution(Resources.openLinkInBrowserCommand, Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph, null,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
+    new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,
+      () => this.bridge.actOnWindowAsync(WindowAction.NewWindow), () => this.bridge.isManyWindows, null, () => this.bridge.isManyWindows),
     new CommandContribution(Resources.searchCommand, Resources.searchTitle, Resources.searchGlyph, null,
       commandArguments => this.done(() => this.search.open(new SearchRequest(String.empty, ShellCommandsService.textOf(commandArguments, Resources.sourceArgument))))),
     new CommandContribution(Resources.showCommandsCommand, Resources.showCommandsTitle, Resources.showCommandsGlyph, null,

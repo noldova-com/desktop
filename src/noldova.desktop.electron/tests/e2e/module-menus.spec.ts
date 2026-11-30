@@ -64,7 +64,7 @@ test.describe("the inline menu bar on Windows and Linux", () => {
     await expect(window.locator(".nol-window-row-menu")).toHaveCount(0);
 
     const file = await openBarMenuAsync(window, "File");
-    await expect(file.locator("button[nol-menu-item]")).toHaveText([/Close the tab/, /New note/, /New from template/]);
+    await expect(file.locator("button[nol-menu-item]")).toHaveText([/New window/, /Close the tab/, /New note/, /New from template/]);
     await file.getByRole("menuitem", { name: "New note" }).click();
     await expect(window.locator("nol-tab[data-tab-key=\"document/notes.note/3\"] .nol-tab-label")).toHaveText("Note 3");
     await (await openBarMenuAsync(window, "Notes")).getByRole("menuitemradio", { name: "Sort by title" }).click();

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { FileGrantsEnded, ShellMethods } from "@noldova/desktop.protocol";
+import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
@@ -38,7 +38,7 @@ export class IpcRouter {
     ipc.handle(Resources.readTrayAvailableChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.trayHosts.isAvailable);
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
-    ipc.handle(Resources.windowActionChannel, (event, action) => owners.controls.actOnWindow(this.findTrusted(event), action));
+    ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
     ipc.handle(Resources.addToDictionaryChannel, (event, word) => owners.controls.addToDictionary(this.findTrusted(event), word));
@@ -110,6 +110,13 @@ export class IpcRouter {
   private receiveAppShortcuts(event: IIpcEvent, shortcuts: unknown): void {
     if (!Object.isNull(this.findTrusted(event)))
       this.owners.surface.receiveShortcuts(event.sender.id, shortcuts);
+  }
+
+  private actOnWindow(event: IIpcEvent, action: unknown): boolean {
+    const open = this.findTrusted(event);
+    if (action !== WindowAction.NewWindow)
+      return this.owners.controls.actOnWindow(open, action);
+    return !Object.isNull(open) && this.owners.openWindowFrom(open);
   }
 
   private answerQuit(event: IIpcEvent, choice: unknown): boolean {

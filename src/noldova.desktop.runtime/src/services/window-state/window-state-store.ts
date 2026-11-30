@@ -29,4 +29,8 @@ export class WindowStateStore {
   public write(kind: WindowStateKind, key: WindowStateKey, value: JsonObject): void {
     this.database.run(Resources.formatWriteWindowState(kind), key.device, key.window, JSON.stringify(value));
   }
+
+  public forget(key: WindowStateKey): void {
+    this.database.run(Resources.forgetWindowStateStatement, key.device, key.window);
+  }
 }

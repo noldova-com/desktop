@@ -38,14 +38,17 @@ export class OpenWindow implements IQuitPrompt {
   private paintTimer: NodeJS.Timeout | undefined;
 
   public readonly window: IMainProcessWindow;
+  public readonly key: string;
   public readonly coordinator: CloseCoordinator;
   public readonly updateSaves: UpdateSaveCoordinator;
   public readonly bounds: WindowBoundsKeeper;
   public readonly errors: WindowErrorLimit = new WindowErrorLimit(Resources.windowErrorBurst, Resources.windowErrorPeriod);
   public appearance: WindowAppearance | null = null;
 
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor: boolean = false) {
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor: boolean = false,
+    key: string = Resources.mainWindow) {
     this.window = window;
+    this.key = key;
     this.log = log;
     this.guard = guard;
     this.coordinator = new CloseCoordinator(t => this.sendRequest(Resources.closeRequestChannel, t), Resources.closeAnswerTimeout);

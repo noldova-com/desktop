@@ -279,6 +279,7 @@ export class Resources {
   public static readonly writeWindowBoundsMember: string = "writeWindowBounds";
   public static readonly readWindowLayoutMember: string = "readWindowLayout";
   public static readonly writeWindowLayoutMember: string = "writeWindowLayout";
+  public static readonly forgetWindowStateMember: string = "forgetWindowState";
   public static readonly settingsMember: string = "settings";
   public static readonly readSettingMember: string = "readSetting";
   public static readonly setSettingMember: string = "setSetting";

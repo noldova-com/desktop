@@ -44,4 +44,5 @@ export interface IIpcOwners {
   readUpdate(): UpdateStatus;
   actOnUpdate(action: unknown): boolean;
   answerQuit(open: OpenWindow, choice: unknown): boolean;
+  openWindowFrom(open: OpenWindow): boolean;
 }

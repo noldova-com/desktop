@@ -429,7 +429,13 @@ export declare enum WindowAction {
   /**
    * Closes the window.
    */
-  Close = "Close"
+  Close = "Close",
+
+  /**
+   * Opens another window of the app, with an empty workspace, at the window's
+   * size and shifted down and right of it.
+   */
+  NewWindow = "NewWindow"
 }
 
 /**
@@ -4981,6 +4987,12 @@ export declare class ShellMethods {
    * `WindowStateWrite`.
    */
   public static readonly writeWindowLayout: QualifiedName;
+
+  /**
+   * `desktop.forgetWindowState`: forgets the bounds and layout kept for a
+   * window that closed on its own; its payload is a `WindowStateKey`.
+   */
+  public static readonly forgetWindowState: QualifiedName;
 
   /**
    * `desktop.settings`: asks for every setting's definition and its value for

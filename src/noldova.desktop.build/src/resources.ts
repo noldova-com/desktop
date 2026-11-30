@@ -1287,6 +1287,7 @@ export class Resources {
   public static readonly productTitleBarNameField: string = "titleBarName";
   public static readonly productTitleBarIconField: string = "titleBarIcon";
   public static readonly productTitleBarDocumentTabsField: string = "titleBarDocumentTabs";
+  public static readonly productManyWindowsField: string = "manyWindows";
   public static readonly productTrayField: string = "tray";
   public static readonly productTrayItemField: string = "item";
   public static readonly productTraySeparatorField: string = "separator";
@@ -1862,6 +1863,7 @@ export class Resources {
   public static readonly productTitleBarNameExpected: string = "one line of text";
   public static readonly productTitleBarIconExpected: string = "a PNG or SVG file's path from the app's root, such as assets/title-bar.svg, or a data: URL of a PNG or SVG image";
   public static readonly productTitleBarDocumentTabsExpected: string = "true or false";
+  public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productTrayExpected: string = "a list of the tray menu's items";
   public static readonly productTrayEntryExpected: string = "a built-in item such as { \"item\": \"open\" }, a separator, { \"separator\": true }, "
     + "or a command such as { \"text\": \"Fetch\", \"command\": \"git.fetch\" }";

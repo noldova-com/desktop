@@ -1,6 +1,6 @@
 # Window
 
-**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
+**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, several windows, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
 The window's look follows the organization's UI standard, `https://github.com/noldova-com/.github/blob/main/standards/UI.md`, and its parts come from `@noldova/ui.components.angular`.
 The window's own layout and look, such as the window row, the docks and the cards it shows, arrive here with the Window package.
 The Window package keeps its strings and numbers in its `src/resources.ts`, as every package does.
@@ -355,9 +355,25 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When one fails, it writes nothing and the module stays on; the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 
+## Several windows
+
+- Each app chooses, in its product's `manyWindows`, as [BUILD.md](BUILD.md#an-apps-inputs) says, whether it opens more than one window.
+  An app that says nothing keeps one window, as before: it offers no New Window and leaves `Mod+Shift+N` to its modules, keeps no `window-list.json`, and launching it again brings its window forward.
+  The rest of this section is about an app that sets `manyWindows` to `true`.
+- An app runs one process with any number of windows, each with its own tabs, docks and groups.
+  File → New window and `desktop.newWindow`, `Mod+Shift+N` by default as the command's own default key, which a module's default key or a web view's declared key may meet as any command's does, open another window with an empty workspace, at the size of the window they run in, 32 pixels down and right of it.
+  A side that would pass the edge of that window's display work area starts at the work area's edge instead, so the new window stays on that display; the window is never larger than that work area.
+- Each window has a key that stays across restarts: the first window's is `main`, so the bounds and layout kept before there were several windows stay with it, and each new window gets `window-` and a random UUID.
+  The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.
+- The device's `window-list.json` lists the keys of the open windows, in the order they were last focused.
+  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
+  A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
+  The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
+- Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
+
 ## The main process
 
-- The main process opens the window; the runtime never does.
+- The main process opens the windows; the runtime never does.
 - The main process checks its installation's launch barrier as soon as it starts, and once the barrier passes it starts the runtime at once, without waiting for Electron to be ready, the window or its saved state.
   A dialog the barrier needs waits for Electron to be ready, and a start the barrier refuses exits without starting the runtime.
   On Windows the runtime starts through an Electron utility process, which Electron creates only once it is ready, so there the start's own work runs at once and the runtime process waits for Electron to be ready.
@@ -400,7 +416,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - While the window is focused and Do not disturb, the device setting `desktop.doNotDisturb`, is off, the window shows toasts for notifications from modules that the shared setting `desktop.mutedModules` doesn't list, at most one of a kind every 5 seconds.
 - While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
-  Clicking it brings the window forward and runs the notification's command in the window.
+  Clicking it brings the window focused last forward and runs the notification's command in that window.
 - Every notification stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
 

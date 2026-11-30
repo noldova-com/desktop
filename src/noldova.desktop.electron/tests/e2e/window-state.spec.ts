@@ -52,6 +52,23 @@ test.describe("window state", () => {
         await expect.poll(() => readBounds(mainProcess)).toEqual(moved);
       });
 
+    test("New window opens a second window 32 pixels down and right of the first, and quitting and reopening brings both back where they were @smoke", async ({ mainProcess }) => {
+      await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+      test.skip(await readPlatform(mainProcess) === "wayland", "Under Wayland the compositor places each window it shows, and a window can't ask for its position.");
+      const shifted: Rectangle = { x: moved.x + 32, y: moved.y + 32, width: moved.width, height: moved.height };
+      await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), moved);
+      await expect.poll(() => readBounds(mainProcess)).toEqual(moved);
+
+      const opened = mainProcess.application.waitForEvent("window");
+      await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
+      await expect((await opened).locator("nol-empty-window")).toBeVisible();
+      await expect.poll(() => mainProcess.readAllBoundsAsync()).toEqual([moved, shifted]);
+
+      await mainProcess.reopenAsync();
+
+      await expect.poll(() => mainProcess.readAllBoundsAsync()).toEqual([moved, shifted]);
+    });
+
     test("Noldova Desktop Sample quit and reopened with its window maximized opens it maximized and focused, so it takes keys without a click @smoke", async ({ mainProcess }) => {
       test.skip(process.platform === "linux", "The Linux workflows' display has no window manager to maximize a window.");
       await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();

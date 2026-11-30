@@ -27,6 +27,7 @@ class Preload {
   private readonly bridge: string;
   private readonly pastedByteLimit: number;
   private readonly appearance: unknown;
+  private readonly isManyWindows: boolean;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
 
@@ -35,6 +36,7 @@ class Preload {
     this.bridge = Preload.readText(settings, "bridge");
     this.pastedByteLimit = Preload.readCount(settings, "pastedByteLimit");
     this.appearance = settings.get("appearance" satisfies keyof IPreloadSettings) ?? null;
+    this.isManyWindows = settings.get("isManyWindows" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join("");
@@ -46,6 +48,7 @@ class Preload {
       platform: process.platform,
       processor: process.arch,
       appearance: this.appearance,
+      isManyWindows: this.isManyWindows,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),
       onCloseRequest: (listener: (requestId: string) => void): (() => void) => this.listen("closeRequest", listener),

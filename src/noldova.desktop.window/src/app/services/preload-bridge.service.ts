@@ -63,6 +63,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.platform === Resources.macPlatform;
   }
 
+  public get isManyWindows(): boolean {
+    return this.bridge.isManyWindows;
+  }
+
   public notifyReady(appearance: WindowAppearance): void {
     this.bridge.notifyReady(appearance.toJson());
   }
@@ -539,6 +543,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isObject(value) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.platform))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.processor))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isManyWindows))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCloseRequest))) &&

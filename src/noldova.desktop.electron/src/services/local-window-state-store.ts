@@ -42,6 +42,10 @@ export class LocalWindowStateStore implements IWindowStateStore {
     return this.file.writeAsync(value);
   }
 
+  public async forgetAsync(): Promise<void> {
+    await this.file.deleteAsync().catch((error: unknown) => this.log(Resources.formatWindowStateNotForgotten(String(error))));
+  }
+
   public async keepAsync(value: JsonObject): Promise<void> {
     await this.file.writeAsync(value).catch((error: unknown) => this.log(Resources.formatLocalBoundsUnkept(String(error))));
   }

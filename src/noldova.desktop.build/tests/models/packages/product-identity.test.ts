@@ -127,6 +127,21 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsWhetherTheAppAllowsManyWindowsAndAllowsOneWhenTheAppSaysNothing(): void {
+    const read = [true, false].map(manyWindows => ProductIdentityTests.read({ manyWindows }).isManyWindows);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([...read, ProductIdentityTests.read({}).isManyWindows]));
+  }
+
+  @TestMethod
+  public refusesAManyWindowsValueThatIsNotTrueOrFalse(): void {
+    for (const manyWindows of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ manyWindows }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.manyWindows must be true or false.", refusal.message, JSON.stringify(manyWindows));
+    }
+  }
+
+  @TestMethod
   public refusesATitleBarDocumentTabsValueThatIsNotTrueOrFalse(): void {
     for (const titleBarDocumentTabs of ["true", 1, 0, null, String.empty, []]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarDocumentTabs }), BuildException);

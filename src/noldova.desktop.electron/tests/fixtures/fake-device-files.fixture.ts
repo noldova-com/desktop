@@ -16,6 +16,8 @@ export class FakeDeviceFiles {
   public readonly state: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
 
   public create(folder: string, fileName: string): FakeDeviceFileStore {
     this.created.push(new CreatedDeviceFile(folder, fileName));
@@ -28,8 +30,18 @@ export class FakeDeviceFiles {
         return this.updateReady;
       case "window-state.json":
         return this.windowState;
+      case "window-list.json":
+        return this.windowList;
       default:
-        throw new FakeDeviceFileMissingException(fileName);
+        return this.createWindowState(fileName);
     }
+  }
+
+  private createWindowState(fileName: string): FakeDeviceFileStore {
+    if (!fileName.startsWith("window-state-"))
+      throw new FakeDeviceFileMissingException(fileName);
+    const store = this.windowStates.get(fileName) ?? new FakeDeviceFileStore();
+    this.windowStates.set(fileName, store);
+    return store;
   }
 }
