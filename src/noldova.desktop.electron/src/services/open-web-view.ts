@@ -82,6 +82,9 @@ export class OpenWebView {
   private relayedPresses: readonly symbol[] = [];
   private heldInputs: readonly WebViewHeldInput[] = [];
   private undeliveredInputs: readonly WebViewHeldInput[] = [];
+  private unframedSends: readonly (() => void)[] = [];
+  private isFramed: boolean = false;
+  private frameWatch: number = 0;
   private relayCopies: number = 0;
   private declinedKey: IKeyStroke | null = null;
   private isAnswerAwaited: boolean = false;
@@ -254,6 +257,7 @@ export class OpenWebView {
     if (!Object.isNull(previous) && !previous.isDestroyed() && previous.debugger.isAttached())
       previous.debugger.detach();
     this.listen(guest);
+    this.watchFrame(guest);
     this.state = JSON.stringify(this.readState(guest));
     this.restoreZoom();
     const count = this.navigationCount;
@@ -382,7 +386,9 @@ export class OpenWebView {
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
-    this.guest?.sendMouseEvent(event);
+    const guest = this.guest;
+    if (!Object.isNull(guest))
+      this.sendOnFrame(() => guest.sendMouseEvent(event));
   }
 
   public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {
@@ -473,6 +479,7 @@ export class OpenWebView {
     if (this.isClosed)
       return;
     this.isClosed = true;
+    this.dropUnframed();
     this.favicon.close();
     this.end(WebViewFailureKind.ViewClosed);
     this.endAttachWaits(WebViewFailureKind.ViewClosed);
@@ -643,6 +650,7 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.endNavigation();
+      this.watchFrame(guest);
       this.noteCommitted(guest);
       this.watchLinks(guest);
       this.endFind();
@@ -693,6 +701,7 @@ export class OpenWebView {
     if (!this.isBound(guest))
       return;
     this.guest = null;
+    this.dropUnframed();
     this.settleLoadStop(guest);
     this.isAttached = false;
     this.isReady = false;
@@ -1307,12 +1316,42 @@ export class OpenWebView {
       return;
     const held = this.undeliveredInputs;
     this.undeliveredInputs = [];
-    for (const heldInput of held) {
-      if (heldInput.kind === HeldInputKind.Declined)
-        this.replay(guest, heldInput.input);
-      else
-        this.send(guest, heldInput.input, heldInput.kind === HeldInputKind.Relayed);
-    }
+    for (const heldInput of held)
+      this.sendOnFrame(() => {
+        if (heldInput.kind === HeldInputKind.Declined)
+          this.replay(guest, heldInput.input);
+        else
+          this.send(guest, heldInput.input, heldInput.kind === HeldInputKind.Relayed);
+      });
+  }
+
+  private sendOnFrame(send: () => void): void {
+    if (this.isFramed)
+      send();
+    else
+      this.unframedSends = [...this.unframedSends, send];
+  }
+
+  private watchFrame(guest: IWebViewContents): void {
+    this.dropUnframed();
+    const watch = this.frameWatch;
+    void guest.executeJavaScriptInIsolatedWorld(Resources.frameWatchWorld, [{ code: Resources.frameWatchScript }]).then(() => this.noteFrame(watch), () => undefined);
+  }
+
+  private noteFrame(watch: number): void {
+    if (watch !== this.frameWatch)
+      return;
+    this.isFramed = true;
+    const sends = this.unframedSends;
+    this.unframedSends = [];
+    for (const send of sends)
+      send();
+  }
+
+  private dropUnframed(): void {
+    this.frameWatch += 1;
+    this.isFramed = false;
+    this.unframedSends = [];
   }
 
   private replay(guest: IWebViewContents, input: IWebViewInput): void {

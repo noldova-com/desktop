@@ -1038,6 +1038,80 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async holdsPressesAndKeysForAPageWithNoFrameSinceItsDocumentStartedUntilItsFirstFrameThenSendsThemInOrderAndAPaintedPagesPressAtOnce(): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.KEYS);
+    const frame = Promise.withResolvers<unknown>();
+    const sent: string[] = [];
+    harness.contents.onFrame = () => frame.promise;
+    harness.contents.onInput = event => sent.push(`${event.type} ${event.keyCode}`);
+    harness.contents.onMouseEvent = event => sent.push(event.type);
+    await harness.startAsync();
+    harness.shortcuts.push("k");
+    harness.isAnswerHeld = true;
+
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    harness.answers.forEach(t => t(false));
+    harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
+    await Promise.resolve();
+    const beforeFrame = sent.join(",");
+    frame.resolve(true);
+    await Condition.waitAsync(() => sent.length === 3);
+    const onFrame = sent.join(",");
+    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+
+    Assert.areEqual(`|mouseDown,keyDown k,mouseUp|mouseDown,keyDown k,mouseUp,mouseDown|new Promise(resolve => requestAnimationFrame(() => resolve(true)))`,
+      [beforeFrame, onFrame, sent.join(","), harness.contents.frames.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async dropsThePressesHeldForAPageWithNoFrameWhenItsViewNavigatesAndHoldsTheNextUntilTheNewDocumentsFirstFrame(): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS);
+    const frames: PromiseWithResolvers<unknown>[] = [];
+    harness.contents.onFrame = () => {
+      const frame = Promise.withResolvers<unknown>();
+      frames.push(frame);
+      return frame.promise;
+    };
+    await harness.startAsync();
+
+    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    harness.contents.show("https://example.com/b");
+    harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
+    frames[0]?.resolve(true);
+    await frames[0]?.promise;
+    await Promise.resolve();
+    const afterOldFrame = harness.contents.mouseEvents.length;
+    frames[1]?.resolve(true);
+    await Condition.waitAsync(() => harness.contents.mouseEvents.length > 0);
+
+    Assert.areEqual("2|0|mouseUp", [frames.length, afterOldFrame, harness.contents.mouseEvents.map(t => t.type).join(",")].join("|"));
+  }
+
+  @TestMethod
+  public async dropsThePressesHeldForAPageWithNoFrameWhenItsViewClosesOrItsPageGoesAndSendsNoneWhenItsFrameCantBeWatched(): Promise<void> {
+    const results: string[] = [];
+    for (const end of ["close", "destroy", "fail"]) {
+      const harness = new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS);
+      const frame = Promise.withResolvers<unknown>();
+      harness.contents.onFrame = () => end === "fail" ? Promise.reject(new Error("The page went away.")) : frame.promise;
+      await harness.startAsync();
+
+      harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+      if (end === "close")
+        harness.open.close();
+      if (end === "destroy")
+        OpenWebViewTests.destroy(harness);
+      frame.resolve(true);
+      await frame.promise;
+      await Promise.resolve();
+      results.push(`${end} ${harness.contents.mouseEvents.length}`);
+    }
+
+    Assert.areEqual("close 0,destroy 0,fail 0", results.join(","));
+  }
+
+  @TestMethod
   public async marksARefusedPageNavigationAsFromPressOnlyWhenThePageRecordsThePersonsClickOnThatLinkAfterTheirOwnPress(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);

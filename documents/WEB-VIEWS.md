@@ -64,6 +64,8 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
   Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
   The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
+  A page its view loaded behind another tab has drawn no frame when the tab shows, and the engine drops input sent to a page before its first frame, so the host holds such a press, and the keys it gives back after the window's answer, while the page has drawn no frame since its new document started.
+  They reach the page together on its first frame, in the order they came; a page that has drawn one gets them at once, and a view that closes, loses its page or starts a new document while holding them drops them.
 
 ### A controlled view keeps painting
 

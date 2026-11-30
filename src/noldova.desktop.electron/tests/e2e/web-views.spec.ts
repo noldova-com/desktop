@@ -847,6 +847,43 @@ test.describe("web views", () => {
     }
   });
 
+  test("a person's press that comes the moment a view's tab shows again reaches the view's page, which loaded again behind another document and so had no frame yet, each of five times", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/clicks` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 0");
+      const box = await readViewBoxAsync(window);
+      const tab = await TabDragFixture.tab(window, pageKey).boundingBox();
+      if (box === null || tab === null)
+        throw new Error("The page's view or its tab has no box.");
+
+      for (let round = 0; round < 5; round++) {
+        await TabDragFixture.tab(window, noteKey).click();
+        await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+        expect(await runInFirstViewAsync(mainProcess, "globalThis.isOld = true; setTimeout(() => location.reload());")).toBe(true);
+        await expect.poll(async () => await readFirstViewAsync(mainProcess, "globalThis.isOld !== true && document.readyState === \"complete\"") === true &&
+          (await readFirstViewAddressAsync(mainProcess))?.isLoading === false).toBe(true);
+        await pressAsTabShowsAsync(mainProcess, tab.x + tab.width / 2, tab.y + tab.height / 2, box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 1");
+        await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 2");
+      }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view behind another document of its group keeps its page, takes the runtime part's relayed calls, stays out of sight, and shows the same page with what was typed when its tab comes back, where it takes relayed calls again", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const pageKey = "document/pages.page/1";
