@@ -159,7 +159,7 @@ function focusFirstViewAsync(mainProcess: MainProcessFixture): Promise<boolean> 
   });
 }
 
-async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift" | "isAutoRepeat")[] = []): Promise<void> {
+async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift" | "isautorepeat")[] = []): Promise<void> {
   await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
   expect(await mainProcess.application.evaluate(({ webContents }, [key, held]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -1247,7 +1247,7 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: here, isLoading: false });
       await holdClockAsync(mainProcess, true, 6000);
       try {
-        await pressInFirstViewAsync(mainProcess, "K", ["isAutoRepeat"]);
+        await pressInFirstViewAsync(mainProcess, "K", ["isautorepeat"]);
         expect(await runInFirstViewAsync(mainProcess, `void window.open(${JSON.stringify(here)})`)).toBe(true);
         await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${here} false`]);
       }
