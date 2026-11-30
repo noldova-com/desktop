@@ -30,6 +30,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
+import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -377,6 +378,10 @@ export class OpenWebView {
       return;
     this.isFocusHeld = false;
     void guest.debugger.sendCommand(Resources.focusEmulationMethod, { [Resources.enabledParameter]: false }).catch(() => undefined);
+  }
+
+  public deliverPress(event: IWebViewMouseEvent): void {
+    this.guest?.sendMouseEvent(event);
   }
 
   public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {

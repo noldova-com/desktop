@@ -57,6 +57,9 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
+- A press the moment a view shows can come before the engine routes the pointer to the view's page, and the window then gets it on the view's element; the window sends that press on, its button going down and its button coming up, each once, at the same point of the page, straight to that view's page, so the press isn't lost.
+  Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
+  The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
 
 ### A controlled view keeps painting
 

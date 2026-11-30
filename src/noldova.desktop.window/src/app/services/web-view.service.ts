@@ -86,6 +86,8 @@ export class WebViewService {
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
+    handle.guest.addEventListener(Resources.mouseDownEvent, event => this.deliverPress(handle, event, Resources.pressDownKind));
+    handle.guest.addEventListener(Resources.mouseUpEvent, event => this.deliverPress(handle, event, Resources.pressUpKind));
     this.handles.set(handle.id, handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
     this.applyVisibility(handle);
@@ -244,6 +246,21 @@ export class WebViewService {
     else if (this.document.activeElement === handle.guest)
       this.giveFocusBack(handle);
     handle.keptFocus = null;
+  }
+
+  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string): void {
+    if (!event.isTrusted || event.target !== handle.guest)
+      return;
+    const box = handle.guest.getBoundingClientRect();
+    const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
+    this.bridge.pressWebView(handle.moduleId, handle.id, {
+      [Resources.kindField]: kind,
+      [Resources.xField]: event.clientX - box.left,
+      [Resources.yField]: event.clientY - box.top,
+      [Resources.pressButtonField]: event.button,
+      [Resources.pressCountField]: Math.max(1, event.detail),
+      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index])
+    });
   }
 
   private readPersonFocus(handle: WebViewHandle): HTMLElement | null {

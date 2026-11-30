@@ -1435,6 +1435,26 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async sendsAPressItsWindowCaughtToTheViewsPageOnlyFromThatWindowAndOnlyWhenWellFormed(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+    const press = { kind: "mouseDown", x: 12.5, y: 30, button: 0, count: 2, modifiers: ["control"] };
+
+    for (const refused of [null, { ...press, kind: "mouseMove" }, { ...press, button: 3 }, { ...press, x: -1 }, { ...press, y: -1 }, { ...press, x: "1" }, { ...press, count: 0 },
+      { ...press, modifiers: ["hyper"] }])
+      electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", refused);
+    electron.ipcMain.send("desktop:webViewPress", MainProcessStartFixture.trustedEvent("linux", window.id + 1), "browser", "1", press);
+    electron.ipcMain.send("desktop:webViewPress", trusted, "notes", "1", press);
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", press);
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", button: 2, modifiers: [] });
+
+    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 ", WebViewHostTests.view(electron, 0).contents.mouseEvents
+      .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}`).join("|"));
+  }
+
+  @TestMethod
   @TestData("linux", true)
   @TestData("win32", true)
   @TestData("darwin", false)

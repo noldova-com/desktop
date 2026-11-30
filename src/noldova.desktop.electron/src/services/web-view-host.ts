@@ -27,6 +27,7 @@ import {
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
+import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
@@ -197,6 +198,15 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     open?.releaseFocus();
     return !Object.isNull(open);
+  }
+
+  public press(windowId: number, module: unknown, view: unknown, press: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    const event = WebViewHost.read(() => WebViewHost.readPress(press));
+    if (Object.isNull(open) || Object.isNull(event))
+      return false;
+    open.deliverPress(event);
+    return true;
   }
 
   public setShortcuts(windowId: number, keys: unknown): boolean {
@@ -468,6 +478,22 @@ export class WebViewHost {
         return null;
       throw error;
     }
+  }
+
+  private static readPress(press: unknown): IWebViewMouseEvent | null {
+    const reader = JsonReader.fromValue(press);
+    const kind = reader.readString(Resources.kindField);
+    const type = Resources.mouseTypes.find(t => t === kind);
+    const x = reader.readNumber(Resources.xField);
+    const y = reader.readNumber(Resources.yField);
+    const buttonIndex = reader.readInteger(Resources.buttonField);
+    const button = Resources.mouseButtons.find((_, index) => index === buttonIndex);
+    const clickCount = reader.readInteger(Resources.countField);
+    const names = reader.readStringArray(Resources.modifiersField);
+    const modifiers = Resources.mouseModifiers.filter(t => names.includes(t));
+    if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
+      return null;
+    return { type, x, y, button, clickCount, modifiers };
   }
 
   private static readStrings(value: unknown): readonly string[] | null {

@@ -16,6 +16,7 @@ import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
 import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
@@ -1018,6 +1019,22 @@ export class OpenWebViewTests {
     const atTheEdge = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/e");
 
     Assert.areEqual("true,false|false|false|true", [twoPresses.join(","), inOtherView, late, atTheEdge].join("|"));
+  }
+
+  @TestMethod
+  public async sendsAPressItsWindowCaughtStraightToItsBoundPageWhereItCountsAsThePersonsOnePress(): Promise<void> {
+    const unbound = new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS);
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    harness.contents.onMouseEvent = event => harness.contents.emit("input-event", {}, { type: event.type });
+
+    unbound.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
+    harness.time = 100;
+    const windows = [await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a"), await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/b")];
+
+    Assert.areEqual("0|mouseDown 50,60 left 1 shift,mouseUp 50,60 left 1 shift|true,false", [unbound.contents.mouseEvents.length,
+      harness.contents.mouseEvents.map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}`).join(","), windows.join(",")].join("|"));
   }
 
   @TestMethod
@@ -2548,6 +2565,10 @@ export class OpenWebViewTests {
     const last = harness.describe().split("|").at(-1) ?? String.empty;
     Assert.isTrue(last.startsWith(`NewWindowRequested {"address":${JSON.stringify(address)}`), harness.describe());
     return last.includes('"fromLink":true');
+  }
+
+  private static press(type: IWebViewMouseEvent["type"]): IWebViewMouseEvent {
+    return { type, x: 50, y: 60, button: "left", clickCount: 1, modifiers: ["shift"] };
   }
 
   private static async isFromPressAsync(harness: OpenWebViewHarness, address: string): Promise<boolean> {
