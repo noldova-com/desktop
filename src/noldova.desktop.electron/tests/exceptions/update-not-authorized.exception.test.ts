@@ -17,7 +17,7 @@ export class UpdateNotAuthorizedExceptionTests {
     const cause = new Error("The operation couldn't be completed. (OSStatus error -60006.)");
     const failure = new UpdateNotAuthorizedException(new ExceptionOptions(cause));
 
-    Assert.areEqual("The update was refused: macOS didn't get an administrator's password.", failure.message);
+    Assert.areEqual("The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again.", failure.message);
     Assert.areEqual(cause, failure.cause);
     Assert.areEqual("UpdateNotAuthorizedException", failure.name);
     Assert.isInstanceOf(failure, UpdateHandoffException);

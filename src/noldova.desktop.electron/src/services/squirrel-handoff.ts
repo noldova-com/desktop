@@ -122,8 +122,8 @@ export class SquirrelHandoff implements IUpdateHandoff {
   }
 
   private static isRefused(error: unknown): boolean {
-    return error instanceof Error && Reflect.get(error, Resources.errorDomainField) === Resources.osStatusErrorDomain
-      && Resources.authorizationRefusals.includes(Number(Reflect.get(error, Resources.errorCodeField)));
+    return error instanceof Error && Resources.errorDomainField in error && Resources.errorCodeField in error
+      && error[Resources.errorDomainField] === Resources.osStatusErrorDomain && Resources.authorizationRefusals.includes(Number(error[Resources.errorCodeField]));
   }
 
   private findUnwritable(): string | null {

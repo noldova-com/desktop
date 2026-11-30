@@ -461,8 +461,8 @@ export class UpdateRestartTests {
       Assert.areEqual(JSON.stringify({
         type: "info",
         message: "macOS will ask for an administrator's password",
-        detail: "This copy of Noldova Desktop Sample was installed for every account on this Mac, so only an administrator can replace it. "
-          + "After you continue, macOS asks for an administrator's name and password to install version 999.0.0.",
+        detail: "This copy of Noldova Desktop Sample was installed for the whole Mac rather than for you, so only an administrator can replace it. "
+          + "When you continue, macOS asks for an administrator's name and password, then installs Noldova Desktop Sample 999.0.0 and restarts it.",
         buttons: ["Continue", "Cancel"],
         defaultId: 0,
         cancelId: 1,

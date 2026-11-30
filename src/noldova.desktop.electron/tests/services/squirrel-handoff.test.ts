@@ -249,7 +249,7 @@ export class SquirrelHandoffTests {
         ? await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotAuthorizedException)
         : await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotStagedException);
 
-      Assert.areEqual(isRefused ? "The update was refused: macOS didn't get an administrator's password." : "macOS couldn't prepare the update for installing.", failure.message);
+      Assert.areEqual(isRefused ? "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again." : "macOS couldn't prepare the update for installing.", failure.message);
       Assert.areEqual(reported, failure.cause);
       Assert.areEqual(1, fixture.shipIt.removals);
     });
