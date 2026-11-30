@@ -11,6 +11,7 @@ import type { IQuitHost, IQuitPrompt } from "@noldova/desktop.electron";
 
 export class FakeQuitHost implements IQuitHost {
   public readonly calls: string[] = [];
+  public readonly asks: boolean[] = [];
   public readonly saves: boolean[] = [];
   public readonly busy: boolean[] = [];
   public prompt: IQuitPrompt | null = null;
@@ -29,6 +30,11 @@ export class FakeQuitHost implements IQuitHost {
 
   public isLast(): boolean {
     return this.isLastWindow;
+  }
+
+  public askAllAsync(): Promise<boolean> {
+    this.calls.push("ask");
+    return Promise.resolve(this.asks.shift() ?? true);
   }
 
   public async saveAllAsync(): Promise<boolean> {

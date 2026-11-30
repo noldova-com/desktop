@@ -46,6 +46,7 @@ export class IpcRouter {
     ipc.on(Resources.menuBarChannel, (event, menuBar) => owners.controls.showMenuBar(this.findTrusted(event), event.sender.id, menuBar));
     ipc.on(Resources.appShortcutsChannel, (event, shortcuts) => this.receiveAppShortcuts(event, shortcuts));
     ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved) ?? false);
+    ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));

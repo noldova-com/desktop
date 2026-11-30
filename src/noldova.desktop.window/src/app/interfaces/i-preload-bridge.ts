@@ -16,8 +16,9 @@ export interface IPreloadBridge {
 
   notifyReady(appearance: JsonObject): void;
   notifyAppearance(appearance: JsonObject): void;
-  onCloseRequest(listener: (requestId: string) => void): () => void;
+  onCloseRequest(listener: (requestId: string, kind: string) => void): () => void;
   answerClose(requestId: string, isSaved: boolean): Promise<boolean>;
+  holdClose(requestId: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
   readStartup(): Promise<unknown>;

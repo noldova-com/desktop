@@ -40,6 +40,7 @@ describe("PreloadBridgeService", () => {
     notifyAppearance: (): void => undefined,
     onCloseRequest: (): (() => void) => () => undefined,
     answerClose: (): Promise<boolean> => Promise.resolve(true),
+    holdClose: (): Promise<boolean> => Promise.resolve(true),
     onUpdateSaveRequest: (): (() => void) => () => undefined,
     answerUpdateSave: (): Promise<boolean> => Promise.resolve(true),
     readStartup: (): Promise<unknown> => Promise.resolve(null),
@@ -114,6 +115,7 @@ describe("PreloadBridgeService", () => {
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
     ["no onCloseRequest", { ...complete, onCloseRequest: null }],
     ["no answerClose", { ...complete, answerClose: null }],
+    ["no holdClose", { ...complete, holdClose: null }],
     ["no onUpdateSaveRequest", { ...complete, onUpdateSaveRequest: null }],
     ["no answerUpdateSave", { ...complete, answerUpdateSave: null }],
     ["no readStartup", { ...complete, readStartup: null }],
@@ -221,14 +223,16 @@ describe("PreloadBridgeService", () => {
     const service = TestBed.inject(PreloadBridgeService);
     const requests: string[] = [];
 
-    const unsubscribe = service.onCloseRequest(t => requests.push(t));
+    const unsubscribe = service.onCloseRequest((t, u) => requests.push(`${t}:${u}`));
     bridge.requestClose("first");
+    bridge.requestClose("quit", "Ask");
     unsubscribe();
     bridge.requestClose("second");
 
-    expect(requests).toEqual(["first"]);
+    expect(requests).toEqual(["first:Close", "quit:Ask"]);
     expect(await service.answerCloseAsync("first", false)).toBe(true);
-    expect(bridge.answers).toEqual(["first:false"]);
+    expect(await service.holdCloseAsync("quit")).toBe(true);
+    expect([bridge.answers, bridge.holds]).toEqual([["first:false"], ["quit"]]);
   });
 
   it("passes an update's save requests on until unsubscribed and answers them with what did not save", async () => {

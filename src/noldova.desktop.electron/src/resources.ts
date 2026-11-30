@@ -38,6 +38,7 @@ export class Resources {
   public static readonly appearanceChannel: string = "desktop:appearance";
   public static readonly closeRequestChannel: string = "desktop:closeRequest";
   public static readonly closeAnswerChannel: string = "desktop:closeAnswer";
+  public static readonly closeHoldChannel: string = "desktop:closeHold";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
   public static readonly startupStateChannel: string = "desktop:startupState";
@@ -702,6 +703,7 @@ export class Resources {
     chooseFiles: Resources.chooseFilesChannel,
     chooseFolder: Resources.chooseFolderChannel,
     closeAnswer: Resources.closeAnswerChannel,
+    closeHold: Resources.closeHoldChannel,
     closeRequest: Resources.closeRequestChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,

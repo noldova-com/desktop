@@ -41,6 +41,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { EditTargetService } from "./edit-target.service.js";
 import { LinkService } from "./link.service.js";
 import { LayoutService } from "./layout.service.js";
+import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
@@ -58,6 +59,7 @@ import { ViewInstancesService } from "./view-instances.service.js";
 @Injectable({ providedIn: "root" })
 export class ShellCommandsService {
   private readonly layout: LayoutService = inject(LayoutService);
+  private readonly checks: CloseCheckService = inject(CloseCheckService);
   private readonly strips: TabStripService = inject(TabStripService);
   private readonly search: SearchPaletteService = inject(SearchPaletteService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
@@ -378,13 +380,11 @@ export class ShellCommandsService {
   }
 
   private close(target: TabTarget): void {
-    this.layout.close(target.tab);
-    this.focusAfterClose(target);
+    this.checks.close([target.tab], () => this.focusAfterClose(target));
   }
 
   private closeAll(target: TabTarget): void {
-    this.layout.closeTabs(target.group.tabs);
-    this.focusAfterClose(target);
+    this.checks.close(target.group.tabs, () => this.focusAfterClose(target));
   }
 
   private focusAfterClose(target: TabTarget): void {
@@ -403,8 +403,7 @@ export class ShellCommandsService {
   }
 
   private closeKeeping(tabs: readonly Tab[], kept: Tab): void {
-    this.layout.closeTabs(tabs);
-    this.tabFocus.focus(kept);
+    this.checks.close(tabs, () => this.tabFocus.focus(kept));
   }
 
   private place(tab: Tab, target: TabDropTarget | SplitDropTarget | SideDropTarget): void {

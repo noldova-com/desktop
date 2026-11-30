@@ -52,6 +52,8 @@ export interface IWindowPartHost {
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
+  registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void;
+
   onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void;
 
   listOpenDocumentsAsync(moduleId: string, name: string): Promise<readonly string[] | null>;

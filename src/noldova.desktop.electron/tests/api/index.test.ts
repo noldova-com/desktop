@@ -24,6 +24,7 @@ export class MainProcessApiTests {
         "AppImageUnreadableException",
         "ChildProgramHost",
         "CloseCoordinator",
+        "CloseRequestKind",
         "CommandLineRelay",
         "DatabasesNotBackedUpException",
         "DebianHandoff",

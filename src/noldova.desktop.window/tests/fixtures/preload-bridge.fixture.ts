@@ -13,7 +13,7 @@ import type { IPreloadBridge } from "../../src/app/interfaces/i-preload-bridge";
 export class PreloadBridgeFixture implements IPreloadBridge {
   private static readonly NAME: string = "desktop";
 
-  private readonly listeners: Set<(requestId: string) => void> = new Set();
+  private readonly listeners: Set<(requestId: string, kind: string) => void> = new Set();
   private readonly startupListeners: Set<(state: unknown) => void> = new Set();
   private readonly eventListeners: Set<(name: string, payload: unknown) => void> = new Set();
   private readonly menuListeners: Set<(id: string) => void> = new Set();
@@ -44,6 +44,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly appearances: JsonObject[] = [];
   public readonly changes: JsonObject[] = [];
   public readonly answers: string[] = [];
+  public readonly holds: string[] = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
@@ -160,13 +161,18 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.changes.push(appearance);
   }
 
-  public onCloseRequest(listener: (requestId: string) => void): () => void {
+  public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   public answerClose(requestId: string, isSaved: boolean): Promise<boolean> {
     this.answers.push(`${requestId}:${isSaved}`);
+    return Promise.resolve(true);
+  }
+
+  public holdClose(requestId: string): Promise<boolean> {
+    this.holds.push(requestId);
     return Promise.resolve(true);
   }
 
@@ -562,8 +568,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(requestId);
   }
 
-  public requestClose(requestId: string): void {
+  public requestClose(requestId: string, kind: string = "Close"): void {
     for (const listener of this.listeners)
-      listener(requestId);
+      listener(requestId, kind);
   }
 }

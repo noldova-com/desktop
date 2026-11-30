@@ -28,6 +28,7 @@ import { EditTargetService } from "../../../src/app/services/edit-target.service
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SearchPaletteService } from "../../../src/app/services/search-palette.service";
 import { SettingsPageService } from "../../../src/app/services/settings-page.service";
+import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../src/app/services/closing.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
@@ -417,6 +418,24 @@ describe("ShellCommandsService", () => {
 
     layout.focusGroup(999);
     expect(layout.currentGroup()).toBe(layout.layout().documents);
+  });
+
+  it("asks the documents' close checks before Close tab, Close other tabs, Close tabs to the right and Close all, keeping the tab a check refuses", async () => {
+    const asked: string[] = [];
+    const keys = (): readonly string[] => layout.layout().documents.tabs.map(t => t.key);
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+
+    await runAsync("desktop.closeTab", tab(todo.key));
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    const afterRefused = keys();
+    await runAsync("desktop.closeOtherTabs", tab(settings.key));
+    await vi.waitFor(() => expect(keys()).toEqual([todo.key, settings.key]));
+    await runAsync("desktop.closeTabsToTheRight", tab(todo.key));
+    const afterRight = keys();
+    await runAsync("desktop.closeAllTabs", tab(todo.key));
+    await vi.waitFor(() => expect(asked).toEqual(["todo", "plan", "todo", "todo"]));
+
+    expect([afterRefused, afterRight, keys()]).toEqual([[plan.key, todo.key, settings.key], [todo.key], [todo.key]]);
   });
 
   it("acts on the tab its arguments name, and is disabled for a tab that is not open", async () => {

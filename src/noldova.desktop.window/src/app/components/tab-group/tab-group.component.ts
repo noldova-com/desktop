@@ -25,6 +25,7 @@ import type { GroupFrame } from "../../models/layout/group-frame.js";
 import type { Tab } from "../../models/layout/tab.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
 import type { SubmenuRow } from "../../models/submenu-row.js";
+import { CloseCheckService } from "../../services/close-check.service.js";
 import { CommandService } from "../../services/command.service.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { TabDestinationsService } from "../../services/tab-destinations.service.js";
@@ -60,6 +61,7 @@ export class TabGroupComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly commands: CommandService = inject(CommandService);
+  private readonly checks: CloseCheckService = inject(CloseCheckService);
   private readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   private readonly overflowTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("overflowTrigger", { read: MenuTriggerDirective });
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
@@ -147,9 +149,10 @@ export class TabGroupComponent {
   protected close(tab: Tab): void {
     const active = this.host.ownerDocument.activeElement;
     const hadFocus = this.host.contains(active) || this.barElement().nativeElement.contains(active);
-    this.layout.close(tab);
-    if (hadFocus)
-      this.focusAfterClose();
+    this.checks.close([tab], () => {
+      if (hadFocus)
+        this.focusAfterClose();
+    });
   }
 
   protected onTabDoubleClick(tab: Tab): void {
@@ -160,8 +163,7 @@ export class TabGroupComponent {
   }
 
   protected closeAll(): void {
-    this.layout.closeTabs(this.group().tabs);
-    this.focusAfterClose();
+    this.checks.close(this.group().tabs, () => this.focusAfterClose());
   }
 
   private focusAfterClose(): void {

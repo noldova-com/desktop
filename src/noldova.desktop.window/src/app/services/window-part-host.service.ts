@@ -75,6 +75,7 @@ import { WindowPartTokens } from "../models/window-part-tokens.js";
 import { Resources } from "../../resources.js";
 import { AgentControlService } from "./agent-control.service.js";
 import { BarItemsService } from "./bar-items.service.js";
+import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -330,6 +331,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
     return this.documentInstances.onClosed(name, listener);
+  }
+
+  public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
+    return this.injector.get(CloseCheckService).register(name, check);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
