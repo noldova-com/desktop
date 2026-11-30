@@ -11,22 +11,23 @@ import { randomUUID } from "node:crypto";
 import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 
+import { CloseRequestKind } from "../enums/close-request-kind.js";
 import { Resources } from "../resources.js";
 
 export class CloseCoordinator {
-  private readonly send: (requestId: string, isQuitting: boolean) => boolean;
+  private readonly send: (requestId: string, kind: CloseRequestKind) => boolean;
   private readonly timeout: number;
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
 
-  public constructor(send: (requestId: string, isQuitting: boolean) => boolean, timeout: number) {
+  public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeout, Resources.timeoutParameter);
 
     this.send = send;
     this.timeout = timeout;
   }
 
-  public requestAsync(isQuitting: boolean = false): Promise<boolean> {
+  public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
       const finish = (canClose: boolean): void => {
@@ -36,7 +37,7 @@ export class CloseCoordinator {
       };
       this.timers.set(requestId, setTimeout(() => finish(true), this.timeout));
       this.pending.set(requestId, finish);
-      if (!this.send(requestId, isQuitting))
+      if (!this.send(requestId, kind))
         finish(true);
     });
   }

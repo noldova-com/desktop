@@ -32,10 +32,11 @@ export class CloseCheckService {
   private readonly covers: DialogCoverService = inject(DialogCoverService);
   private readonly injector: Injector = inject(Injector);
   private readonly checks: Map<string, (instance: string) => Promise<boolean>> = new Map();
-  private readonly asking: Set<string> = new Set();
+  private readonly asking: Map<string, Promise<boolean>> = new Map();
   private readonly noticeValue: WritableSignal<CloseNotice | null> = signal(null);
   private dialog: DialogRef<unknown, CloseNoticeDialogComponent> | null = null;
   private answerNotice: ((canClose: boolean) => void) | null = null;
+  private confirming: Promise<boolean> | null = null;
 
   public readonly notice: Signal<CloseNotice | null> = this.noticeValue.asReadonly();
 
@@ -60,17 +61,25 @@ export class CloseCheckService {
     const tabs = this.layout.layout().groups.flatMap(t => t.tabs);
     if (!tabs.some(t => this.hasCheck(t)))
       return true;
+    this.confirming ??= this.confirmTabsAsync(tabs, isQuitting).finally(() => {
+      this.confirming = null;
+    });
+    const confirming = this.confirming;
     await this.bridge.holdCloseAsync(requestId);
+    return confirming;
+  }
+
+  public chooseInNotice(canClose: boolean): void {
+    this.answerNotice?.(canClose);
+  }
+
+  private async confirmTabsAsync(tabs: readonly Tab[], isQuitting: boolean): Promise<boolean> {
     for (const tab of tabs) {
       const check = this.checkOf(tab);
       if (!Object.isNull(check) && !await this.askWithNoticeAsync(tab, check, isQuitting))
         return false;
     }
     return true;
-  }
-
-  public chooseInNotice(canClose: boolean): void {
-    this.answerNotice?.(canClose);
   }
 
   private async closeCheckedAsync(tabs: readonly Tab[]): Promise<void> {
@@ -86,14 +95,17 @@ export class CloseCheckService {
     this.layout.closeTabs(closing.filter(t => this.layout.layout().isOpen(t)));
   }
 
-  private async askAsync(tab: Tab, check: () => Promise<boolean>): Promise<boolean> {
-    this.asking.add(tab.key);
-    try {
-      return await check();
-    }
-    finally {
-      this.asking.delete(tab.key);
-    }
+  private askAsync(tab: Tab, check: () => Promise<boolean>): Promise<boolean> {
+    const running = this.asking.get(tab.key);
+    if (!Object.isUndefined(running))
+      return running;
+    const asking = CloseCheckService.runAsync(check).finally(() => this.asking.delete(tab.key));
+    this.asking.set(tab.key, asking);
+    return asking;
+  }
+
+  private static async runAsync(check: () => Promise<boolean>): Promise<boolean> {
+    return check();
   }
 
   private askWithNoticeAsync(tab: Tab, check: () => Promise<boolean>, isQuitting: boolean): Promise<boolean> {
@@ -104,7 +116,7 @@ export class CloseCheckService {
           return;
         isAnswered = true;
         stopNotice();
-        this.closeNotice();
+        this.closeNotice(finish);
         resolve(canClose);
       };
       const stopNotice = this.startNotice(() => this.showNotice(tab, isQuitting, finish));
@@ -144,7 +156,9 @@ export class CloseCheckService {
     dialog.closed.subscribe(() => finish(false));
   }
 
-  private closeNotice(): void {
+  private closeNotice(finish: (canClose: boolean) => void): void {
+    if (this.answerNotice !== finish)
+      return;
     this.answerNotice = null;
     this.noticeValue.set(null);
     const dialog = this.dialog;

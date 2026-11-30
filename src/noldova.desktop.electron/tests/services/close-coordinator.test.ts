@@ -8,7 +8,7 @@
 
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CloseCoordinator } from "@noldova/desktop.electron";
+import { CloseCoordinator, CloseRequestKind } from "@noldova/desktop.electron";
 
 @TestClass
 export class CloseCoordinatorTests {
@@ -89,16 +89,17 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
-  public async tellsTheWindowWhetherTheCloseIsAQuit(): Promise<void> {
-    const quitting: boolean[] = [];
-    const coordinator = new CloseCoordinator((_t, u) => quitting.push(u) > 0, 60000);
+  public async tellsTheWindowWhatTheRequestAsks(): Promise<void> {
+    const kinds: CloseRequestKind[] = [];
+    const coordinator = new CloseCoordinator((_t, u) => kinds.push(u) > 0, 60000);
 
     const closing = coordinator.requestAsync();
-    const quit = coordinator.requestAsync(true);
+    const asking = coordinator.requestAsync(CloseRequestKind.Ask);
+    const saving = coordinator.requestAsync(CloseRequestKind.Save);
     coordinator.release();
-    await Promise.all([closing, quit]);
+    await Promise.all([closing, asking, saving]);
 
-    Assert.areEqual("false,true", quitting.join(","));
+    Assert.areEqual("Close,Ask,Save", kinds.join(","));
   }
 
   @TestMethod
@@ -131,11 +132,13 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
-  public async closesEveryPendingRequestOnRelease(): Promise<void> {
-    const coordinator = new CloseCoordinator(() => true, 60000);
+  public async closesEveryPendingRequestOnReleaseHeldOnesToo(): Promise<void> {
+    const requestIds: string[] = [];
+    const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);
 
     const first = coordinator.requestAsync();
     const second = coordinator.requestAsync();
+    coordinator.hold(requestIds[1]);
     coordinator.release();
 
     Assert.isTrue(await first);

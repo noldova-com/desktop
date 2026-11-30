@@ -85,6 +85,7 @@ export type { IFoundInPageResult } from "../interfaces/i-found-in-page-result.js
 export type { ILoginDetails } from "../interfaces/i-login-details.js";
 export type { IWindowSession } from "../interfaces/i-window-session.js";
 export type { IWindowStateStore } from "../interfaces/i-window-state-store.js";
+export { CloseRequestKind } from "../enums/close-request-kind.js";
 export { FileSaveOutcome } from "../enums/file-save-outcome.js";
 export { MainProcessFailureKind } from "../enums/main-process-failure-kind.js";
 export { PathCommandOutcome } from "../enums/path-command-outcome.js";

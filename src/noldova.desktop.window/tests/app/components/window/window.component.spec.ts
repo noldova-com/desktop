@@ -13,6 +13,7 @@ import { TestBed } from "@angular/core/testing";
 
 import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
+import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { CommandRow } from "../../../../src/app/models/command-row";
@@ -367,17 +368,45 @@ describe("WindowComponent", () => {
     fixture.destroy();
   });
 
-  it("keeps the window open without saving when an open document's close check answers false, telling the checks whether it is a quit", async () => {
+  it("keeps the window open without saving when an open document's close check answers false", async () => {
     const bridge = PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
     const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync").mockResolvedValue(false);
     const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
 
-    bridge.requestClose("request", true);
+    bridge.requestClose("request", CloseRequestKind.Close);
 
     await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    expect([confirm.mock.calls, save.mock.calls.length]).toEqual([[["request", false]], 0]);
+    fixture.destroy();
+  });
+
+  it.each([true, false])("only asks the open documents' close checks, telling them it is a quit, and saves nothing for a quit's ask that they answer %s", async canClose => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync").mockResolvedValue(canClose);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
+
+    bridge.requestClose("request", CloseRequestKind.Ask);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual([`request:${String(canClose)}`]));
     expect([confirm.mock.calls, save.mock.calls.length]).toEqual([[["request", true]], 0]);
+    fixture.destroy();
+  });
+
+  it("only saves, without asking the close checks again, for a quit's save", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue(false);
+
+    bridge.requestClose("request", CloseRequestKind.Save);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    expect([confirm.mock.calls.length, save.mock.calls.length]).toEqual([0, 1]);
     fixture.destroy();
   });
 

@@ -53,6 +53,8 @@ export class QuitFlow implements ICloseGuard {
   }
 
   private async runAsync(): Promise<QuitAnswer | null> {
+    if (!await this.host.askAllAsync())
+      return QuitAnswer.KeptOpen;
     if (!await this.host.saveAllAsync())
       return QuitAnswer.SaveFailed;
     if (await this.host.stopAsync(StopPolicy.IfIdle)) {

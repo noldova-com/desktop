@@ -130,6 +130,47 @@ describe("CloseCheckService", () => {
     expect([canClose, bridge.holds, asked, openTabs()]).toEqual([false, ["request"], ["plan"], [plan.key, todo.key, settings.key]]);
   });
 
+  it("waits for a tab close's running question when the window closes meanwhile, instead of asking that document again", async () => {
+    const asked: string[] = [];
+    let answer: (canClose: boolean) => void = () => undefined;
+    service.register("notes.note", t => {
+      asked.push(t);
+      return t === "plan" ? new Promise<boolean>(resolve => {
+        answer = resolve;
+      }) : Promise.resolve(true);
+    });
+
+    service.close([plan], done);
+    const canClose = service.confirmWindowCloseAsync("request", false);
+    await vi.waitFor(() => expect(bridge.holds).toEqual(["request"]));
+    const whileAsking = [...asked];
+    answer(false);
+
+    expect(await canClose).toBe(false);
+    await vi.waitFor(() => expect(closed).toBe(1));
+    expect([whileAsking, asked, openTabs()]).toEqual([["plan"], ["plan"], [plan.key, todo.key, settings.key]]);
+    service.close([plan], done);
+    await vi.waitFor(() => expect(asked).toEqual(["plan", "plan"]));
+  });
+
+  it("answers two close requests at once with one round of questions, holding the main process for each", async () => {
+    const asked: string[] = [];
+    let answer: (canClose: boolean) => void = () => undefined;
+    service.register("notes.note", t => {
+      asked.push(t);
+      return t === "plan" ? new Promise<boolean>(resolve => {
+        answer = resolve;
+      }) : Promise.resolve(true);
+    });
+
+    const first = service.confirmWindowCloseAsync("close", false);
+    const second = service.confirmWindowCloseAsync("quit", true);
+    await vi.waitFor(() => expect(bridge.holds).toEqual(["close", "quit"]));
+    answer(true);
+
+    expect([await first, await second, asked]).toEqual([true, true, ["plan", "todo"]]);
+  });
+
   it("lets the window close once every open document with a check answers true", async () => {
     const asked: string[] = [];
     service.register("notes.note", t => Promise.resolve(asked.push(t) > 0));

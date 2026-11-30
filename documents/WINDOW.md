@@ -448,8 +448,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - Closing the last window quits the app, except on macOS and while the tray icon shows, where the window closes once it has saved.
 - Closing a window, and quitting, first ask each open document whose window part registered a close check, as [MODULES.md](MODULES.md#closing-a-document) says, one at a time in tab order: the first that answers `false`, or throws, keeps the window open, or the app running, and nothing saves.
-  While a document is asking, the window tells the main process so, and the main process waits for its answer however long the person takes.
-  A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, counts as `false`, and Close anyway as `true`.
+  Quitting asks the windows one at a time and stops at the first that keeps a document open, before any window saves; it asks each document once per quit, even when it saves again after the question about work in progress.
+  A quit a document keeps from happening answers the command line `Cancelled`, saying a document was kept open, not that a save failed.
+  A document already asking for a tab close isn't asked again: the window close waits for that answer, and two close requests at once share one round of questions.
+  While a document is asking, the window tells the main process so, and the main process waits for its answer however long the person takes, until the page answers, goes away or reloads.
+  A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, and Escape count as `false`, and Close anyway as `true`.
 - Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.

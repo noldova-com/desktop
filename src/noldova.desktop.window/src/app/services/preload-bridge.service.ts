@@ -75,7 +75,7 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyAppearance(appearance.toJson());
   }
 
-  public onCloseRequest(listener: (requestId: string, isQuitting: boolean) => void): () => void {
+  public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     return this.bridge.onCloseRequest(listener);
   }
 

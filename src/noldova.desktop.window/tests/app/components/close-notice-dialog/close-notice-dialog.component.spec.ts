@@ -83,4 +83,17 @@ describe("CloseNoticeDialogComponent", () => {
 
     expect(await canClose).toBe(false);
   });
+
+  it("counts Escape as Keep open and closes the notice", async () => {
+    vi.useFakeTimers();
+    const canClose = service.confirmWindowCloseAsync("request", true);
+    await showAsync();
+    await vi.waitFor(() => expect(document.activeElement).toBe(DomFixture.oneOf(document, "[data-nol-close-notice=KeepOpen]", HTMLButtonElement)));
+
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+
+    expect(await canClose).toBe(false);
+    expect(service.notice()).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector("nol-close-notice-dialog")).toBeNull());
+  });
 });

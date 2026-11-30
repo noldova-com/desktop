@@ -223,11 +223,11 @@ describe("PreloadBridgeService", () => {
 
     const unsubscribe = service.onCloseRequest((t, u) => requests.push(`${t}:${u}`));
     bridge.requestClose("first");
-    bridge.requestClose("quit", true);
+    bridge.requestClose("quit", "Ask");
     unsubscribe();
     bridge.requestClose("second");
 
-    expect(requests).toEqual(["first:false", "quit:true"]);
+    expect(requests).toEqual(["first:Close", "quit:Ask"]);
     expect(await service.answerCloseAsync("first", false)).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect([bridge.answers, bridge.holds]).toEqual([["first:false"], ["quit"]]);

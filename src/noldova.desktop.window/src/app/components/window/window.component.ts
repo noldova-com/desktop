@@ -12,6 +12,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 
 import { AppearanceService } from "@noldova/ui.components.angular";
 
+import { CloseRequestKind } from "../../enums/close-request-kind.js";
 import { AppearanceSettingsService } from "../../services/appearance-settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
@@ -108,8 +109,9 @@ export class WindowComponent {
       afterNextRender(() => [...document.querySelectorAll<HTMLElement>(Resources.reconnectingButtonSelector)].at(index)?.focus({ preventScroll: true }), { injector: this.injector });
   }
 
-  private async closeAsync(requestId: string, isQuitting: boolean): Promise<void> {
-    const canClose = await this.checks.confirmWindowCloseAsync(requestId, isQuitting) && await this.closing.saveAsync();
+  private async closeAsync(requestId: string, kind: string): Promise<void> {
+    const isAsked = kind === CloseRequestKind.Save || await this.checks.confirmWindowCloseAsync(requestId, kind === CloseRequestKind.Ask);
+    const canClose = isAsked && (kind === CloseRequestKind.Ask || await this.closing.saveAsync());
     await this.bridge.answerCloseAsync(requestId, canClose);
   }
 

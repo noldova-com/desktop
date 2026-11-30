@@ -51,7 +51,7 @@ class Preload {
       isManyWindows: this.isManyWindows,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),
-      onCloseRequest: (listener: (requestId: string, isQuitting: boolean) => void): (() => void) => this.listen("closeRequest", listener),
+      onCloseRequest: (listener: (requestId: string, kind: string) => void): (() => void) => this.listen("closeRequest", listener),
       answerClose: (requestId: string, isSaved: boolean): Promise<boolean> => this.askAsync("closeAnswer", requestId, isSaved),
       holdClose: (requestId: string): Promise<boolean> => this.askAsync("closeHold", requestId),
       onUpdateSaveRequest: (listener: (requestId: string) => void): (() => void) => this.listen("updateSaveRequest", listener),
