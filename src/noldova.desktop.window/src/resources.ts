@@ -314,6 +314,8 @@ export class Resources {
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
   public static readonly shortWeekdayToken: string = "EEE";
+  public static readonly minutesToken: string = "mm";
+  public static readonly secondsToken: string = "ss";
   public static readonly appearancePage: string = "Appearance";
   public static readonly themeSetting: string = "desktop.theme";
   public static readonly modeSetting: string = "desktop.mode";

@@ -69,6 +69,24 @@ describe("TimeFormatService", () => {
       ["13:05", "22 Oct 2026", "22 Oct"]]);
   });
 
+  it("writes a time and a date and time with seconds after the minutes, with the format's own separator and clock, and keeps a format that has seconds or no minutes", () => {
+    const seconds = new Date(2026, 10, 30, 14, 4, 7).getTime();
+    const forms = (time: string, dateTime: string): readonly string[] => {
+      settings.use(time, dateTime);
+      return [times.timeWithSeconds(seconds), times.dateTimeWithSeconds(seconds)];
+    };
+    const before = [times.timeWithSeconds(seconds), times.dateTimeWithSeconds(seconds)];
+
+    expect([before, forms("HH:mm", "d MMM yyyy, HH:mm"), forms("H.mm", "d.M.yyyy 'klo' H.mm"), forms("HHmm", "mm 'past' h a"), forms("h:mm:ss a", "h a, d MMM")])
+      .toEqual([
+        ["2:04:07 PM", "Nov 30, 2026, 2:04:07 PM"],
+        ["14:04:07", "30 Nov 2026, 14:04:07"],
+        ["14.04.07", "30.11.2026 klo 14.04.07"],
+        ["140407", "0407 past 2 PM"],
+        ["2:04:07 PM", "2 PM, 30 Nov"]]);
+    expect([times.time(seconds), times.dateTime(seconds)]).toEqual(["2:04:07 PM", "2 PM, 30 Nov"]);
+  });
+
   it("reads a moment given as an ISO 8601 text as it reads one given in milliseconds", () => {
     const text = new Date(at).toISOString();
 

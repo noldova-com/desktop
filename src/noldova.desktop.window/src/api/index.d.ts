@@ -4928,6 +4928,47 @@ export declare class TimeFormatService {
   public dateTime(at: string | number): string;
 
   /**
+   * Writes the time of a moment in `desktop.timeFormat` with its seconds after
+   * the minutes, with the format's own separator and clock, such as
+   * `2:04:07 PM`, or `14:04:07` for `HH:mm` and `14.04.07` for `H.mm`, so
+   * moments within the same minute differ. A format that already shows seconds
+   * or shows no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function savedAt(times: TimeFormatService, at: number): string {
+   *   return `Saved at ${times.timeWithSeconds(at)}`;
+   * }
+   * ```
+   */
+  public timeWithSeconds(at: string | number): string;
+
+  /**
+   * Writes a moment's date and time in `desktop.dateTimeFormat` with its
+   * seconds after the minutes, with the format's own separator and clock,
+   * such as `Nov 30, 2026, 2:04:07 PM`, or `30 Nov 2026, 14:04:07` for
+   * `d MMM yyyy, HH:mm`, so things made within the same minute, such as saved
+   * copies of a folder, can be told apart. A format that already shows seconds
+   * or shows no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date and time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function copyLabel(times: TimeFormatService, copiedAt: string): string {
+   *   return `Copy of ${times.dateTimeWithSeconds(copiedAt)}`;
+   * }
+   * ```
+   */
+  public dateTimeWithSeconds(at: string | number): string;
+
+  /**
    * Writes a moment's date and time in `desktop.dateTimeFormat` without its
    * year or weekday, such as `Oct 22, 1:05 PM`, for a moment of this year.
    *
