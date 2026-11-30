@@ -1131,7 +1131,7 @@ export class OpenWebViewTests {
     const own = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
 
     Assert.areEqual("false,true", [relayed, own].join(","));
-    Assert.areEqual(JSON.stringify(["globalThis.noldovaForgetLink?.()"]), asked);
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.([\"Enter\"])", "globalThis.noldovaForgetLink?.()"]), asked);
   }
 
   @TestMethod
@@ -1148,44 +1148,38 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async takesNoLinkOnAPageThatGotARelayedKeyHeldBehindAShortcutUntilItsNextPage(): Promise<void> {
+  public async asksThePageToExpectEachKeyItRelaysBeforeSendingItAndSendsItWhenThePageCantBeAsked(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
-    harness.contents.onLink = () => Promise.resolve(true);
-    harness.contents.onInput = t => harness.contents.emit("input-event", {}, { type: t.type });
-    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
-      harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
-      return Promise.resolve({});
-    });
-    harness.shortcuts.push("k");
-    harness.isAnswerHeld = true;
+    const asked: string[] = [];
+    harness.contents.onLink = code => {
+      asked.push(`${code} ${harness.contents.inputs.length}`);
+      return code.includes("noldovaExpectKeys") && asked.length > 1 ? Promise.reject(new Error("The page went away.")) : Promise.resolve(undefined);
+    };
 
-    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
-    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 0 }, 1000);
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter" }, 1000);
     await OpenWebViewTests.drainAsync();
-    harness.answers.forEach(t => t(false));
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
-    const held = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
-    const asked = harness.contents.links.filter(t => t.startsWith("globalThis.noldovaTakeLink")).length;
-    harness.contents.emit("did-navigate");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
-    const nextPage = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
+    await harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter" }, 1000);
+    await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("false,0,true", [held, asked, nextPage].join(","));
+    Assert.areEqual(JSON.stringify([
+      "globalThis.noldovaExpectKeys?.([\"Enter\"]) 0",
+      "globalThis.noldovaForgetLink?.() 1",
+      "globalThis.noldovaExpectKeys?.([]) 1",
+      "globalThis.noldovaForgetLink?.() 2"
+    ]), JSON.stringify(asked));
+    Assert.areEqual("keyDown,keyUp", harness.contents.inputs.map(t => t.type).join(","));
   }
 
   @TestMethod
   public async asksADestroyedPageToForgetNoLinkWhenARelayedInputSettles(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
-    const reply = Promise.withResolvers<unknown>();
-    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => reply.promise);
 
     const sent = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA" }, 1000);
     harness.contents.destroyed = true;
-    reply.resolve({});
     await sent;
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual(0, harness.contents.links.length);
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.([\"a\"])"]), JSON.stringify(harness.contents.links));
   }
 
   @TestMethod

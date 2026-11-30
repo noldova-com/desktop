@@ -337,7 +337,7 @@ export class Resources {
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkRecordWorld: number = 1996;
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; let record = null; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null ? null : { event, address: link.href }; }; addEventListener("pointerdown", event => { if (event.isTrusted) record = null; }, true); addEventListener("keydown", event => { if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; let record = null; let expected = []; let held = []; const isRelaying = () => expected.length > 0 || held.length > 0; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || isRelaying() ? null : { event, address: link.href }; }; addEventListener("pointerdown", event => { if (event.isTrusted) record = null; }, true); addEventListener("keydown", event => { if (!event.isTrusted) return; const index = expected.indexOf(event.key); if (index >= 0) { expected.splice(index, 1); if (!held.includes(event.key)) held.push(event.key); } if (!keep.includes(event.key)) record = null; }, true); addEventListener("keyup", event => { if (event.isTrusted && held.includes(event.key)) setTimeout(() => { held = held.filter(t => t !== event.key); record = null; }, 0); }, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = keys => { expected.push(...keys); }; globalThis.noldovaTakeLink = address => { const isLink = !isRelaying() && record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
@@ -1110,6 +1110,10 @@ export class Resources {
 
   public static formatTakeLinkScript(address: string): string {
     return `globalThis.noldovaTakeLink?.(${JSON.stringify(address)}) === true`;
+  }
+
+  public static formatExpectKeysScript(keys: readonly string[]): string {
+    return `globalThis.noldovaExpectKeys?.(${JSON.stringify(keys)})`;
   }
 
   public static formatCommandLineNotStarted(program: string, reason: string): string {

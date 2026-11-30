@@ -74,7 +74,6 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
-  private isLinkRecordDoubted: boolean = false;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
@@ -637,7 +636,6 @@ export class OpenWebView {
         return;
       this.endNavigation();
       this.noteCommitted(guest);
-      this.isLinkRecordDoubted = false;
       this.watchLinks(guest);
       this.endFind();
       this.restoreZoom();
@@ -1062,7 +1060,7 @@ export class OpenWebView {
   }
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
-    const isLinkPressed = !this.isLinkRecordDoubted && !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
+    const isLinkPressed = !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
     return isLinkPressed ? OpenWebView.takeLinkAsync(guest, address) : null;
   }
 
@@ -1315,8 +1313,6 @@ export class OpenWebView {
   private send(guest: IWebViewContents, input: IWebViewInput, isRelayed: boolean): void {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
-      this.lastLinkPress = undefined;
-      this.isLinkRecordDoubted = true;
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
     }
@@ -1358,6 +1354,9 @@ export class OpenWebView {
     const events = WebViewKeyInput.read(params);
     if (events.length === 0)
       throw new Error(Resources.webViewKeyUnreadable);
+    const key = OpenWebView.readStroke(params).key;
+    const keys = events.filter(t => t.type === Resources.keyDownType).map(() => key);
+    await guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.formatExpectKeysScript(keys) }]).catch(() => undefined);
     for (const event of events)
       guest.sendInputEvent(event);
     return {};
