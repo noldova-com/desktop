@@ -51,7 +51,7 @@ export class OpenWindow implements IQuitPrompt {
     this.key = key;
     this.log = log;
     this.guard = guard;
-    this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
+    this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
     this.closing = undefined;
@@ -188,17 +188,10 @@ export class OpenWindow implements IQuitPrompt {
       this.closeNow();
   }
 
-  private sendCloseRequest(requestId: string, isQuitting: boolean): boolean {
+  private sendRequest(channel: string, requestId: string, ...values: readonly boolean[]): boolean {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
-    this.window.webContents.send(Resources.closeRequestChannel, requestId, isQuitting);
-    return true;
-  }
-
-  private sendRequest(channel: string, requestId: string): boolean {
-    if (this.window.isDestroyed() || this.window.webContents.isCrashed())
-      return false;
-    this.window.webContents.send(channel, requestId);
+    this.window.webContents.send(channel, requestId, ...values);
     return true;
   }
 }
