@@ -15,10 +15,10 @@ import { Resources } from "../resources.js";
 
 export class WebViewAttachGuard {
   private readonly isAllowed: (windowId: number, partition: string) => boolean;
-  private readonly claim: (windowId: number, partition: string) => boolean;
+  private readonly claim: (windowId: number, partition: string, view: string) => boolean;
   private readonly log: (text: string) => void;
 
-  public constructor(isAllowed: (windowId: number, partition: string) => boolean, claim: (windowId: number, partition: string) => boolean, log: (text: string) => void) {
+  public constructor(isAllowed: (windowId: number, partition: string) => boolean, claim: (windowId: number, partition: string, view: string) => boolean, log: (text: string) => void) {
     this.isAllowed = isAllowed;
     this.claim = claim;
     this.log = log;
@@ -32,7 +32,9 @@ export class WebViewAttachGuard {
       event.preventDefault();
       return this.log(Resources.formatWebViewAttachRefused(contentsId, partition));
     }
-    params.src = this.claim(contentsId, partition) ? String.empty : Resources.blankPage;
+    const view = WebViewAttachGuard.viewOf(params.webpreferences);
+    params.src = !Object.isNull(view) && this.claim(contentsId, partition, view) ? String.empty : Resources.blankPage;
+    delete preferences.noldovaView;
     delete preferences.preload;
     delete preferences.preloadURL;
     delete preferences.disableBlinkFeatures;
@@ -49,5 +51,10 @@ export class WebViewAttachGuard {
     preferences.navigateOnDragDrop = false;
     preferences.safeDialogs = true;
     preferences.zoomMode = Resources.webViewZoomMode;
+  }
+
+  private static viewOf(webPreferences: string | undefined): string | null {
+    const marker = Resources.webViewMarker;
+    return Object.isUndefined(webPreferences) || !webPreferences.startsWith(marker) || webPreferences.length === marker.length ? null : webPreferences.slice(marker.length);
   }
 }
