@@ -359,6 +359,17 @@ export class Resources {
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
   public static readonly settingNoteIdPrefix: string = "nol-setting-note-";
+  public static readonly settingListErrorIdPrefix: string = "nol-setting-list-error-";
+  public static readonly settingListItemIdSeparator: string = "-";
+  public static readonly settingListFieldSelector: string = ".nol-setting-list-field";
+  public static readonly settingListAddSelector: string = ".nol-setting-list-add";
+  public static readonly settingListEditSelector: string = ".nol-setting-list-edit";
+  public static readonly settingListRemoveSelector: string = ".nol-setting-list-remove";
+  public static readonly addItemLabel: string = "Add item";
+  public static readonly compositionKeyCode: number = 229;
+  public static readonly okLabel: string = "OK";
+  public static readonly editItemGlyph: IconName = "edit";
+  public static readonly removeItemGlyph: IconName = "close";
   public static readonly shortcutCollisionIdPrefix: string = "nol-shortcut-collision-";
   public static readonly shortcutPaneNoteIdPrefix: string = "nol-shortcut-pane-note-";
   public static readonly shortcutNoticeIdPrefix: string = "nol-shortcut-notice-";
@@ -612,7 +623,7 @@ export class Resources {
   public static readonly statusBarItemKind: string = "status bar item";
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
-  public static readonly checkedSettingKind: string = "checked text setting";
+  public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";
   public static readonly notificationKind: string = "notification kind";
   public static readonly statusBarItemEmpty: string = "A status bar item shows text, an icon or both.";
@@ -1662,6 +1673,22 @@ export class Resources {
 
   public static formatResetLabel(title: string): string {
     return `Reset ${title}`;
+  }
+
+  public static formatEditItemLabel(item: string): string {
+    return `Edit ${item}`;
+  }
+
+  public static formatRemoveItemLabel(item: string): string {
+    return `Remove ${item}`;
+  }
+
+  public static formatListItemFieldLabel(title: string): string {
+    return `${title} item`;
+  }
+
+  public static formatSettingListItemSelector(item: number, control: string): string {
+    return `[data-item="${item}"] ${control}`;
   }
 
   public static formatNumberRange(minimum: number | null, maximum: number | null, step: number | null): string {

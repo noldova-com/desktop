@@ -48,6 +48,9 @@ LICENSE file in the root directory of this source tree.
         <nol-highlighted-text [text]="asString(definition().type.label)" [query]="query()" />
       </button>
     }
+    @case (kinds.List) {
+      <nol-setting-list [label]="definition().title" [describedBy]="describedBy()" [items]="items()" [maxLength]="definition().type.maxLength" [check]="check()" (changed)="choose($event)" />
+    }
     @case (kinds.Modules) {
       <div class="nol-setting-row-list" role="group" [attr.aria-label]="definition().title" [attr.aria-describedby]="describedBy()">
         @for (module of modules(); track module.value) {

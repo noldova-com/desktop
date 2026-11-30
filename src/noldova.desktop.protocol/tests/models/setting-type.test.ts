@@ -12,6 +12,18 @@ import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingKind, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
+class AcceptanceCase {
+  public readonly type: SettingType;
+  public readonly accepted: readonly JsonValue[];
+  public readonly refused: readonly JsonValue[];
+
+  public constructor(type: SettingType, accepted: readonly JsonValue[], refused: readonly JsonValue[]) {
+    this.type = type;
+    this.accepted = accepted;
+    this.refused = refused;
+  }
+}
+
 @TestClass
 export class SettingTypeTests {
   private static readonly MODES: SettingType = SettingType.choice([new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark")]);
@@ -53,24 +65,63 @@ export class SettingTypeTests {
   }
 
   @TestMethod
+  public pinsTheWireFormOfAList(): void {
+    const list = SettingType.list(260, true, [";", "\n"]);
+    const plain = SettingType.list(80);
+
+    Assert.areEqual("{\"kind\":\"List\",\"maxLength\":260,\"checked\":true,\"split\":[\";\",\"\\n\"]}", JSON.stringify(list.toJson()));
+    Assert.areEqual("{\"kind\":\"List\",\"maxLength\":80}", JSON.stringify(plain.toJson()));
+    Assert.areEqual(JSON.stringify(list.toJson()), JSON.stringify(SettingType.fromJson(list.toJson()).toJson()));
+    Assert.areEqual(JSON.stringify(plain.toJson()), JSON.stringify(SettingType.fromJson(plain.toJson()).toJson()));
+    Assert.areEqual("List,260,true,;|\n", [list.kind, list.maxLength, list.isChecked, list.separators.join("|")].join(","));
+    Assert.areEqual("false,0", [plain.isChecked, plain.separators.length].join(","));
+    Assert.areEqual(0, SettingType.text(200).separators.length);
+  }
+
+  @TestMethod
+  public readsAOneLineValueAsTheItemsItsSeparatorsSplit(): void {
+    const list = SettingType.list(260, false, [";", "\n"]);
+
+    Assert.areEqual(JSON.stringify(["*.log", "dist", "build", "a b"]), JSON.stringify(list.fromStored(" *.log; dist\r\nbuild;;\n a b ;")));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(list.fromStored(" ; ")));
+    Assert.areEqual(JSON.stringify(["x"]), JSON.stringify(list.fromStored(["x"])));
+    Assert.areEqual("a;b", SettingType.list(260).fromStored("a;b"));
+    Assert.areEqual("a;b", SettingType.text(260).fromStored("a;b"));
+    Assert.isTrue(list.accepts(list.fromStored("*.log; dist")));
+  }
+
+  @TestMethod
+  @TestData("{\"kind\":\"List\"}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":0}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":10,\"checked\":false}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":10,\"split\":[\"\"]}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":10,\"split\":[\";\",\";\"]}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":10,\"split\":\";\"}")
+  @TestData("{\"kind\":\"List\",\"maxLength\":10,\"options\":[]}")
+  public refusesAListWireFormThatMakesNoList(text: string): void {
+    Assert.throws(() => SettingType.fromJson(JsonReader.parse(text).toJson()), JsonException);
+  }
+
+  @TestMethod
   public acceptsOnlyTheValuesOfItsKind(): void {
-    const cases: readonly (readonly [SettingType, readonly JsonValue[], readonly JsonValue[]])[] = [
-      [SettingType.boolean(), [true, false], [1, "true", null]],
-      [SettingTypeTests.MODES, ["Light", "Dark"], ["System", 1, null]],
-      [SettingType.number(12, 18, 0.5), [12, 12.5, 18], [11.5, 18.5, 12.25, "12", null]],
-      [SettingType.text(3), [String.empty, "abc"], ["abcd", 3, null]],
-      [SettingType.modules(), [[], ["notes", "clock"]], [["notes", "notes"], ["  "], [1], "notes", null]],
-      [
+    const cases: readonly AcceptanceCase[] = [
+      new AcceptanceCase(SettingType.boolean(), [true, false], [1, "true", null]),
+      new AcceptanceCase(SettingTypeTests.MODES, ["Light", "Dark"], ["System", 1, null]),
+      new AcceptanceCase(SettingType.number(12, 18, 0.5), [12, 12.5, 18], [11.5, 18.5, 12.25, "12", null]),
+      new AcceptanceCase(SettingType.text(3), [String.empty, "abc"], ["abcd", 3, null]),
+      new AcceptanceCase(SettingType.modules(), [[], ["notes", "clock"]], [["notes", "notes"], ["  "], [1], "notes", null]),
+      new AcceptanceCase(
         SettingType.keyBindings(),
         [{}, { "notes.create": "Shift+Alt+N", "desktop.closeTab": null }, { "desktop.closeTab": "Mod+W" }],
         [[], null, "Mod+K", { "notes": "Mod+K" }, { "notes.create": "Mod+Ctrl+K" }, { "notes.create": "K" }, { "notes.create": "Mod+C" }, { "notes.create": "Mod+W" }, { "notes.create": 1 }]
-      ],
-      [SettingType.languages(), [[], ["en-US", "en-GB-oxendict", "sh"]], [["en-US", "en-US"], ["EN-US"], ["en_US"], ["e"], ["en-"], ["en-toolongpart"], [1], "en-US", null]],
-      [SettingTypeTests.TEMPLATES, [null], [false, String.empty, {}, []]],
-      [SettingType.dynamicChoice(), [String.empty, "example-model", "Light"], [1, null, ["Light"], {}]]
+      ),
+      new AcceptanceCase(SettingType.languages(), [[], ["en-US", "en-GB-oxendict", "sh"]], [["en-US", "en-US"], ["EN-US"], ["en_US"], ["e"], ["en-"], ["en-toolongpart"], [1], "en-US", null]),
+      new AcceptanceCase(SettingTypeTests.TEMPLATES, [null], [false, String.empty, {}, []]),
+      new AcceptanceCase(SettingType.dynamicChoice(), [String.empty, "example-model", "Light"], [1, null, ["Light"], {}]),
+      new AcceptanceCase(SettingType.list(4), [[], ["*.ts"], ["dist", "dist", "a b"]], [["*.log"], [" "], [String.empty], [1], "dist", null, {}])
     ];
 
-    for (const [type, accepted, refused] of cases) {
+    for (const { type, accepted, refused } of cases) {
       Assert.isTrue(accepted.every(t => type.accepts(t)), `${type.kind} accepts ${JSON.stringify(accepted)}`);
       Assert.isTrue(refused.every(t => !type.accepts(t)), `${type.kind} refuses ${JSON.stringify(refused)}`);
     }
@@ -86,6 +137,9 @@ export class SettingTypeTests {
     Assert.throws(() => SettingType.text(0), ArgumentException);
     Assert.throws(() => SettingType.text(1.5), ArgumentException);
     Assert.throws(() => SettingType.action(QualifiedName.parse("notes.openTemplates"), " "), ArgumentException);
+    Assert.throws(() => SettingType.list(0), ArgumentException);
+    Assert.throws(() => SettingType.list(10, false, [";", ";"]), ArgumentException);
+    Assert.throws(() => SettingType.list(10, false, [String.empty]), ArgumentException);
     Assert.areEqual(SettingKind.Text, SettingType.text(1).kind);
   }
 

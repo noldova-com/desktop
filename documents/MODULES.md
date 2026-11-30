@@ -408,7 +408,7 @@ A module adds settings only through `settings.json`, whose field `settings` list
 |---|---|
 | `name` | The setting's name, `<id>.<name>`. |
 | `title`, `description` | What Settings shows for it. |
-| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
+| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
 | `default` | A value its type accepts, `null` for an action. |
 | `locality` | `Shared`, one value for every device that shares the data directory, or `Device`, a value for each device. |
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
@@ -426,10 +426,11 @@ A module adds settings only through `settings.json`, whose field `settings` list
   Settings calls the provider synchronously while it renders, outside any reactive context, so the provider may read and write signals, and only the module's settings and `refreshSettingOptions` make Settings ask again.
   Noldova Desktop never has those options, so writing the setting accepts any string and reading it returns the stored value or the default.
   Settings keeps a value that isn't among the supplied options, marked unavailable and still selectable, and shows the value in a disabled field until the part supplies options, and while its provider returns `null` because its data is still loading.
-- A checked text's window part supplies its check through `provideSettingCheck`.
+- A checked text's or list's window part supplies its check through `provideSettingCheck`; a list's check gets one item at a time.
   Settings asks it when the person commits a value: a message refuses the value, which isn't saved, and the field keeps the refused text with the message under it until the person's next commit, even when an earlier save lands meanwhile.
   Settings shows the message for a stored value the check refuses too, without changing it, until the person commits a value the check accepts.
   With no check supplied, the value is saved.
+- A module that turns a `Text` setting into a `List` keeps the person's value by naming the separators it used in `split`: the runtime reads a stored one-line value as the items between them, each trimmed and an empty one dropped, and stores the list at the person's next change; without `split`, or with an item over `maxLength`, the stored text is ignored and the default holds.
   A check that throws accepts the value, and the part's log names the setting and the error's name, or the type of what was thrown, never the value.
 - A part reads the settings of its module, its dependencies and Noldova Desktop, and changes only its own module's.
   A runtime part that reads a device setting with no device gets the value for the device its runtime serves, which the runtime asks the app for once the app's main process connects, and the default until it knows; `onChanged` with no device passes only that device's changes to a device setting, and once the runtime learns the device it passes that device's stored value as a change; the device's id stays inside the runtime.
