@@ -43,6 +43,7 @@ describe("CloseNoticeDialogComponent", () => {
     TestBed.tick();
     await vi.advanceTimersByTimeAsync(10000);
     vi.useRealTimers();
+    TestBed.tick();
     await vi.waitFor(() => expect(document.querySelector("[data-nol-close-notice=KeepOpen]")).not.toBeNull());
   }
 
