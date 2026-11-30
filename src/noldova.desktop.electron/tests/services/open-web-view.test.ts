@@ -1131,7 +1131,7 @@ export class OpenWebViewTests {
     const own = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
 
     Assert.areEqual("false,true", [relayed, own].join(","));
-    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.([\"Enter\"])", "globalThis.noldovaForgetLink?.()"]), asked);
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.()", "globalThis.noldovaForgetLink?.()"]), asked);
   }
 
   @TestMethod
@@ -1148,7 +1148,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async asksThePageToExpectEachKeyItRelaysBeforeSendingItAndSendsItWhenThePageCantBeAsked(): Promise<void> {
+  public async tellsThePageOfEachKeyItRelaysBeforeSendingItAndSendsItWhenThePageCantBeTold(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     const asked: string[] = [];
     harness.contents.onLink = code => {
@@ -1162,12 +1162,59 @@ export class OpenWebViewTests {
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual(JSON.stringify([
-      "globalThis.noldovaExpectKeys?.([\"Enter\"]) 0",
+      "globalThis.noldovaExpectKeys?.() 0",
       "globalThis.noldovaForgetLink?.() 1",
-      "globalThis.noldovaExpectKeys?.([]) 1",
+      "globalThis.noldovaExpectKeys?.() 1",
       "globalThis.noldovaForgetLink?.() 2"
     ]), JSON.stringify(asked));
     Assert.areEqual("keyDown,keyUp", harness.contents.inputs.map(t => t.type).join(","));
+  }
+
+  @TestMethod
+  public async tellsThePageOfARelayedKeyHeldBehindTheShortcutAgainWhenItSendsItLater(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    const asked: string[] = [];
+    harness.contents.onLink = code => {
+      asked.push(`${code} ${harness.contents.inputs.length}`);
+      return Promise.resolve(undefined);
+    };
+    let isHolding = true;
+    harness.contents.onInput = () => {
+      if (isHolding)
+        harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+      isHolding = false;
+    };
+    harness.shortcuts.push("k");
+    harness.isAnswerHeld = true;
+
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA" }, 1000);
+    await OpenWebViewTests.drainAsync();
+    harness.answers.forEach(t => t(false));
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(JSON.stringify([
+      "globalThis.noldovaExpectKeys?.() 0",
+      "globalThis.noldovaForgetLink?.() 1",
+      "globalThis.noldovaExpectKeys?.() 2"
+    ]), JSON.stringify(asked));
+    Assert.areEqual("keyDown a,keyDown k,keyDown a,char a", harness.contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
+  }
+
+  @TestMethod
+  public async takesNoLinkThatThePageReadsAfterARelayedInputWasSent(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    const take = Promise.withResolvers<unknown>();
+    harness.contents.onLink = code => code.startsWith("globalThis.noldovaTakeLink") ? take.promise : Promise.resolve(undefined);
+
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.openWindow("https://example.com/a");
+    await OpenWebViewTests.drainAsync();
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000);
+    take.resolve(true);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.isTrue(harness.describe().endsWith('"fromLink":false}'), harness.describe());
   }
 
   @TestMethod
@@ -1179,7 +1226,7 @@ export class OpenWebViewTests {
     await sent;
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.([\"a\"])"]), JSON.stringify(harness.contents.links));
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaExpectKeys?.()"]), JSON.stringify(harness.contents.links));
   }
 
   @TestMethod

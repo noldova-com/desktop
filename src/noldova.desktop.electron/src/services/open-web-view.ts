@@ -74,6 +74,7 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
+  private relays: number = 0;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
@@ -497,8 +498,10 @@ export class OpenWebView {
       this.relayedInputs += 1;
     if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
-    if (isInput)
+    if (isInput) {
       this.lastLinkPress = undefined;
+      this.relays += 1;
+    }
     if (isUncounted)
       this.uncountedInputs += 1;
     if (isPageCall)
@@ -1061,7 +1064,7 @@ export class OpenWebView {
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
     const isLinkPressed = !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
-    return isLinkPressed ? OpenWebView.takeLinkAsync(guest, address) : null;
+    return isLinkPressed ? this.takeLinkAsync(guest, address) : null;
   }
 
   private answerInOrder(guest: IWebViewContents | null, link: Promise<boolean> | null, answer: (isFromLink: boolean) => void): void {
@@ -1077,9 +1080,14 @@ export class OpenWebView {
     });
   }
 
-  private static async takeLinkAsync(guest: IWebViewContents, address: string): Promise<boolean> {
+  private async takeLinkAsync(guest: IWebViewContents, address: string): Promise<boolean> {
+    const relays = this.relays;
     const taken = await guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.formatTakeLinkScript(address) }]).catch(() => false);
-    return taken === true;
+    return taken === true && this.relays === relays;
+  }
+
+  private static expectKeys(guest: IWebViewContents): void {
+    void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.expectKeysScript }]).catch(() => undefined);
   }
 
   private watchLinks(guest: IWebViewContents): void {
@@ -1313,6 +1321,8 @@ export class OpenWebView {
   private send(guest: IWebViewContents, input: IWebViewInput, isRelayed: boolean): void {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
+      this.relays += 1;
+      OpenWebView.expectKeys(guest);
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
     }
@@ -1354,9 +1364,7 @@ export class OpenWebView {
     const events = WebViewKeyInput.read(params);
     if (events.length === 0)
       throw new Error(Resources.webViewKeyUnreadable);
-    const key = OpenWebView.readStroke(params).key;
-    const keys = events.filter(t => t.type === Resources.keyDownType).map(() => key);
-    await guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.formatExpectKeysScript(keys) }]).catch(() => undefined);
+    OpenWebView.expectKeys(guest);
     for (const event of events)
       guest.sendInputEvent(event);
     return {};
