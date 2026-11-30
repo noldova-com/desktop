@@ -7117,6 +7117,36 @@ export declare class OpenWindow implements IQuitPrompt {
   public whenPagePaintedAsync(): Promise<boolean>;
 
   /**
+   * Keeps the path the window is to open, the one it was launched with, until its page takes it.
+   *
+   * @param path The file or folder's path, resolved against the folder the launch ran in.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, path: string): void {
+   *   open.giveOpenPath(path);
+   * }
+   * ```
+   */
+  public giveOpenPath(path: string): void;
+
+  /**
+   * Gives the page the path the window is to open, once: a page that loads again gets none.
+   *
+   * @returns The path, or `null` when the window has none or gave it already.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): string | null {
+   *   return open.takeOpenPath();
+   * }
+   * ```
+   */
+  public takeOpenPath(): string | null;
+
+  /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
    * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
    * asking, counts as letting them close; so does one that goes away or reloads while a document asks.

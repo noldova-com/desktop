@@ -132,7 +132,9 @@ export class MainProcess {
     const { electron, process, settings, installation, log } = options;
     this.options = options;
     this.launchArguments = options.argv.filter(t => Resources.handoverArguments.some(u => t.startsWith(u)));
-    const launchPath = settings.isManyWindows ? LaunchPath.find(options.argv, options.isPackaged, AppImageEnvironment.locateStartFolder(process)) : null;
+    const launchPath = settings.isManyWindows && settings.platform !== Resources.macPlatform
+      ? LaunchPath.find(options.argv, options.isPackaged, AppImageEnvironment.locateStartFolder(process))
+      : null;
     if (!Object.isNull(launchPath))
       this.openPaths.push(launchPath);
     const policy = new SenderPolicy(settings.windowUrl);

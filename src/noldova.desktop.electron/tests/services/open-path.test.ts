@@ -78,6 +78,15 @@ export class OpenPathTests {
   }
 
   @TestMethod
+  public async takesNoPathFromTheCommandLineOfTheFirstStartOnMacOS(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("darwin", [OpenPathTests.ELECTRON, OpenPathTests.APP, "-NSDocumentRevisionsDebugMode", "YES"]);
+    const electron = await OpenPathTests.startAsync("darwin", process);
+
+    Assert.areEqual(1, electron.windows.length);
+    Assert.isNull(await OpenPathTests.takeAsync(electron, 1, true, "darwin"));
+  }
+
+  @TestMethod
   public async opensThePathsMacOSGivesBeforeTheBarrierInTheLastWindowAndANewOne(): Promise<void> {
     const electron = new FakeElectron();
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("darwin"), undefined, undefined, undefined, undefined, undefined, undefined, undefined,
