@@ -1473,6 +1473,9 @@ export declare class DatabaseBackup {
    * @returns A promise of the published backup's path.
    * @throws {BackupVerificationException} The promise rejects when the copy
    * fails its integrity check.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to
+   * read the database or write its copy; the message names the copy's file
+   * and SQLite's code.
    * @throws {Error} The promise rejects when a backup with that name already
    * exists, the copy fails, or a removal of leftovers holds the folder for
    * longer than the wait.
@@ -1700,7 +1703,7 @@ export declare class MigratedDatabase implements Disposable {
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
-   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files outside a migration.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
    * import { MigratedDatabase, Migration } from "@noldova/desktop.runtime";
@@ -1773,7 +1776,8 @@ export declare class ShellDatabase extends MigratedDatabase {
    * @throws {MigrationException} The promise rejects when a migration fails;
    * earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to
-   * read or write the database's files outside a migration.
+   * read or write the database's files or its backup's copy outside a
+   * migration.
    * @example
    * ```ts
    * import { Migration, ShellDatabase, type OwnershipLock } from "@noldova/desktop.runtime";
@@ -1807,7 +1811,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
-   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files outside a migration.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
    * import { Migration, ModuleDatabase, type DataDirectory } from "@noldova/desktop.runtime";
@@ -1841,6 +1845,8 @@ export declare class UpdateBackup {
    * @returns A promise of the backups' paths, the shell database's first, then the modules' in order of their ids.
    * @throws {BackupVerificationException} The promise rejects when a backup fails verification; the backups made before
    * it stay.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read a database or write its copy; the message
+   * names the copy's file and SQLite's code.
    * @throws {Error} The promise rejects when a database can't be opened or copied, or a backup with that name exists.
    * @example
    * ```ts
