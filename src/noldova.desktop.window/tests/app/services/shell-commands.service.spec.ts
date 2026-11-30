@@ -142,7 +142,7 @@ describe("ShellCommandsService", () => {
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
@@ -246,6 +246,21 @@ describe("ShellCommandsService", () => {
     expect([opened.active?.key, opened.preview?.key]).toEqual([modules.key, settings.key]);
     expect(opened.tabs.filter(t => t.equals(modules)).length).toBe(1);
     expect(command("desktop.openModules").title).toBe("Modules…");
+  });
+
+  it("opens a new window through the main process and answers whether it opened", async () => {
+    const opened = await command("desktop.newWindow").runAsync(null);
+    bridge.windowAnswer = false;
+    const refused = await command("desktop.newWindow").runAsync(null);
+
+    expect([opened, refused, bridge.windowActions]).toEqual([true, false, ["NewWindow", "NewWindow"]]);
+    expect([command("desktop.newWindow").title, command("desktop.newWindow").icon, enabled("desktop.newWindow")]).toEqual(["New window", "new_window", true]);
+  });
+
+  it("offers no new window in an app that keeps one window", () => {
+    bridge.isManyWindows = false;
+
+    expect([command("desktop.newWindow").isApplicable(null), enabled("desktop.newWindow")]).toEqual([false, false]);
   });
 
   it("installs the command in PATH through the main process, offered and enabled only on macOS", async () => {
@@ -602,12 +617,12 @@ describe("ShellCommandsService", () => {
     const names = new Set(service.commands.map(t => t.name));
 
     expect(labels("win32")).toEqual([
-      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
+      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.newWindow", "Ctrl+Shift+N"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
       ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
-      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
+      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.newWindow", "⇧⌘N"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
       ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.showShortcuts", "⌘/"]
     ]);

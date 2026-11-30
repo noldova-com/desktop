@@ -17,8 +17,9 @@ export class MainProcessSettings {
   public readonly platform: string;
   public readonly windowIndexPath: string;
   public readonly preloadPath: string;
+  public readonly isManyWindows: boolean;
 
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string) {
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(platform, Resources.platformParameter);
     ArgumentException.throwIfNullOrWhitespace(windowIndexPath, Resources.windowIndexParameter);
     ArgumentException.throwIfNullOrWhitespace(preloadPath, Resources.preloadParameter);
@@ -26,13 +27,15 @@ export class MainProcessSettings {
     this.platform = platform;
     this.windowIndexPath = windowIndexPath;
     this.preloadPath = preloadPath;
+    this.isManyWindows = isManyWindows;
   }
 
-  public static fromModule(moduleDirectory: string, platform: string): MainProcessSettings {
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows: boolean = false): MainProcessSettings {
     return new MainProcessSettings(
       platform,
       join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.windowIndexSegments),
-      join(moduleDirectory, Resources.preloadFileName));
+      join(moduleDirectory, Resources.preloadFileName),
+      isManyWindows);
   }
 
   public get windowUrl(): string {

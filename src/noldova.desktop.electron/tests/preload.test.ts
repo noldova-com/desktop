@@ -16,10 +16,10 @@ import { FakePreloadElectron } from "./fixtures/fake-preload-electron.fixture.js
 export class PreloadTests {
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
@@ -29,11 +29,19 @@ export class PreloadTests {
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
     Assert.areEqual("{\"background\":\"#181818\"}", JSON.stringify(api["appearance"]));
+    Assert.areEqual(true, api["isManyWindows"]);
   }
 
   @TestMethod
   public startsWithoutAnAppearanceWhenItsWindowWasOpenedWithNone(): void {
     Assert.isNull(FakePreloadElectron.load().api("desktop")["appearance"]);
+  }
+
+  @TestMethod
+  public keepsOneWindowWhenItsSettingsSayNothingOfManyWindows(): void {
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, channels: new PreloadSettings(null).channels })}`);
+
+    Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
   }
 
   @TestMethod

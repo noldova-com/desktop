@@ -48,6 +48,7 @@ export class ProductIdentity {
   public readonly titleBarIcon: string | null;
   public readonly isTitleBarDocumentTabs: boolean;
   public readonly tray: readonly ProductTrayItem[] | null;
+  public readonly isManyWindows: boolean;
 
   public constructor(
     name: string,
@@ -67,7 +68,8 @@ export class ProductIdentity {
     namedUpdateFeed: string | null = null,
     installFolder: string | null = null,
     titleBar: ProductTitleBar = ProductTitleBar.NONE,
-    tray: readonly ProductTrayItem[] | null = null) {
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -121,6 +123,7 @@ export class ProductIdentity {
     this.titleBarIcon = titleBarIcon;
     this.isTitleBarDocumentTabs = titleBar.isDocumentTabs;
     this.tray = tray;
+    this.isManyWindows = isManyWindows;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -167,7 +170,8 @@ export class ProductIdentity {
       ProductIdentity.readOptionalText(product, Resources.productInstallFolderField),
       new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
         ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
-      ProductIdentity.readTray(product));
+      ProductIdentity.readTray(product),
+      ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected));
   }
 
   public get updateFeed(): string {

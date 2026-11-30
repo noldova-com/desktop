@@ -37,6 +37,7 @@ export class ProductInfoTests {
       { separator: true },
       { text: "Fetch", command: "git.fetch", icon: "data:image/png;base64,CCCC", isTemplate: true }
     ],
+    manyWindows: true,
     version: "1.2.3",
     build: "abc123"
   };
@@ -55,6 +56,7 @@ export class ProductInfoTests {
           product.macosDeviceFolder, product.linuxDeviceFolder, product.dataDirectoryVariable, product.checkoutVariable, product.icons, product.windowsPublisher, product.updateFeed,
           product.permissionsModule, product.installFolder, product.version, product.build].join("|"));
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
+      Assert.isTrue(product.isManyWindows);
       Assert.areEqual(
         JSON.stringify([
           { item: "open", isSeparator: false, text: "Open Studio", toggledText: null, command: null, icon: "data:image/png;base64,AAAA", iconDark: "data:image/png;base64,BBBB", isTemplate: false },
@@ -69,10 +71,11 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "tray"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "tray" && key !== "manyWindows"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
+      Assert.isFalse(ProductInfo.read(file).isManyWindows);
     });
   }
 
@@ -97,7 +100,8 @@ export class ProductInfoTests {
         [JSON.stringify({ ...ProductInfoTests.PRODUCT, version: " " }), "version"],
         [JSON.stringify({ ...ProductInfoTests.PRODUCT, deviceFolders: { windows: "Studio" } }), "macos"],
         [JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "updateFeed"))), "updateFeed"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys"]
+        [JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys"],
+        [JSON.stringify({ ...ProductInfoTests.PRODUCT, manyWindows: "yes" }), "manyWindows"]
       ];
 
       Assert.isTrue(missing.message.startsWith(`The build's product file ${file} is not valid: Error: ENOENT`), missing.message);

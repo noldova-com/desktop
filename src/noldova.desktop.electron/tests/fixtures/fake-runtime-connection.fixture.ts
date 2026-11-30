@@ -76,6 +76,11 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
       return Promise.resolve(Response.success("r", null));
     }
     const key = WindowStateKey.fromJson(payload);
+    if (method.text === ShellMethods.forgetWindowState.text) {
+      this.states.delete(`writeWindowBounds:${key.device}:${key.window}`);
+      this.states.delete(`writeWindowLayout:${key.device}:${key.window}`);
+      return Promise.resolve(Response.success("r", null));
+    }
     const member = method.member.replace("read", "write");
     return Promise.resolve(Response.success("r", { value: this.states.get(`${member}:${key.device}:${key.window}`) ?? null }));
   }

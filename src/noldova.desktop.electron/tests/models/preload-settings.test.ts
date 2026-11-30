@@ -20,15 +20,17 @@ export class PreloadSettingsTests {
     Assert.areEqual(64 * 1024 * 1024, settings.pastedByteLimit);
     Assert.areEqual("desktop:ready|desktop:closeAnswer", `${settings.channels.ready}|${settings.channels.closeAnswer}`);
     Assert.isNull(settings.appearance);
+    Assert.isFalse(settings.isManyWindows);
   }
 
   @TestMethod
   public writesItselfAsOneArgumentAfterThePreloadPrefix(): void {
-    const settings = new PreloadSettings({ background: "#181818" });
+    const settings = new PreloadSettings({ background: "#181818" }, true);
 
     const argument = settings.toArgument();
 
-    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, channels: settings.channels })}`, argument);
+    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, channels: settings.channels })}`,
+      argument);
   }
 
   @TestMethod

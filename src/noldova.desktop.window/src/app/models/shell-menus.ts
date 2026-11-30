@@ -42,6 +42,7 @@ export class ShellMenus {
     Resources.fieldEditActions.map(t => MenuItem.ofCommand(Resources.editCommands[t])));
   private static readonly FIELD_SPELLING: MenuGroup = MenuGroup.dynamic(Resources.fieldSpellingGroup, Resources.fieldMenu, false);
   private static readonly GROUPS: readonly MenuGroup[] = [
+    new MenuGroup(Resources.newGroup, Resources.fileMenu, false, [MenuItem.ofCommand(Resources.newWindowCommand)]),
     new MenuGroup(Resources.closeGroup, Resources.fileMenu, false, [MenuItem.ofCommand(Resources.closeTabCommand)]),
     new MenuGroup(Resources.searchGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.searchCommand), MenuItem.ofCommand(Resources.showCommandsCommand)]),
     new MenuGroup(Resources.modulesGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.openModulesCommand)]),

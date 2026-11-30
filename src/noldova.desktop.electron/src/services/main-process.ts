@@ -90,6 +90,7 @@ import { UpdateTargetConnector } from "./update-target-connector.js";
 import { WebViewBridge } from "./web-view-bridge.js";
 import { WindowControls } from "./window-controls.js";
 import { WindowFactory } from "./window-factory.js";
+import { WindowList } from "./window-list.js";
 import { WindowPlacement } from "./window-placement.js";
 import { WindowRecovery } from "./window-recovery.js";
 import { WindowTextLog } from "./window-text-log.js";
@@ -108,6 +109,8 @@ export class MainProcess {
   private readonly startup: RuntimeStartup;
   private readonly runtime: RuntimeCaller;
   private readonly placement: WindowPlacement;
+  private readonly list: WindowList;
+  private readonly layout: LayoutKeeper;
   private readonly quits: QuitControl;
   private readonly deviceState: DeviceState;
   private readonly trays: MainProcessTray;
@@ -145,7 +148,9 @@ export class MainProcess {
     };
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
-    this.placement = new WindowPlacement(new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.windowStateFile), t => log.write(t)), this.startup, this.device, t => log.write(t));
+    this.placement = new WindowPlacement(t => new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.formatWindowStateFile(t)), u => log.write(u)),
+      this.startup, this.device, t => log.write(t));
+    this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.windowListFile), t => log.write(t), settings.isManyWindows);
     this.quits = new QuitControl({
       startup: this.startup,
       runtime: this.runtime,
@@ -194,6 +199,7 @@ export class MainProcess {
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
+    this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
       appearance: this.appearance,
       spelling: options.spelling,
@@ -201,7 +207,7 @@ export class MainProcess {
       controls: this.controls,
       textLog: new WindowTextLog(t => log.write(t)),
       startup: this.startup,
-      layout: new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t)),
+      layout: this.layout,
       requests: new RuntimeRequests(this.windows, this.runtime, this.device, this.notifier, t => log.write(t)),
       runtime: this.runtime,
       clipboard: this.services.clipboard,
@@ -212,7 +218,8 @@ export class MainProcess {
       webViews: this.webViews.host,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
-      answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice)
+      answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
+      openWindowFrom: t => this.openFrom(t)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {
       notifier: this.notifier,
@@ -241,7 +248,8 @@ export class MainProcess {
     readUpdateFeed: () => string | null,
     createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
-    tray: readonly ProductTrayItem[] | null = null): Promise<void> {
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false): Promise<void> {
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
     process.onUncaughtException(t => recovery.receive(t, MainProcessFailureKind.UncaughtException));
@@ -305,7 +313,7 @@ export class MainProcess {
       process,
       argv,
       restartArguments,
-      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform),
+      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows),
       taskbar,
       dataDirectory,
       deviceFolder,
@@ -417,10 +425,10 @@ export class MainProcess {
     this.router.listen();
     electron.app.on(Resources.activateEvent, () => {
       if (this.phase.hasPassedBarrier && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting)
-        this.open();
+        this.restore();
     });
     void Promise.all([barrier, this.appearance.readAsync(), this.deviceState.readAsync(),
-      this.placement.readStateAsync()]).then(([isClear, , state, saved]) => {
+      this.readWindowsAsync()]).then(([isClear, , state, saved]) => {
       if (this.phase.isExiting || this.isReleased)
         return;
       if (!isClear) {
@@ -429,7 +437,7 @@ export class MainProcess {
       }
       this.phase.hasPassedBarrier = true;
       this.trays.start(state);
-      this.open(saved);
+      this.restore(saved);
       this.updates.start(state);
       this.enter(this.startup.current);
       for (const event of this.earlyEvents.splice(0))
@@ -452,12 +460,43 @@ export class MainProcess {
       this.options.electron.app.commandLine.getSwitchValue(Resources.ozonePlatformSwitch) === Resources.waylandPlatform;
   }
 
-  private open(saved: WindowState | null = null): OpenWindow {
+  private async readWindowsAsync(): Promise<Map<string, WindowState | null>> {
+    const saved = new Map<string, WindowState | null>();
+    for (const key of await this.list.readAsync())
+      saved.set(key, await this.placement.readStateAsync(key));
+    return saved;
+  }
+
+  private restore(saved: ReadonlyMap<string, WindowState | null> = new Map()): OpenWindow {
+    const last = this.list.lastKey;
+    for (const key of this.list.all)
+      if (key !== last)
+        this.open(key, saved.get(key) ?? null);
+    return this.open(last, saved.get(last) ?? null);
+  }
+
+  private openFrom(source: OpenWindow): boolean {
+    if (!this.options.settings.isManyWindows || this.quits.isQuitting)
+      return false;
+    const { screen } = this.options.electron;
+    this.open(WindowList.createKey(), WindowState.cascadeFrom(ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)),
+      ScreenArea.of(screen.getPrimaryDisplay().workArea)));
+    return true;
+  }
+
+  private forget(window: string): void {
+    this.list.remove(window);
+    void this.placement.forgetAsync(window);
+    void this.layout.forgetAsync(window);
+  }
+
+  private open(key: string, saved: WindowState | null): OpenWindow {
     const { electron, process, log } = this.options;
     const window = this.factory.create(saved ?? WindowState.createDefault(ScreenArea.of(electron.screen.getPrimaryDisplay().workArea)), this.appearance.current);
     const contentsId = window.webContents.id;
     this.services.sharedFiles.serveOn(window.webContents.session);
-    const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland());
+    const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
+    this.list.add(key);
     if (!Object.isNull(saved))
       this.placement.begin(open, saved);
     window.webContents.on(Resources.didStartNavigationEvent, t => {
@@ -487,11 +526,17 @@ export class MainProcess {
     });
     window.on(Resources.showEvent, () => describe(window.getTitle()));
     window.on(Resources.hideEvent, () => describe(window.getTitle()));
-    window.on(Resources.focusEvent, () => this.controls.focusWindow(contentsId));
+    window.on(Resources.focusEvent, () => {
+      this.windows.noteFocus(contentsId, open);
+      this.list.focus(key);
+      this.controls.focusWindow(contentsId);
+    });
     window.on(Resources.pageTitleUpdatedEvent, (_event, title) => describe(title));
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
+      if (this.windows.size > 0 && !this.quits.isQuitting)
+        this.forget(key);
       this.controls.closeWindow(contentsId);
       this.surface.closeWindow(contentsId);
       this.windows.endPage(contentsId);
@@ -572,13 +617,13 @@ export class MainProcess {
 
   private followTrayIcon(isShown: boolean): void {
     if (!isShown && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
-      this.open();
+      this.restore();
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
     if (this.isReleased)
       return null;
-    const open = this.focus() ?? this.open();
+    const open = this.focus() ?? this.restore();
     return await open.whenPaintedAsync() ? open : null;
   }
 
@@ -615,7 +660,7 @@ export class MainProcess {
 
   private reopen(): void {
     if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
-      this.open();
+      this.restore();
   }
 
   private handOver(handover: RuntimeHandover): boolean {
@@ -636,7 +681,7 @@ export class MainProcess {
   }
 
   private focus(): OpenWindow | null {
-    const open = this.windows.first;
+    const open = this.windows.last;
     open?.focus();
     return open;
   }

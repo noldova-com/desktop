@@ -247,6 +247,7 @@ export class Resources {
     ["desktop.goForward", ["Alt+ArrowRight"], ["Mod+BracketRight"]],
     ["desktop.openSettings", ["Mod+Comma"], ["Mod+Comma"]],
     ["desktop.closeTab", ["Mod+W"], ["Mod+W"]],
+    ["desktop.newWindow", ["Mod+Shift+N"], ["Mod+Shift+N"]],
     ["desktop.nextTab", ["Ctrl+Tab", "Ctrl+PageDown"], ["Ctrl+Tab", "Mod+Alt+ArrowRight"]],
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
@@ -279,6 +280,7 @@ export class Resources {
   public static readonly writeWindowBoundsMember: string = "writeWindowBounds";
   public static readonly readWindowLayoutMember: string = "readWindowLayout";
   public static readonly writeWindowLayoutMember: string = "writeWindowLayout";
+  public static readonly forgetWindowStateMember: string = "forgetWindowState";
   public static readonly settingsMember: string = "settings";
   public static readonly readSettingMember: string = "readSetting";
   public static readonly setSettingMember: string = "setSetting";

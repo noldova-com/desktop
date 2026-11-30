@@ -10033,6 +10033,12 @@ export declare class ProductInfo {
   public readonly tray: readonly ProductTrayItem[] | null;
 
   /**
+   * Whether the app opens more than one window, from `desktop.product.manyWindows`; false when the app says nothing,
+   * and the app then keeps one window, which launching it again brings forward.
+   */
+  public readonly isManyWindows: boolean;
+
+  /**
    * The product version.
    */
   public readonly version: string;

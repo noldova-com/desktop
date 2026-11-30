@@ -32,6 +32,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public platform: string;
   public processor: string = "x64";
+  public isManyWindows: boolean = true;
   public update: unknown = { kind: "Off", version: null, progress: null, checkedAt: null, reason: null, mustMove: false };
   public readonly updateActions: string[] = [];
   public appearance: unknown = null;

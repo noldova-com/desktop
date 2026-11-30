@@ -173,6 +173,7 @@ export class Resources {
     [WindowStateKind.Bounds]: "bounds",
     [WindowStateKind.Layout]: "layout"
   };
+  public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -279,6 +280,7 @@ export class Resources {
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly installFolderField: string = "installFolder";
+  public static readonly manyWindowsField: string = "manyWindows";
   public static readonly trayField: string = "tray";
   public static readonly trayItemField: string = "item";
   public static readonly traySeparatorField: string = "separator";

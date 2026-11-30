@@ -13,6 +13,6 @@ import { WindowAction } from "@noldova/desktop.protocol";
 export class WindowActionTests {
   @TestMethod
   public namesEveryActionByItsMember(): void {
-    Assert.areEqual("Minimize,ToggleMaximized,Close", Object.values(WindowAction).join(","));
+    Assert.areEqual("Minimize,ToggleMaximized,Close,NewWindow", Object.values(WindowAction).join(","));
   }
 }

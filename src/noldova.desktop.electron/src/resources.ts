@@ -543,6 +543,8 @@ export class Resources {
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
   public static readonly windowStateFile: string = "window-state.json";
+  public static readonly windowListFile: string = "window-list.json";
+  public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
   public static readonly fileNameParameter: string = "fileName";
@@ -861,6 +863,8 @@ export class Resources {
   public static readonly removeRecursiveOption: string = "-rf";
   public static readonly failureExitCode: number = 1;
   public static readonly mainWindow: string = "main";
+  public static readonly newWindowPrefix: string = "window-";
+  public static readonly windowKeyPattern: RegExp = /^(?:main|window-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
   public static readonly deviceNotIdentified: string = "This device has no identity, so the window's layout and Do not disturb are not kept.";
   public static readonly descriptionsField: string = "descriptions";
   public static readonly isWaitingField: string = "isWaiting";
@@ -871,6 +875,7 @@ export class Resources {
   public static readonly windowHeight: number = 800;
   public static readonly windowAreaShare: number = 0.9;
   public static readonly windowRowReach: number = 160;
+  public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
@@ -1712,6 +1717,22 @@ export class Resources {
 
   public static formatLocalBoundsUnkept(reason: string): string {
     return `The window's bounds from the runtime could not be kept on this device, so its next start waits for the runtime's: ${reason}`;
+  }
+
+  public static formatWindowStateFile(window: string): string {
+    return window === Resources.mainWindow ? Resources.windowStateFile : `window-state-${window}.json`;
+  }
+
+  public static formatWindowListUnreadable(reason: string): string {
+    return `The list of the windows open at the last quit could not be read, so one window opens: ${reason}`;
+  }
+
+  public static formatWindowListUnkept(reason: string): string {
+    return `The list of the open windows could not be kept, so the next start may open other windows: ${reason}`;
+  }
+
+  public static formatWindowStateNotForgotten(reason: string): string {
+    return `The bounds and layout of a window that closed could not be forgotten: ${reason}`;
   }
 
   public static formatLocalBoundsUnreadable(reason: string): string {

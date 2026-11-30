@@ -32,6 +32,8 @@ describe("ShellMenus", () => {
     expect([mac.groups[2]?.name, mac.groups[2]?.place, mac.groups[2]?.items.map(t => t.command)])
       .toEqual(["desktop.fieldEditing", "desktop.field", ["desktop.cut", "desktop.copy", "desktop.paste", "desktop.selectAll"]]);
     expect(mac.groups.filter(t => t.place === "desktop.app").map(t => t.name)).toEqual(["desktop.updates", "desktop.settings", "desktop.commandLine"]);
+    expect(mac.groups.filter(t => t.place === "desktop.file").map(t => [t.name, t.items.map(u => u.command)]))
+      .toEqual([["desktop.new", ["desktop.newWindow"]], ["desktop.close", ["desktop.closeTab"]]]);
     expect(other.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);

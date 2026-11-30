@@ -35,6 +35,7 @@ describe("PreloadBridgeService", () => {
   const complete = {
     platform: "linux",
     processor: "x64",
+    isManyWindows: false,
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
     onCloseRequest: (): (() => void) => () => undefined,
@@ -107,6 +108,7 @@ describe("PreloadBridgeService", () => {
     ["a value that is not an object", "noldova-desktop"],
     ["no platform", { ...complete, platform: 1 }],
     ["no processor", { ...complete, processor: null }],
+    ["no isManyWindows", { ...complete, isManyWindows: "true" }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
     ["no onCloseRequest", { ...complete, onCloseRequest: null }],

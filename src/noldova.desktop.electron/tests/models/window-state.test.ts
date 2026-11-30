@@ -27,6 +27,30 @@ export class WindowStateTests {
   }
 
   @TestMethod
+  @TestData(100, 80, 1280, 800, "132,112,1280,800")
+  @TestData(640, 240, 1280, 800, "0,0,1280,800")
+  @TestData(608, 80, 1280, 800, "640,112,1280,800")
+  @TestData(100, 208, 1280, 800, "132,240,1280,800")
+  @TestData(2560, 200, 1280, 800, "1920,232,1280,800")
+  @TestData(1920, 0, 2400, 1300, "1920,0,1920,1040")
+  @TestData(-5000, -5000, 1280, 800, "-4968,-4968,1280,800")
+  public cascadesANewWindowFromItsSourceWithinTheSourcesDisplay(x: number, y: number, width: number, height: number, expected: string): void {
+    const displays = [WindowStateTests.PRIMARY, new ScreenArea(1920, 0, 1920, 1040)];
+
+    const state = WindowState.cascadeFrom(new ScreenArea(x, y, width, height), displays, WindowStateTests.PRIMARY);
+
+    Assert.areEqual(expected, [state.x, state.y, state.width, state.height].join(","));
+    Assert.isFalse(state.isMaximized);
+  }
+
+  @TestMethod
+  public cascadesANewWindowFromASmallerDisplayAtTheLeastSize(): void {
+    const state = WindowState.cascadeFrom(new ScreenArea(0, 0, 640, 480), [new ScreenArea(0, 0, 600, 400)], WindowStateTests.PRIMARY);
+
+    Assert.areEqual("0,0,640,480", [state.x, state.y, state.width, state.height].join(","));
+  }
+
+  @TestMethod
   public defaultsTo1280By800WithoutAPosition(): void {
     const state = WindowState.createDefault(new ScreenArea(0, 0, 1920, 1040));
 

@@ -16,8 +16,8 @@ export class ShellKeysTests {
     const standard = ShellKeys.list("win32").map(([key, command]) => `${key.text} ${command}`);
     const mac = ShellKeys.list("darwin").map(([key, command]) => `${key.text} ${command}`);
 
-    Assert.areEqual(13, standard.length);
-    Assert.areEqual(13, mac.length);
+    Assert.areEqual(14, standard.length);
+    Assert.areEqual(14, mac.length);
     Assert.isTrue(standard.includes("Mod+K desktop.search") && standard.includes("Alt+ArrowLeft desktop.goBack") && standard.includes("Ctrl+PageDown desktop.nextTab"), standard.join());
     Assert.isTrue(mac.includes("Mod+BracketLeft desktop.goBack") && mac.includes("Mod+Alt+ArrowRight desktop.nextTab"), mac.join());
     Assert.areEqual(standard.join(), ShellKeys.list("linux").map(([key, command]) => `${key.text} ${command}`).join());

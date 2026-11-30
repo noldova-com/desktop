@@ -22,8 +22,8 @@ export class LayoutKeeper {
   private readonly runtime: RuntimeCaller;
   private readonly device: KnownDevice;
   private readonly log: (text: string) => void;
-  private written: Promise<void> = Promise.resolve();
-  private failure: string | null = null;
+  private readonly written: Map<string, Promise<void>> = new Map();
+  private readonly failures: Map<string, string> = new Map();
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
@@ -33,38 +33,66 @@ export class LayoutKeeper {
   }
 
   public async readAsync(event: IIpcEvent): Promise<JsonObject> {
-    if (Object.isNull(this.windows.findTrusted(event)))
+    const open = this.windows.findTrusted(event);
+    if (Object.isNull(open))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest);
-    await this.written;
-    if (!Object.isNull(this.failure))
-      this.log(Resources.formatLayoutReadAfterFailedWrite(this.failure));
-    this.failure = null;
+    const window = open.key;
+    await this.written.get(window);
+    const failure = this.failures.get(window);
+    if (!Object.isUndefined(failure))
+      this.log(Resources.formatLayoutReadAfterFailedWrite(failure));
+    this.failures.delete(window);
     const device = await this.device.readAsync();
     if (Object.isNull(device))
       return RuntimeRequests.fail(FailureCode.Unavailable, Resources.deviceNotIdentified);
-    const response = await this.runtime.callAsync(ShellMethods.readWindowLayout, new WindowStateKey(device, Resources.mainWindow).toJson());
+    const response = await this.runtime.callAsync(ShellMethods.readWindowLayout, new WindowStateKey(device, window).toJson());
     return response.hasFailed ? response.toJson() : { [Resources.payloadField]: WindowStateValue.fromJson(response.payload).value };
   }
 
   public writeAsync(event: IIpcEvent, layout: unknown): Promise<JsonObject> {
-    if (Object.isNull(this.windows.findTrusted(event)))
+    const open = this.windows.findTrusted(event);
+    if (Object.isNull(open))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest));
     const value = LayoutKeeper.readLayout(layout);
     if (Object.isUndefined(value))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
-    const write = this.written.then(() => this.keepAsync(value));
-    this.written = write.then(() => undefined, (error: unknown) => {
-      this.failure = String(error);
-    });
+    const window = open.key;
+    const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
+    this.written.set(window, write.then(() => undefined, (error: unknown) => {
+      this.failures.set(window, String(error));
+    }));
     return write;
   }
 
-  private async keepAsync(value: JsonObject): Promise<JsonObject> {
+  public forgetAsync(window: string): Promise<void> {
+    const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
+    this.written.set(window, forget);
+    return forget;
+  }
+
+  private afterWrites(window: string): Promise<void> {
+    return this.written.get(window) ?? Promise.resolve();
+  }
+
+  private async forgetNowAsync(window: string): Promise<void> {
+    this.failures.delete(window);
+    const device = await this.device.readAsync();
+    const failure = Object.isNull(device) ? Resources.deviceNotIdentified
+      : (await this.runtime.callAsync(ShellMethods.forgetWindowState, new WindowStateKey(device, window).toJson())).failure?.message;
+    if (!Object.isUndefined(failure))
+      this.log(Resources.formatWindowStateNotForgotten(failure));
+  }
+
+  private async keepAsync(window: string, value: JsonObject): Promise<JsonObject> {
     const device = await this.device.readAsync();
     const response = Object.isNull(device) ? Response.failure(null, new Failure(FailureCode.Unavailable, Resources.deviceNotIdentified))
-      : await this.runtime.callAsync(ShellMethods.writeWindowLayout, new WindowStateWrite(new WindowStateKey(device, Resources.mainWindow), value).toJson(), undefined, undefined, undefined,
+      : await this.runtime.callAsync(ShellMethods.writeWindowLayout, new WindowStateWrite(new WindowStateKey(device, window), value).toJson(), undefined, undefined, undefined,
         Resources.layoutWriteTimeout);
-    this.failure = response.failure?.message ?? null;
+    const failure = response.failure?.message;
+    if (Object.isUndefined(failure))
+      this.failures.delete(window);
+    else
+      this.failures.set(window, failure);
     return response.hasFailed ? response.toJson() : { [Resources.payloadField]: null };
   }
 

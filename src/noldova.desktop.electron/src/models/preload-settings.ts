@@ -16,10 +16,12 @@ export class PreloadSettings implements IPreloadSettings {
   public readonly bridge: string = Resources.bridgeName;
   public readonly pastedByteLimit: number = Resources.pastedByteLimit;
   public readonly appearance: JsonObject | null;
+  public readonly isManyWindows: boolean;
   public readonly channels: IPreloadChannels = Resources.preloadChannels;
 
-  public constructor(appearance: JsonObject | null) {
+  public constructor(appearance: JsonObject | null, isManyWindows: boolean = false) {
     this.appearance = appearance;
+    this.isManyWindows = isManyWindows;
   }
 
   public toArgument(): string {

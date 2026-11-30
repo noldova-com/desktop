@@ -21,7 +21,8 @@
       "releaseRepository": "noldova-com/desktop",
       "installFolder": "Noldova",
       "titleBarName": "Noldova Desktop Sample",
-      "titleBarIcon": "assets/icons/icon-dark-512.png"
+      "titleBarIcon": "assets/icons/icon-dark-512.png",
+      "manyWindows": true
     },
     "supportedTargets": [],
     "signedPlatforms": [
