@@ -57,6 +57,8 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   The element allows its page's new windows, so each request reaches the host, which [judges it](#new-windows) and opens none itself.
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
+  A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
+  The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
 
 ### A controlled view keeps painting
@@ -115,7 +117,7 @@ While a view has focus, the person's presses go to its page, except the keys the
 - F6 and Shift+F6 move the focus through the window's regions, the view and the rest of its pane, such as its toolbar, as two stops, as [WINDOW.md](WINDOW.md#workspace) says; pressed in a view, they run those commands at step 2, unless the module declares one of them, which then takes it from the region cycle inside its views.
 - A held key that repeats stays from the page, and only its first press runs the command or sends the event; when the window gave the first press back, its repeats reach the page until a key comes up.
 - The `Key` event reaches the window part alone, through `handle.subscribe`, since a press belongs to the pane on screen; the runtime's `onViewEvent` never reports one.
-- A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for up to about a second when the page paints nothing, such as an empty body, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
+- A stated limit: after a navigation, the engine holds the new page from the screen until its first contentful paint, or for 500 ms when the page paints nothing, such as an empty body, the same hold that keeps a click from a view behind another tab, and a key pressed in that time passes the host's judging but never reaches the page, as in a web browser on the same engine.
   The host leaves the engine's hold on, since turning it off would show a blank view during each navigation; a test that sends keys to a page gives it visible content, or waits for its `first-contentful-paint` entry.
 - Only the person's presses are judged: a key the runtime part sends through the relay goes on to the view's page as sent, even when the module declares it, and never raises `Key`, or is refused when it is one of the app's shortcuts, as [the relay](#the-relay) says.
 ## The runtime's controls
