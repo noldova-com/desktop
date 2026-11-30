@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, writeFile } from "node:fs/promises";
 import { type IpcNetConnectOpts, Socket, type TcpNetConnectOpts, createServer } from "node:net";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -214,7 +215,7 @@ export class MainProcessCheckTests {
     const steps = new TestStepFixture();
     await using folder = await steps.runAsync("making its socket folder", () => SocketFolderFixture.createAsync("nol-main-"));
     const copy = path.join(folder.path, "node");
-    await steps.runAsync("copying Node.js", () => copyFile(process.execPath, copy));
+    await steps.runAsync("copying Node.js", () => promisify(execFile)("/bin/cp", ["-c", process.execPath, copy]));
 
     const plain = await steps.runAsync("checking Node.js", () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "a.sock") }, {}, MainProcessCheck.create()));
     const runAsNode = await steps.runAsync("checking Node.js run as Node.js",
