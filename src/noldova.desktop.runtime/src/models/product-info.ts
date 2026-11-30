@@ -36,6 +36,7 @@ export class ProductInfo {
   public readonly updateFeed: string | null;
   public readonly permissionsModule: string | null;
   public readonly installFolder: string | null;
+  public readonly website: string | null;
   public readonly tray: readonly ProductTrayItem[] | null;
   public readonly isManyWindows: boolean;
   public readonly version: string;
@@ -59,6 +60,7 @@ export class ProductInfo {
     this.updateFeed = reader.readNullableString(Resources.updateFeedField);
     this.permissionsModule = reader.readOptionalString(Resources.permissionsModuleField) ?? null;
     this.installFolder = reader.readOptionalString(Resources.installFolderField) ?? null;
+    this.website = reader.readOptionalString(Resources.websiteField) ?? null;
     this.tray = reader.hasField(Resources.trayField) ? reader.readObjectArray(Resources.trayField).map(t => ProductTrayItem.fromJson(t.toJson(), t.path)) : null;
     this.isManyWindows = reader.hasField(Resources.manyWindowsField) && reader.readBoolean(Resources.manyWindowsField);
     this.version = reader.readNonBlankString(Resources.versionField);

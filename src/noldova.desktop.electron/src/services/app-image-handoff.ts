@@ -29,6 +29,8 @@ export class AppImageHandoff implements IUpdateHandoff {
     this.folderRefusal = folderRefusal;
   }
 
+  public readonly needsAdministrator: boolean = false;
+
   public get refusal(): string | null {
     return Object.isNull(this.replacement) ? Resources.notAnAppImage : this.folderRefusal;
   }

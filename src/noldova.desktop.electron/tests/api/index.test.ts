@@ -121,6 +121,7 @@ export class MainProcessApiTests {
         "UpdateHolderNotFoundException",
         "UpdateInfoInvalidException",
         "UpdateNoLongerOfferedException",
+        "UpdateNotAuthorizedException",
         "UpdateNotSignedException",
         "UpdateNotStagedException",
         "UpdateNotStagedInTimeException",

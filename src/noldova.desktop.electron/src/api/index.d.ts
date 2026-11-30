@@ -731,6 +731,21 @@ export interface IUpdateHandoff {
   readonly refusal: string | null;
 
   /**
+   * Whether macOS will ask for an administrator's password to install the update, because this account can't write
+   * the app or its folder. Restart to update then says so and asks to continue before anything is stopped.
+   *
+   * @example
+   * ```ts
+   * import type { IUpdateHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: IUpdateHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  readonly needsAdministrator: boolean;
+
+  /**
    * Hands the update over.
    *
    * @param record The ready update.
@@ -912,6 +927,20 @@ export interface IShipItProcess {
  */
 export declare class InstallerHandoff implements IUpdateHandoff {
   /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { InstallerHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: InstallerHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
+  /**
    * Always `null`: whether the installer may run is known only once it is copied and its publisher checked.
    *
    * @example
@@ -992,6 +1021,20 @@ export declare class InstallerHandoff implements IUpdateHandoff {
  * place of the running one. No process takes the update over; {@link AppImageRestart} starts the new version.
  */
 export declare class AppImageHandoff implements IUpdateHandoff {
+  /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { AppImageHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: AppImageHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
   /**
    * Why the update cannot be installed: the main process doesn't run from an AppImage, or the folder refusal it was
    * created with; `null` when neither holds.
@@ -1128,6 +1171,20 @@ export declare class InstallFolderMove {
  * is never installed. No process takes the update over; {@link AppImageRestart} starts the new version.
  */
 export declare class DebianHandoff implements IUpdateHandoff {
+  /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { DebianHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: DebianHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
   /**
    * Why the update cannot be installed when the system has no pkexec or the package's update installer is missing or
    * can be changed by someone other than root, or `null` when it can.
@@ -1293,13 +1350,32 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
   public readonly refusal: string | null;
 
   /**
+   * Whether this account can't write the app bundle or its folder, so that macOS will ask for an administrator's
+   * password to install the update; always `false` without a bundle.
+   *
+   * @example
+   * ```ts
+   * import type { SquirrelHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: SquirrelHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public get needsAdministrator(): boolean;
+
+  /**
    * Creates the handoff.
    *
    * @param updater The installation's updater.
    * @param native Electron's `autoUpdater`.
    * @param shipIt The ShipIt job of the staged update.
    * @param schedule Runs a callback after a delay and gives what cancels it.
-   * @param log Records a ShipIt job that cannot be removed.
+   * @param log Records a ShipIt job that cannot be removed, and a copy whose update needs an administrator's password.
+   * @param bundle The app bundle the update replaces, or `null` by default. When this account can't write it or its
+   * folder, macOS asks for an administrator's password, so the stage waits for the answer with no time limit.
+   * @param website The app's website, which a refused password names as where to get the newest `.pkg`, or `null` by
+   * default.
    * @example
    * ```ts
    * import { autoUpdater } from "electron";
@@ -1309,7 +1385,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    *   return new SquirrelHandoff(updater, autoUpdater, shipIt, (wait, run) => {
    *     const timer = setTimeout(run, wait);
    *     return () => clearTimeout(timer);
-   *   }, console.error);
+   *   }, console.error, "/Applications/Noldova Desktop Sample.app", "https://noldova.example/desktop-sample");
    * }
    * ```
    */
@@ -1318,7 +1394,9 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
     native: INativeUpdater,
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
-    log: (text: string) => void);
+    log: (text: string) => void,
+    bundle?: string | null,
+    website?: string | null);
 
   /**
    * Stages the update and finds the process that installs it.
@@ -1328,8 +1406,9 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    * @throws {UpdateException} Rejected when the check or the download again fails.
    * @throws {StaleUpdateException} Rejected when the feed no longer offers the version or the ZIP's SHA-512 no longer
    * matches the ready record.
-   * @throws {UpdateHandoffException} Rejected when Squirrel.Mac fails to stage it or hasn't within 2 minutes, or when
-   * no ShipIt process waits after the stage or it cannot be looked up.
+   * @throws {UpdateHandoffException} Rejected when Squirrel.Mac fails to stage it, when macOS's administrator's password
+   * prompt is cancelled or denied, when it hasn't staged within 2 minutes and needed no password, or when no ShipIt
+   * process waits after the stage or it cannot be looked up.
    * @example
    * ```ts
    * import type { SquirrelHandoff, UpdateReadyRecord } from "@noldova/desktop.electron";
@@ -10918,6 +10997,27 @@ export declare class ShipItUnreadableException extends UpdateHandoffException {
    * ```
    */
   public constructor(cause: unknown);
+}
+
+/**
+ * The exception thrown when macOS's prompt for an administrator's password to install the update is cancelled or
+ * denied.
+ */
+export declare class UpdateNotAuthorizedException extends UpdateHandoffException {
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param website The app's website, which the message names as where to get the newest `.pkg`, or `null` by default,
+   * when the message doesn't say where.
+   * @param options The error macOS reported, if any.
+   * @example
+   * ```ts
+   * import { UpdateNotAuthorizedException } from "@noldova/desktop.electron";
+   *
+   * export const failure: UpdateNotAuthorizedException = new UpdateNotAuthorizedException("https://commitline.noldova.com");
+   * ```
+   */
+  public constructor(website?: string | null, options?: ExceptionOptions);
 }
 
 /**

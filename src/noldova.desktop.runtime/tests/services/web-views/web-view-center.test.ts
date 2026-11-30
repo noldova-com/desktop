@@ -124,6 +124,25 @@ export class WebViewCenterTests {
   }
 
   @TestMethod
+  public async endsAListTheMainProcessNeverAnswersWithATimeoutLogsTheModuleAndIgnoresALateAnswer(): Promise<void> {
+    const sink = new EventSinkFixture();
+    const diagnostics = new TextOutputFixture();
+    const center = new WebViewCenter(diagnostics, new EventRegistry(sink).declare(ShellEvents.webViewCommand), null, 1);
+    center.attach("notes");
+    center.check(7);
+
+    const logged = await WaitFixture.untilAsync(() => diagnostics.text.length > 0, 5_000);
+    center.answer(7, new WebViewAnswered(1, [WebViewCenterTests.NOTE]));
+    await yieldTurn();
+
+    Assert.isTrue(logged);
+    Assert.areEqual(`The runtime could not list the web views of the module notes: ${String(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.TimedOut)))}
+`, diagnostics.text);
+    Assert.areEqual(String.empty, center.list("notes").join(","));
+    Assert.areEqual("7 desktop.webViewCommand {\"call\":1,\"module\":\"notes\",\"action\":\"List\"}", WebViewCenterTests.format(sink));
+  }
+
+  @TestMethod
   public async keepsANewerMirrorOfTheSameModuleAndLogsAListItCannotRead(): Promise<void> {
     const { center, diagnostics } = WebViewCenterTests.create();
     center.check(7);

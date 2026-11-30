@@ -44,6 +44,7 @@ export class BuildProduct {
       ...Object.isNull(product.permissionsModule) ? {} : { permissionsModule: product.permissionsModule },
       ...Object.isNull(product.installFolder) ? {} : { installFolder: product.installFolder },
       ...product.isManyWindows ? { [Resources.productManyWindowsField]: true } : {},
+      ...Object.isNull(product.about.website) ? {} : { website: product.about.website },
       ...Object.isNull(product.tray) ? {} : { tray: await Promise.all(product.tray.map((t, index) => this.formatTrayItemAsync(t, index))) },
       updateFeed: Object.isNull(outputFolder) ? null : variant.isPackaged ? variant.updateFeed ?? product.updateFeed : variant.updateFeed,
       version: manifest.productVersion,

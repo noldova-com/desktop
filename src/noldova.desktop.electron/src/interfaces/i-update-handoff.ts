@@ -10,6 +10,7 @@ import type { UpdateReadyRecord } from "../models/update-ready-record.js";
 
 export interface IUpdateHandoff {
   readonly refusal: string | null;
+  readonly needsAdministrator: boolean;
   handOffAsync(record: UpdateReadyRecord): Promise<number | null>;
   clearAsync(): Promise<void>;
 }

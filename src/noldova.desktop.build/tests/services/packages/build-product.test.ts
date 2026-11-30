@@ -47,6 +47,7 @@ export class BuildProductTests {
       Assert.isFalse(product.hasField("permissionsModule"));
       Assert.isFalse(product.hasField("installFolder"));
       Assert.isFalse(product.hasField("manyWindows"));
+      Assert.isFalse(product.hasField("website"));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -55,7 +56,7 @@ export class BuildProductTests {
 
   @TestMethod
   public async takesAPackagedVariantsFeedOrElseTheProductsAsync(): Promise<void> {
-    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", installFolder: "Sample", manyWindows: true });
+    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true });
     try {
       const output = path.join(root, "out");
       const product = new BuildProduct(root);
@@ -70,6 +71,7 @@ export class BuildProductTests {
       Assert.areEqual("permissions", productFeed.readString("permissionsModule"));
       Assert.areEqual("Sample", productFeed.readString("installFolder"));
       Assert.areEqual(true, productFeed.readValue("manyWindows"));
+      Assert.areEqual("https://sample.example/", productFeed.readString("website"));
     }
     finally {
       await rm(root, { recursive: true, force: true });

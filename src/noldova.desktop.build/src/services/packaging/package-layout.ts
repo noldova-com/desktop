@@ -55,6 +55,10 @@ export class PackageLayout {
     return path.join(this.folder, Resources.packageDebianTemplatesFolder);
   }
 
+  public get macInstallerScripts(): string {
+    return path.join(this.folder, Resources.packageMacInstallerScriptsFolder);
+  }
+
   public get signing(): string {
     return this.runnerTemporary === String.empty ? path.join(this.folder, Resources.packageSigningFolder) : path.join(this.runnerTemporary, Resources.runnerSigningFolder);
   }

@@ -15,6 +15,16 @@ import { ProductFileException, ProductInfo } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
+class ProductFileCase {
+  public readonly text: string;
+  public readonly reason: string;
+
+  public constructor(text: string, reason: string) {
+    this.text = text;
+    this.reason = reason;
+  }
+}
+
 @TestClass
 export class ProductInfoTests {
   private static readonly PRODUCT: Readonly<Record<string, unknown>> = {
@@ -31,6 +41,7 @@ export class ProductInfoTests {
     updateFeed: "https://example.com/feed/",
     permissionsModule: "studio",
     installFolder: "Fixture Works",
+    website: "https://fixtureworks.example/studio",
     tray: [
       { item: "open", text: "Open Studio", icon: "data:image/png;base64,AAAA", iconDark: "data:image/png;base64,BBBB" },
       { item: "agents", text: "Pause", toggledText: "Go on" },
@@ -51,10 +62,10 @@ export class ProductInfoTests {
 
       Assert.areEqual(
         "Fixture Studio|fixture-studio|org.fixtureworks.studio|org.fixtureworks.studio.development|.fixtureworks/studio|Fixture Works/Studio|Fixture Works/Studio Mac|" +
-          "fixtureworks/studio|FIXTURE_STUDIO_DATA_DIR|FIXTURE_STUDIO_CHECKOUT|assets/fixture-icons|CN=Fixture Works, O=Fixture Works, C=US|https://example.com/feed/|studio|Fixture Works|1.2.3|abc123",
+          "fixtureworks/studio|FIXTURE_STUDIO_DATA_DIR|FIXTURE_STUDIO_CHECKOUT|assets/fixture-icons|CN=Fixture Works, O=Fixture Works, C=US|https://example.com/feed/|studio|Fixture Works|https://fixtureworks.example/studio|1.2.3|abc123",
         [product.name, product.slug, product.applicationId, product.developmentApplicationId, product.dataFolder, product.windowsDeviceFolder,
           product.macosDeviceFolder, product.linuxDeviceFolder, product.dataDirectoryVariable, product.checkoutVariable, product.icons, product.windowsPublisher, product.updateFeed,
-          product.permissionsModule, product.installFolder, product.version, product.build].join("|"));
+          product.permissionsModule, product.installFolder, product.website, product.version, product.build].join("|"));
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
       Assert.isTrue(product.isManyWindows);
       Assert.areEqual(
@@ -71,10 +82,11 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "tray" && key !== "manyWindows"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
+      Assert.isNull(ProductInfo.read(file).website);
       Assert.isFalse(ProductInfo.read(file).isManyWindows);
     });
   }
@@ -94,19 +106,19 @@ export class ProductInfoTests {
     return ProductInfoTests.runAsync(async file => {
       const missing = Assert.throws(() => ProductInfo.read(file), ProductFileException);
       const withoutBuild = Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "build"));
-      const cases: readonly (readonly [string, string])[] = [
-        ["{", "The text is not valid JSON."],
-        [JSON.stringify(withoutBuild), "build"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, version: " " }), "version"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, deviceFolders: { windows: "Studio" } }), "macos"],
-        [JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "updateFeed"))), "updateFeed"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, manyWindows: "yes" }), "manyWindows"]
+      const cases: readonly ProductFileCase[] = [
+        new ProductFileCase("{", "The text is not valid JSON."),
+        new ProductFileCase(JSON.stringify(withoutBuild), "build"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, version: " " }), "version"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, deviceFolders: { windows: "Studio" } }), "macos"),
+        new ProductFileCase(JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "updateFeed"))), "updateFeed"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, manyWindows: "yes" }), "manyWindows")
       ];
 
       Assert.isTrue(missing.message.startsWith(`The build's product file ${file} is not valid: Error: ENOENT`), missing.message);
       Assert.isDefined(missing.cause);
-      for (const [text, reason] of cases) {
+      for (const { text, reason } of cases) {
         await writeFile(file, text);
         const exception = Assert.throws(() => ProductInfo.read(file), ProductFileException);
         Assert.isTrue(exception.message.startsWith(`The build's product file ${file} is not valid: `), exception.message);

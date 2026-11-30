@@ -135,6 +135,7 @@ export { UpdateHandoffException } from "../exceptions/update-handoff.exception.j
 export { UpdateHolderNotFoundException } from "../exceptions/update-holder-not-found.exception.js";
 export { UpdateInfoInvalidException } from "../exceptions/update-info-invalid.exception.js";
 export { UpdateNoLongerOfferedException } from "../exceptions/update-no-longer-offered.exception.js";
+export { UpdateNotAuthorizedException } from "../exceptions/update-not-authorized.exception.js";
 export { UpdateNotSignedException } from "../exceptions/update-not-signed.exception.js";
 export { UpdateNotStagedException } from "../exceptions/update-not-staged.exception.js";
 export { UpdateNotStagedInTimeException } from "../exceptions/update-not-staged-in-time.exception.js";
