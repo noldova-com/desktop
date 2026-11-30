@@ -190,13 +190,11 @@ export class LayoutService {
     this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
   }
 
-  /** Notes a document asked to come to the front while the start's opens are held, so the last one asked for, by the shell or a module, ends in front. */
   public noteRequested(tab: DocumentTab): void {
     if (this.isStarting)
       this.requested = tab;
   }
 
-  /** Stops noting requests, before the start's held opens are replayed, so the replay doesn't count as asking. */
   public beginReplay(): void {
     this.isStarting = false;
   }
