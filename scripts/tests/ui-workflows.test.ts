@@ -33,9 +33,10 @@ describe("the UI workflows' build-only run", () => {
     const exitCode = await folder.runWorkflowsAsync([UiWorkflowsResources.buildOnly]);
     const output = folder.readOutput();
     const built = [...folder.ran];
+    const prepared = folder.binary.prepared;
     const laterExitCode = await folder.runWorkflowsAsync(["a.spec.ts:12"]);
 
-    assert.deepEqual([exitCode, output, folder.binary.prepared], [0, UiWorkflowsResources.building, 1]);
+    assert.deepEqual([exitCode, output, prepared], [0, UiWorkflowsResources.building, 1]);
     assert.deepEqual(built, formatBuilds(folder));
     assert.deepEqual([laterExitCode, folder.readOutput()], [0, UiWorkflowsResources.current]);
     assert.deepEqual(folder.ran.slice(built.length), formatRun(folder, "a.spec.ts:12"));
