@@ -282,7 +282,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public registerSave(save: () => Promise<void>): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       this.saveList.push(save);
@@ -291,31 +291,31 @@ export class WindowPartContext implements IWindowPartContext {
         if (index >= 0)
           this.saveList.splice(index, 1);
       };
-    });
+    }));
   }
 
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unregister = this.host.registerSelectionSource(element, source);
       this.subscriptions.push(unregister);
       return unregister;
-    });
+    }));
   }
 
   public provideUndo(provider: IUndoProvider): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const withdraw = this.host.provideUndo(provider);
       this.subscriptions.push(withdraw);
       return withdraw;
-    });
+    }));
   }
 
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwn(group);
       if (!this.host.declaresDynamicMenuGroup(this.moduleId, group))
         throw new ContributionNotDeclaredException(this.moduleId, group, Resources.dynamicMenuGroupKind);
@@ -328,18 +328,18 @@ export class WindowPartContext implements IWindowPartContext {
         }));
       this.subscriptions.push(withdraw);
       return withdraw;
-    });
+    }));
   }
 
   public provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireDynamicSetting(setting);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const stop = this.host.provideSettingOptions(setting, provider);
       this.subscriptions.push(stop);
       return stop;
-    });
+    }));
   }
 
   public refreshSettingOptions(setting: string): void {
@@ -350,7 +350,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public provideSettingCheck(setting: string, check: (value: string) => string | null): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwn(setting);
       if (!this.host.declaresCheckedSetting(setting))
         throw new ContributionNotDeclaredException(this.moduleId, setting, Resources.checkedSettingKind);
@@ -367,7 +367,7 @@ export class WindowPartContext implements IWindowPartContext {
       });
       this.subscriptions.push(stop);
       return stop;
-    });
+    }));
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {
@@ -386,11 +386,11 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public markWorking(name: string, instance?: string): () => void {
-    return untracked(() => this.markTab(name, instance, this.workingTabs, (t, u) => this.host.setTabWorking(t, u)));
+    return WindowPartContext.untrack(untracked(() => this.markTab(name, instance, this.workingTabs, (t, u) => this.host.setTabWorking(t, u))));
   }
 
   public markWaiting(name: string, instance?: string): () => void {
-    return untracked(() => this.markTab(name, instance, this.waitingTabs, (t, u) => this.host.setTabWaiting(t, u)));
+    return WindowPartContext.untrack(untracked(() => this.markTab(name, instance, this.waitingTabs, (t, u) => this.host.setTabWaiting(t, u))));
   }
 
   public runCommandAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
@@ -482,18 +482,18 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwnDocument(name);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onDocumentClosed(name, listener);
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwn(name);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
@@ -502,7 +502,7 @@ export class WindowPartContext implements IWindowPartContext {
       const unsubscribe = this.host.onTabRenamed(name, listener);
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public listOpenDocumentsAsync(name: string): Promise<readonly string[] | null> {
@@ -582,7 +582,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public growViewDock(name: string, minimum: number, instance?: string): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (Object.isUndefined(instance))
         this.requirePlainView(name);
       else
@@ -594,7 +594,7 @@ export class WindowPartContext implements IWindowPartContext {
       const release = this.host.growViewDock(name, instance ?? null, minimum);
       this.subscriptions.push(release);
       return release;
-    });
+    }));
   }
 
   public viewDockOf(name: string, instance?: string): Signal<DockSide | null> {
@@ -608,14 +608,14 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireInstanceView(name);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onViewClosed(name, listener);
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public recordPlace(view: string, place: string, instance?: string): void {
@@ -635,7 +635,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwn(view);
       if (!this.knownViews.some(t => t.name === view))
         throw new ContributionNotDeclaredException(this.moduleId, view, Resources.viewKind);
@@ -644,7 +644,7 @@ export class WindowPartContext implements IWindowPartContext {
       const unsubscribe = this.host.onPlaceShown(view, listener);
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public showInDialogAsync(name: string, options: IViewDialogOptions = {}): Promise<void> {
@@ -690,13 +690,13 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public registerInAppBrowser(browser: IInAppBrowser): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unregister = this.host.registerInAppBrowser(browser, message => this.log(message));
       this.subscriptions.push(unregister);
       return unregister;
-    });
+    }));
   }
 
   public showInFolderAsync(path: string): Promise<void> {
@@ -778,14 +778,14 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public onEvent(event: string, listener: (payload: JsonValue) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireAllowed(event);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onEvent(event, listener);
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public readSetting(name: string): JsonValue | undefined {
@@ -817,7 +817,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public onSettingChanged(name: string, listener: (value: JsonValue, scope: SettingScope | null, isSet: boolean) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireReadable(name);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
@@ -827,11 +827,11 @@ export class WindowPartContext implements IWindowPartContext {
       });
       this.subscriptions.push(unsubscribe);
       return unsubscribe;
-    });
+    }));
   }
 
   public onDependencyChanged(listener: (moduleId: string, isActive: boolean) => void): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const entry = (moduleId: string, isActive: boolean): void => listener(moduleId, isActive);
@@ -841,7 +841,7 @@ export class WindowPartContext implements IWindowPartContext {
       };
       this.subscriptions.push(stop);
       return stop;
-    });
+    }));
   }
 
   public isDependencyActive(moduleId: string): boolean {
@@ -937,6 +937,10 @@ export class WindowPartContext implements IWindowPartContext {
   private static requireLifetime(lifetime: number | undefined): void {
     if (!Object.isUndefined(lifetime) && (!Number.isInteger(lifetime) || lifetime <= 0 || lifetime > FileGrant.maximumLifetime))
       throw new ArgumentOutOfRangeException(Resources.lifetimeParameter, lifetime, Resources.fileGrantLifetimeInvalid);
+  }
+
+  private static untrack(release: () => void): () => void {
+    return () => untracked(release);
   }
 
   private static unposted(id: string): NotificationHandle {
