@@ -172,6 +172,7 @@ class EffectCase {
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
+      EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerInAppBrowser and its unregister", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })),
       new EffectCase("a top bar action's update", (_, compose) => Promise.resolve(() => compose.update(new TopBarActionState("note_add", "New note", "notes.newNote")))),
       new EffectCase("a notification's dismiss", async t => {

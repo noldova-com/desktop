@@ -296,7 +296,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void {
-    return untracked(() => {
+    return WindowPartContext.untrack(untracked(() => {
       this.requireOwnDocument(document);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
@@ -304,13 +304,13 @@ export class WindowPartContext implements IWindowPartContext {
         throw new ContributionRegisteredException(this.moduleId, document, Resources.closeCheckKind);
       const unregister = this.host.registerCloseCheck(document, instance => this.runCloseCheckAsync(document, check, instance));
       this.closeChecks.add(document);
-      const withdraw = (): void => untracked(() => {
+      const withdraw = (): void => {
         if (this.closeChecks.delete(document))
           unregister();
-      });
+      };
       this.subscriptions.push(withdraw);
       return withdraw;
-    });
+    }));
   }
 
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
