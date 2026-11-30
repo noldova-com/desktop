@@ -236,8 +236,12 @@ export class WindowPartHostService implements IWindowPartHost {
     if (this.activatingModules.has(moduleId) && this.documentInstances.isUnheard(name, instance))
       return;
     this.documentInstances.reopen(name, instance);
-    if (this.isActivating)
-      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId)));
+    if (this.isActivating) {
+      const isEarly = this.activatingModules.has(moduleId);
+      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, isEarly));
+      if (activate && !isEarly)
+        this.layout.noteRequested(new DocumentTab(name, instance));
+    }
     else
       this.opener.open(moduleId, name, instance, heading, isPreview, after, activate);
   }
@@ -757,6 +761,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
+    this.layout.beginReplay();
     for (const pending of this.startOpens.splice(0))
       this.replay(pending, openAtStart);
     for (const pending of this.pendingOpens.splice(0))

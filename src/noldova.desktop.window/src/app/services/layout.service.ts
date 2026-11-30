@@ -65,6 +65,8 @@ export class LayoutService {
   private savedTitles: ReadonlyMap<string, string> = new Map();
   private early: EarlyDocument[] | null = [];
   private reopening: readonly EarlyDocument[] = [];
+  private isStarting: boolean = true;
+  private requested: DocumentTab | null = null;
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
@@ -173,6 +175,8 @@ export class LayoutService {
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
     this.early?.push(new EarlyDocument(tab, isPreview, after, activate));
+    if (activate)
+      this.noteRequested(tab);
     this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate));
     if (activate)
       this.reveal(tab);
@@ -186,11 +190,29 @@ export class LayoutService {
     this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
   }
 
+  /** Notes a document asked to come to the front while the start's opens are held, so the last one asked for, by the shell or a module, ends in front. */
+  public noteRequested(tab: DocumentTab): void {
+    if (this.isStarting)
+      this.requested = tab;
+  }
+
+  /** Stops noting requests, before the start's held opens are replayed, so the replay doesn't count as asking. */
+  public beginReplay(): void {
+    this.isStarting = false;
+  }
+
   public reopenEarlyDocuments(): void {
     this.early = null;
+    this.isStarting = false;
     for (const early of this.reopening)
       this.openDocument(early.tab, early.isPreview, early.after, early.activates);
     this.reopening = [];
+    const requested = this.requested;
+    this.requested = null;
+    if (!Object.isNull(requested) && this.layoutState().isOpen(requested)) {
+      this.update(this.layoutState().activate(requested));
+      this.reveal(requested);
+    }
   }
 
   public openInCurrentGroup(tab: Tab): void {

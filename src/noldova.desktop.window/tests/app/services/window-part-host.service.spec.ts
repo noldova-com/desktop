@@ -1504,6 +1504,32 @@ describe("WindowPartHostService", () => {
     expect(TestBed.inject(TabLabelService).headingOf(note("1")).text).toBe("Notes / First note");
   });
 
+  async function activeAfterLoadAsync(asks: readonly ("settings" | "page")[]): Promise<DocumentTab | null> {
+    const note = new DocumentTab("notes.note", "1");
+    const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
+    let read: (value: JsonValue) => void = () => undefined;
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockReturnValue(new Promise(resolve => read = resolve));
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    for (const ask of asks)
+      if (ask === "settings")
+        layout.openDocument(ShellDocuments.settingsTab);
+      else
+        host.openDocument("notes", "notes.note", "1", new DocumentHeading("Note 1"), false);
+    read(Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note).toJson());
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([ShellDocuments.settingsTab, note]));
+    const active = layout.layout().documents.active;
+    return active instanceof DocumentTab ? active : null;
+  }
+
+  it("brings to the front a module's document asked for while the saved layout loads, after the shell opened Settings", async () => {
+    expect(await activeAfterLoadAsync(["settings", "page"])).toEqual(new DocumentTab("notes.note", "1"));
+  });
+
+  it("brings Settings to the front when the shell opens it while the saved layout loads, after a module asked for its document", async () => {
+    expect(await activeAfterLoadAsync(["page", "settings"])).toEqual(ShellDocuments.settingsTab);
+  });
+
   it("keeps the active document when the runtime is ready again, and adds a document the parts open while reactivating that is not open", async () => {
     const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
     const part = new WindowPartFixture("notes", log, t => {
