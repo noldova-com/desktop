@@ -58,9 +58,16 @@ export class WebViewService {
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
     destroyRef.onDestroy(this.bridge.onWebViewInput(t => this.receiveInput(t)));
+    const start = (event: MouseEvent): void => {
+      this.pressing.delete(event.button);
+    };
     const release = (event: MouseEvent): void => this.release(event);
+    this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
-    destroyRef.onDestroy(() => this.document.removeEventListener(Resources.mouseUpEvent, release, true));
+    destroyRef.onDestroy(() => {
+      this.document.removeEventListener(Resources.mouseDownEvent, start, true);
+      this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+    });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
       untracked(() => this.bridge.setWebViewShortcuts(keys));
@@ -260,10 +267,8 @@ export class WebViewService {
 
   private release(event: MouseEvent): void {
     const handle = this.pressing.get(event.button);
-    if (!event.isTrusted || Object.isUndefined(handle))
-      return;
     this.pressing.delete(event.button);
-    if (event.target === handle.guest)
+    if (event.isTrusted && handle?.guest === event.target)
       this.deliverPress(handle, event, Resources.pressUpKind);
   }
 

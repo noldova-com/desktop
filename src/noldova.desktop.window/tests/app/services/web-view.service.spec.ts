@@ -397,7 +397,7 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
   });
 
-  it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one whose own release came outside the view", async () => {
+  it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
     const handle = await openAsync();
     handle.mount(host);
     handle.show();
@@ -410,11 +410,11 @@ describe("WebViewService", () => {
     await userEvent.dragAndDrop(outside, handle.guest);
     const fromWindow = presses();
     await userEvent.dragAndDrop(handle.guest, outside);
-    const leftView = presses();
+    const draggedAway = presses();
     await userEvent.dragAndDrop(outside, handle.guest);
     outside.remove();
 
-    expect([fromWindow, leftView]).toEqual([[], [down]]);
+    expect([fromWindow, draggedAway]).toEqual([[], [down]]);
     expect(presses()).toEqual([down]);
   });
 
