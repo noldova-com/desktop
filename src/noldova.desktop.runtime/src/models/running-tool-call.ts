@@ -99,6 +99,10 @@ export class RunningToolCall implements IToolCallPermissions {
 
   public async requestAsync(request: IPermissionRequest, signal: AbortSignal): Promise<PermissionOutcome> {
     const id = randomUUID();
+    if (this.records.length >= Resources.maximumPermissionRequestsPerCall) {
+      this.tool.log.write(Resources.formatPermissionDenied(request.action, Resources.permissionTooManyRequests));
+      return new PermissionOutcome(PermissionDecision.Denied, false, id);
+    }
     const slot = this.records.push(null) - 1;
     const asked = AbortSignal.any([signal, this.withdrawal.signal]);
     const outcome = this.refuse(request, asked, id) ?? await this.askAsync(request, asked, id);

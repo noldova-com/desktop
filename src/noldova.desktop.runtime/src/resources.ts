@@ -1265,6 +1265,7 @@ export class Resources {
   public static readonly maximumPermissionTitleLength: number = 200;
   public static readonly maximumPermissionDetails: number = 64;
   public static readonly maximumPermissionDetailBytes: number = 80 * 1024;
+  public static readonly maximumPermissionRequestsPerCall: number = 1_000;
   public static readonly permissionActionSeparator: string = ".";
   public static readonly permissionActionField: string = "action";
   public static readonly permissionSubjectField: string = "subject";
@@ -1312,6 +1313,7 @@ export class Resources {
   public static readonly permissionAnswererWithdrawn: string = "The module that answers permission requests withdrew its answerer while the request waited.";
   public static readonly permissionAlreadyWaiting: string = "The call already has a permission request waiting.";
   public static readonly permissionCallEnded: string = "The call has already ended.";
+  public static readonly permissionTooManyRequests: string = "The call has already made 1,000 permission requests, the most one may make.";
   public static readonly permissionsClosed: string = "Noldova Desktop's database is not open.";
 
   public static formatFolderPrefix(folder: string): string {
