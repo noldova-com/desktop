@@ -27,7 +27,7 @@ Nothing else needs a module or app to act: every other change to the packages' A
 - The runtime's request for a module's open web views waits at most 30 seconds for the main process, then fails as `TimedOut` with a log line naming the module.
 - `documents/WEB-VIEWS.md` states that a page that paints no content takes no click for up to half a second after it loads, the engine's own limit.
 - Test changes with no effect on the packages: the window test servers keep their connections open for the whole run, and the refused-frame test reads the frame's title only once its refused page has committed.
-- Playwright is pinned to 1.65.1.
+- The workflows are pinned to .github v2.60.2, and Playwright to 1.65.1.
 
 ## 0.0.21
 
