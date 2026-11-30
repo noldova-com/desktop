@@ -98,6 +98,7 @@ export class IpcRouter {
       event.returnValue = this.onWebView(event, false, t => views.expect(t, module, view));
     });
     ipc.on(Resources.webViewFocusReleaseChannel, (event, module, view) => this.onWebView(event, false, t => views.releaseFocus(t, module, view)));
+    ipc.on(Resources.webViewPressChannel, (event, module, view, press) => this.onWebView(event, false, t => views.press(t, module, view, press)));
     ipc.on(Resources.webViewShortcutsChannel, (event, keys) => this.onWebView(event, false, t => views.setShortcuts(t, keys)));
     ipc.on(Resources.webViewShortcutAnswerChannel, (event, press, hasRun) => this.onWebView(event, false, t => views.answerShortcut(t, press, hasRun)));
   }

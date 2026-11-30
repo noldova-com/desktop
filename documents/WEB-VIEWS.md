@@ -60,6 +60,10 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
   The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
+- A press the moment a view shows can come before the engine routes the pointer to the view's page, and the window then gets it on the view's element; the window sends that press on, its button going down and its button coming up, each once, at the same point of the page, straight to that view's page, so the press isn't lost.
+  A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
+  Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
+  The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
 
 ### A controlled view keeps painting
 

@@ -15,6 +15,7 @@ import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
+import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
 
@@ -117,6 +118,10 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public sendInputEvent(event: IWebViewKeyEvent): void {
     this.page.sendInputEvent({ type: event.type, keyCode: event.keyCode, modifiers: [...event.modifiers] });
+  }
+
+  public sendMouseEvent(event: IWebViewMouseEvent): void {
+    this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers] });
   }
 
   public insertText(text: string): Promise<void> {

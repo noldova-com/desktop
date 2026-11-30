@@ -79,6 +79,7 @@ export interface IPreloadBridge {
   answerWebViewShortcut(press: unknown, hasRun: boolean): void;
   onWebViewInput(listener: (input: unknown) => void): () => void;
   releaseWebViewFocus(moduleId: string, view: string): void;
+  pressWebView(moduleId: string, view: string, press: JsonObject): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
 }

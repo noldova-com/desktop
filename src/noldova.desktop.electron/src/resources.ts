@@ -9,10 +9,11 @@
 import "@noldova/context.core";
 import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent } from "electron";
+import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
+import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
 export class Resources {
@@ -70,6 +71,7 @@ export class Resources {
   public static readonly webViewShortcutAnswerChannel: string = "desktop:webViewShortcutAnswer";
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
+  public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
@@ -328,6 +330,10 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly buttonField: string = "button";
+  public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
+  public static readonly mouseButtons: readonly NonNullable<MouseInputEvent["button"]>[] = ["left", "middle", "right"];
+  public static readonly mouseModifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][] = ["shift", "control", "alt", "meta"];
   public static readonly nonActivatingKeys: readonly string[] = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock"];
   public static readonly relayedPressTypes: ReadonlyMap<string, string> = new Map([["Input.dispatchMouseEvent", "mousePressed"], [Resources.dispatchTouchEventMethod, "touchStart"]]);
   public static readonly touchPointsField: string = "touchPoints";
@@ -737,6 +743,7 @@ export class Resources {
     webViewEvent: Resources.webViewEventChannel,
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
+    webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
     webViewOpen: Resources.webViewOpenChannel,

@@ -24,7 +24,7 @@ export class PreloadTests {
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
-      "releaseWebViewFocus", "logModule", "logError"
+      "releaseWebViewFocus", "pressWebView", "logModule", "logError"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
@@ -83,6 +83,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
     PreloadTests.invoke(api["releaseWebViewFocus"], "browser", "1");
+    PreloadTests.invoke(api["pressWebView"], "browser", "1", "press");
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
 
@@ -97,6 +98,7 @@ export class PreloadTests {
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
       ["desktop:webViewFocusRelease", "browser", "1"],
+      ["desktop:webViewPress", "browser", "1", "press"],
       ["desktop:moduleLog", "clock", "line"],
       ["desktop:windowError", null, "error"]
     ]), JSON.stringify(electron.sent.slice(1)));

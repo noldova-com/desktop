@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Component, ErrorHandler, InjectionToken, Injector, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { QualifiedName, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
@@ -372,6 +373,50 @@ describe("WebViewService", () => {
     expect(before).toEqual(["auto"]);
     expect(during).toEqual(["none", "none"]);
     expect(pointers([first, second])).toEqual(["auto", "auto"]);
+  });
+
+  it("sends the person's own press the window caught on a view's element on to its page, each button going down and up at the page's point, but no synthetic press or a press on what the element holds", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const inner = document.createElement("span");
+    inner.style.cssText = "display:block;width:10px;height:10px";
+    handle.guest.append(inner);
+    const box = handle.guest.getBoundingClientRect();
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+
+    handle.guest.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: box.left + 40, clientY: box.top + 50 }));
+    handle.guest.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, clientX: box.left + 40, clientY: box.top + 50 }));
+    await userEvent.click(inner);
+    const beforeTheirs = presses();
+    await userEvent.keyboard("{Shift>}");
+    await userEvent.click(handle.guest, { position: { x: 40, y: 50 } });
+    await userEvent.keyboard("{/Shift}");
+
+    const press = (kind: string): unknown => ({ kind, x: expect.closeTo(40, 0), y: expect.closeTo(50, 0), button: 0, count: 1, modifiers: ["shift"] });
+    expect(beforeTheirs).toEqual([]);
+    expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
+  });
+
+  it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+    const down = expect.objectContaining({ kind: "mouseDown" });
+
+    await userEvent.dragAndDrop(outside, handle.guest);
+    const fromWindow = presses();
+    await userEvent.dragAndDrop(handle.guest, outside);
+    const draggedAway = presses();
+    await userEvent.dragAndDrop(outside, handle.guest);
+    outside.remove();
+
+    expect([fromWindow, draggedAway]).toEqual([[], [down]]);
+    expect(presses()).toEqual([down]);
   });
 
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {

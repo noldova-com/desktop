@@ -13,7 +13,7 @@ import type { Stats } from "node:fs";
 import type { Writable } from "node:stream";
 
 import type {
-  AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, NativeImage, NavigationEntry, NotificationConstructorOptions,
+  AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, MouseInputEvent, NativeImage, NavigationEntry, NotificationConstructorOptions,
   OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, TitleBarOverlayOptions, WindowOpenHandlerResponse
 } from "electron";
 import { type CancellationToken, type Logger, type ProgressInfo, Provider, type ResolvedUpdateFileInfo, type UpdateInfo } from "electron-updater";
@@ -3425,6 +3425,41 @@ export interface IWebViewKeyEvent {
 }
 
 /**
+ * A mouse button event sent straight to a web view's page, as Electron's `sendInputEvent` takes it.
+ */
+export interface IWebViewMouseEvent {
+  /**
+   * The event's type: a button going down or coming up.
+   */
+  readonly type: "mouseDown" | "mouseUp";
+
+  /**
+   * The distance in pixels from the page's left edge.
+   */
+  readonly x: number;
+
+  /**
+   * The distance in pixels from the page's top edge.
+   */
+  readonly y: number;
+
+  /**
+   * The button: `left`, `middle` or `right`.
+   */
+  readonly button: NonNullable<MouseInputEvent["button"]>;
+
+  /**
+   * The number of presses in a row the button makes, 1 for a single click and 2 for a double click.
+   */
+  readonly clickCount: number;
+
+  /**
+   * The keys held with it, such as `shift` or `control`, as Electron names them.
+   */
+  readonly modifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][];
+}
+
+/**
  * A page's history, as a `<webview>` page restores it on a page that hasn't loaded yet: each entry's address, title and Chromium page state, with its form values and scroll position.
  */
 export declare class WebViewHistory {
@@ -3682,6 +3717,13 @@ export interface IWebViewContents {
    * @param event The event, with its key as an accelerator key code.
    */
   sendInputEvent(event: IWebViewKeyEvent): void;
+
+  /**
+   * Sends a mouse button event straight to the page, at a point in the page, without hit-testing the window above it.
+   *
+   * @param event The event, at the page's own coordinates.
+   */
+  sendMouseEvent(event: IWebViewMouseEvent): void;
 
   /**
    * Types text into the page's focused element, whichever page has the keyboard focus.

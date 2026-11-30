@@ -1117,6 +1117,14 @@ export class Resources {
   public static readonly webViewAttachEvent: string = "dom-ready";
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
+  public static readonly mouseDownEvent: "mousedown" = "mousedown";
+  public static readonly mouseUpEvent: "mouseup" = "mouseup";
+  public static readonly pressDownKind: string = "mouseDown";
+  public static readonly pressUpKind: string = "mouseUp";
+  public static readonly pressButtonField: string = "button";
+  public static readonly pressCountField: string = "count";
+  public static readonly pressModifiersField: string = "modifiers";
+  public static readonly pressModifiers: readonly string[] = ["shift", "control", "alt", "meta"];
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex" };

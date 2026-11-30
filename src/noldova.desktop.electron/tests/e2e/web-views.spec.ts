@@ -126,6 +126,20 @@ function readPlacesAsync(window: Page): Promise<unknown> {
   }));
 }
 
+function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tabY: number, x: number, y: number): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, [left, top, pageX, pageY]) => {
+    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
+    if (shell === undefined)
+      throw new Error("The window has no page.");
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      shell.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
+    while (await shell.executeJavaScript("document.querySelector(\"webview\")?.checkVisibility({ visibilityProperty: true }) === true") !== true)
+      continue;
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      shell.sendInputEvent({ type, x: pageX, y: pageY, button: "left", clickCount: 1 });
+  }, [tabX, tabY, x, y] as const);
+}
+
 function readViewIdsAsync(mainProcess: MainProcessFixture): Promise<number[]> {
   return mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").map(t => t.id).sort((a, b) => a - b));
 }
@@ -777,6 +791,56 @@ test.describe("web views", () => {
 
       await requestAsync(window, "pages.control", { view: 0, isControlled: false });
       await expect.poll(() => readPlacesAsync(window)).toEqual([[false, place], [false, place]]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a person's press that comes the moment a view's tab shows again reaches the view's page once, after the page loaded by GET or by POST behind another document and an agent's call, and after no load, as a press the page gets itself does", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const address = JSON.stringify(`${origin}/clicks`);
+      const loads = [
+        `setTimeout(() => location.assign(${address}));`,
+        `setTimeout(() => { const form = document.createElement("form"); form.method = "post"; form.action = ${address}; document.body.append(form); form.submit(); });`
+      ];
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/clicks` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 0");
+      const box = await readViewBoxAsync(window);
+      const tab = await TabDragFixture.tab(window, pageKey).boundingBox();
+      if (box === null || tab === null)
+        throw new Error("The page's view or its tab has no box.");
+      let presses = 0;
+
+      for (const load of [...loads, ...loads, null, null]) {
+        await TabDragFixture.tab(window, noteKey).click();
+        await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+        if (load !== null) {
+          expect(await runInFirstViewAsync(mainProcess, `globalThis.isOld = true; ${load}`)).toBe(true);
+          await expect.poll(async () => await readFirstViewAsync(mainProcess, "globalThis.isOld !== true && document.readyState === \"complete\"") === true &&
+            (await readFirstViewAddressAsync(mainProcess))?.isLoading === false).toBe(true);
+          await requestAsync(window, "pages.control", { view: 0, isControlled: true });
+          expect(await requestAsync(window, "pages.capture", 0)).toBeGreaterThan(0);
+          await requestAsync(window, "pages.control", { view: 0, isControlled: false });
+          presses = 0;
+        }
+        await pressAsTabShowsAsync(mainProcess, tab.x + tab.width / 2, tab.y + tab.height / 2, box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe(`Clicks ${presses + 1}`);
+        await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        presses += 2;
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe(`Clicks ${presses}`);
+      }
     }
     finally {
       await stopServerAsync(server);

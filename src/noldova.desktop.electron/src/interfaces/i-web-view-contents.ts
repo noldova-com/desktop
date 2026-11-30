@@ -18,6 +18,7 @@ import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
 import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewKeyEvent } from "./i-web-view-key-event.js";
+import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowOpenDetails } from "./i-window-open-details.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
@@ -47,6 +48,7 @@ export interface IWebViewContents {
   findInPage(text: string, options: IFindInPageOptions): number;
   stopFindInPage(action: "clearSelection"): void;
   sendInputEvent(event: IWebViewKeyEvent): void;
+  sendMouseEvent(event: IWebViewMouseEvent): void;
   insertText(text: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;

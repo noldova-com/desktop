@@ -98,6 +98,7 @@ describe("PreloadBridgeService", () => {
     answerWebViewShortcut: (): void => undefined,
     onWebViewInput: (): (() => void) => () => undefined,
     releaseWebViewFocus: (): void => undefined,
+    pressWebView: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined
   };
@@ -169,6 +170,7 @@ describe("PreloadBridgeService", () => {
     ["no answerWebViewShortcut", { ...complete, answerWebViewShortcut: null }],
     ["no onWebViewInput", { ...complete, onWebViewInput: null }],
     ["no releaseWebViewFocus", { ...complete, releaseWebViewFocus: null }],
+    ["no pressWebView", { ...complete, pressWebView: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))]
@@ -757,7 +759,7 @@ describe("PreloadBridgeService", () => {
     expect([thrown, bridge.shortcutAnswers]).toEqual([fault, [[1, false], [2, false]]]);
   });
 
-  it("passes on each notice of a web view's agent input, skipping one that isn't whole or names no kind it knows, and releases a view's focus through the bridge", () => {
+  it("passes on each notice of a web view's agent input, skipping one that isn't whole or names no kind it knows, releases a view's focus and passes on a press on a view through the bridge", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const inputs: string[] = [];
@@ -771,9 +773,10 @@ describe("PreloadBridgeService", () => {
     stop();
     bridge.publishWebViewInput(input);
     service.releaseWebViewFocus("browser", "3");
+    service.pressWebView("browser", "3", { kind: "mouseDown" });
 
     expect(inputs).toEqual(["browser 3 Start", "browser 3 Press"]);
-    expect(bridge.webViewCalls).toEqual(["release browser 3"]);
+    expect(bridge.webViewCalls).toEqual(["release browser 3", "press browser 3 {\"kind\":\"mouseDown\"}"]);
   });
 
   it("reads whether the window is in full screen, counting anything but a yes as no, and passes on each yes or no it reports", async () => {
