@@ -68,6 +68,7 @@ export class WebViewHost {
   private lastPress: number = 0;
   private isFlushing: boolean = false;
   private claimed: OpenWebView | null = null;
+  private attaching: OpenWebView | null = null;
 
   public constructor(
     engine: IWebViewEngine,
@@ -385,6 +386,8 @@ export class WebViewHost {
   }
 
   private claim(windowId: number, partition: string, view: string): boolean {
+    const named = this.views.get(view) ?? null;
+    this.attaching = !Object.isNull(named) && named.windowId === windowId && named.partition === partition ? named : null;
     const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
     if (!Object.isNull(claimed))
       this.forget(claimed);
@@ -394,13 +397,32 @@ export class WebViewHost {
 
   private restore(windowId: number, contents: IWebViewContents): void {
     const open = this.claimed;
+    const attaching = this.attaching;
     this.claimed = null;
+    this.attaching = null;
+    if (!Object.isNull(attaching) && attaching !== open && attaching.windowId === windowId)
+      this.watchUnbound(attaching, contents);
     if (Object.isNull(open) || open.windowId !== windowId)
       return;
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
     void open.bindAsync(contents, true);
+  }
+
+  private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
+    const lose = (): void => {
+      if (this.views.get(open.info.id) !== open || !Object.isNull(open.contents))
+        return;
+      this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
+      this.end(open);
+    };
+    contents.on(Resources.destroyedEvent, lose);
+    contents.on(Resources.renderProcessGoneEvent, lose);
+    contents.on(Resources.didFailLoadEvent, (_event, code, _description, _url, isMainFrame) => {
+      if (isMainFrame && code !== Resources.webViewAbortedLoadCode)
+        lose();
+    });
   }
 
   private forget(open: OpenWebView): void {

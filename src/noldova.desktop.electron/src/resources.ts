@@ -1372,6 +1372,10 @@ export class Resources {
     return `its scroll script failed (${error})`;
   }
 
+  public static formatWebViewGuestLost(module: string, view: string): string {
+    return `Web view ${view} of ${module} lost its page before the page could attach, so it was closed.`;
+  }
+
   public static formatWebViewAttachRefused(windowId: number, partition: string): string {
     return `A <webview> in window ${windowId} was refused, because its partition "${partition}" belongs to no web view the window opened.`;
   }
