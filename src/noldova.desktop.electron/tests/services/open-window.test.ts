@@ -254,6 +254,31 @@ export class OpenWindowTests {
     Assert.areEqual(0, log.lines.length);
   }
 
+  @TestMethod
+  public async letsAHeldAskCloseWhenItsPageGoesAwayOrReloadsButNotForAnInPageOrFrameNavigation(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+
+    const gone = await OpenWindowTests.settleHeldAskAsync(open, window, () => window.webContents.goAway("crashed"));
+    const reloaded = await OpenWindowTests.settleHeldAskAsync(open, window, () => window.webContents.startLoading());
+
+    Assert.areEqual("waiting,true,waiting,true", [...gone, ...reloaded].join(","));
+    Assert.areEqual("Ask,Ask", window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[2]).join(","));
+  }
+
+  private static async settleHeldAskAsync(open: OpenWindow, window: FakeMainProcessWindow, leave: () => void): Promise<readonly string[]> {
+    const steps: string[] = [];
+    const asking = open.askAsync().then(t => steps.push(String(t)));
+    Assert.isTrue(open.coordinator.hold(OpenWindowTests.closeRequests(window).at(-1)));
+    window.webContents.startFrameLoading(true);
+    window.webContents.startFrameLoading(false);
+    await setImmediate();
+    steps.push("waiting");
+    leave();
+    await asking;
+    return steps;
+  }
+
   private static closeRequests(window: FakeMainProcessWindow): unknown[] {
     return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[1]);
   }

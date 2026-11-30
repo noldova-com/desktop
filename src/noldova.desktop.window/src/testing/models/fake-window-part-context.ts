@@ -42,6 +42,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly registerStatusBarItem: IWindowPartContext["registerStatusBarItem"] = (...args) => this.ask("registerStatusBarItem", args, this.answers.registerStatusBarItem);
   public readonly registerTopBarAction: IWindowPartContext["registerTopBarAction"] = (...args) => this.ask("registerTopBarAction", args, this.answers.registerTopBarAction);
   public readonly registerSave: IWindowPartContext["registerSave"] = (...args) => this.track("registerSave", args);
+  public readonly registerCloseCheck: IWindowPartContext["registerCloseCheck"] = (...args) => this.track("registerCloseCheck", args);
   public readonly registerSelectionSource: IWindowPartContext["registerSelectionSource"] = (...args) => this.track("registerSelectionSource", args);
   public readonly provideUndo: IWindowPartContext["provideUndo"] = (...args) => this.track("provideUndo", args);
   public readonly provideMenuGroup: IWindowPartContext["provideMenuGroup"] = (...args) => this.track("provideMenuGroup", args);

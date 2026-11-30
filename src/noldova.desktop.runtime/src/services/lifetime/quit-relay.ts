@@ -53,9 +53,7 @@ export class QuitRelay {
   public recordAnswer(connection: number, answered: QuitAnswered): void {
     if (!this.mainProcesses.has(connection))
       return;
-    this.fail(answered.answer === QuitAnswer.Stayed
-      ? new Failure(FailureCode.Cancelled, Resources.formatQuitKept(ProductInfo.current.name))
-      : new Failure(FailureCode.Conflict, Resources.formatQuitSaveFailed(ProductInfo.current.name)));
+    this.fail(QuitRelay.failureOf(answered.answer));
   }
 
   public recordStop(connection: number): void {
@@ -77,6 +75,15 @@ export class QuitRelay {
       return;
     this.finish(Resources.formatQuitInterrupted(ProductInfo.current.name));
     await yieldTurn();
+  }
+
+  private static failureOf(answer: QuitAnswer): Failure {
+    const productName = ProductInfo.current.name;
+    if (answer === QuitAnswer.Stayed)
+      return new Failure(FailureCode.Cancelled, Resources.formatQuitKept(productName));
+    if (answer === QuitAnswer.KeptOpen)
+      return new Failure(FailureCode.Cancelled, Resources.formatQuitKeptByDocument(productName));
+    return new Failure(FailureCode.Conflict, Resources.formatQuitSaveFailed(productName));
   }
 
   private finish(unanswered: string): void {

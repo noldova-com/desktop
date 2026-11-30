@@ -235,7 +235,12 @@ export declare enum QuitAnswer {
   /**
    * A window part's save failed, so Noldova Desktop Sample stayed open.
    */
-  SaveFailed = "SaveFailed"
+  SaveFailed = "SaveFailed",
+
+  /**
+   * A document the person kept open, when it asked whether it may close, kept Noldova Desktop Sample open; nothing saved.
+   */
+  KeptOpen = "KeptOpen"
 }
 
 /**

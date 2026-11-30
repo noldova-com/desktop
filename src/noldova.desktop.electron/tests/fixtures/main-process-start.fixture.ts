@@ -161,7 +161,7 @@ export class MainProcessStartFixture {
   }
 
   public static closeRequests(window: FakeMainProcessWindow): unknown[] {
-    return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[1]);
+    return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] !== "Ask").map(t => t[1]);
   }
 
   public static async answerSaveAsync(electron: FakeElectron, platform: string, window: FakeMainProcessWindow, count: number): Promise<void> {

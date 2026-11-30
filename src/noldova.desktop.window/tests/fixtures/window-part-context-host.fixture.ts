@@ -55,6 +55,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly settingListeners: Set<(change: SettingChange) => void> = new Set();
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
   public readonly selectionSources: Map<HTMLElement, ISelectionSource> = new Map();
+  public readonly closeChecks: Map<string, (instance: string) => Promise<boolean>> = new Map();
   public readonly undoProviders: IUndoProvider[] = [];
   public readonly inAppBrowsers: [IInAppBrowser, (message: string) => void][] = [];
   public readonly providers: Map<string, (context: JsonObject) => readonly MenuItem[]> = new Map();
@@ -97,6 +98,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
 
   public forgetDocument(moduleId: string, name: string, instance: string): void {
     this.calls.push(`forget ${moduleId} ${name} ${instance}`);
+  }
+
+  public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
+    this.closeChecks.set(name, check);
+    return () => this.closeChecks.delete(name);
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {

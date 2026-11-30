@@ -1818,6 +1818,10 @@ export class Resources {
     return `${productName} stayed open: it was kept open while work was in progress.`;
   }
 
+  public static formatQuitKeptByDocument(productName: string): string {
+    return `${productName} stayed open: a document it asked before quitting was kept open.`;
+  }
+
   public static formatQuitSaveFailed(productName: string): string {
     return `${productName} stayed open: a window could not save.`;
   }

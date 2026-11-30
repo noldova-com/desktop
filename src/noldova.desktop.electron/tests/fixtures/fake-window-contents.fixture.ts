@@ -26,6 +26,7 @@ export class FakeWindowContents implements IWindowContents {
   public crashed: boolean = false;
   public osProcessId: number = 4242;
   public readonly calls: string[] = [];
+  public onSent: ((channel: string, values: readonly unknown[]) => void) | null = null;
 
   public constructor(id: number, session: FakeWindowSession = new FakeWindowSession()) {
     this.id = id;
@@ -43,6 +44,7 @@ export class FakeWindowContents implements IWindowContents {
 
   public send(channel: string, ...values: unknown[]): void {
     this.sent.push([channel, ...values]);
+    this.onSent?.(channel, values);
   }
 
   public isLoading(): boolean {
