@@ -83,6 +83,11 @@
   margin-top: var(--nol-space-2);
 }
 
+.nol-about-notice {
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .nol-about-state {
   display: grid;
   grid-template-columns: minmax(0, max-content);

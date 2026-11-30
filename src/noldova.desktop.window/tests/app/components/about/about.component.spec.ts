@@ -146,6 +146,7 @@ describe("AboutComponent", () => {
   });
 
   it("opens the bundled license files through the main process, and says so when they didn't open or the call failed", async () => {
+    AppearanceFixture.apply();
     const fixture = await renderAsync();
     const open = find(fixture, ".nol-about-open-licenses", HTMLButtonElement);
     const status = (): string => text(fixture, ".nol-about-notices [role=status]");
@@ -169,6 +170,7 @@ describe("AboutComponent", () => {
 
     const notOpened = "The license files didn't open. They come with an installed app, not a development build.";
     expect([shown, bridge.licensesOpens, errors.map(t => String(t))]).toEqual([[String.empty, notOpened, String.empty, notOpened], 4, ["Error: The bridge is gone."]]);
+    expect(getComputedStyle(find(fixture, ".nol-about-notice", HTMLElement)).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Light, "text-muted"));
   });
 
   for (const [about, shown] of [

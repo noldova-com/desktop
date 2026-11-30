@@ -123,7 +123,7 @@ test("an update made ready before Noldova Desktop Sample started offers Restart 
       expect(await readUpdateAsync(page)).toEqual(expect.objectContaining({ kind: "Failed", reason: NOT_AN_APP_IMAGE }));
       await expectHelpWithUpdatesAsync(page);
       const about = await openAboutAsync(page);
-      await expect(about.getByRole("status")).toContainText("The update failed.");
+      await expect(about.locator(".nol-about-status")).toContainText("The update failed.");
       await expect(about.locator(".nol-about-detail")).toHaveText(NOT_AN_APP_IMAGE);
       await expect(about.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
       expect(await PageBridgeFixture.evaluateAsync(page, t => t.actOnUpdate("Restart"))).toBe(false);
@@ -139,7 +139,7 @@ test("an update made ready before Noldova Desktop Sample started offers Restart 
       await expect.poll(() => HelpMenuFixture.readNativeApplicationAsync(mainProcess.application)).toContain("Check for updates");
       expect(await HelpMenuFixture.readNativeHelpAsync(mainProcess.application)).toEqual(["Open log folder", "Copy details"]);
       const about = await openAboutAsync(page);
-      await expect(about.getByRole("status")).toHaveText(/ to Applications to get updates\.$/);
+      await expect(about.locator(".nol-about-status")).toHaveText(/ to Applications to get updates\.$/);
       await expect(about.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
       expect(await PageBridgeFixture.evaluateAsync(page, t => t.actOnUpdate("Restart"))).toBe(false);
       expect(feed.requests).toEqual([]);
