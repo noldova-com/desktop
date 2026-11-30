@@ -159,7 +159,7 @@ function focusFirstViewAsync(mainProcess: MainProcessFixture): Promise<boolean> 
   });
 }
 
-async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift")[] = []): Promise<void> {
+async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift" | "isAutoRepeat")[] = []): Promise<void> {
   await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
   expect(await mainProcess.application.evaluate(({ webContents }, [key, held]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -1219,6 +1219,41 @@ test.describe("web views", () => {
 
       await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${outside} false`]);
       await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}/first`, isLoading: false });
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view forgets the person's link click on their next key, a repeated one too, so a new window to the link after it is not from the link", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const here = `${origin}/first#here`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("First page");
+      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: "#here", textContent: "Here", style: "display:block;font-size:40px" }))`)).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+
+      expect(await clickInFirstViewAsync(mainProcess, 20, 20)).toBe(true);
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: here, isLoading: false });
+      await holdClockAsync(mainProcess, true, 6000);
+      try {
+        await pressInFirstViewAsync(mainProcess, "K", ["isAutoRepeat"]);
+        expect(await runInFirstViewAsync(mainProcess, `void window.open(${JSON.stringify(here)})`)).toBe(true);
+        await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${here} false`]);
+      }
+      finally {
+        await holdClockAsync(mainProcess, false);
+      }
     }
     finally {
       await stopServerAsync(server);

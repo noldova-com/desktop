@@ -74,6 +74,7 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
+  private isLinkRecordDoubted: boolean = false;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
@@ -497,7 +498,7 @@ export class OpenWebView {
       this.relayedInputs += 1;
     if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
-    if (!Object.isNull(press) || method === Resources.dispatchKeyEventMethod)
+    if (isInput)
       this.lastLinkPress = undefined;
     if (isUncounted)
       this.uncountedInputs += 1;
@@ -636,6 +637,7 @@ export class OpenWebView {
         return;
       this.endNavigation();
       this.noteCommitted(guest);
+      this.isLinkRecordDoubted = false;
       this.watchLinks(guest);
       this.endFind();
       this.restoreZoom();
@@ -1060,7 +1062,7 @@ export class OpenWebView {
   }
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
-    const isLinkPressed = !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
+    const isLinkPressed = !this.isLinkRecordDoubted && !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
     return isLinkPressed ? OpenWebView.takeLinkAsync(guest, address) : null;
   }
 
@@ -1313,6 +1315,8 @@ export class OpenWebView {
   private send(guest: IWebViewContents, input: IWebViewInput, isRelayed: boolean): void {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
+      this.lastLinkPress = undefined;
+      this.isLinkRecordDoubted = true;
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
     }

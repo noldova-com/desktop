@@ -1135,6 +1135,45 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async takesNoLinkAfterARelayedInputThatCountsNoPressSuchAsATapGesture(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    harness.contents.onLink = () => Promise.resolve(true);
+
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    await harness.open.sendAsync(1, "Input.synthesizeTapGesture", { x: 1, y: 1 }, 1000);
+    const tapped = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
+
+    Assert.isFalse(tapped);
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaForgetLink?.()"]), JSON.stringify(harness.contents.links));
+  }
+
+  @TestMethod
+  public async takesNoLinkOnAPageThatGotARelayedKeyHeldBehindAShortcutUntilItsNextPage(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    harness.contents.onLink = () => Promise.resolve(true);
+    harness.contents.onInput = t => harness.contents.emit("input-event", {}, { type: t.type });
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
+      harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+      return Promise.resolve({});
+    });
+    harness.shortcuts.push("k");
+    harness.isAnswerHeld = true;
+
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 0 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    harness.answers.forEach(t => t(false));
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    const held = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
+    const asked = harness.contents.links.filter(t => t.startsWith("globalThis.noldovaTakeLink")).length;
+    harness.contents.emit("did-navigate");
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    const nextPage = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
+
+    Assert.areEqual("false,0,true", [held, asked, nextPage].join(","));
+  }
+
+  @TestMethod
   public async asksADestroyedPageToForgetNoLinkWhenARelayedInputSettles(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     const reply = Promise.withResolvers<unknown>();
