@@ -68,7 +68,7 @@
   "devDependencies": {
     "@noldova/context.processes": "0.0.18",
     "@noldova/context.testing": "0.0.18",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
     "electron": "44.9.1",
