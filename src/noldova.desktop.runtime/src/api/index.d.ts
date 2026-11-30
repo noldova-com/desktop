@@ -121,6 +121,53 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when SQLite fails to read or write a database's files,
+ * its "disk I/O error", so the failure names the file and SQLite's extended
+ * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
+ * and that error's `code`, `errcode` and `errstr`, so code that reads them
+ * reads the same values. Other SQLite failures are thrown as SQLite threw them.
+ */
+export declare class DatabaseIoException extends RuntimeException {
+  /**
+   * The absolute path of the database whose files failed, or `:memory:`.
+   */
+  public readonly file: string;
+
+  /**
+   * `ERR_SQLITE_ERROR`, the code of the SQLite error it stands for.
+   */
+  public readonly code: string;
+
+  /**
+   * SQLite's extended result code, such as 266 (`SQLITE_IOERR_READ`).
+   */
+  public readonly errcode: number;
+
+  /**
+   * SQLite's text for the code, such as `disk I/O error`.
+   */
+  public readonly errstr: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param file The absolute path of the database.
+   * @param errcode SQLite's extended result code.
+   * @param errstr SQLite's text for the code.
+   * @param options The SQLite error, if any.
+   * @example
+   * ```ts
+   * import { DatabaseIoException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseIoException("/home/person/.noldova/desktop/shell.db", 266, "disk I/O error");
+   * }
+   * ```
+   */
+  public constructor(file: string, errcode: number, errstr: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a line is given to a log after it was closed, so the line is refused rather than lost
  * without a trace.
  */
@@ -1531,6 +1578,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails, the database is closed, or that flush fails; the statement
    *   then ran nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1551,6 +1599,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails, the database is closed, or that flush fails; the statement
    *   then ran nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1571,6 +1620,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
    *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1592,6 +1642,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, a first write's failed flush included, after rolling back.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1649,6 +1700,7 @@ export declare class MigratedDatabase implements Disposable {
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files outside a migration.
    * @example
    * ```ts
    * import { MigratedDatabase, Migration } from "@noldova/desktop.runtime";
@@ -1720,6 +1772,8 @@ export declare class ShellDatabase extends MigratedDatabase {
    * fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails;
    * earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to
+   * read or write the database's files outside a migration.
    * @example
    * ```ts
    * import { Migration, ShellDatabase, type OwnershipLock } from "@noldova/desktop.runtime";
@@ -1753,6 +1807,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files outside a migration.
    * @example
    * ```ts
    * import { Migration, ModuleDatabase, type DataDirectory } from "@noldova/desktop.runtime";
@@ -2748,6 +2803,8 @@ export declare class OwnershipLock implements Disposable {
    * @returns The held ownership.
    * @throws {DataDirectoryOwnedException} When another connection, in this or
    * another process, holds the ownership.
+   * @throws {DatabaseIoException} When SQLite fails to read or write the
+   * ownership database's files.
    * @throws {Error} When the ownership database cannot be used.
    * @example
    * ```ts
@@ -2768,6 +2825,8 @@ export declare class OwnershipLock implements Disposable {
    *
    * @param dataDirectory The directory to probe.
    * @returns `true` when another connection holds the ownership.
+   * @throws {DatabaseIoException} When SQLite fails to read or write the
+   * ownership database's files.
    * @throws {Error} When the ownership database cannot be used.
    * @example
    * ```ts
@@ -7290,6 +7349,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7308,6 +7368,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7326,6 +7387,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7346,6 +7408,7 @@ export interface IModuleDatabase {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, after rolling back.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";

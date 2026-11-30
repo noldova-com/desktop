@@ -11,8 +11,9 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard } from "@noldova/desktop.runtime";
+import { BackupGuard, DatabaseIoException } from "@noldova/desktop.runtime";
 
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
@@ -28,6 +29,18 @@ export class BackupGuardTests {
 
     Assert.isTrue(guard.isHeld);
     Assert.areEqual(".backup-guard", (await readdir(backups)).join(","));
+  }
+
+  @TestMethod
+  public async namesItsGuardFileWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const guard = path.join(folder.path, ".backup-guard");
+    using failure = new SqliteIoFailureFixture(".backup-guard");
+
+    const held = await Assert.throwsAsync(() => BackupGuard.holdAsync(folder.path), DatabaseIoException);
+    const alone = await Assert.throwsAsync(() => BackupGuard.holdAloneAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), DatabaseIoException);
+
+    Assert.areEqual(`${guard},${guard}`, `${held.file},${alone.file}`);
   }
 
   @TestMethod

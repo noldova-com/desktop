@@ -13,13 +13,14 @@ import path from "node:path";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseIoException, DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
 import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { SyncFlushFixture } from "../../fixtures/sync-flush.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -48,6 +49,41 @@ export class MigratedDatabaseTests {
     Assert.areEqual("0,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", createdLevel);
     Assert.areEqual("2", String(reopened.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async namesTheFileAndTheCodeWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const name = path.basename(directory.locateModuleDatabase("notes"));
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const thrown = Assert.throws(() => database.transaction(() => {
+      throw SqliteIoFailureFixture.create(778);
+    }), DatabaseIoException);
+    using failure = new SqliteIoFailureFixture(name);
+
+    const failures = [
+      Assert.throws(() => database.read("SELECT title FROM notes"), DatabaseIoException),
+      Assert.throws(() => database.readAll("SELECT title FROM notes"), DatabaseIoException),
+      Assert.throws(() => database.run("INSERT INTO notes (title) VALUES (?)", "First"), DatabaseIoException),
+      Assert.throws(() => database.transaction(() => 1), DatabaseIoException)
+    ];
+
+    Assert.areEqual(`${name},${name},${name},${name}`, failures.map(t => path.basename(t.file)).join(","));
+    Assert.areEqual(`The database ${failures[0]?.file} failed: disk I/O error (SQLite code 266, SQLITE_IOERR_READ).`, failures[0]?.message);
+    Assert.areEqual(`${name} 778`, `${path.basename(thrown.file)} ${thrown.errcode}`);
+  }
+
+  @TestMethod
+  public async rejectsAnOpeningWithTheFileAndTheCodeWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const name = path.basename(directory.locateModuleDatabase("notes"));
+    using failure = new SqliteIoFailureFixture(name);
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]), DatabaseIoException);
+
+    Assert.areEqual(`${name} 266`, `${path.basename(exception.file)} ${exception.errcode}`);
   }
 
   @TestMethod
