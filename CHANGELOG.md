@@ -4,6 +4,20 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.21
+
+Modules and apps must act on one point:
+- `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.47 or later, below 0.1.0.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A web view's next navigation or new window reads as the person's link, with `fromPress` or `fromLink`, only after a link click that followed the person's own press: a click the runtime part relays, or one that a relayed key brings, isn't recorded, and the page forgets a recorded click once each relayed input settles.
+- Settings › About always has a Licenses heading with a Show license files link, which opens the `licenses` folder an installed app ships in its resources; `IMainProcessEnvironment` gains `resourcesFolder`.
+- Documents asked for while the saved layout loads open in the order they were asked for, whether the shell or a module asked, so the last one ends in front.
+- When the build reads a file again after `fstat` answers `EINVAL`, it writes one line to its error output naming the file, the system call and the code.
+- Test changes with no effect on the packages: the live-views spec waits for the note's runtime lines before it scrolls the note, and a flake proof of an end-to-end spec builds the UI workflows once, before its runs.
+- The workflows are pinned to .github v2.56.0, and the ui-components packages to 0.0.47.
+
 ## 0.0.20
 
 Modules and apps must act on two points:
