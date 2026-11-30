@@ -10916,15 +10916,17 @@ export declare class UpdateNotAuthorizedException extends UpdateHandoffException
   /**
    * Creates the exception, with its message from the package's own text.
    *
+   * @param website The app's website, which the message names as where to get the newest `.pkg`, or `null` by default,
+   * when the message doesn't say where.
    * @param options The error macOS reported, if any.
    * @example
    * ```ts
    * import { UpdateNotAuthorizedException } from "@noldova/desktop.electron";
    *
-   * export const failure: UpdateNotAuthorizedException = new UpdateNotAuthorizedException();
+   * export const failure: UpdateNotAuthorizedException = new UpdateNotAuthorizedException("https://commitline.noldova.com");
    * ```
    */
-  public constructor(options?: ExceptionOptions);
+  public constructor(website?: string | null, options?: ExceptionOptions);
 }
 
 /**

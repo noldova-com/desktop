@@ -9958,6 +9958,11 @@ export declare class ProductInfo {
   public readonly installFolder: string | null;
 
   /**
+   * The app's website, from `desktop.product.about.website`, or `null` when the app names none.
+   */
+  public readonly website: string | null;
+
+  /**
    * The tray menu's items, in order, from `desktop.product.tray`, or `null`
    * when the app lists none and the tray shows its default menu.
    */

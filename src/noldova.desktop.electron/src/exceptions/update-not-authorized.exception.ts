@@ -12,7 +12,7 @@ import { Resources } from "../resources.js";
 import { UpdateHandoffException } from "./update-handoff.exception.js";
 
 export class UpdateNotAuthorizedException extends UpdateHandoffException {
-  public constructor(options?: ExceptionOptions) {
-    super(Resources.updateNotAuthorized, options);
+  public constructor(website: string | null = null, options?: ExceptionOptions) {
+    super(Resources.formatUpdateNotAuthorized(website), options);
   }
 }

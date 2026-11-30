@@ -99,7 +99,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
       };
       const onStaged = (): void => finish(null);
       const onFailed = (error: unknown): void => finish(SquirrelHandoff.isRefused(error)
-        ? new UpdateNotAuthorizedException(new ExceptionOptions(error))
+        ? new UpdateNotAuthorizedException(Resources.productWebsite, new ExceptionOptions(error))
         : new UpdateNotStagedException(new ExceptionOptions(error)));
       const cancel = Object.isNull(unwritable) ? this.schedule(Resources.updateStageLimit, () => {
         finish(new UpdateNotStagedInTimeException());
