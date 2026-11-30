@@ -611,7 +611,7 @@ describe("WorkspaceComponent", () => {
     };
 
     await pickAsync(plan);
-    host.querySelector<HTMLElement>(".second")?.focus();
+    DomFixture.oneOf(host, `[data-tab-content="${plan.key}"] .second`, HTMLInputElement).focus();
     const clicked = [await pickAsync(todo), await pickAsync(plan)];
     const switched = [await runAsync("desktop.nextTab"), await runAsync("desktop.previousTab")];
     const closed = [await pickAsync(notes), await runAsync("desktop.closeTab")];
