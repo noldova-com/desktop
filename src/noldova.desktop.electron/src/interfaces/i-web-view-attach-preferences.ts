@@ -23,5 +23,5 @@ export interface IWebViewAttachPreferences {
   navigateOnDragDrop?: boolean;
   safeDialogs?: boolean;
   zoomMode?: string;
-  noldovaView?: string | number;
+  noldovaView?: string;
 }

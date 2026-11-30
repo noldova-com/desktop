@@ -1112,7 +1112,7 @@ export class Resources {
   public static readonly webViewSourceAttribute: string = "src";
   public static readonly webViewPopupsAttribute: string = "allowpopups";
   public static readonly webViewPreferencesAttribute: string = "webpreferences";
-  public static readonly webViewMarker: string = "noldovaView";
+  public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
   public static readonly webViewFrameClass: string = "nol-web-view";

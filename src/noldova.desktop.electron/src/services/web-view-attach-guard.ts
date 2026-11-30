@@ -54,7 +54,7 @@ export class WebViewAttachGuard {
   }
 
   private static viewOf(webPreferences: string | undefined): string | null {
-    const prefix = `${Resources.webViewMarker}=`;
-    return Object.isUndefined(webPreferences) || !webPreferences.startsWith(prefix) || webPreferences.length === prefix.length ? null : webPreferences.slice(prefix.length);
+    const marker = Resources.webViewMarker;
+    return Object.isUndefined(webPreferences) || !webPreferences.startsWith(marker) || webPreferences.length === marker.length ? null : webPreferences.slice(marker.length);
   }
 }

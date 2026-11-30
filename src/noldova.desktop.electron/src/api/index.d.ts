@@ -3256,7 +3256,7 @@ export interface IWebViewEngine {
    *
    * @param isAllowed Says whether a window may use a partition.
    * @param log Writes a line to the main process's log for each refused `<webview>`.
-   * @param claim Says whether the view of the window with that partition that the allowed `<webview>` names, by `noldovaView=<view>` as its whole `webpreferences` attribute, takes it to restore its page in; it isn't asked for a `<webview>` that names no view, and none does when omitted.
+   * @param claim Says whether the view of the window with that partition that the allowed `<webview>` names, by `noldovaView=view:<view>` as its whole `webpreferences` attribute, takes it to restore its page in; it isn't asked for a `<webview>` that names no view, and none does when omitted.
    * @param attached Gets the page of each allowed `<webview>` of a window as it attaches, right after `claim` judged it.
    * @example
    * ```ts

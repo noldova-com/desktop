@@ -143,7 +143,7 @@ describe("WebViewService", () => {
     expect([handle.id, handle.pane.toJson(), handle.profileKey, handle.isClosed]).toEqual(["1", { name: "notes.note", instance: "plan" }, "workspace-1", false]);
     expect([handle.guest.localName, handle.guest.getAttributeNames().sort(), handle.guest.getAttribute("partition"), handle.guest.getAttribute("src"),
       handle.guest.getAttribute("webpreferences")])
-      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style", "webpreferences"], "persist:notes.workspace-1", "about:blank", "noldovaView=1"]);
+      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style", "webpreferences"], "persist:notes.workspace-1", "about:blank", "noldovaView=view:1"]);
     expect([handle.guest.parentElement, handle.frame.isConnected, handle.frame.style.visibility]).toEqual([handle.frame, false, "hidden"]);
     expect(closedPane).toBeInstanceOf(WebViewNotOpenedException);
     expect(refused).toBeInstanceOf(WebViewNotOpenedException);

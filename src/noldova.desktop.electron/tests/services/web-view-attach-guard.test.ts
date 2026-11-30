@@ -125,8 +125,8 @@ export class WebViewAttachGuardTests {
   public startsAWebviewAViewClaimsWithNoPageSoTheViewCanRestoreItsOwn(src: string | null): void {
     const { guard, logs } = new JudgedAttach([`${WebViewAttachGuardTests.WINDOW} ${WebViewAttachGuardTests.PARTITION} 1`]);
     const event = new FakePreventableEvent();
-    const preferences: IWebViewAttachPreferences = { preload: "file:///forbidden.js", sandbox: false, noldovaView: 1 };
-    const webpreferences = "noldovaView=1";
+    const preferences: IWebViewAttachPreferences = { preload: "file:///forbidden.js", sandbox: false, noldovaView: "view:1" };
+    const webpreferences = "noldovaView=view:1";
     const params: IWebViewAttachParams = Object.isNull(src) ? { partition: WebViewAttachGuardTests.PARTITION, webpreferences }
       : { src, partition: WebViewAttachGuardTests.PARTITION, webpreferences };
 
@@ -139,9 +139,10 @@ export class WebViewAttachGuardTests {
   }
 
   @TestMethod
-  @TestData("noldovaView=2")
-  @TestData("noldovaView=")
-  @TestData("sandbox=yes,noldovaView=1")
+  @TestData("noldovaView=view:2")
+  @TestData("noldovaView=view:")
+  @TestData("noldovaView=1")
+  @TestData("sandbox=yes,noldovaView=view:1")
   @TestData(null)
   public claimsAWebviewOnlyForTheViewItNamesSoAnotherViewsExpectationNeverTakesIt(webpreferences: string | null): void {
     const { guard, logs, claims } = new JudgedAttach([`${WebViewAttachGuardTests.WINDOW} ${WebViewAttachGuardTests.PARTITION} 1`]);
@@ -153,7 +154,7 @@ export class WebViewAttachGuardTests {
 
     Assert.isFalse(event.isPrevented);
     Assert.areEqual("about:blank", params.src);
-    Assert.areEqual(webpreferences === "noldovaView=2" ? `3 ${WebViewAttachGuardTests.PARTITION} 2` : String.empty, claims.join(","));
+    Assert.areEqual(webpreferences === "noldovaView=view:2" ? `3 ${WebViewAttachGuardTests.PARTITION} 2` : String.empty, claims.join(","));
     Assert.areEqual(0, logs.length);
   }
 

@@ -172,7 +172,7 @@ export class WebViewService {
     guest.setAttribute(Resources.webViewPartitionAttribute, partition);
     guest.setAttribute(Resources.webViewSourceAttribute, Resources.webViewStartAddress);
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
-    guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}=${view}`);
+    guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
   }
 
