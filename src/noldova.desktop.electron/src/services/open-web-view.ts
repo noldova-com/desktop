@@ -74,6 +74,7 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
+  private relays: number = 0;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
@@ -495,9 +496,11 @@ export class OpenWebView {
     const isUncounted = isInput && !Resources.pressFreeInputMethods.includes(method);
     if (isInput)
       this.relayedInputs += 1;
-    if (!Object.isNull(press)) {
+    if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
+    if (isInput) {
       this.lastLinkPress = undefined;
+      this.relays += 1;
     }
     if (isUncounted)
       this.uncountedInputs += 1;
@@ -505,7 +508,7 @@ export class OpenWebView {
       this.startPageCall();
     const sent = isPageCall ? this.holdFocusAsync(guest).then(() => OpenWebView.relayAsync(guest, method, params)) : OpenWebView.relayAsync(guest, method, params);
     if (isInput) {
-      const settle = this.untilReleased(() => this.settleInput(press, isUncounted));
+      const settle = this.untilReleased(() => this.settleInput(guest, press, isUncounted));
       void sent.then(settle, settle);
     }
     this.noteModuleCall(guest, method, sent);
@@ -1061,7 +1064,7 @@ export class OpenWebView {
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
     const isLinkPressed = !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
-    return isLinkPressed ? OpenWebView.takeLinkAsync(guest, address) : null;
+    return isLinkPressed ? this.takeLinkAsync(guest, address) : null;
   }
 
   private answerInOrder(guest: IWebViewContents | null, link: Promise<boolean> | null, answer: (isFromLink: boolean) => void): void {
@@ -1077,9 +1080,14 @@ export class OpenWebView {
     });
   }
 
-  private static async takeLinkAsync(guest: IWebViewContents, address: string): Promise<boolean> {
+  private async takeLinkAsync(guest: IWebViewContents, address: string): Promise<boolean> {
+    const relays = this.relays;
     const taken = await guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.formatTakeLinkScript(address) }]).catch(() => false);
-    return taken === true;
+    return taken === true && this.relays === relays;
+  }
+
+  private static expectKeys(guest: IWebViewContents): void {
+    void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.expectKeysScript }]).catch(() => undefined);
   }
 
   private watchLinks(guest: IWebViewContents): void {
@@ -1092,11 +1100,13 @@ export class OpenWebView {
     return isFromPress;
   }
 
-  private settleInput(press: symbol | null, isUncounted: boolean): void {
+  private settleInput(guest: IWebViewContents, press: symbol | null, isUncounted: boolean): void {
     this.relayedInputs -= 1;
     this.relayedPresses = this.relayedPresses.filter(t => t !== press);
     if (isUncounted)
       this.uncountedInputs -= 1;
+    if (!guest.isDestroyed())
+      void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.forgetLinkScript }]).catch(() => undefined);
   }
 
   private async holdFocusAsync(guest: IWebViewContents): Promise<void> {
@@ -1311,6 +1321,8 @@ export class OpenWebView {
   private send(guest: IWebViewContents, input: IWebViewInput, isRelayed: boolean): void {
     const events = WebViewKeyInput.fromInput(input, this.platform);
     if (isRelayed) {
+      this.relays += 1;
+      OpenWebView.expectKeys(guest);
       this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
       this.relayCopies += events.filter(t => Resources.personInputTypes.includes(t.type)).length;
     }
@@ -1352,6 +1364,7 @@ export class OpenWebView {
     const events = WebViewKeyInput.read(params);
     if (events.length === 0)
       throw new Error(Resources.webViewKeyUnreadable);
+    OpenWebView.expectKeys(guest);
     for (const event of events)
       guest.sendInputEvent(event);
     return {};
