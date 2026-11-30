@@ -39,8 +39,9 @@ export class UiWorkflows {
 
   public async runAsync(commandArguments: readonly string[]): Promise<number> {
     const requiresCurrent = commandArguments.includes(UiWorkflowsResources.requireCurrent);
-    const playwrightArguments = commandArguments.filter(t => t !== UiWorkflowsResources.requireCurrent);
-    const listing = await this.listAsync(playwrightArguments);
+    const isBuildOnly = commandArguments.includes(UiWorkflowsResources.buildOnly);
+    const playwrightArguments = commandArguments.filter(t => t !== UiWorkflowsResources.requireCurrent && t !== UiWorkflowsResources.buildOnly);
+    const listing = isBuildOnly ? null : await this.listAsync(playwrightArguments);
     const builds = UiWorkflowBuild.choose(UiWorkflowsResources.builds, listing, t => existsSync(path.join(this.root, ...t.output)));
     const inputs = await this.hashInputsAsync(builds);
     const recordFile = path.join(this.root, ...UiWorkflowsResources.recordSegments);
@@ -60,6 +61,8 @@ export class UiWorkflows {
       await (await this.hashOutputsAsync(builds, inputs)).writeAsync(recordFile);
     }
     await this.binary.prepareAsync(this.output);
+    if (isBuildOnly)
+      return Resources.successExitCode;
 
     const typeScript = await this.runner.runAsync(process.execPath, [path.join(this.root, ...UiWorkflowsResources.typeScriptCli), UiWorkflowsResources.projectOption, UiWorkflowsResources.endToEndProject], this.root);
     if (typeScript !== Resources.successExitCode)

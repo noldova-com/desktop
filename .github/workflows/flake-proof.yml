@@ -28,7 +28,7 @@ on:
         type: string
         default: *default-script
       prepare:
-        description: The npm scripts each job runs once after the build and before the runs, separated by spaces
+        description: The npm scripts each job runs once after the build and before the runs, separated by spaces; test:ui:ci adds test:ui:build first
         type: string
         default: ''
       display:
@@ -94,7 +94,7 @@ jobs:
       ref: ${{ inputs.ref }}
       filter: ${{ inputs.filter }}
       script: ${{ inputs.script }}
-      prepare: ${{ inputs.prepare }}
+      prepare: ${{ inputs.script == 'test:ui:ci' && format('test:ui:build {0}', inputs.prepare) || inputs.prepare }}
       display: ${{ inputs.display }}
       runs: ${{ inputs.runs }}
       jobs: ${{ inputs.jobs }}
