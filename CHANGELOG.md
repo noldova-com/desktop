@@ -6,8 +6,9 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.21
 
-Modules and apps must act on one point:
+Modules and apps must act on two points:
 - `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.47 or later, below 0.1.0.
+- A class of an app's own that implements `IMainProcessEnvironment`, such as a test fake, adds `resourcesFolder`, or it no longer compiles; code that only receives one needs nothing.
 
 Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
