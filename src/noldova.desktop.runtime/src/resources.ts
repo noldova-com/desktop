@@ -176,6 +176,47 @@ export class Resources {
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
+  public static readonly errorTextField: "errstr" = "errstr";
+  public static readonly memoryDatabaseLocation: string = ":memory:";
+  public static readonly sqlitePrimaryCodeModulus: number = 256;
+  public static readonly ioErrorCode: number = 10;
+  public static readonly ioErrorNames: readonly string[] = [
+    "SQLITE_IOERR",
+    "SQLITE_IOERR_READ",
+    "SQLITE_IOERR_SHORT_READ",
+    "SQLITE_IOERR_WRITE",
+    "SQLITE_IOERR_FSYNC",
+    "SQLITE_IOERR_DIR_FSYNC",
+    "SQLITE_IOERR_TRUNCATE",
+    "SQLITE_IOERR_FSTAT",
+    "SQLITE_IOERR_UNLOCK",
+    "SQLITE_IOERR_RDLOCK",
+    "SQLITE_IOERR_DELETE",
+    "SQLITE_IOERR_BLOCKED",
+    "SQLITE_IOERR_NOMEM",
+    "SQLITE_IOERR_ACCESS",
+    "SQLITE_IOERR_CHECKRESERVEDLOCK",
+    "SQLITE_IOERR_LOCK",
+    "SQLITE_IOERR_CLOSE",
+    "SQLITE_IOERR_DIR_CLOSE",
+    "SQLITE_IOERR_SHMOPEN",
+    "SQLITE_IOERR_SHMSIZE",
+    "SQLITE_IOERR_SHMLOCK",
+    "SQLITE_IOERR_SHMMAP",
+    "SQLITE_IOERR_SEEK",
+    "SQLITE_IOERR_DELETE_NOENT",
+    "SQLITE_IOERR_MMAP",
+    "SQLITE_IOERR_GETTEMPPATH",
+    "SQLITE_IOERR_CONVPATH",
+    "SQLITE_IOERR_VNODE",
+    "SQLITE_IOERR_AUTH",
+    "SQLITE_IOERR_BEGIN_ATOMIC",
+    "SQLITE_IOERR_COMMIT_ATOMIC",
+    "SQLITE_IOERR_ROLLBACK_ATOMIC",
+    "SQLITE_IOERR_DATA",
+    "SQLITE_IOERR_CORRUPTFS",
+    "SQLITE_IOERR_IN_PAGE"
+  ];
   public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly stagedKeptErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY", "ERR_FS_EISDIR"];
   public static readonly replaceAttempts: number = 40;
@@ -1382,6 +1423,11 @@ export class Resources {
 
   public static formatPreShellData(root: string, entries: readonly string[]): string {
     return `The data directory ${root} holds data from a release before the shell: ${entries.join(", ")}.`;
+  }
+
+  public static formatDatabaseIoFailed(file: string, text: string, code: number): string {
+    const name = Resources.ioErrorNames.at(Math.floor(code / Resources.sqlitePrimaryCodeModulus));
+    return `The database ${file} failed: ${text} (SQLite code ${code}${Object.isUndefined(name) ? String.empty : `, ${name}`}).`;
   }
 
   public static formatMigrationFailed(database: string, id: string): string {

@@ -40,6 +40,7 @@ export { ConnectionClosedException } from "../exceptions/connection-closed.excep
 export { ConnectionException } from "../exceptions/connection.exception.js";
 export { ConnectionRefusedException } from "../exceptions/connection-refused.exception.js";
 export { DataDirectoryOwnedException } from "../exceptions/data-directory-owned.exception.js";
+export { DatabaseIoException } from "../exceptions/database-io.exception.js";
 export { DeclarationFieldInvalidException } from "../exceptions/declaration-field-invalid.exception.js";
 export { DeclarationNotObjectException } from "../exceptions/declaration-not-object.exception.js";
 export { DeclarationsFormatException } from "../exceptions/declarations-format.exception.js";
