@@ -115,7 +115,7 @@ export class PermissionRequestChecker {
       const kind = PermissionRequestChecker.tryRead(() => item.readOneOf(Resources.permissionDetailKindField, Resources.permissionDetailKinds));
       const value = PermissionRequestChecker.tryRead(() => item.readString(Resources.permissionDetailValueField));
       const isBare = PermissionRequestChecker.readFlag(item, Resources.permissionDetailIsBareField);
-      if (Object.isUndefined(label) || String.isNullOrWhitespace(label) || Object.isUndefined(kind) || Object.isUndefined(value) || Object.isNull(isBare))
+      if (Object.isUndefined(label) || String.isNullOrWhitespace(label) || Resources.permissionLineControlPattern.test(label) || Object.isUndefined(kind) || Object.isUndefined(value) || Object.isNull(isBare))
         return undefined;
       details.push(Object.isUndefined(isBare) ? { label, kind, value } : { label, kind, value, isBare });
     }

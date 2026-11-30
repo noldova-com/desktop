@@ -112,22 +112,25 @@ export class PermissionRequestCheckerTests {
   }
 
   @TestMethod
-  public refusesControlAndBidirectionalControlCharactersInATitleOrLabel(): void {
+  public refusesControlAndBidirectionalControlCharactersInATitleALabelOrADetailLabel(): void {
     const title = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
     const labels = "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
-    const controls = ["\u0000", "\u0008", "\t", "\u001B", "\u007F", "\u0085", "\u202A", "\u202E", "\u2066", "\u2069"];
+    const details = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    const controls = ["\u0000", "\u0008", "\t", "\u001B", "\u007F", "\u0085", "\u2028", "\u2029", "\u061C", "\u200E", "\u200F", "\u202A", "\u202E", "\u2066", "\u2069"];
     const request = PermissionRequestCheckerTests.REQUEST;
 
     Assert.areEqual(controls.map(() => title).join("|"), controls.map(t => PermissionRequestCheckerTests.check({ ...request, title: `Delete the note ${t}Plans` })).join("|"));
     Assert.areEqual(controls.map(() => labels).join("|"),
       controls.map(t => PermissionRequestCheckerTests.check({ ...request, labels: { [PermissionOption.AllowAlways]: `Allow ${t}this note` } })).join("|"));
-    Assert.isNull(PermissionRequestCheckerTests.check({ ...request, title: "Supprimer la note \u00ABPlans\u00BB \u05E9\u05DC\u05D5\u05DD", labels: { [PermissionOption.AllowAlways]: "Allow \u200Dthis note" } }));
+    Assert.areEqual(controls.map(() => details).join("|"),
+      controls.map(t => PermissionRequestCheckerTests.check({ ...request, details: [{ label: `Note ${t}name`, kind: PermissionDetailKind.Text, value: "Plans" }] })).join("|"));
+    Assert.isNull(PermissionRequestCheckerTests.check({ ...request, title: "Supprimer la note \u00ABPlans\u00BB \u05E9\u05DC\u05D5\u05DD", labels: { [PermissionOption.AllowAlways]: "Allow \u200Dthis note" }, details: [{ label: "Note \u05E9\u05DD", kind: PermissionDetailKind.Text, value: "Plans \u200F" }] }));
   }
 
   @TestMethod
   public refusesTooManyDetailsOrADetailWithABlankLabel(): void {
     const detail: IPermissionDetail = { label: "Note", kind: PermissionDetailKind.Text, value: "Plans" };
-    const expected = "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    const expected = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
 
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: Array.from({ length: 65 }, () => detail) }));
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [{ ...detail, label: " " }] }));
@@ -139,7 +142,7 @@ export class PermissionRequestCheckerTests {
   public countsADetailsIsBareInTheDetailsSizeLimit(): void {
     const empty: IPermissionDetail = { label: "Note", kind: PermissionDetailKind.Text, value: "" };
     const detail: IPermissionDetail = { ...empty, value: "v".repeat(80 * 1_024 - JSON.stringify([empty]).length) };
-    const expected = "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    const expected = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
 
     Assert.isNull(PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [detail] }));
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [{ ...detail, isBare: false }] }));
@@ -172,7 +175,7 @@ export class PermissionRequestCheckerTests {
   @TestMethod
   public refusesADetailWhoseIsBareIsNotTrueOrFalse(): void {
     const detail: IPermissionDetail = { label: "Message", kind: PermissionDetailKind.AgentText, value: "Fix the tray icon" };
-    const expected = "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    const expected = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
 
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [{ ...detail, isBare: "yes" }] }));
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [{ ...detail, isBare: null }] }));
@@ -181,7 +184,7 @@ export class PermissionRequestCheckerTests {
 
   @TestMethod
   public refusesARequestOrDetailThatIsNotAnObjectOrHasNoFields(): void {
-    const expected = "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    const expected = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
 
     Assert.areEqual("The action must be notes, a dot and a camelCase name.", PermissionRequestCheckerTests.check({}));
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, details: [{}] }));

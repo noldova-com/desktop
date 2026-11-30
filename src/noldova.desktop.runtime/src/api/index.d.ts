@@ -15060,7 +15060,7 @@ export declare enum PermissionDetailKind {
  */
 export interface IPermissionDetail {
   /**
-   * The item's label, not blank.
+   * The item's label, not blank, one line with no control or bidirectional control characters.
    */
   readonly label: string;
 

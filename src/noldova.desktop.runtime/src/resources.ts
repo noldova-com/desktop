@@ -313,7 +313,7 @@ export class Resources {
   public static readonly lineBreakPattern: RegExp = /\r?\n/;
   public static readonly logLineBreakPattern: RegExp = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u;
   public static readonly logControlPattern: RegExp = /[^\P{Cc}\t]/gu;
-  public static readonly permissionLineControlPattern: RegExp = /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
+  public static readonly permissionLineControlPattern: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
   public static readonly windowsPlatform: string = "win32";
   public static readonly systemRootVariable: string = "SystemRoot";
   public static readonly systemFolderName: string = "System32";
@@ -1296,7 +1296,7 @@ export class Resources {
   public static readonly permissionSubjectInvalid: string = "The subject, when there is one, must be a string of at most 1,024 characters.";
   public static readonly permissionTitleInvalid: string = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
   public static readonly permissionDetailsInvalid: string =
-    "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
   public static readonly permissionFlagsInvalid: string = "isAsking and isRememberedOnly, when present, must be true or false.";
   public static readonly permissionOptionsInvalid: string = "The options must be a list of distinct options from AllowOnce, AllowAlways, Deny, DenyAlways and TakeOver, and not empty.";
   public static readonly permissionAlwaysAtHighRisk: string = "A High-risk request that gives labels or offers TakeOver may offer neither AllowAlways nor DenyAlways.";
