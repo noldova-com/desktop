@@ -21,6 +21,7 @@ export interface IMainProcessEnvironment {
   readonly execPath: string;
   readonly homeFolder: string;
   readonly temporaryFolder: string;
+  readonly resourcesFolder: string;
   readonly workingDirectory: string;
   readonly isDefaultApp: boolean;
   readonly errorOutput: Writable;

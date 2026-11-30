@@ -54,6 +54,7 @@
     "start": "node src/noldova.desktop.build/src/services/build-command-line.ts start",
     "test": "node scripts/test.ts",
     "test:ui": "node scripts/ui-workflows.ts",
+    "test:ui:build": "node scripts/ui-workflows.ts --build-only",
     "test:ui:ci": "node scripts/ui-workflows-ci.ts"
   },
   "dependencies": {

@@ -24,12 +24,20 @@ export class FileErrors {
   }
 
   public static isUnsized(error: unknown): boolean {
+    return FileErrors.hasCode(error, Resources.unsizedFileCodes) && FileErrors.callOf(error) === Resources.fileStatusCall;
+  }
+
+  public static codeOf(error: unknown): string {
+    const code: unknown = error instanceof Error && Resources.errorCodeField in error ? error[Resources.errorCodeField] : undefined;
+    return Object.isString(code) ? code : String.empty;
+  }
+
+  public static callOf(error: unknown): string {
     const call: unknown = error instanceof Error && Resources.errorCallField in error ? error[Resources.errorCallField] : undefined;
-    return FileErrors.hasCode(error, Resources.unsizedFileCodes) && call === Resources.fileStatusCall;
+    return Object.isString(call) ? call : String.empty;
   }
 
   private static hasCode(error: unknown, codes: ReadonlySet<string>): boolean {
-    const code: unknown = error instanceof Error && Resources.errorCodeField in error ? error[Resources.errorCodeField] : undefined;
-    return Object.isString(code) && codes.has(code);
+    return codes.has(FileErrors.codeOf(error));
   }
 }

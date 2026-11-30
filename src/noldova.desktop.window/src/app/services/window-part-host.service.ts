@@ -30,6 +30,7 @@ import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
@@ -237,7 +238,7 @@ export class WindowPartHostService implements IWindowPartHost {
       return;
     this.documentInstances.reopen(name, instance);
     if (this.isActivating)
-      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId)));
+      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId), this.layout.nextRequest()));
     else
       this.opener.open(moduleId, name, instance, heading, isPreview, after, activate);
   }
@@ -757,11 +758,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
-    for (const pending of this.startOpens.splice(0))
-      this.replay(pending, openAtStart);
-    for (const pending of this.pendingOpens.splice(0))
-      this.replay(pending, t => this.openPending(t));
-    this.layout.reopenEarlyDocuments();
+    this.layout.reopenEarlyDocuments([
+      ...this.startOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, openAtStart) })),
+      ...this.pendingOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, u => this.openPending(u)) }))
+    ]);
     for (const [moduleId, name, instance, title, breadcrumb, breadcrumbIcon] of this.pendingUpdates.splice(0))
       this.later(() => this.opener.update(moduleId, name, instance, title, breadcrumb, breadcrumbIcon));
     for (const [moduleId, name, instance, isForgotten] of this.pendingCloses.splice(0))

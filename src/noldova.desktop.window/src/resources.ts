@@ -267,6 +267,8 @@ export class Resources {
   public static readonly checkForUpdatesTitle: string = "Check for updates";
   public static readonly releasesLink: string = "Releases";
   public static readonly licensesTitle: string = "Licenses";
+  public static readonly openLicensesLink: string = "Show license files";
+  public static readonly licensesNotOpened: string = "The license files didn't open. They come with an installed app, not a development build.";
   public static readonly checkForUpdatesGlyph: IconName = "update";
   public static readonly restartToUpdateCommand: string = "desktop.restartToUpdate";
   public static readonly restartToUpdateTitle: string = "Restart to update";

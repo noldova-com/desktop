@@ -169,6 +169,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.openLogFolder();
   }
 
+  public openLicensesAsync(): Promise<boolean> {
+    return this.bridge.openLicenses();
+  }
+
   public copyDetailsAsync(text: string): Promise<boolean> {
     return this.bridge.copyDetails(text);
   }
@@ -552,6 +556,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyImage))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openLogFolder))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openLicenses))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyDetails))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openLink))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.showInFolder))) &&

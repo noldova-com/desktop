@@ -32,6 +32,7 @@ export interface IPreloadChannels {
   readonly openFile: string;
   readonly openLink: string;
   readonly openLogFolder: string;
+  readonly openLicenses: string;
   readonly page: string;
   readonly quitAnswer: string;
   readonly quitQuestion: string;

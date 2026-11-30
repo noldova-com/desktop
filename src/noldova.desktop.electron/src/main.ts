@@ -143,6 +143,7 @@ else
       execPath: process.execPath,
       homeFolder: homedir(),
       temporaryFolder: tmpdir(),
+      resourcesFolder: process.resourcesPath,
       workingDirectory: process.cwd(),
       isDefaultApp: process.defaultApp === true,
       errorOutput: process.stderr,

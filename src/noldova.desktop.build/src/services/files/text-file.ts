@@ -7,6 +7,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
@@ -15,14 +16,14 @@ import { ByteFile } from "./byte-file.ts";
 import { FileErrors } from "./file-errors.ts";
 
 export class TextFile {
-  public static async readAsync(file: string, read: typeof readFile = readFile): Promise<string> {
+  public static async readAsync(file: string, read: typeof readFile = readFile, log: Writable = process.stderr): Promise<string> {
     try {
       return await read(file, Resources.textEncoding);
     }
     catch (error) {
       if (!FileErrors.isUnsized(error))
         throw error;
-      return (await ByteFile.readThroughHandleAsync(file)).toString(Resources.textEncoding);
+      return (await ByteFile.rereadAsync(file, error, log)).toString(Resources.textEncoding);
     }
   }
 }

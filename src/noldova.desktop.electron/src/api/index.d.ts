@@ -1763,6 +1763,11 @@ export interface IMainProcessEnvironment {
   readonly temporaryFolder: string;
 
   /**
+   * The program's resources folder, which a packaged app's bundled licences are in.
+   */
+  readonly resourcesFolder: string;
+
+  /**
    * The working directory the main process started in, against which relative path arguments resolve.
    */
   readonly workingDirectory: string;

@@ -53,7 +53,15 @@ LICENSE file in the root directory of this source tree.
   <nol-progress class="nol-about-progress" [label]="progressLabel()" [value]="share()" />
 }
 </div>
+<h3 class="nol-about-licenses-title">{{ resources.licensesTitle }}</h3>
 @if (about.licenses; as licenses) {
-  <h3 class="nol-about-licenses-title">{{ resources.licensesTitle }}</h3>
   <p class="nol-about-licenses">{{ licenses }}</p>
 }
+<p class="nol-about-notices">
+  <button type="button" class="nol-about-link nol-about-open-licenses" (click)="openLicenses()">{{ resources.openLicensesLink }}</button>
+  <span class="nol-about-notice" role="status">
+    @if (isLicensesFailed()) {
+      {{ resources.licensesNotOpened }}
+    }
+  </span>
+</p>

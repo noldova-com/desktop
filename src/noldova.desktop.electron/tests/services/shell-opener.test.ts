@@ -551,6 +551,35 @@ export class ShellOpenerTests {
     }
   }
 
+  @TestMethod
+  public async opensTheBundledLicensesInTheResourcesFolderForItsOwnWindowOnly(): Promise<void> {
+    const electron = new FakeElectron();
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.resourcesFolder = "/opt/sample/resources";
+    await MainProcessStartFixture.startAsync(electron, environment);
+    await MainProcessStartFixture.openAsync(electron);
+
+    const refused = await electron.ipcMain.invoke("desktop:openLicenses", { sender: { id: 1 }, senderFrame: null });
+    const isOpened = await electron.ipcMain.invoke("desktop:openLicenses", MainProcessStartFixture.trustedEvent("linux"));
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([refused, isOpened]));
+    Assert.areEqual(JSON.stringify([join("/opt/sample/resources", "licenses")]), JSON.stringify(electron.shell.opened));
+  }
+
+  @TestMethod
+  public async reportsLicensesItCannotOpen(): Promise<void> {
+    const electron = new FakeElectron();
+    const environment = new FakeMainProcessEnvironment("linux");
+    electron.shell.failure = "The folder does not exist.";
+    await MainProcessStartFixture.startAsync(electron, environment);
+    await MainProcessStartFixture.openAsync(electron);
+
+    const isOpened = await electron.ipcMain.invoke("desktop:openLicenses", MainProcessStartFixture.trustedEvent("linux"));
+
+    Assert.areEqual(false, isOpened);
+    Assert.areEqual(JSON.stringify(["The licenses could not be opened: The folder does not exist."]), JSON.stringify(MainProcessStartFixture.readErrors(environment, "The licenses")));
+  }
+
   private static startWithPathsAsync(platform: string, paths: LinkedPathsFixture): Promise<FakeElectron> {
     const environment = new FakeMainProcessEnvironment(platform);
     environment.files = { lstat: t => paths.lstat(t), readlink: t => paths.readlink(t), realpath: t => paths.realpath(t), rename: environment.files.rename, readdir: environment.files.readdir };

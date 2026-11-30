@@ -9,6 +9,7 @@
 import type { PathLike } from "node:fs";
 import { type FileHandle, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -23,7 +24,10 @@ export class ByteFileTests {
   @TestMethod
   public async readsAFilesBytes(): Promise<void> {
     await ByteFileTests.withFileAsync(ByteFileTests.BYTES, async file => {
-      Assert.isTrue(ByteFileTests.BYTES.equals(await ByteFile.readAsync(file)));
+      const written: string[] = [];
+
+      Assert.isTrue(ByteFileTests.BYTES.equals(await ByteFile.readAsync(file, undefined, ByteFileTests.createLog(written))));
+      Assert.areEqual(0, written.length);
     });
   }
 
@@ -32,10 +36,14 @@ export class ByteFileTests {
     await ByteFileTests.withFileAsync(ByteFileTests.BYTES, async file => {
       const asked: string[] = [];
 
-      const bytes = await ByteFile.readAsync(file, ByteFileTests.fail("EINVAL", "fstat", file, asked));
+      const written: string[] = [];
+
+      const bytes = await ByteFile.readAsync(file, ByteFileTests.fail("EINVAL", "fstat", file, asked), ByteFileTests.createLog(written));
 
       Assert.isTrue(ByteFileTests.BYTES.equals(bytes));
       Assert.areEqual(file, asked.join());
+      Assert.areEqual(`Reading ${file}: fstat answered EINVAL, so the file was read again through its open handle.
+`, written.join(String.empty));
     });
   }
 
@@ -52,9 +60,12 @@ export class ByteFileTests {
   @TestData("ENOENT", "open")
   public async passesOnAnyOtherFailure(code: string, call: string): Promise<void> {
     await ByteFileTests.withFileAsync(ByteFileTests.BYTES, async file => {
-      const error = await Assert.throwsAsync(() => ByteFile.readAsync(file, ByteFileTests.fail(code, call, file, [])), Error);
+      const written: string[] = [];
+
+      const error = await Assert.throwsAsync(() => ByteFile.readAsync(file, ByteFileTests.fail(code, call, file, []), ByteFileTests.createLog(written)), Error);
 
       Assert.areEqual(`${code}: ${call} '${file}'`, error.message);
+      Assert.areEqual(0, written.length);
     });
   }
 
@@ -66,6 +77,15 @@ export class ByteFileTests {
       const error = await Assert.throwsAsync(() => ByteFile.readAsync(missing, ByteFileTests.fail("EINVAL", "fstat", missing, [])), Error);
 
       Assert.isTrue(error.message.startsWith("ENOENT: no such file or directory, open '"), error.message);
+    });
+  }
+
+  private static createLog(written: string[]): Writable {
+    return new Writable({
+      write: (chunk: Buffer, _: BufferEncoding, done: () => void): void => {
+        written.push(String(chunk));
+        done();
+      }
     });
   }
 

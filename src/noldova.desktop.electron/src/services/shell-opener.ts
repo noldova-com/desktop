@@ -22,13 +22,15 @@ export class ShellOpener {
   private readonly platform: string;
   private readonly files: IShownPathFiles;
   private readonly logsFolder: string;
+  private readonly licensesFolder: string;
   private readonly log: (text: string) => void;
 
-  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, log: (text: string) => void) {
+  public constructor(shell: IShellHost, platform: string, files: IShownPathFiles, logsFolder: string, licensesFolder: string, log: (text: string) => void) {
     this.shell = shell;
     this.platform = platform;
     this.files = files;
     this.logsFolder = logsFolder;
+    this.licensesFolder = licensesFolder;
     this.log = log;
   }
 
@@ -43,6 +45,13 @@ export class ShellOpener {
     const failure = await this.shell.openPath(this.logsFolder);
     if (failure.length > 0)
       this.log(Resources.formatLogFolderNotOpened(failure));
+    return failure.length === 0;
+  }
+
+  public async openLicensesAsync(): Promise<boolean> {
+    const failure = await this.shell.openPath(this.licensesFolder);
+    if (failure.length > 0)
+      this.log(Resources.formatLicensesNotOpened(failure));
     return failure.length === 0;
   }
 
