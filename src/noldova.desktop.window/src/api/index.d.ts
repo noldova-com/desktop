@@ -1715,6 +1715,12 @@ export interface IWindowPart {
  * still refusing a lifetime a live context refuses, and a withdraw ends every
  * file grant the part holds, including those a request still pending
  * answers.
+ *
+ * A part may call the context from an Angular `effect` or `computed`: each
+ * call reads the window's own state untracked, so the caller never comes to
+ * depend on it and the call's own changes never run the effect again. The
+ * signals the context hands out, such as `agentControl`, `keyOf` and
+ * `viewDockOf`, stay tracked when the part reads them.
  */
 export interface IWindowPartContext {
   /**

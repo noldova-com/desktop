@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ElementRef, ErrorHandler, type Injector, type Type, afterNextRender, inject } from "@angular/core";
+import { Component, ElementRef, EnvironmentInjector, ErrorHandler, type Injector, type Type, afterNextRender, effect, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -1307,6 +1307,46 @@ describe("WindowPartHostService", () => {
 
     expect(layout.registry().views.map(t => t.name)).toEqual(["tasks.list", "git.branches"]);
     expect(layout.layout().dock(DockSide.Right).root?.groups.map(t => [t.tabs.map(u => u.name), t.active?.name])).toEqual([[["tasks.list", "git.branches"], "tasks.list"]]);
+  });
+
+  it.each<[string, (context: IWindowPartContext) => unknown]>([
+    ["updateDocument with a title and a breadcrumb", t => t.updateDocument("notes.note", "1", { title: "Plan", breadcrumb: ["Notes"] })],
+    ["updateDocument with a look", t => t.updateDocument("notes.note", "1", { imageGlyph: "share", status: { glyph: "error", description: "Gone" }, marker: { glyph: "lock", label: "Locked" } })],
+    ["openDocument", t => t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "share" })],
+    ["openDocument in the background", t => t.openDocument("notes.note", "3", "Note 3", { activate: false })],
+    ["keepDocument", t => t.keepDocument("notes.note", "1")],
+    ["closeDocument", t => t.closeDocument("notes.note", "1")],
+    ["forgetDocument", t => t.forgetDocument("notes.note", "1")],
+    ["markWorking", t => t.markWorking("notes.note", "1")],
+    ["markWaiting", t => t.markWaiting("notes.note", "1")],
+    ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(2, "2 new"))],
+    ["showView", t => t.showView("notes.list")],
+    ["hideViewDock", t => t.hideViewDock("notes.list")],
+    ["growViewDock", t => t.growViewDock("notes.list", 20)],
+    ["recordPlace", t => t.recordPlace("notes.list", "inbox")],
+    ["listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note")],
+    ["readSetting", t => t.readSetting("notes.size")],
+    ["onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)],
+    ["onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)]
+  ])("lets a part call %s from an effect without the effect depending on the window's state, so it runs once", async (_, call) => {
+    const { host } = start([source("notes", notesPart(log))], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const context = host.findContribution(new ViewTab("notes.list"))?.context;
+    if (Object.isNullOrUndefined(context))
+      throw new Error("The notes part has no context.");
+    let runs = 0;
+
+    const watch = effect(() => {
+      runs += 1;
+      call(context);
+    }, { injector: TestBed.inject(EnvironmentInjector) });
+    for (let tick = 0; tick < 3; tick++) {
+      TestBed.tick();
+      await Promise.resolve();
+    }
+    watch.destroy();
+
+    expect([runs, errors]).toEqual([1, []]);
   });
 
   it("marks a part's renamable views and documents in the registry, and tells it each title a person keeps", async () => {

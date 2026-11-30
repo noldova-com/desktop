@@ -9,6 +9,8 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 - Each part is a package of its own, and parts that exchange messages keep their models in the module's protocol package.
 - Everything that belongs to a module lives in its folder: its parts and their tests, styles, assets, migrations and its document.
 - A module's document, its `README.md`, holds these sections, leaving out those that don't apply: purpose; parts and dependencies; published API; contributions; data, meaning its database, its files and what it keeps per device; behaviour; and open points.
+- A window part may call its context from an Angular `effect` or `computed`: each context call, and each call back through what it returns, such as a top bar action's `update` or a notification's `dismiss`, reads the window's own state untracked, so the caller never comes to depend on it and the call's own changes never run the effect again.
+  Signals the context hands out, such as `agentControl`, `keyOf` and `viewDockOf`, stay tracked when the part reads them.
 
 ### Testing a module
 
