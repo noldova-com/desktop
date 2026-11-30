@@ -366,6 +366,13 @@ export class MainProcessFixture {
     return (await DiscoveryReader.readAsync(new DataDirectory(this.dataDirectory)))?.processId;
   }
 
+  public readFirstViewFrameAddressAsync(): Promise<string | null> {
+    return this.application.evaluate(({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first?.mainFrame.frames[0]?.url ?? null;
+    });
+  }
+
   public breakRuntimeConnectionAsync(): Promise<void> {
     this.acceptRuntimeEnds();
     return this.reachRuntimeConnectionAsync("break its connection to the runtime", null);
