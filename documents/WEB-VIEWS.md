@@ -141,6 +141,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.
+  The main process answers that request only once it has accepted the connection, so a request the runtime sends while the main process still attaches is answered on the new connection.
+  A request with no answer after 30 seconds fails as `TimedOut`, the runtime's log names the module, and it isn't asked again until another main process connects.
 - While no main process is connected, every call fails as `Unavailable`; when its connection ends, the calls in flight fail so, and each listed view closes with a `Closed` event.
 
 ### Events

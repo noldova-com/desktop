@@ -338,6 +338,7 @@ export class Resources {
   public static readonly macUserQualifier: string = "user:";
   public static readonly macDenyKind: string = "deny";
   public static readonly commandTimeoutMilliseconds: number = 30_000;
+  public static readonly webViewListTimeoutMilliseconds: number = 30_000;
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
