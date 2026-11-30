@@ -215,7 +215,7 @@ export class ModuleSettingsTests {
   @TestMethod
   @TestData("{\"kind\":\"List\",\"maxLength\":20}", "[]")
   @TestData("{\"kind\":\"List\",\"maxLength\":20,\"checked\":true}", "[\"*.log\",\"*.log\"]")
-  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":[\";\",\"\n\"]}", "[\"dist\"]")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":[\";\",\"\\n\"]}", "[\"dist\"]")
   @TestData("{\"kind\":\"List\",\"maxLength\":20,\"checked\":true,\"split\":[\";\"]}", "[\"a b\",\"c\"]")
   public acceptsAListWithItsOptionalFields(type: string, defaultValue: string): Promise<void> {
     return ModuleSettingsTests.assertOutputAsync(type, defaultValue, ModuleSettingsTests.NO_PRODUCT);
@@ -235,8 +235,7 @@ export class ModuleSettingsTests {
   @TestData("{\"kind\":\"List\",\"maxLength\":3}", "[\" \"]", "a default its type accepts.")
   @TestData("{\"kind\":\"List\",\"maxLength\":3}", "\"a\"", "a default its type accepts.")
   public refusesAListThatMakesNoList(type: string, defaultValue: string, problem: string): Promise<void> {
-    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}
-`);
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}\n`);
   }
 
   @TestMethod
@@ -247,8 +246,7 @@ export class ModuleSettingsTests {
       ModuleSettingsTests.define({ name: "notes.font", type: { kind: "Text", maxLength: 20 }, default: "Serif" }),
       ModuleSettingsTests.define({ name: "notes.shown", type: { kind: "Modules" }, default: ["notes", "tasks"] }),
       ModuleSettingsTests.define({ name: "notes.reset", type: { kind: "Action", command: "notes.clear", label: "Clear" }, default: null }),
-      ModuleSettingsTests.define({ name: "notes.ignored", type: { kind: "List", maxLength: 80, checked: true, split: [";", "
-"] }, default: ["*.tmp"] }),
+      ModuleSettingsTests.define({ name: "notes.ignored", type: { kind: "List", maxLength: 80, checked: true, split: [";", "\n"] }, default: ["*.tmp"] }),
       ModuleSettingsTests.define({
         name: "notes.sort", type: { kind: "Choice", options: [{ value: "date", title: "Date" }, { value: "title", title: "Title" }] }, default: "date", scopes: ["notes.folder", "tasks.list"]
       })
