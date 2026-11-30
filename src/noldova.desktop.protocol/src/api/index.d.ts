@@ -5572,9 +5572,7 @@ export declare class SettingType {
    * import type { JsonValue } from "@noldova/context.json";
    * import { SettingType } from "@noldova/desktop.protocol";
    *
-   * export const items: JsonValue = SettingType.list(260, false, [";", "
-"]).fromStored("*.log; dist
-build");
+   * export const items: JsonValue = SettingType.list(260, false, [";", "\n"]).fromStored("*.log; dist\nbuild");
    * ```
    */
   public fromStored(value: JsonValue): JsonValue;

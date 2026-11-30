@@ -17,8 +17,7 @@ export class SettingsServiceListTests {
   private static readonly IGNORED: QualifiedName = QualifiedName.parse("files.ignored");
   private static readonly FOLDERS: QualifiedName = QualifiedName.parse("files.folders");
   private static readonly DEFINITIONS: readonly SettingDefinition[] = [
-    new SettingDefinition(SettingsServiceListTests.IGNORED, "Ignored files", "Lists the patterns to leave out.", SettingType.list(20, false, [";", "
-"]), ["*.log"],
+    new SettingDefinition(SettingsServiceListTests.IGNORED, "Ignored files", "Lists the patterns to leave out.", SettingType.list(20, false, [";", "\n"]), ["*.log"],
       SettingLocality.Shared, [], "Files", "Search"),
     new SettingDefinition(SettingsServiceListTests.FOLDERS, "Folders", "Lists the folders to search.", SettingType.list(20), [], SettingLocality.Shared, [], "Files", "Search")
   ];
@@ -26,7 +25,7 @@ export class SettingsServiceListTests {
   @TestMethod
   public async readsAOneLineTextValueAsTheListsItemsAndKeepsItUntilTheNextWrite(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
-    SettingsServiceListTests.store(settings, SettingsServiceListTests.IGNORED, "\" *.log; dist\nbuild ;\"");
+    SettingsServiceListTests.store(settings, SettingsServiceListTests.IGNORED, "\" *.log; dist\\nbuild ;\"");
     const key = new SettingKey(SettingsServiceListTests.IGNORED);
 
     const read = settings.service.read(key);
@@ -36,7 +35,7 @@ export class SettingsServiceListTests {
 
     Assert.areEqual(JSON.stringify(["*.log", "dist", "build"]), JSON.stringify(read));
     Assert.areEqual(JSON.stringify([["*.log", "dist", "build"], true]), JSON.stringify([entry?.value, entry?.isSet]));
-    Assert.areEqual(JSON.stringify(["\" *.log; dist\nbuild ;\""]), JSON.stringify(kept));
+    Assert.areEqual(JSON.stringify(["\" *.log; dist\\nbuild ;\""]), JSON.stringify(kept));
     Assert.areEqual(JSON.stringify(["[\"*.log\",\"dist\"]"]), JSON.stringify(settings.database.readAll("SELECT value FROM setting_values").map(t => t["value"])));
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
@@ -51,8 +50,7 @@ export class SettingsServiceListTests {
     const ignored = settings.service.read(new SettingKey(SettingsServiceListTests.IGNORED));
 
     Assert.areEqual(JSON.stringify([[], ["*.log"]]), JSON.stringify([folders, ignored]));
-    Assert.areEqual(2, settings.diagnostics.text.split("
-").filter(t => t.includes("no longer fits")).length);
+    Assert.areEqual(2, settings.diagnostics.text.split("\n").filter(t => t.includes("no longer fits")).length);
   }
 
   private static store(settings: SettingsFixture, name: QualifiedName, value: string): void {
