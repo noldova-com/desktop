@@ -17,7 +17,11 @@ import {
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
 import type { IPortBlocker } from "../../interfaces/i-port-blocker.js";
 import type { EventChannel } from "../../models/event-channel.js";
+import { PortWait } from "../../models/port-wait.js";
 import { Registration } from "../../models/registration.js";
+import { WebViewCall } from "../../models/web-view-call.js";
+import { WebViewModule } from "../../models/web-view-module.js";
+import { WebViewTarget } from "../../models/web-view-target.js";
 import { Resources } from "../../resources.js";
 
 export class WebViewCenter implements IPortBlocker {
@@ -26,12 +30,12 @@ export class WebViewCenter implements IPortBlocker {
   private readonly portsChannel: EventChannel | null;
   private readonly listTimeout: number;
   private readonly ports: Set<number> = new Set();
-  private readonly calls: Map<number, { readonly connection: number; readonly wait: PromiseWithResolvers<JsonValue> }> = new Map();
-  private readonly modules: Map<string, { readonly views: Map<string, WebViewInfo>; readonly listeners: Set<(event: WebViewEvent) => void> }> = new Map();
-  private target: { readonly connection: number; readonly channel: EventChannel } | null = null;
+  private readonly calls: Map<number, WebViewCall> = new Map();
+  private readonly modules: Map<string, WebViewModule> = new Map();
+  private target: WebViewTarget | null = null;
   private nextCall: number = 1;
   private portsSerial: number = 0;
-  private portWaits: readonly { readonly serial: number; readonly wait: PromiseWithResolvers<void> }[] = [];
+  private portWaits: readonly PortWait[] = [];
 
   public constructor(diagnostics: Writable, channel: EventChannel | null = null, portsChannel: EventChannel | null = null,
     listTimeout: number = Resources.webViewListTimeoutMilliseconds) {
@@ -42,7 +46,7 @@ export class WebViewCenter implements IPortBlocker {
   }
 
   public attach(moduleId: string): Registration {
-    const entry = { views: new Map<string, WebViewInfo>(), listeners: new Set<(event: WebViewEvent) => void>() };
+    const entry = new WebViewModule();
     this.modules.set(moduleId, entry);
     if (!Object.isNull(this.target))
       this.refresh(moduleId);
@@ -71,7 +75,7 @@ export class WebViewCenter implements IPortBlocker {
     const command = new WebViewCommand(this.nextCall, moduleId, action, view, value);
     this.nextCall += 1;
     const wait = Promise.withResolvers<JsonValue>();
-    this.calls.set(command.call, { connection: target.connection, wait });
+    this.calls.set(command.call, new WebViewCall(target.connection, wait));
     target.channel.publishTo(target.connection, null, command.toJson());
     return wait.promise;
   }
@@ -96,7 +100,7 @@ export class WebViewCenter implements IPortBlocker {
     signal.throwIfAborted();
     if (Object.isNull(this.target) || Object.isNull(this.portsChannel))
       return;
-    const entry = { serial, wait: Promise.withResolvers<void>() };
+    const entry = new PortWait(serial);
     this.portWaits = [...this.portWaits, entry];
     const abort = (): void => {
       this.portWaits = this.portWaits.filter(t => t !== entry);
@@ -134,7 +138,7 @@ export class WebViewCenter implements IPortBlocker {
 
   public check(connection: number | null): void {
     const channel = this.channel;
-    const target = Object.isNull(connection) || Object.isNull(channel) ? null : { connection, channel };
+    const target = Object.isNull(connection) || Object.isNull(channel) ? null : new WebViewTarget(connection, channel);
     if (target?.connection === this.target?.connection)
       return;
     this.drop();
