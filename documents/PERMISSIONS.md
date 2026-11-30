@@ -93,7 +93,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | A request's title | At most 200 characters. |
 | A request's label | One line that isn't blank, at most 40 characters, for an offered `allowAlways` or `takeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
-| A call's requests in all | No limit: each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises is the module's to limit. |
+| A call's requests in all | At most 1,000: a later one is `denied`, the log says why, and the result doesn't list it in its `requests`, so a failure that carries them stays within [TOOLS.md](TOOLS.md#limits)'s 2 MiB. Each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises below that is the module's to limit. |
 
 ## What fails closed
 
