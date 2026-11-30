@@ -8,10 +8,10 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #editor let-edit>
   <div class="nol-setting-list-editor">
-    <input #field nol-text-field type="text" class="nol-setting-list-field" [attr.aria-label]="resources.formatListItemFieldLabel(label())" [attr.maxlength]="maxLength()"
-      [value]="edit.text" [attr.aria-invalid]="edit.message ? true : null" [attr.aria-describedby]="edit.message ? errorId : null" (keydown.enter)="save(edit, field.value)"
-      (keydown.escape)="cancel(edit, $event)" />
-    <button type="button" nol-button class="nol-setting-list-save" (click)="save(edit, field.value)">{{ resources.okLabel }}</button>
+    <input nol-text-field type="text" class="nol-setting-list-field" [attr.aria-label]="resources.formatListItemFieldLabel(label())" [attr.maxlength]="maxLength()"
+      [value]="edit.text" [attr.aria-invalid]="edit.message ? true : null" [attr.aria-describedby]="edit.message ? errorId : null" (input)="type(edit, $event)"
+      (keydown.enter)="save(edit)" (keydown.escape)="cancel(edit, $event)" />
+    <button type="button" nol-button class="nol-setting-list-save" (click)="save(edit)">{{ resources.okLabel }}</button>
     <button type="button" nol-button class="nol-setting-list-cancel" [variant]="secondary" (click)="cancel(edit, $event)">{{ resources.cancelLabel }}</button>
   </div>
   @if (edit.message; as text) {

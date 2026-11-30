@@ -48,7 +48,7 @@ export class SettingListComponent {
   public readonly items = input<readonly string[]>([]);
   public readonly maxLength = input<number | null>(null);
   public readonly check = input<((value: string) => string | null) | null>(null);
-  public readonly changed = output<readonly string[]>();
+  public readonly changed = output<string[]>();
 
   protected itemErrorId(item: number): string {
     return `${this.errorId}${Resources.settingListItemIdSeparator}${item}`;
@@ -70,7 +70,13 @@ export class SettingListComponent {
     this.focusAfterRender(item < items.length ? this.removeSelector(item) : Resources.settingListAddSelector);
   }
 
-  protected save(edit: ListEdit, text: string): void {
+  protected type(edit: ListEdit, event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.editing.set(new ListEdit(edit.index, event.target.value, edit.message));
+  }
+
+  protected save(edit: ListEdit): void {
+    const text = edit.text;
     const item = text.trim();
     if (item.length === 0) {
       this.close(edit);

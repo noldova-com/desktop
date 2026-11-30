@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import type {} from "@vitest/browser-playwright";
 import { page, userEvent } from "vitest/browser";
 
@@ -139,6 +140,18 @@ describe("SettingListComponent", () => {
 
     expect(closed).toEqual([null, true]);
     expect([changes, passed.includes("Escape"), texts(list), list.querySelector(".nol-setting-list-field")]).toEqual([[], false, ["dist"], null]);
+  });
+
+  it("takes typed text only from its own field", async () => {
+    const list = render(["dist"]);
+
+    await page.getByRole("button", { name: "Edit dist" }).click();
+    await settle();
+    fixture.debugElement.query(By.css(".nol-setting-list-field")).triggerEventHandler("input", { target: document.createElement("div") });
+    await page.getByRole("button", { name: "OK" }).click();
+    await settle();
+
+    expect([changes, texts(list)]).toEqual([[["dist"]], ["dist"]]);
   });
 
   it("removes an item and takes focus to the next item's Remove, or to Add item after the last", async () => {
