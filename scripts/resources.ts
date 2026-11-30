@@ -106,7 +106,8 @@ export class Resources {
   public static readonly npmCiReadPattern: RegExp = /^\d+ error (syscall read|network aborted)\r?$/m;
   public static readonly npmCiRequestPattern: RegExp = /^\d+ http fetch /;
   public static readonly npmCiRequestLines: number = 5;
-  public static readonly npmCiRetryPause: number = 5000;
+  public static readonly npmCiRetryPauses: readonly number[] = [5000, 30000, 60000];
+  public static readonly npmCiRetryLimit: number = 600000;
   public static readonly uiWorkflowsCiScript: readonly string[] = ["scripts", "ui-workflows.ts"];
   public static readonly uiWorkflowsCiSessionBus: string = "sh";
   public static readonly uiWorkflowsCiSessionBusArguments: readonly string[] = ["-c", "stop() { { kill \"$bus\"; for tick in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p \"$bus\" | grep -qv '^Z' || break; sleep 0.5; done; kill -KILL \"$bus\"; wait \"$bus\"; } 2>/dev/null; }; folder=$(mktemp -d) || exit 1; mkfifo \"$folder/bus\" || { rm -rf \"$folder\"; exit 1; }; dbus-daemon --session --nofork --print-address=3 3> \"$folder/bus\" & bus=$!; (trap 'kill \"$sleeper\"; exit 0' TERM; sleep \"${NOLDOVA_SESSION_BUS_START_SECONDS:-30}\" & sleeper=$!; wait \"$sleeper\" && kill \"$bus\") < /dev/null > /dev/null 2>&1 & watchdog=$!; if ! read -r DBUS_SESSION_BUS_ADDRESS < \"$folder/bus\"; then echo \"The session bus did not start.\" >&2; { kill \"$watchdog\"; wait \"$watchdog\"; kill \"$bus\"; wait \"$bus\"; } 2>/dev/null; rm -rf \"$folder\"; exit 1; fi; kill \"$watchdog\" 2>/dev/null; wait \"$watchdog\"; export DBUS_SESSION_BUS_ADDRESS; status=0; \"$@\" || status=$?; stop; rm -rf \"$folder\"; exit \"$status\"", "sh"];
@@ -1281,8 +1282,12 @@ export class Resources {
     return `Packages built and installed: ${count}.${Resources.lineEnd}`;
   }
 
-  public static npmCiDropped(requests: readonly string[]): string {
-    return `npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs once more in ${Resources.npmCiRetryPause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  public static npmCiDropped(requests: readonly string[], pause: number): string {
+    return `npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  }
+
+  public static npmCiOutOfTime(): string {
+    return `npm ci stopped on a read that stalled again, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
   }
 
   public static formatScriptTestFileMissing(file: string): string {

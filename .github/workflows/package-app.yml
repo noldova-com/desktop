@@ -226,21 +226,26 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           npm_config_ignore_scripts: 'true'
         run: |
-          for attempt in 1 2; do
+          start=$SECONDS
+          for pause in 5 30 60 last; do
             logs="$(mktemp -d "${RUNNER_TEMP//\\//}/npm-ci-logs-XXXXXX")"
             status=0
             npm_config_logs_dir="$logs" npm ci --no-audit --no-fund || status=$?
             if [ "$status" -eq 0 ]; then
               break
             fi
-            if [ "$attempt" -eq 2 ] \
+            if [ "$pause" = last ] \
               || ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
               || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
               exit "$status"
             fi
-            echo "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs once more in 5 seconds. Its last requests:"
+            if [ $((SECONDS - start + pause)) -gt 600 ]; then
+              echo "npm ci stopped on a read that stalled again, and another run would start more than 10 minutes after the first, so the install fails."
+              exit "$status"
+            fi
+            echo "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
             grep -hsE '^[0-9]+ http fetch ' "$logs"/*.log | tail -n 5 || true
-            sleep 5
+            sleep "$pause"
           done
           for script in preinstall install postinstall prepublish preprepare prepare postprepare; do
             npm run --if-present "$script"
