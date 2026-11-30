@@ -37,6 +37,8 @@ export class DebianHandoff implements IUpdateHandoff {
     this.verifyAsync = verifyAsync;
   }
 
+  public readonly needsAdministrator: boolean = false;
+
   public get refusal(): string | null {
     if (Object.isNull(this.installer))
       return Resources.debianInstallerMissing;

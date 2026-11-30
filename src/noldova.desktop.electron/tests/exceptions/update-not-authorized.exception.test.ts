@@ -1,0 +1,26 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { ExceptionOptions } from "@noldova/context.exceptions";
+import { UpdateHandoffException, UpdateNotAuthorizedException } from "@noldova/desktop.electron";
+
+@TestClass
+export class UpdateNotAuthorizedExceptionTests {
+  @TestMethod
+  public formatsItsMessageAndKeepsItsCause(): void {
+    const cause = new Error("The operation couldn't be completed. (OSStatus error -60006.)");
+    const failure = new UpdateNotAuthorizedException(new ExceptionOptions(cause));
+
+    Assert.areEqual("The update was refused: macOS didn't get an administrator's password.", failure.message);
+    Assert.areEqual(cause, failure.cause);
+    Assert.areEqual("UpdateNotAuthorizedException", failure.name);
+    Assert.isInstanceOf(failure, UpdateHandoffException);
+    Assert.isUndefined(new UpdateNotAuthorizedException().cause);
+  }
+}

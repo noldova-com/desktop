@@ -498,8 +498,14 @@ export class Resources {
   public static readonly updateNotStaged: string = "macOS couldn't prepare the update for installing.";
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
-  public static readonly updateNotStagedForAdministrator: string = "macOS asked for an administrator's password to install the update, and none was given "
-    + "within 2 minutes. This copy was installed for every account on the Mac, so updating it needs an administrator, or the new version's installer package.";
+  public static readonly updateNotAuthorized: string = "The update was refused: macOS didn't get an administrator's password.";
+  public static readonly updateNeedsAdministratorTitle: string = "macOS will ask for an administrator's password";
+  public static readonly continueButton: string = "Continue";
+  public static readonly cancelButton: string = "Cancel";
+  public static readonly osStatusErrorDomain: string = "NSOSStatusErrorDomain";
+  public static readonly errorDomainField: string = "domain";
+  public static readonly errorCodeField: string = "code";
+  public static readonly authorizationRefusals: readonly number[] = [-60006, -60005];
   public static readonly updateFeedRedirected: string = "The update feed redirected to an address with another protocol.";
   public static readonly updateCheckerUnknown: string = "The main process could not identify its own process, so it cannot check for updates.";
   public static readonly restartToUpdateTitle: string = "Restart to update";
@@ -1179,6 +1185,11 @@ export class Resources {
 
   public static get updateRelaunchFailed(): string {
     return `macOS will install the update once ${Resources.applicationName} quits, but ${Resources.applicationName} can't open again by itself.`;
+  }
+
+  public static formatUpdateNeedsAdministratorDetail(version: string): string {
+    return `This copy of ${Resources.applicationName} was installed for every account on this Mac, so only an administrator can replace it. `
+      + `After you continue, macOS asks for an administrator's name and password to install version ${version}.`;
   }
 
   public static get updateRelaunchFailedDetail(): string {

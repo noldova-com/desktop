@@ -16,6 +16,7 @@ import { ShipItNotFoundException } from "../exceptions/ship-it-not-found.excepti
 import { UpdateChangedBeforeHandoffException } from "../exceptions/update-changed-before-handoff.exception.js";
 import { UpdateHandoffException } from "../exceptions/update-handoff.exception.js";
 import { UpdateNoLongerOfferedException } from "../exceptions/update-no-longer-offered.exception.js";
+import { UpdateNotAuthorizedException } from "../exceptions/update-not-authorized.exception.js";
 import { UpdateNotStagedInTimeException } from "../exceptions/update-not-staged-in-time.exception.js";
 import { UpdateNotStagedException } from "../exceptions/update-not-staged.exception.js";
 import type { INativeUpdater } from "../interfaces/i-native-updater.js";
@@ -53,6 +54,10 @@ export class SquirrelHandoff implements IUpdateHandoff {
     this.lateStage = undefined;
   }
 
+  public get needsAdministrator(): boolean {
+    return !Object.isNull(this.findUnwritable());
+  }
+
   public async clearAsync(): Promise<void> {
     await this.shipIt.removeStoppedAsync().catch((error: unknown) => this.log(Resources.formatStoppedShipItNotRemoved(String(error))));
   }
@@ -79,7 +84,9 @@ export class SquirrelHandoff implements IUpdateHandoff {
   }
 
   private stageAsync(): Promise<void> {
-    const needsAdministrator = this.needsAdministrator();
+    const unwritable = this.findUnwritable();
+    if (!Object.isNull(unwritable))
+      this.log(Resources.formatUpdateNeedsAdministrator(unwritable));
     return new Promise((resolve, reject) => {
       const finish = (failure: UpdateHandoffException | null): void => {
         cancel();
@@ -91,15 +98,17 @@ export class SquirrelHandoff implements IUpdateHandoff {
           reject(failure);
       };
       const onStaged = (): void => finish(null);
-      const onFailed = (error: unknown): void => finish(new UpdateNotStagedException(new ExceptionOptions(error)));
-      const cancel = this.schedule(Resources.updateStageLimit, () => {
-        finish(new UpdateNotStagedInTimeException(needsAdministrator));
+      const onFailed = (error: unknown): void => finish(SquirrelHandoff.isRefused(error)
+        ? new UpdateNotAuthorizedException(new ExceptionOptions(error))
+        : new UpdateNotStagedException(new ExceptionOptions(error)));
+      const cancel = Object.isNull(unwritable) ? this.schedule(Resources.updateStageLimit, () => {
+        finish(new UpdateNotStagedInTimeException());
         this.lateStage = () => {
           this.forgetLateStage();
           void this.removeShipItAsync();
         };
         this.native.on(Resources.squirrelStagedEvent, this.lateStage);
-      });
+      }) : () => undefined;
       this.native.on(Resources.squirrelStagedEvent, onStaged);
       this.native.on(Resources.errorEvent, onFailed);
       this.forgetLateStage();
@@ -112,17 +121,21 @@ export class SquirrelHandoff implements IUpdateHandoff {
     });
   }
 
-  private needsAdministrator(): boolean {
+  private static isRefused(error: unknown): boolean {
+    return error instanceof Error && Reflect.get(error, Resources.errorDomainField) === Resources.osStatusErrorDomain
+      && Resources.authorizationRefusals.includes(Number(Reflect.get(error, Resources.errorCodeField)));
+  }
+
+  private findUnwritable(): string | null {
     if (Object.isNull(this.bundle))
-      return false;
+      return null;
     try {
       accessSync(this.bundle, constants.W_OK);
       accessSync(dirname(this.bundle), constants.W_OK);
-      return false;
+      return null;
     }
     catch {
-      this.log(Resources.formatUpdateNeedsAdministrator(this.bundle));
-      return true;
+      return this.bundle;
     }
   }
 
