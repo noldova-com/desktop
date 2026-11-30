@@ -4,6 +4,29 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.22
+
+Modules and apps must act on two points:
+- A class of a module's or app's own that implements one of these interfaces, such as a test fake, adds its new member, or it no longer compiles: `IWindowPartContext` adds `registerCloseCheck`, `IQuitHost` adds `askAllAsync`, and `IWebViewContents` adds `sendMouseEvent`; an `IWebViewEngine` of its own passes the view's name to `watchAttach`'s `claim` as a third argument, and a module that uses `FakeWindowPartContext` needs nothing.
+- A module that puts text it doesn't write, such as an agent's, into a permission request's title, its labels or a detail's label removes control and bidirectional control characters from it first, or the request is refused; a tab counts as one.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part can keep a document tab open through a close check: `context.registerCloseCheck(document, check)` gets asked before a tab of that document closes, and its answer of `false` keeps the tab, so a module can show its own Save / Don't save / Cancel prompt; closing a window, and quitting, ask the window's checks in turn before anything is saved; a document kept open keeps its window, and a quit ends as `QuitAnswer.KeptOpen`, which the command line reports as cancelled, and a check asked again while it runs joins the running ask.
+- A window part's context calls, and the functions they return to withdraw what they registered, run untracked, so a part can call them from an effect without the effect rerunning on the signals they read.
+- An app can open more than one window, each with its own tabs, when its `package.json` sets `desktop.product.manyWindows` to `true`: File › New window, `desktop.newWindow` and its default key `Mod+Shift+N` open one; each window keeps its bounds and layout under its own key, `window-list.json` brings every window back after a restart, and a window closed while others stay open is forgotten through the runtime's new `desktop.forgetWindowState`; an app that says nothing keeps one window, as before.
+- A module can declare a `List` setting, an ordered list of non-blank text items with a default and an optional check of each item; Settings shows its items with Edit and Remove, then Add item, and a `Text` setting a module turns into a `List` keeps the person's value.
+- A permission request's title, labels and details' labels refuse every control character, the line and paragraph separators and Unicode's bidirectional controls.
+- A tool result's 2 MiB limit counts the call's permission requests, and a call makes at most 1,000 of them; a later one is denied.
+- A Mac copy installed from the `.pkg` belongs to the administrator at the screen, so Restart to update asks for no password; a copy that stays root's says before the restart that macOS will ask for one, and waits for it with no time limit.
+- A web view whose new page loses its renderer or fails its first load before the window binds it is closed, with a line in `main.log`, so its navigation no longer waits forever.
+- A moved tab's view claims only the new page of the view it names, so a second tab of the same module no longer stays blank.
+- A press the window catches on a view's own element, the moment its tab shows again, is sent on to the view's page.
+- The runtime's request for a module's open web views waits at most 30 seconds for the main process, then fails as `TimedOut` with a log line naming the module.
+- `documents/WEB-VIEWS.md` states that a page that paints no content takes no click for up to half a second after it loads, the engine's own limit.
+- Test changes with no effect on the packages: the window test servers keep their connections open for the whole run, and the refused-frame test reads the frame's title only once its refused page has committed.
+- Playwright is pinned to 1.65.1.
+
 ## 0.0.21
 
 Modules and apps must act on two points:
