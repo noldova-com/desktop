@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   release:
-    uses: noldova-com/.github/.github/workflows/release-npm.yml@07b348bfe2e9ea54e0753462045bb429686e0800 # v2.56.0
+    uses: noldova-com/.github/.github/workflows/release-npm.yml@1bfe65a51c68165f6df9baea440adbd21b9aeab4 # v2.60.2
     permissions:
       contents: write
       packages: write
@@ -38,7 +38,7 @@ jobs:
 
   dependents:
     needs: release
-    uses: noldova-com/.github/.github/workflows/update-dependents.yml@07b348bfe2e9ea54e0753462045bb429686e0800 # v2.56.0
+    uses: noldova-com/.github/.github/workflows/update-dependents.yml@1bfe65a51c68165f6df9baea440adbd21b9aeab4 # v2.60.2
     permissions:
       contents: read
       packages: read
