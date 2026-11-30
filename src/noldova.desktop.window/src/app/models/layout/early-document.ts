@@ -13,11 +13,13 @@ export class EarlyDocument {
   public readonly isPreview: boolean;
   public readonly after: DocumentTab | null;
   public readonly activates: boolean;
+  public readonly order: number;
 
-  public constructor(tab: DocumentTab, isPreview: boolean, after: DocumentTab | null, activates: boolean) {
+  public constructor(tab: DocumentTab, isPreview: boolean, after: DocumentTab | null, activates: boolean, order: number) {
     this.tab = tab;
     this.isPreview = isPreview;
     this.after = after;
     this.activates = activates;
+    this.order = order;
   }
 }

@@ -17,6 +17,7 @@ import type { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
 import { DockStyle } from "../enums/dock-style.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { DockYield } from "../models/layout/dock-yield.js";
@@ -65,6 +66,7 @@ export class LayoutService {
   private savedTitles: ReadonlyMap<string, string> = new Map();
   private early: EarlyDocument[] | null = [];
   private reopening: readonly EarlyDocument[] = [];
+  private requests: number = 0;
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
@@ -172,7 +174,7 @@ export class LayoutService {
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
-    this.early?.push(new EarlyDocument(tab, isPreview, after, activate));
+    this.early?.push(new EarlyDocument(tab, isPreview, after, activate, this.nextRequest()));
     this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate));
     if (activate)
       this.reveal(tab);
@@ -186,11 +188,16 @@ export class LayoutService {
     this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
   }
 
-  public reopenEarlyDocuments(): void {
+  public nextRequest(): number {
+    return this.requests++;
+  }
+
+  public reopenEarlyDocuments(held: readonly IHeldOpen[]): void {
     this.early = null;
-    for (const early of this.reopening)
-      this.openDocument(early.tab, early.isPreview, early.after, early.activates);
+    const reopening = this.reopening.map((t): IHeldOpen => ({ order: t.order, open: () => this.openDocument(t.tab, t.isPreview, t.after, t.activates) }));
     this.reopening = [];
+    for (const t of [...held, ...reopening].sort((a, b) => a.order - b.order))
+      t.open();
   }
 
   public openInCurrentGroup(tab: Tab): void {
