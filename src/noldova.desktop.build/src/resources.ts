@@ -4445,8 +4445,9 @@ export class Resources {
       "case $user in",
       "  ''|root|loginwindow|_mbsetupuser) exit 0 ;;",
       "esac",
+      "/usr/sbin/dseditgroup -o checkmember -m \"$user\" admin >/dev/null 2>&1 || exit 0",
       "group=$(/usr/bin/id -gn \"$user\") || exit 0",
-      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || exit 0",
+      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || { /usr/sbin/chown -R root:wheel \"$application\"; exit 0; }",
       "/usr/sbin/chown root:admin \"$folder\" && /bin/chmod 775 \"$folder\"",
       "exit 0",
       String.empty

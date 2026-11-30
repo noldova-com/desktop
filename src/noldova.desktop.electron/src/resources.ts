@@ -1110,10 +1110,6 @@ export class Resources {
     return ProductInfo.current.name;
   }
 
-  public static get productWebsite(): string | null {
-    return ProductInfo.current.website;
-  }
-
   public static formatUpdateNotAuthorized(website: string | null): string {
     return Object.isNull(website) ? Resources.updateNotAuthorized : `${Resources.updateNotAuthorized} To stop being asked, install the newest .pkg from ${website}.`;
   }

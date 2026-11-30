@@ -25,6 +25,7 @@ import { Resources } from "../../../src/resources.js";
 import { PackageConfiguration } from "../../../src/services/packaging/package-configuration.js";
 import { MainPackageConfigurationsFixture } from "../../fixtures/main-package-configurations.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { PostinstallRunFixture } from "../../fixtures/postinstall-run.fixture.js";
 
 @TestClass
 export class PackageConfigurationTests {
@@ -418,8 +419,9 @@ export class PackageConfigurationTests {
       "case $user in",
       "  ''|root|loginwindow|_mbsetupuser) exit 0 ;;",
       "esac",
+      "/usr/sbin/dseditgroup -o checkmember -m \"$user\" admin >/dev/null 2>&1 || exit 0",
       "group=$(/usr/bin/id -gn \"$user\") || exit 0",
-      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || exit 0",
+      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || { /usr/sbin/chown -R root:wheel \"$application\"; exit 0; }",
       "/usr/sbin/chown root:admin \"$folder\" && /bin/chmod 775 \"$folder\"",
       "exit 0",
       ""
@@ -444,12 +446,12 @@ export class PackageConfigurationTests {
     const application = path.join(volume, "Applications", "Bob's Tools", "Bob's App.app");
     await mkdir(scripts);
     await writeFile(path.join(scripts, "postinstall"), Resources.formatMacPostinstallScript("Bob's Tools", "Bob's App"));
-    const runAsync = async (): Promise<string> => (await promisify(execFile)("/bin/sh", [path.join(scripts, "postinstall"), "package.pkg", "/Applications", `${volume}/`])).stdout;
+    const postinstall = new PostinstallRunFixture(path.join(scripts, "postinstall"), volume);
 
-    Assert.areEqual(String.empty, await runAsync());
+    Assert.areEqual(String.empty, await postinstall.runAsync());
     await mkdir(path.join(application, "Contents"), { recursive: true });
     await writeFile(path.join(application, "Contents", "Info.plist"), "plist");
-    Assert.areEqual(String.empty, await runAsync());
+    Assert.areEqual(String.empty, await postinstall.runAsync());
     Assert.areEqual("plist", await readFile(path.join(application, "Contents", "Info.plist"), "utf8"));
   }
 

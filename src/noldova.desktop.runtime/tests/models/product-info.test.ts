@@ -15,6 +15,16 @@ import { ProductFileException, ProductInfo } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 
+class ProductFileCase {
+  public readonly text: string;
+  public readonly reason: string;
+
+  public constructor(text: string, reason: string) {
+    this.text = text;
+    this.reason = reason;
+  }
+}
+
 @TestClass
 export class ProductInfoTests {
   private static readonly PRODUCT: Readonly<Record<string, unknown>> = {
@@ -93,18 +103,18 @@ export class ProductInfoTests {
     return ProductInfoTests.runAsync(async file => {
       const missing = Assert.throws(() => ProductInfo.read(file), ProductFileException);
       const withoutBuild = Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "build"));
-      const cases: readonly (readonly [string, string])[] = [
-        ["{", "The text is not valid JSON."],
-        [JSON.stringify(withoutBuild), "build"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, version: " " }), "version"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, deviceFolders: { windows: "Studio" } }), "macos"],
-        [JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "updateFeed"))), "updateFeed"],
-        [JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys"]
+      const cases: readonly ProductFileCase[] = [
+        new ProductFileCase("{", "The text is not valid JSON."),
+        new ProductFileCase(JSON.stringify(withoutBuild), "build"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, version: " " }), "version"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, deviceFolders: { windows: "Studio" } }), "macos"),
+        new ProductFileCase(JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "updateFeed"))), "updateFeed"),
+        new ProductFileCase(JSON.stringify({ ...ProductInfoTests.PRODUCT, linuxUpdateKeys: ["first", 2] }), "linuxUpdateKeys")
       ];
 
       Assert.isTrue(missing.message.startsWith(`The build's product file ${file} is not valid: Error: ENOENT`), missing.message);
       Assert.isDefined(missing.cause);
-      for (const [text, reason] of cases) {
+      for (const { text, reason } of cases) {
         await writeFile(file, text);
         const exception = Assert.throws(() => ProductInfo.read(file), ProductFileException);
         Assert.isTrue(exception.message.startsWith(`The build's product file ${file} is not valid: `), exception.message);

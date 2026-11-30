@@ -34,6 +34,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
   private readonly schedule: (delay: number, run: () => void) => () => void;
   private readonly log: (text: string) => void;
   private readonly bundle: string | null;
+  private readonly website: string | null;
   private lateStage: (() => void) | undefined;
 
   public readonly refusal: string | null = null;
@@ -44,13 +45,15 @@ export class SquirrelHandoff implements IUpdateHandoff {
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
     log: (text: string) => void,
-    bundle: string | null = null) {
+    bundle: string | null = null,
+    website: string | null = null) {
     this.updater = updater;
     this.native = native;
     this.shipIt = shipIt;
     this.schedule = schedule;
     this.log = log;
     this.bundle = bundle;
+    this.website = website;
     this.lateStage = undefined;
   }
 
@@ -99,7 +102,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
       };
       const onStaged = (): void => finish(null);
       const onFailed = (error: unknown): void => finish(SquirrelHandoff.isRefused(error)
-        ? new UpdateNotAuthorizedException(Resources.productWebsite, new ExceptionOptions(error))
+        ? new UpdateNotAuthorizedException(this.website, new ExceptionOptions(error))
         : new UpdateNotStagedException(new ExceptionOptions(error)));
       const cancel = Object.isNull(unwritable) ? this.schedule(Resources.updateStageLimit, () => {
         finish(new UpdateNotStagedInTimeException());

@@ -45,29 +45,40 @@ class FakeShipItProcess implements IShipItProcess {
   }
 }
 
+class ScheduledTimer {
+  public readonly delay: number;
+  public readonly run: () => void;
+  public isCancelled: boolean = false;
+
+  public constructor(delay: number, run: () => void) {
+    this.delay = delay;
+    this.run = run;
+  }
+}
+
 class SquirrelHandoffFixture {
   public static readonly CONTENT: string = "Noldova Desktop Sample 1.3.0 for macOS";
 
   public readonly updater: FakeUpdater;
   public readonly native: FakeNativeUpdater = new FakeNativeUpdater();
-  public readonly timers: { delay: number; run: () => void; isCancelled: boolean }[] = [];
+  public readonly timers: ScheduledTimer[] = [];
   public readonly shipIt: FakeShipItProcess = new FakeShipItProcess();
   public readonly lines: string[] = [];
   public readonly handoff: SquirrelHandoff;
 
-  private constructor(folder: string, bundle: string | null) {
+  private constructor(folder: string, bundle: string | null, website: string | null) {
     this.updater = new FakeUpdater(join(folder, "pending", "Noldova Desktop Sample-macos-arm64.zip"));
     this.handoff = new SquirrelHandoff(this.updater, this.native, this.shipIt, (delay, run) => {
-      const timer = { delay, run, isCancelled: false };
+      const timer = new ScheduledTimer(delay, run);
       this.timers.push(timer);
       return () => timer.isCancelled = true;
-    }, t => this.lines.push(t), bundle);
+    }, t => this.lines.push(t), bundle, website);
   }
 
-  public static async runAsync(run: (fixture: SquirrelHandoffFixture, folder: string) => Promise<void>, bundle: string | null = null): Promise<void> {
+  public static async runAsync(run: (fixture: SquirrelHandoffFixture, folder: string) => Promise<void>, bundle: string | null = null, website: string | null = null): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-squirrel-handoff-");
     try {
-      const fixture = new SquirrelHandoffFixture(folder, Object.isNull(bundle) ? null : join(folder, bundle));
+      const fixture = new SquirrelHandoffFixture(folder, Object.isNull(bundle) ? null : join(folder, bundle), website);
       await mkdir(dirname(fixture.updater.packagePath), { recursive: true });
       await writeFile(fixture.updater.packagePath, SquirrelHandoffFixture.CONTENT);
       await run(fixture, folder);
@@ -221,6 +232,20 @@ export class SquirrelHandoffTests {
       Assert.areEqual(JSON.stringify([1, 2].map(() => `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`)),
         JSON.stringify(fixture.lines));
     }, join("Applications", "Noldova Desktop Sample.app"));
+  }
+
+  @TestMethod
+  public namesTheProductsWebsiteWhenMacOSsPasswordPromptIsCancelledSoThePersonCanStopBeingAsked(): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(async fixture => {
+      fixture.updater.downloadedFile = fixture.updater.packagePath;
+      fixture.native.onCheck = t => t.emit("error", Object.assign(new Error("The operation couldn't be completed. (OSStatus error -60006.)"),
+        { domain: "NSOSStatusErrorDomain", code: -60006 }));
+
+      const failure = await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotAuthorizedException);
+
+      Assert.areEqual("The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again. "
+        + "To stop being asked, install the newest .pkg from https://noldova.example/desktop-sample.", failure.message);
+    }, null, "https://noldova.example/desktop-sample");
   }
 
   @TestMethod

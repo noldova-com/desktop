@@ -1374,6 +1374,8 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    * @param log Records a ShipIt job that cannot be removed, and a copy whose update needs an administrator's password.
    * @param bundle The app bundle the update replaces, or `null` by default. When this account can't write it or its
    * folder, macOS asks for an administrator's password, so the stage waits for the answer with no time limit.
+   * @param website The app's website, which a refused password names as where to get the newest `.pkg`, or `null` by
+   * default.
    * @example
    * ```ts
    * import { autoUpdater } from "electron";
@@ -1383,7 +1385,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    *   return new SquirrelHandoff(updater, autoUpdater, shipIt, (wait, run) => {
    *     const timer = setTimeout(run, wait);
    *     return () => clearTimeout(timer);
-   *   }, console.error, "/Applications/Noldova Desktop Sample.app");
+   *   }, console.error, "/Applications/Noldova Desktop Sample.app", "https://noldova.example/desktop-sample");
    * }
    * ```
    */
@@ -1393,7 +1395,8 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
     log: (text: string) => void,
-    bundle?: string | null);
+    bundle?: string | null,
+    website?: string | null);
 
   /**
    * Stages the update and finds the process that installs it.

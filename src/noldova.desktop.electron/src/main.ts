@@ -72,7 +72,7 @@ function createHandoff(installation: Installation, updater: IUpdater, verifyAsyn
     return new SquirrelHandoff(updater, autoUpdater, new ShipItProcess(ProductInfo.current.applicationId, new SystemCommand()), (wait, run) => {
       const timer = setTimeout(run, wait);
       return () => clearTimeout(timer);
-    }, log, dirname(dirname(dirname(process.execPath))));
+    }, log, dirname(dirname(dirname(process.execPath))), ProductInfo.current.website);
   if (isDebianPackage)
     return new DebianHandoff(existsSync(Resources.debianInstallerProgram) ? Resources.debianInstallerProgram : null,
       DebianHandoff.findUpdateInstaller(join(process.resourcesPath, Resources.debianUpdateInstallerFile)), async (program, args) => {
