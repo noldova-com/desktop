@@ -19,6 +19,7 @@ import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
 import { HeldOpenFixture } from "../../fixtures/held-open.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
+import { MemoryDatabaseFixture } from "../../fixtures/memory-database.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { SyncFlushFixture } from "../../fixtures/sync-flush.fixture.js";
@@ -72,6 +73,17 @@ export class MigratedDatabaseTests {
     Assert.areEqual(`${name},${name},${name},${name}`, failures.map(t => path.basename(t.file)).join(","));
     Assert.areEqual(`The database ${failures[0]?.file} failed: disk I/O error (SQLite code 266, SQLITE_IOERR_READ).`, failures[0]?.message);
     Assert.areEqual(`${name} 778`, `${path.basename(thrown.file)} ${thrown.errcode}`);
+  }
+
+  @TestMethod
+  public namesAnInMemoryDatabaseAsSqliteDoesWhenItFailsToReadOrWrite(): void {
+    using database = new MemoryDatabaseFixture();
+
+    const exception = Assert.throws(() => database.transaction(() => {
+      throw SqliteIoFailureFixture.create(266);
+    }), DatabaseIoException);
+
+    Assert.areEqual(":memory:", exception.file);
   }
 
   @TestMethod

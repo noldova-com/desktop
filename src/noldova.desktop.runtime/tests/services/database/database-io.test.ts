@@ -68,6 +68,7 @@ export class DatabaseIoTests {
       Object.assign(new Error("UNIQUE constraint failed"), { code: "ERR_SQLITE_ERROR", errcode: 2067, errstr: "constraint failed" }),
       Object.assign(new Error("unable to open database file"), { code: "ERR_SQLITE_ERROR", errcode: 526, errstr: "unable to open database file" }),
       Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR", errcode: "266" }),
+      Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR" }),
       Object.assign(new Error("i/o error, read"), { code: "EIO", errcode: 266 }),
       new Error("disk I/O error"),
       new DatabaseIoException(DatabaseIoTests.FILE, 266, "disk I/O error"),
