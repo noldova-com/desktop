@@ -390,7 +390,7 @@ export class ShellCommandsService {
   private focusAfterClose(target: TabTarget): void {
     const next = this.layout.layout().group(target.group.id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
-      this.tabFocus.focus(next);
+      this.tabFocus.focusPage(next);
   }
 
   private show(target: TabTarget, step: number): void {
@@ -398,13 +398,13 @@ export class ShellCommandsService {
     const index = (target.index + step + count) % count;
     for (const tab of target.group.tabs.slice(index, index + 1)) {
       this.layout.activate(tab);
-      this.tabFocus.focus(tab);
+      this.tabFocus.focusPage(tab);
     }
   }
 
   private closeKeeping(tabs: readonly Tab[], kept: Tab): void {
     this.layout.closeTabs(tabs);
-    this.tabFocus.focus(kept);
+    this.tabFocus.focusPage(kept);
   }
 
   private place(tab: Tab, target: TabDropTarget | SplitDropTarget | SideDropTarget): void {

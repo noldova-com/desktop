@@ -79,6 +79,79 @@ describe("TabFocusService", () => {
     expect([kept, missing, document.activeElement]).toEqual([elements[0], document.body, elements[1]]);
   });
 
+  it("gives a tab's page back the element it last focused after the next render, and focuses the tab while the page is out of the document, inert, without the element, or the element takes no focus", () => {
+    const focus = TestBed.inject(TabFocusService);
+    const page = document.body.appendChild(document.createElement("div"));
+    const field = page.appendChild(document.createElement("input"));
+    const show = (): Element | null => {
+      elements[0]?.focus();
+      focus.focusPage(plan);
+      TestBed.tick();
+      return document.activeElement;
+    };
+    try {
+      focus.notePage(plan, page, field);
+      const before = document.activeElement;
+      focus.focusPage(plan);
+      const pending = document.activeElement;
+      TestBed.tick();
+      const restored = [before, pending, document.activeElement];
+      page.inert = true;
+      const inert = show();
+      page.inert = false;
+      field.disabled = true;
+      const disabled = show();
+      field.disabled = false;
+      page.remove();
+      const outside = show();
+      document.body.append(page);
+      field.remove();
+      const removed = show();
+      page.append(field);
+      const back = show();
+
+      expect(restored).toEqual([document.body, document.body, field]);
+      expect([inert, disabled, outside, removed, back]).toEqual([elements[1], elements[1], elements[1], elements[1], field]);
+    }
+    finally {
+      page.remove();
+    }
+  });
+
+  it("gives a tab's page back its last focus only when the focus was lost, and forgets only the page that goes", () => {
+    const focus = TestBed.inject(TabFocusService);
+    const list = new ViewTab("notes.list");
+    const page = document.body.appendChild(document.createElement("div"));
+    const other = document.body.appendChild(document.createElement("div"));
+    const field = page.appendChild(document.createElement("input"));
+    const box = other.appendChild(document.createElement("input"));
+    try {
+      focus.notePage(plan, page, field);
+      focus.notePage(list, other, box);
+      elements[0]?.focus();
+      focus.focusIfLost(plan);
+      TestBed.tick();
+      const kept = document.activeElement;
+      elements[0]?.blur();
+      focus.focusIfLost(plan);
+      TestBed.tick();
+      const lost = document.activeElement;
+      focus.forgetPage(page);
+      focus.focusPage(plan);
+      focus.focusPage(list);
+      TestBed.tick();
+      const forgotten = document.activeElement;
+      focus.focusPage(plan);
+      TestBed.tick();
+
+      expect([kept, lost, forgotten, document.activeElement]).toEqual([elements[0], field, box, elements[1]]);
+    }
+    finally {
+      page.remove();
+      other.remove();
+    }
+  });
+
   it("asks a tab's content for the focus until it settles, the time limit passes, the focus moves outside the tab and its content, or another tab of its group is active", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const focus = TestBed.inject(TabFocusService);

@@ -509,8 +509,8 @@ describe("ShellCommandsService", () => {
       .toEqual([true, false, false]);
   });
 
-  it("focuses the active tab of the group that takes over when Close all closes a group", async () => {
-    const focus = vi.spyOn(TestBed.inject(TabFocusService), "focus");
+  it("gives the focus back to the page of the active tab of the group that takes over when Close all closes a group", async () => {
+    const focus = vi.spyOn(TestBed.inject(TabFocusService), "focusPage");
     await runAsync("desktop.splitTabRight", tab(todo.key));
     const remaining = layout.layout().documentGroups[0];
     focus.mockClear();

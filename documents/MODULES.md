@@ -399,6 +399,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A view with instances, or a document, may declare its tabs renamable in place (`isRenamable`); the window part hears each kept title through `onTabRenamed`, an empty one meaning its automatic title, and owns the name it applies.
 - A view or document of the module, with instances or without, closes the view dialog it shows in through its window part's `closeDialog`, with its name and, to close only one instance's, the instance, such as after an action that leads elsewhere; the focus returns as when the person closes the dialog, or goes to the tab of a document the module opened or activated since the dialog showed.
   The call does nothing while the view shows in a tab, or the dialog shows something else or nothing, so a view never needs to know where it shows.
+- A view's or document's page keeps its elements while another tab hides it, and when it shows again, after the tab in front of it closes, on a click on its tab, or on the keys that switch tabs, the window gives the focus back to the element of the page that last had it, such as the row of a list the person was moving through; when that element is gone or can't take the focus, a click focuses the page's first field and the others focus its tab.
 
 ### Settings and their scopes
 

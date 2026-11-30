@@ -62,6 +62,16 @@ class TestLateComponent {
   protected readonly ready: WritableSignal<boolean> = TestLateComponent.isReady;
 }
 
+@Component({
+  selector: "nol-test-list",
+  template: "<input class=\"first\" />@if (isFull()) {<input class=\"second\" />}"
+})
+class TestListComponent {
+  public static readonly hasSecond: WritableSignal<boolean> = signal(true);
+
+  protected readonly isFull: WritableSignal<boolean> = TestListComponent.hasSecond;
+}
+
 const activeDocuments: Map<string, Signal<boolean>> = new Map();
 
 @Component({
@@ -569,6 +579,51 @@ describe("WorkspaceComponent", () => {
 
     expect(second).toEqual([todo.key, "first"]);
     expect([holder(), DomFixture.maybe(host, `nol-tab[data-tab-key="${notes.key}"]`)]).toEqual([plan.key, null]);
+  });
+
+  it("gives a document shown again the field it last focused, after the tab in front of it closes, on a click on its tab and on the keys that switch tabs, and its tab once that field is gone", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { plan, todo } = LayoutFixture;
+    const notes = new DocumentTab("notes.note", "ideas");
+    TestListComponent.hasSecond.set(true);
+    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestListComponent), null, ContentPadding.Default));
+    parts.contributions.set(todo.key, new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
+    parts.contributions.set(notes.key, new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(notes));
+    const host = DomFixture.host(fixture);
+    const commands = TestBed.inject(ShellCommandsService);
+    const tabOf = (tab: Tab): HTMLElement => DomFixture.one(host, `nol-tab[data-tab-key="${tab.key}"]`);
+    const where = (): string | null => {
+      const active = document.activeElement;
+      const page = active?.closest("[data-tab-content]")?.getAttribute("data-tab-content");
+      return Object.isNullOrUndefined(page) ? active?.getAttribute("data-tab-key") ?? null : `${page} ${active?.getAttribute("class") ?? String.empty}`;
+    };
+    const pickAsync = async (tab: Tab): Promise<string | null> => {
+      tabOf(tab).focus();
+      tabOf(tab).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      await settleAsync(fixture);
+      return where();
+    };
+    const runAsync = async (name: string): Promise<string | null> => {
+      expect(await commands.commands.find(t => t.name === name)?.runAsync(null)).toBeNull();
+      await settleAsync(fixture);
+      return where();
+    };
+
+    await pickAsync(plan);
+    host.querySelector<HTMLElement>(".second")?.focus();
+    const clicked = [await pickAsync(todo), await pickAsync(plan)];
+    const switched = [await runAsync("desktop.nextTab"), await runAsync("desktop.previousTab")];
+    const closed = [await pickAsync(notes), await runAsync("desktop.closeTab")];
+    await runAsync("desktop.nextTab");
+    TestListComponent.hasSecond.set(false);
+    await settleAsync(fixture);
+    const gone = await runAsync("desktop.previousTab");
+
+    expect(clicked).toEqual([`${todo.key} first`, `${plan.key} second`]);
+    expect(switched).toEqual([`${todo.key} first`, `${plan.key} second`]);
+    expect(closed).toEqual([`${notes.key} first`, `${plan.key} second`]);
+    expect(gone).toBe(plan.key);
   });
 
   it("moves the focus to the dock's strip when a narrower window closes the dock that holds it", async () => {

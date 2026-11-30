@@ -12,6 +12,7 @@ import { DestroyRef, EnvironmentInjector, Injectable, type Signal, type Writable
 import "@noldova/context.core";
 
 import type { Tab } from "../models/layout/tab.js";
+import { PageFocus } from "../models/page-focus.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
@@ -19,6 +20,7 @@ export class TabFocusService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly contentValue: WritableSignal<string | null> = signal(null);
+  private readonly pages: Map<string, PageFocus> = new Map();
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public readonly content: Signal<string | null> = this.contentValue.asReadonly();
@@ -59,12 +61,31 @@ export class TabFocusService {
       this.drop();
   }
 
+  public focusPage(tab: Tab): void {
+    afterNextRender(() => this.restorePage(tab), { injector: this.environment });
+  }
+
   public focusIfLost(tab: Tab): void {
     afterNextRender(() => {
       const active = this.document.activeElement;
       if (Object.isNull(active) || active === this.document.body)
-        this.elementOf(tab)?.focus({ preventScroll: true });
+        this.restorePage(tab);
     }, { injector: this.environment });
+  }
+
+  public notePage(tab: Tab, page: HTMLElement, element: HTMLElement): void {
+    this.pages.set(tab.key, new PageFocus(page, element));
+  }
+
+  public forgetPage(page: HTMLElement): void {
+    for (const [key, focus] of [...this.pages])
+      if (focus.page === page)
+        this.pages.delete(key);
+  }
+
+  private restorePage(tab: Tab): void {
+    if (this.pages.get(tab.key)?.restore() !== true)
+      this.elementOf(tab)?.focus({ preventScroll: true });
   }
 
   private notice(event: Event): void {

@@ -167,7 +167,7 @@ export class TabGroupComponent {
   private focusAfterClose(): void {
     const next = this.layout.layout().group(this.group().id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
-      this.tabFocus.focus(next);
+      this.tabFocus.focusPage(next);
   }
 
   protected onStripKey(event: KeyboardEvent): void {

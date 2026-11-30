@@ -105,12 +105,17 @@ export class TabContentComponent {
           untracked(() => this.growDock());
       }
     });
-    inject(DestroyRef).onDestroy(() => this.changes.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      this.changes.disconnect();
+      this.tabFocus.forgetPage(this.element);
+    });
   }
 
   protected remember(event: FocusEvent): void {
-    if (event.target instanceof HTMLElement)
-      this.focused = event.target;
+    if (!(event.target instanceof HTMLElement))
+      return;
+    this.focused = event.target;
+    this.tabFocus.notePage(this.tab(), this.element, event.target);
   }
 
   private follow(isAsked: boolean): void {
