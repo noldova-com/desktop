@@ -10,8 +10,8 @@ LICENSE file in the root directory of this source tree.
   <div class="nol-setting-list-editor">
     <input nol-text-field type="text" class="nol-setting-list-field" [attr.aria-label]="resources.formatListItemFieldLabel(label())" [attr.maxlength]="maxLength()"
       [value]="edit.text" [attr.aria-invalid]="edit.message ? true : null" [attr.aria-describedby]="edit.message ? errorId : null" (input)="type($event)"
-      (keydown.enter)="save(edit)" (keydown.escape)="cancel(edit, $event)" />
-    <button type="button" nol-button class="nol-setting-list-save" (click)="save(edit)">{{ resources.okLabel }}</button>
+      (keydown.enter)="save(edit, $event)" (keydown.escape)="cancel(edit, $event)" />
+    <button type="button" nol-button class="nol-setting-list-save" (click)="save(edit, $event)">{{ resources.okLabel }}</button>
     <button type="button" nol-button class="nol-setting-list-cancel" [variant]="secondary" (click)="cancel(edit, $event)">{{ resources.cancelLabel }}</button>
   </div>
   @if (edit.message; as text) {

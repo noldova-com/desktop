@@ -612,6 +612,26 @@ describe("SettingRowComponent", () => {
         expect([Math.round(message.left - field.left), message.top >= field.bottom, message.width > 0]).toEqual([0, true, true]);
       });
 
+      it(`starts a list at its description's start, ends each item's Remove at the row's end beside Reset, and puts Edit the space-2 gap before Remove in the ${theme.id} theme in ${mode} mode`, () => {
+        const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links");
+        const row = render(ignored, ["*.log", "a much longer pattern that wraps onto a second line"], true, String.empty, theme, mode);
+        row.style.width = "24rem";
+        const style = getComputedStyle(row);
+        const end = row.getBoundingClientRect().right - Number.parseFloat(style.paddingRight);
+        const description = DomFixture.one(row, ".nol-setting-row-description").getBoundingClientRect();
+        const list = DomFixture.one(row, "nol-setting-list").getBoundingClientRect();
+        const reset = DomFixture.one(row, ".nol-setting-row-reset").getBoundingClientRect();
+        const gap = AppearanceFixture.measureLook("space-2");
+        const items = DomFixture.all(row, ".nol-setting-list-line").map(line => {
+          const edit = DomFixture.one(line, ".nol-setting-list-edit").getBoundingClientRect();
+          const remove = DomFixture.one(line, ".nol-setting-list-remove").getBoundingClientRect();
+          return [Math.round(remove.right - end), Math.round(remove.left - edit.right - gap), Math.round(edit.top - remove.top)];
+        });
+
+        expect([Math.round(list.left - description.left), Math.round(reset.right - end), row.scrollWidth <= row.clientWidth]).toEqual([0, 0, true]);
+        expect(items).toEqual([[0, 0, 0], [0, 0, 0]]);
+      });
+
       it(`follows the component table in the ${theme.id} theme in ${mode} mode`, async () => {
         const row = render(SettingsFixture.mode, "Dark", true, String.empty, theme, mode);
         const style = getComputedStyle(row);

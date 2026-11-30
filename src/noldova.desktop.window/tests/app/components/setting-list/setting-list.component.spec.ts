@@ -142,6 +142,42 @@ describe("SettingListComponent", () => {
     expect([changes, passed.includes("Escape"), texts(list), list.querySelector(".nol-setting-list-field")]).toEqual([[], false, ["dist"], null]);
   });
 
+  it("saves nothing on an Enter that commits an input method's composition, marked as composing or with key code 229, and saves on the next Enter", async () => {
+    const list = render(["dist"]);
+
+    await page.getByRole("button", { name: "Add item" }).click();
+    await settle();
+    await userEvent.keyboard("ab");
+    for (const init of [{ isComposing: true }, { keyCode: 229 }])
+      field(list).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init }));
+    await settle();
+    const composing = [changes.length, list.querySelector(".nol-setting-list-field") !== null];
+    await userEvent.keyboard("{Enter}");
+    await settle();
+
+    expect(composing).toEqual([0, true]);
+    expect(changes).toEqual([["dist", "ab"]]);
+  });
+
+  it("keeps the field open on an Escape that cancels an input method's composition, marked as composing or with key code 229, letting it through", async () => {
+    const list = render(["dist"]);
+    const passed: string[] = [];
+    const listen = (event: KeyboardEvent): number => passed.push(event.key);
+    document.addEventListener("keydown", listen);
+
+    try {
+      await page.getByRole("button", { name: "Edit dist" }).click();
+      await settle();
+      for (const init of [{ isComposing: true }, { keyCode: 229 }])
+        field(list).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...init }));
+      await settle();
+    } finally {
+      document.removeEventListener("keydown", listen);
+    }
+
+    expect([list.querySelector(".nol-setting-list-field") !== null, passed, changes]).toEqual([true, ["Escape", "Escape"], []]);
+  });
+
   it("takes typed text only from its own field", async () => {
     const list = render(["dist"]);
 

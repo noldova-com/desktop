@@ -362,6 +362,7 @@ export class Resources {
   public static readonly settingListEditSelector: string = ".nol-setting-list-edit";
   public static readonly settingListRemoveSelector: string = ".nol-setting-list-remove";
   public static readonly addItemLabel: string = "Add item";
+  public static readonly compositionKeyCode: number = 229;
   public static readonly okLabel: string = "OK";
   public static readonly editItemGlyph: IconName = "edit";
   public static readonly removeItemGlyph: IconName = "close";

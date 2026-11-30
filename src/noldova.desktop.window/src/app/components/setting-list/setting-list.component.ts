@@ -78,7 +78,9 @@ export class SettingListComponent {
       this.draft.set(event.target.value);
   }
 
-  protected save(edit: ListEdit): void {
+  protected save(edit: ListEdit, event: Event): void {
+    if (SettingListComponent.isComposing(event))
+      return;
     const text = this.draft();
     const item = text.trim();
     if (item.length === 0) {
@@ -101,8 +103,14 @@ export class SettingListComponent {
   }
 
   protected cancel(edit: ListEdit, event: Event): void {
+    if (SettingListComponent.isComposing(event))
+      return;
     event.stopPropagation();
     this.close(edit);
+  }
+
+  private static isComposing(event: Event): boolean {
+    return event instanceof KeyboardEvent && (event.isComposing || event.keyCode === Resources.compositionKeyCode);
   }
 
   private close(edit: ListEdit): void {
