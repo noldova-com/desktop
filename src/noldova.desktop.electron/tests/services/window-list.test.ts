@@ -221,6 +221,18 @@ export class WindowListTests {
   }
 
   @TestMethod
+  public async logsAListOfWindowsItCannotKeep(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    files.windowList.writeFailure = new Error("The disk is full.");
+    const process = new FakeMainProcessEnvironment("linux");
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The list of the open windows").length > 0);
+
+    Assert.areEqual(JSON.stringify(["The list of the open windows could not be kept, so the next start may open other windows: Error: The disk is full."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(process, "The list of the open windows")));
+  }
+
+  @TestMethod
   public async keepsOneWindowAndNoListForAnAppThatAllowsOne(): Promise<void> {
     const files = new FakeDeviceFiles();
     files.windowList.kept = { windows: [WindowListTests.KEY, "main"] };

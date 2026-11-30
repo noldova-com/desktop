@@ -471,8 +471,12 @@ export class MainProcess {
     const last = this.list.lastKey;
     for (const key of this.list.all)
       if (key !== last)
-        this.open(key, saved.get(key) ?? null);
-    return this.open(last, saved.get(last) ?? null);
+        this.open(key, MainProcess.stateOf(saved, key));
+    return this.open(last, MainProcess.stateOf(saved, last));
+  }
+
+  private static stateOf(saved: ReadonlyMap<string, WindowState | null>, key: string): WindowState | null {
+    return saved.get(key) ?? null;
   }
 
   private openFrom(source: OpenWindow): boolean {

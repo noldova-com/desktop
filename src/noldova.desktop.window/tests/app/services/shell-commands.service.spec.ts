@@ -53,6 +53,7 @@ describe("ShellCommandsService", () => {
 
   beforeEach(async () => {
     bridge = PreloadBridgeFixture.install();
+    bridge.isManyWindows = true;
     layout = await LayoutServiceFixture.prepareAsync(registry, prepared);
     service = TestBed.inject(ShellCommandsService);
   });
