@@ -251,6 +251,8 @@ SQLite holds every durable record.
   A file that holds only zero bytes, up to 64 KiB, as such a power loss can leave it, moves with its log to `<file>-unreadable-<timestamp>` beside it, and the database is created anew, unless SQLite reads it with its log as a database: then it opens with its data where it is.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.
   A damaged file that holds data stays an error.
+- When SQLite fails to read or write a database's files, its "disk I/O error", the shell's and modules' databases, the ownership lock, the backup guard and the copy a migration's or an update's backup writes throw `DatabaseIoException`, which names the file and SQLite's extended code, such as 266 (`SQLITE_IOERR_READ`), so a failure names what failed.
+  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.

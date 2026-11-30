@@ -19,6 +19,7 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupGuard } from "./backup-guard.js";
+import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseBackup {
   public static async createAsync(
@@ -121,14 +122,16 @@ export class DatabaseBackup {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
-      await backup(source, temporary);
-      const copy = new DatabaseSync(temporary);
-      try {
-        copy.exec(Resources.rollbackJournalStatement);
-      }
-      finally {
-        copy.close();
-      }
+      await DatabaseIo.runAsync(temporary, () => backup(source, temporary));
+      DatabaseIo.run(temporary, () => {
+        const copy = new DatabaseSync(temporary);
+        try {
+          copy.exec(Resources.rollbackJournalStatement);
+        }
+        finally {
+          copy.close();
+        }
+      });
       DatabaseBackup.verify(temporary);
       await link(temporary, target);
       return target;

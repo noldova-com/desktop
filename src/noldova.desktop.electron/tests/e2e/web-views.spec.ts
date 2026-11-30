@@ -39,6 +39,7 @@ const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
 const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
+const linkPaintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntries().some(t => t.identifier === \"link\")) { observer.disconnect(); resolve(); } }).observe({ type: \"element\", buffered: true }))";
 
 function png(side: number): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
@@ -1296,8 +1297,8 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("First page");
-      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: ${JSON.stringify(outside)}, textContent: "Out", style: "display:block;font-size:40px" }))`)).toBe(true);
-      expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: ${JSON.stringify(outside)}, textContent: "Out", elementTiming: "link", style: "display:block;font-size:40px" }))`)).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, linkPaintedScript)).toBe(true);
 
       await requestAsync(window, "pages.click", { view: 0, x: 20, y: 20 });
       await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`]);
@@ -1400,8 +1401,8 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("First page");
-      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: "#here", textContent: "Here", style: "display:block;font-size:40px" }))`)).toBe(true);
-      expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: "#here", textContent: "Here", elementTiming: "link", style: "display:block;font-size:40px" }))`)).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, linkPaintedScript)).toBe(true);
 
       expect(await clickInFirstViewAsync(mainProcess, 20, 20)).toBe(true);
       await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: here, isLoading: false });

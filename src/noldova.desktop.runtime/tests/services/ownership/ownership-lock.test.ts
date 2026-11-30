@@ -12,9 +12,10 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, DataDirectoryOwnedException, OwnershipLock, OwnershipReleasedException } from "@noldova/desktop.runtime";
+import { DatabaseIoException, DataDirectory, DataDirectoryOwnedException, OwnershipLock, OwnershipReleasedException } from "@noldova/desktop.runtime";
 
 import { OwnerProcessFixture } from "../../fixtures/owner-process.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
@@ -30,6 +31,20 @@ export class OwnershipLockTests {
     Assert.areEqual(directory, lock.dataDirectory);
     Assert.isTrue(existsSync(directory.ownershipDatabase));
     lock.requireHeld();
+  }
+
+  @TestMethod
+  public async namesTheOwnershipDatabaseWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    OwnershipLock.acquire(directory).release();
+    using _failure = new SqliteIoFailureFixture(path.basename(directory.ownershipDatabase));
+
+    const acquired = Assert.throws(() => OwnershipLock.acquire(directory), DatabaseIoException);
+    const probed = Assert.throws(() => OwnershipLock.isOwned(directory), DatabaseIoException);
+
+    Assert.areEqual(`${directory.ownershipDatabase},${directory.ownershipDatabase}`, `${acquired.file},${probed.file}`);
+    Assert.areEqual(`The database ${directory.ownershipDatabase} failed: disk I/O error (SQLite code 266, SQLITE_IOERR_READ).`, acquired.message);
   }
 
   @TestMethod

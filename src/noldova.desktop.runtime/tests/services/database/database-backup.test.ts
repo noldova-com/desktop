@@ -13,11 +13,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard, BackupVerificationException, DatabaseBackup } from "@noldova/desktop.runtime";
+import { BackupGuard, BackupVerificationException, DatabaseBackup, DatabaseIoException } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
+import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -52,6 +53,23 @@ export class DatabaseBackupTests {
     }
     if (process.platform !== "win32")
       Assert.areEqual(0o600, (await stat(file)).mode & 0o777);
+  }
+
+  @TestMethod
+  public async namesItsTemporaryCopyWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    try {
+      using _failure = new SqliteIoFailureFixture("copy.sqlite.tmp");
+
+      const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, folder.path, "copy.sqlite"), DatabaseIoException);
+
+      Assert.areEqual(path.join(folder.path, "copy.sqlite.tmp"), exception.file);
+    }
+    finally {
+      source.close();
+    }
+    Assert.areEqual(".backup-guard,source.sqlite", (await readdir(folder.path)).sort().join(","));
   }
 
   @TestMethod
