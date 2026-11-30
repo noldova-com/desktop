@@ -45,7 +45,6 @@ import { StartupService } from "./startup.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 
 @Injectable({ providedIn: "root" })
-
 export class LayoutService {
   private readonly store: ILayoutStore = inject(LayoutStoreService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
