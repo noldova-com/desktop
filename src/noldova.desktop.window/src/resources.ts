@@ -317,7 +317,6 @@ export class Resources {
   public static readonly minutesToken: string = "mm";
   public static readonly secondsToken: string = "ss";
   public static readonly plainSeparator: RegExp = /^[\p{P}\p{Z}]*$/u;
-  public static readonly minutesAndSecondsFormat: Readonly<Intl.DateTimeFormatOptions> = { minute: "2-digit", second: "2-digit" };
   public static readonly defaultSecondsSeparator: string = ":";
   public static readonly appearancePage: string = "Appearance";
   public static readonly themeSetting: string = "desktop.theme";

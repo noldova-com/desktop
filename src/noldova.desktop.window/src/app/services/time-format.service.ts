@@ -77,15 +77,9 @@ export class TimeFormatService {
       return pattern;
     const before = parts[minutes - 1];
     const separator = before?.isToken === false ? before.text : String.empty;
-    parts.splice(minutes + 1, 0, new DatePatternPart(TimeFormatService.isPlainSeparator(separator) ? separator : TimeFormatService.localeSecondsSeparator(), false),
+    parts.splice(minutes + 1, 0, new DatePatternPart(TimeFormatService.isPlainSeparator(separator) ? separator : Resources.defaultSecondsSeparator, false),
       new DatePatternPart(Resources.secondsToken, true));
     return parts.map(t => t.text).join(String.empty);
-  }
-
-  private static localeSecondsSeparator(): string {
-    const parts = new Intl.DateTimeFormat(undefined, Resources.minutesAndSecondsFormat).formatToParts(new Date(0));
-    const literal = parts[parts.findIndex(t => t.type === "second") - 1];
-    return literal?.type === "literal" && TimeFormatService.isPlainSeparator(literal.value) ? literal.value : Resources.defaultSecondsSeparator;
   }
 
   private static isPlainSeparator(text: string): boolean {

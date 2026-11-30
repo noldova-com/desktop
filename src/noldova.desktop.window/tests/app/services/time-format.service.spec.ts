@@ -26,16 +26,6 @@ class FakeSettingsService {
   }
 }
 
-class FormatPart implements Intl.DateTimeFormatPart {
-  public readonly type: Intl.DateTimeFormatPartTypes;
-  public readonly value: string;
-
-  public constructor(type: Intl.DateTimeFormatPartTypes, value: string) {
-    this.type = type;
-    this.value = value;
-  }
-}
-
 class FormsFixture {
   private readonly settings: FakeSettingsService;
   private readonly times: TimeFormatService;
@@ -66,8 +56,6 @@ describe("TimeFormatService", () => {
     TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: settings }] });
     times = TestBed.inject(TimeFormatService);
   });
-
-  afterEach(() => vi.restoreAllMocks());
 
   it("writes in the 12-hour defaults until the settings load, then follows a change of each setting on its own", () => {
     const shown = computed(() => [times.time(at), times.dateTime(at), times.weekdayTime(at)]);
@@ -114,23 +102,13 @@ describe("TimeFormatService", () => {
     expect([times.time(seconds), times.dateTime(seconds)]).toEqual(["2:04:07 PM", "2 PM, 30 Nov"]);
   });
 
-  it("puts the locale's own separator before the seconds where the minutes follow letters or quoted text, and a colon where the locale has none to give", () => {
+  it("puts a colon before the seconds where the minutes follow letters or quoted text", () => {
     const seconds = new Date(2026, 10, 30, 14, 4, 7).getTime();
     const forms = new FormsFixture(settings, times);
-    const quoted = [forms.secondsForms(seconds, "H'h'mm", "d MMM, H 'h' mm"), forms.secondsForms(seconds, "H.mm", "d MMM H'h'mm")];
-    const format = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
-    format.mockReturnValue([new FormatPart("minute", "04"), new FormatPart("literal", "."), new FormatPart("second", "07")]);
-    const dotted = forms.secondsForms(seconds, "H 'h' mm", "d MMM, H 'h' mm");
-    format.mockReturnValue([new FormatPart("minute", "04"), new FormatPart("literal", " min "), new FormatPart("second", "07")]);
-    const worded = forms.secondsForms(seconds, "H'h'mm", "d MMM H'h'mm");
-    format.mockReturnValue([new FormatPart("second", "07")]);
-    const bare = forms.secondsForms(seconds, "H 'h' mm", "d MMM, H 'h' mm");
 
-    expect([quoted, dotted, worded, bare]).toEqual([
-      [["14h04:07", "30 Nov, 14 h 04:07"], ["14.04.07", "30 Nov 14h04:07"]],
-      ["14 h 04.07", "30 Nov, 14 h 04.07"],
-      ["14h04:07", "30 Nov 14h04:07"],
-      ["14 h 04:07", "30 Nov, 14 h 04:07"]]);
+    expect([forms.secondsForms(seconds, "H'h'mm", "d MMM, H 'h' mm"), forms.secondsForms(seconds, "H 'h' mm", "d MMM H'h'mm")]).toEqual([
+      ["14h04:07", "30 Nov, 14 h 04:07"],
+      ["14 h 04:07", "30 Nov 14h04:07"]]);
   });
 
   it("reads a moment given as an ISO 8601 text as it reads one given in milliseconds", () => {
