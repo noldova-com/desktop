@@ -140,8 +140,6 @@ function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tab
   }, [tabX, tabY, x, y] as const);
 }
 
-// Clicks a view's tab, then, the moment the view shows, sends a press through the window's bridge to the pages module's view, as the window sends on a
-// press it catches on the view's element, so the press reaches the main process and never depends on where the engine routes the pointer.
 function pressThroughBridgeAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tabY: number, viewId: string, x: number, y: number): Promise<void> {
   return mainProcess.application.evaluate(async ({ webContents }, [left, top, id, pageX, pageY]) => {
     const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
@@ -889,8 +887,6 @@ test.describe("web views", () => {
         expect(await runInFirstViewAsync(mainProcess, "globalThis.isOld = true; setTimeout(() => location.reload());")).toBe(true);
         await expect.poll(async () => await readFirstViewAsync(mainProcess, "globalThis.isOld !== true && document.readyState === \"complete\"") === true &&
           (await readFirstViewAddressAsync(mainProcess))?.isLoading === false).toBe(true);
-        // The engine holds input for 500 ms from a new document's start when it paints no content, as this empty page doesn't, which WEB-VIEWS.md states
-        // as a limit; the press comes once that has passed, so only the page's missing frame can lose it.
         await expect.poll(() => readFirstViewAsync(mainProcess, "performance.now() > 600")).toBe(true);
         await pressThroughBridgeAsTabShowsAsync(mainProcess, tab.x + tab.width / 2, tab.y + tab.height / 2, viewId, Math.round(box.width / 2), Math.round(box.height / 2));
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 1");
