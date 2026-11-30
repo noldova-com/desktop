@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, ElementRef, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, linkedSignal, output, untracked } from "@angular/core";
+import { Component, ElementRef, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, linkedSignal, output, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { ButtonComponent, ButtonVariant, FieldMessageComponent, IconButtonComponent, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
@@ -32,6 +32,7 @@ export class SettingListComponent {
   private readonly index: number = SettingListComponent.count++;
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly draft: WritableSignal<string> = signal(String.empty);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -56,11 +57,13 @@ export class SettingListComponent {
 
   protected add(): void {
     this.editing.set(new ListEdit(null, String.empty));
+    this.draft.set(String.empty);
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
   protected edit(item: number, text: string): void {
     this.editing.set(new ListEdit(item, text));
+    this.draft.set(text);
     this.focusAfterRender(Resources.settingListFieldSelector);
   }
 
@@ -70,13 +73,13 @@ export class SettingListComponent {
     this.focusAfterRender(item < items.length ? this.removeSelector(item) : Resources.settingListAddSelector);
   }
 
-  protected type(edit: ListEdit, event: Event): void {
+  protected type(event: Event): void {
     if (event.target instanceof HTMLInputElement)
-      this.editing.set(new ListEdit(edit.index, event.target.value, edit.message));
+      this.draft.set(event.target.value);
   }
 
   protected save(edit: ListEdit): void {
-    const text = edit.text;
+    const text = this.draft();
     const item = text.trim();
     if (item.length === 0) {
       this.close(edit);
@@ -85,6 +88,7 @@ export class SettingListComponent {
     const message = this.check()?.(item) ?? null;
     if (!Object.isNull(message)) {
       this.editing.set(new ListEdit(edit.index, text, message));
+      this.focusAfterRender(Resources.settingListFieldSelector);
       return;
     }
     const items = [...this.items()];
