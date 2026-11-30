@@ -495,17 +495,17 @@ export class OpenWebView {
     const isUncounted = isInput && !Resources.pressFreeInputMethods.includes(method);
     if (isInput)
       this.relayedInputs += 1;
-    if (!Object.isNull(press)) {
+    if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
+    if (!Object.isNull(press) || method === Resources.dispatchKeyEventMethod)
       this.lastLinkPress = undefined;
-    }
     if (isUncounted)
       this.uncountedInputs += 1;
     if (isPageCall)
       this.startPageCall();
     const sent = isPageCall ? this.holdFocusAsync(guest).then(() => OpenWebView.relayAsync(guest, method, params)) : OpenWebView.relayAsync(guest, method, params);
     if (isInput) {
-      const settle = this.untilReleased(() => this.settleInput(press, isUncounted));
+      const settle = this.untilReleased(() => this.settleInput(guest, press, isUncounted));
       void sent.then(settle, settle);
     }
     this.noteModuleCall(guest, method, sent);
@@ -1092,11 +1092,13 @@ export class OpenWebView {
     return isFromPress;
   }
 
-  private settleInput(press: symbol | null, isUncounted: boolean): void {
+  private settleInput(guest: IWebViewContents, press: symbol | null, isUncounted: boolean): void {
     this.relayedInputs -= 1;
     this.relayedPresses = this.relayedPresses.filter(t => t !== press);
     if (isUncounted)
       this.uncountedInputs -= 1;
+    if (!guest.isDestroyed())
+      void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.forgetLinkScript }]).catch(() => undefined);
   }
 
   private async holdFocusAsync(guest: IWebViewContents): Promise<void> {

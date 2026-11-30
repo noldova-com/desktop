@@ -1109,12 +1109,44 @@ export class OpenWebViewTests {
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
     await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
     const relayed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
-    const asked = harness.contents.links.length;
+    const asked = JSON.stringify(harness.contents.links);
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
     harness.contents.onLink = () => Promise.reject(new Error("The page went away."));
     const failed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
 
-    Assert.areEqual("false,0,false,1", [relayed, asked, failed, harness.contents.links.length].join(","));
+    Assert.areEqual("false,false,2", [relayed, failed, harness.contents.links.length].join(","));
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaForgetLink?.()"]), asked);
+  }
+
+  @TestMethod
+  public async forgetsThePagesLinkClickAfterARelayedKeyAndTakesALinkOnlyAfterThePersonsNextPress(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    harness.contents.onLink = () => Promise.resolve(true);
+
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter" }, 1000);
+    const relayed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
+    const asked = JSON.stringify(harness.contents.links);
+    harness.contents.emit("input-event", {}, { type: "rawKeyDown", key: "a" });
+    const own = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
+
+    Assert.areEqual("false,true", [relayed, own].join(","));
+    Assert.areEqual(JSON.stringify(["globalThis.noldovaForgetLink?.()"]), asked);
+  }
+
+  @TestMethod
+  public async asksADestroyedPageToForgetNoLinkWhenARelayedInputSettles(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+    const reply = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => reply.promise);
+
+    const sent = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA" }, 1000);
+    harness.contents.destroyed = true;
+    reply.resolve({});
+    await sent;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(0, harness.contents.links.length);
   }
 
   @TestMethod

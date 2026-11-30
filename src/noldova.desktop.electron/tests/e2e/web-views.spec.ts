@@ -1188,6 +1188,43 @@ test.describe("web views", () => {
     }
   });
 
+  test("a module's web view takes no link click the relay sent for the person's, so the page's navigation and new window after the person's next key are not from a press or a link", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      const outside = `http://localhost:${port}/second`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("First page");
+      expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: ${JSON.stringify(outside)}, textContent: "Out", style: "display:block;font-size:40px" }))`)).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+
+      await requestAsync(window, "pages.click", { view: 0, x: 20, y: 20 });
+      await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`]);
+      await pressInFirstViewAsync(mainProcess, "K");
+      expect(await runInFirstViewAsync(mainProcess, `void (location.href = ${JSON.stringify(outside)})`)).toBe(true);
+      await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`, `${id} ${outside} false`]);
+      await requestAsync(window, "pages.click", { view: 0, x: 20, y: 20 });
+      await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`, `${id} ${outside} false`, `${id} ${outside} false`]);
+      await pressInFirstViewAsync(mainProcess, "K");
+      expect(await runInFirstViewAsync(mainProcess, `void window.open(${JSON.stringify(outside)})`)).toBe(true);
+
+      await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${outside} false`]);
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}/first`, isLoading: false });
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view marks a new window as from a link only for the person's own middle or Ctrl or Cmd click on the link, not for a handler's window.open on the same press, even to the link's address", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
