@@ -76,6 +76,21 @@ export class MigratedDatabaseTests {
   }
 
   @TestMethod
+  public async namesTheBackupsTemporaryCopyNotTheDatabaseWhenSqliteFailsToWriteItBeforeAMigration(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS])).close();
+    const copy = "levels-before-migration-2-20261002T080910Z.sqlite.tmp";
+    using _failure = new SqliteIoFailureFixture(copy);
+
+    const exception = await Assert.throwsAsync(
+      () => ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS, MigratedDatabaseTests.LEVELS_AGAIN], MigratedDatabaseTests.MOMENT, new TextOutputFixture()),
+      DatabaseIoException);
+
+    Assert.areEqual(path.join(directory.backupsFolder, copy), exception.file);
+  }
+
+  @TestMethod
   public namesAnInMemoryDatabaseAsSqliteDoesWhenItFailsToReadOrWrite(): void {
     using database = new MemoryDatabaseFixture();
 

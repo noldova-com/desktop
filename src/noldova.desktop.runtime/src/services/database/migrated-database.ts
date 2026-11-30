@@ -19,16 +19,17 @@ import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { Migration } from "../../models/migration.js";
+import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
 
 export class MigratedDatabase implements Disposable {
-  private static readonly flushes: WeakMap<DatabaseSync, { readonly file: string; isFileFlushed: boolean }> = new WeakMap();
+  private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
 
   private readonly connection: DatabaseSync;
-  private readonly flush: { readonly file: string; isFileFlushed: boolean } | null;
+  private readonly flush: NewFileFlush | null;
   private readonly file: string;
 
   public readonly appliedMigrations: readonly string[];
@@ -121,7 +122,7 @@ export class MigratedDatabase implements Disposable {
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
       connection.exec(Resources.openSynchronousStatement);
       if (isNew) {
-        const flush = { file, isFileFlushed: false };
+        const flush = new NewFileFlush(file);
         MigratedDatabase.flushes.set(connection, flush);
         setImmediate(() => void MigratedDatabase.flushAsync(connection, flush, diagnostics));
       }
@@ -177,7 +178,7 @@ export class MigratedDatabase implements Disposable {
     }
   }
 
-  private static async flushAsync(connection: DatabaseSync, flush: { readonly file: string; isFileFlushed: boolean }, diagnostics: Writable): Promise<void> {
+  private static async flushAsync(connection: DatabaseSync, flush: NewFileFlush, diagnostics: Writable): Promise<void> {
     try {
       await MigratedDatabase.syncAsync(flush.file);
       flush.isFileFlushed = true;
