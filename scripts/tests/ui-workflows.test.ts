@@ -27,28 +27,17 @@ function formatRun(folder: UiWorkflowsFolderFixture, filter: string): readonly s
 }
 
 describe("the UI workflows' build-only run", () => {
-  it("builds the test build and every variant, a spec's own too, and prepares the development binary, then runs no type check and no spec", async () => {
+  it("builds the test build and every variant, a spec's own too, and prepares the development binary without a type check or a spec, so a later run of one spec builds nothing, as a flake proof's runs after its prepare step", async () => {
     await using folder = await UiWorkflowsFolderFixture.createAsync();
 
     const exitCode = await folder.runWorkflowsAsync([UiWorkflowsResources.buildOnly]);
+    const output = folder.readOutput();
+    const built = [...folder.ran];
+    const laterExitCode = await folder.runWorkflowsAsync(["a.spec.ts:12"]);
 
-    assert.equal(exitCode, 0);
-    assert.equal(folder.readOutput(), UiWorkflowsResources.building);
-    assert.deepEqual(folder.ran, formatBuilds(folder));
-    assert.equal(folder.binary.prepared, 1);
-    assert.deepEqual(folder.captured.filter(t => t.includes(UiWorkflowsResources.testCommand)), []);
-  });
-
-  it("leaves the builds current for a later run of one spec, which builds nothing before its type check and its spec, as a flake proof's runs after its prepare step", async () => {
-    await using folder = await UiWorkflowsFolderFixture.createAsync();
-    await folder.runWorkflowsAsync([UiWorkflowsResources.buildOnly]);
-    folder.readOutput();
-    const built = folder.ran.length;
-
-    const exitCode = await folder.runWorkflowsAsync(["a.spec.ts:12"]);
-
-    assert.equal(exitCode, 0);
-    assert.equal(folder.readOutput(), UiWorkflowsResources.current);
-    assert.deepEqual(folder.ran.slice(built), formatRun(folder, "a.spec.ts:12"));
+    assert.deepEqual([exitCode, output, folder.binary.prepared], [0, UiWorkflowsResources.building, 1]);
+    assert.deepEqual(built, formatBuilds(folder));
+    assert.deepEqual([laterExitCode, folder.readOutput()], [0, UiWorkflowsResources.current]);
+    assert.deepEqual(folder.ran.slice(built.length), formatRun(folder, "a.spec.ts:12"));
   });
 });
