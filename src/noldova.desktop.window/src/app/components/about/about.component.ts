@@ -36,6 +36,8 @@ import { Resources } from "../../../resources.js";
 })
 export class AboutComponent {
   private readonly updates: UpdateService = inject(UpdateService);
+  private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly statusElement: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("statusLine");
   private readonly document: Document = inject(DOCUMENT);
@@ -53,6 +55,7 @@ export class AboutComponent {
     const logo = this.about.logo;
     return Object.isNull(logo) ? null : this.appearance.mode() === ThemeMode.Dark ? logo.dark : logo.light;
   });
+  protected readonly isLicensesFailed: WritableSignal<boolean> = signal(false);
   protected readonly websiteLabel: string | null = Object.isNull(this.about.website) ? null : AboutComponent.hostOf(this.about.website);
   protected readonly state: Signal<UpdateState> = this.updates.state;
   protected readonly status: Signal<string> = computed(() => this.statusOf(this.state()));
@@ -69,11 +72,9 @@ export class AboutComponent {
   });
 
   public constructor() {
-    const bridge = inject(PreloadBridgeService);
-    const errors = inject(ErrorHandler);
-    this.platform = Resources.formatPlatform(bridge.platform, bridge.processor);
+    this.platform = Resources.formatPlatform(this.bridge.platform, this.bridge.processor);
     void inject(PendingTasks).run(() =>
-      bridge.readBuildAsync().then(t => this.version.set(Resources.formatProductVersion(ProductName.current, t.productVersion)), (error: unknown) => errors.handleError(error)));
+      this.bridge.readBuildAsync().then(t => this.version.set(Resources.formatProductVersion(ProductName.current, t.productVersion)), (error: unknown) => this.errors.handleError(error)));
     effect(() => {
       const kind = this.state().kind;
       if (kind !== this.shownKind)
@@ -88,6 +89,15 @@ export class AboutComponent {
 
   protected restart(): void {
     this.updates.act(UpdateAction.Restart);
+  }
+
+  protected openLicenses(): void {
+    this.bridge.openLicensesAsync().then(
+      t => this.isLicensesFailed.set(!t),
+      (error: unknown) => {
+        this.isLicensesFailed.set(true);
+        this.errors.handleError(error);
+      });
   }
 
   private static hostOf(address: string): string {

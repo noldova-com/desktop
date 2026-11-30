@@ -131,8 +131,9 @@ test.describe("settings", () => {
 
     await expect(about.locator(".nol-about-title")).toHaveText(/^Noldova Desktop Sample \d+\.\d+\.\d+/);
     await expect(about.locator(".nol-about-platform")).toHaveText(/^(Windows|macOS|Linux) (x64|ARM64)$/);
-    await expect(about.getByRole("status")).toHaveText("Updates are turned off in this build.");
-    await expect(about.getByRole("button")).toHaveCount(0);
+    await expect(about.locator(".nol-about-status")).toHaveText("Updates are turned off in this build.");
+    await expect(about.locator(".nol-about-update").getByRole("button")).toHaveCount(0);
+    await expect(about.getByRole("button", { name: "Show license files" })).toBeVisible();
     await expect(window.locator(".nol-settings-group-title")).toHaveCount(0);
     await expect(window.locator(".nol-update-item")).toHaveCount(0);
     for (const scheme of ["light", "dark"] as const) {

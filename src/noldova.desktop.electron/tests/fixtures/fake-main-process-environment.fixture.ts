@@ -26,6 +26,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public execPath: string = "/electron/electron";
   public readonly homeFolder: string;
   public temporaryFolder: string = path.resolve("work", "temporary");
+  public resourcesFolder: string = path.resolve("work", "resources");
   public accountHomeFolder: string = path.resolve("work", "account");
   public readonly workingDirectory: string = path.resolve("work");
   public isDefaultApp: boolean = false;
