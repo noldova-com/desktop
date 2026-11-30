@@ -12,6 +12,21 @@ import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
+import { PageFocusFixture } from "../../fixtures/page-focus.fixture";
+
+class PressCase {
+  public readonly name: string;
+  private readonly options: KeyboardEventInit;
+
+  public constructor(name: string, options: KeyboardEventInit) {
+    this.name = name;
+    this.options = options;
+  }
+
+  public press(target: EventTarget): boolean {
+    return target.dispatchEvent(this.name === "keydown" ? new KeyboardEvent(this.name, this.options) : new PointerEvent(this.name, this.options));
+  }
+}
 
 describe("TabFocusService", () => {
   const plan = new DocumentTab("notes.note", "plan");
@@ -81,40 +96,34 @@ describe("TabFocusService", () => {
 
   it("gives a tab's page back the element it last focused after the next render, and focuses the tab while the page is out of the document, inert, without the element, or the element takes no focus", () => {
     const focus = TestBed.inject(TabFocusService);
-    const page = document.body.appendChild(document.createElement("div"));
-    const field = page.appendChild(document.createElement("input"));
-    const show = (): Element | null => {
-      elements[0]?.focus();
-      focus.focusPage(plan);
-      TestBed.tick();
-      return document.activeElement;
-    };
+    const noted = PageFocusFixture.note(plan);
+    const { page, field } = noted;
+    const from = DomFixture.present(elements[0]);
     try {
-      focus.notePage(plan, page, field);
       const before = document.activeElement;
       focus.focusPage(plan);
       const pending = document.activeElement;
       TestBed.tick();
       const restored = [before, pending, document.activeElement];
       page.inert = true;
-      const inert = show();
+      const inert = noted.showFrom(from);
       page.inert = false;
       field.disabled = true;
-      const disabled = show();
+      const disabled = noted.showFrom(from);
       field.disabled = false;
       page.remove();
-      const outside = show();
+      const outside = noted.showFrom(from);
       document.body.append(page);
       field.remove();
-      const removed = show();
+      const removed = noted.showFrom(from);
       page.append(field);
-      const back = show();
+      const back = noted.showFrom(from);
 
       expect(restored).toEqual([document.body, document.body, field]);
       expect([inert, disabled, outside, removed, back]).toEqual([elements[1], elements[1], elements[1], elements[1], field]);
     }
     finally {
-      page.remove();
+      noted.remove();
     }
   });
 
@@ -197,10 +206,7 @@ describe("TabFocusService", () => {
     }
   });
 
-  it.each([
-    ["pointerdown", (target: EventTarget): boolean => target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))],
-    ["keydown", (target: EventTarget): boolean => target.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))]
-  ])("keeps a tab's request for the focus through a %s on the tab or its content, and drops it for one anywhere else", (_, press) => {
+  it.each([new PressCase("pointerdown", { bubbles: true }), new PressCase("keydown", { key: "a", bubbles: true })])("keeps a tab's request for the focus through a $name on the tab or its content, and drops it for one anywhere else", testCase => {
     const focus = TestBed.inject(TabFocusService);
     const content = document.body.appendChild(document.createElement("div"));
     content.dataset["tabContent"] = plan.key;
@@ -208,13 +214,13 @@ describe("TabFocusService", () => {
     const outside = document.body.appendChild(document.createElement("p"));
     try {
       focus.focusContent(plan);
-      press(DomFixture.present(elements[1]));
-      press(text);
+      testCase.press(DomFixture.present(elements[1]));
+      testCase.press(text);
       const inside = focus.isContentAsked(plan);
-      press(outside);
+      testCase.press(outside);
       const elsewhere = focus.isContentAsked(plan);
       focus.focusContent(plan);
-      press(document);
+      testCase.press(document);
       const fromDocument = focus.isContentAsked(plan);
 
       expect([inside, elsewhere, fromDocument]).toEqual([true, false, false]);

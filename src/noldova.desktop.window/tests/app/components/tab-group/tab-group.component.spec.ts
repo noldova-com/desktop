@@ -39,6 +39,7 @@ import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
 
 @Component({
   imports: [TabGroupComponent],
@@ -865,6 +866,29 @@ describe("TabGroupComponent", () => {
     expect(key(document.activeElement)).toBe(LayoutFixture.search.key);
   });
 
+  it("gives the page of the tab that becomes active the element it last focused when the focused tab closes by Delete or its close button", async () => {
+    await renderAsync(prepared.openDocument(new DocumentTab("notes.note", "notes")));
+    const plan = PageFocusFixture.note(LayoutFixture.plan);
+    const todo = PageFocusFixture.note(LayoutFixture.todo);
+    try {
+      tab(0, 2).focus();
+      tab(0, 2).dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      update();
+      await fixture.whenStable();
+      const afterDelete = document.activeElement;
+      tab(0, 1).focus();
+      tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
+      update();
+      await fixture.whenStable();
+
+      expect([afterDelete, document.activeElement]).toEqual([todo.field, plan.field]);
+    }
+    finally {
+      plan.remove();
+      todo.remove();
+    }
+  });
+
   it("moves focus to the current group's active tab when the focused tab was the last of its group", async () => {
     await renderAsync(prepared.splitGroup(LayoutFixture.search, 1, PanelEdge.Bottom));
     const alone = [...document.querySelectorAll<HTMLElement>(`nol-tab[data-tab-key="${LayoutFixture.search.key}"]`)][0];
@@ -1256,6 +1280,32 @@ describe("TabGroupComponent", () => {
     expect(layout.layout().group(closing)).toBeNull();
     expect(document.activeElement?.getAttribute("data-tab-key")).toBe(LayoutFixture.plan.key);
     expect(layout.currentGroup().active?.key).toBe(LayoutFixture.plan.key);
+  });
+
+  it("gives the page of the current group's active tab the element it last focused when the overflow list's Close all closes the group", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const split = prepared.splitGroup(LayoutFixture.todo, prepared.documents.id, PanelEdge.Right);
+    await renderAsync(many.reduce((current, t) => current.openDocument(t, false, LayoutFixture.todo), split), 60);
+    update();
+    await fixture.whenStable();
+    update();
+    const plan = PageFocusFixture.note(LayoutFixture.plan);
+    try {
+      const closing = layout.layout().groupOf(LayoutFixture.todo)?.id ?? -1;
+      tab(closing, 0).focus();
+      group(closing).querySelector<HTMLButtonElement>(".nol-tab-group-overflow")?.click();
+      update();
+      await fixture.whenStable();
+
+      document.querySelector<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-close-all")?.click();
+      update();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(plan.field);
+    }
+    finally {
+      plan.remove();
+    }
   });
 
   it("reports that its tabs overflow, opens its overflow list on request with the first row focused, and stops reporting once gone", async () => {

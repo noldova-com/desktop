@@ -42,6 +42,7 @@ import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
+import { PageFocusFixture } from "../../fixtures/page-focus.fixture";
 
 describe("ShellCommandsService", () => {
   const { files, search, changes, plan, todo, settings } = LayoutFixture;
@@ -507,6 +508,22 @@ describe("ShellCommandsService", () => {
       .toEqual([[true, true], [false, true], [true, true]]);
     expect([applies("desktop.closeTab", tab(plan.key)), applies("desktop.closeTab", tab("missing")), applies("desktop.moveTabToGroup", tab("missing"))])
       .toEqual([true, false, false]);
+  });
+
+  it("gives the kept tab's page the element it last focused when Close tabs to the right or Close others closes the tabs around it", async () => {
+    const notedPlan = PageFocusFixture.note(plan);
+    const notedTodo = PageFocusFixture.note(todo);
+    try {
+      await runAsync("desktop.closeTabsToTheRight", tab(todo.key));
+      const afterRight = document.activeElement;
+      await runAsync("desktop.closeOtherTabs", tab(plan.key));
+
+      expect([layout.layout().documents.tabs, afterRight, document.activeElement]).toEqual([[plan], notedTodo.field, notedPlan.field]);
+    }
+    finally {
+      notedPlan.remove();
+      notedTodo.remove();
+    }
   });
 
   it("gives the focus back to the page of the active tab of the group that takes over when Close all closes a group", async () => {

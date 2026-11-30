@@ -110,6 +110,47 @@ class WorkspaceHostComponent {
   public readonly height = signal(600);
 }
 
+class DocumentFocusFixture {
+  private readonly fixture: ComponentFixture<WorkspaceHostComponent>;
+  private readonly host: HTMLElement;
+
+  public constructor(fixture: ComponentFixture<WorkspaceHostComponent>) {
+    this.fixture = fixture;
+    this.host = DomFixture.host(fixture);
+  }
+
+  public focusField(tab: Tab, selector: string): void {
+    DomFixture.oneOf(this.host, `[data-tab-content="${tab.key}"] ${selector}`, HTMLInputElement).focus();
+  }
+
+  public async pickAsync(tab: Tab): Promise<string | null> {
+    const picked = DomFixture.one(this.host, `nol-tab[data-tab-key="${tab.key}"]`);
+    picked.focus();
+    picked.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await this.settleAsync();
+    return this.where();
+  }
+
+  public async runAsync(name: string): Promise<string | null> {
+    expect(await TestBed.inject(ShellCommandsService).commands.find(t => t.name === name)?.runAsync(null)).toBeNull();
+    await this.settleAsync();
+    return this.where();
+  }
+
+  public async settleAsync(): Promise<void> {
+    this.fixture.detectChanges();
+    await new Promise(t => requestAnimationFrame(() => requestAnimationFrame(t)));
+    await this.fixture.whenStable();
+    this.fixture.detectChanges();
+  }
+
+  private where(): string | null {
+    const active = document.activeElement;
+    const page = active?.closest("[data-tab-content]")?.getAttribute("data-tab-content");
+    return Object.isNullOrUndefined(page) ? active?.getAttribute("data-tab-key") ?? null : `${page} ${active?.getAttribute("class") ?? String.empty}`;
+  }
+}
+
 describe("WorkspaceComponent", () => {
   let bridge: PreloadBridgeFixture;
   let parts: WindowPartHostFixture;
@@ -590,35 +631,17 @@ describe("WorkspaceComponent", () => {
     parts.contributions.set(todo.key, new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
     parts.contributions.set(notes.key, new ContributionMatch(() => Promise.resolve(TestFieldsComponent), null, ContentPadding.Default));
     const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan).openDocument(todo).openDocument(notes));
-    const host = DomFixture.host(fixture);
-    const commands = TestBed.inject(ShellCommandsService);
-    const tabOf = (tab: Tab): HTMLElement => DomFixture.one(host, `nol-tab[data-tab-key="${tab.key}"]`);
-    const where = (): string | null => {
-      const active = document.activeElement;
-      const page = active?.closest("[data-tab-content]")?.getAttribute("data-tab-content");
-      return Object.isNullOrUndefined(page) ? active?.getAttribute("data-tab-key") ?? null : `${page} ${active?.getAttribute("class") ?? String.empty}`;
-    };
-    const pickAsync = async (tab: Tab): Promise<string | null> => {
-      tabOf(tab).focus();
-      tabOf(tab).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      await settleAsync(fixture);
-      return where();
-    };
-    const runAsync = async (name: string): Promise<string | null> => {
-      expect(await commands.commands.find(t => t.name === name)?.runAsync(null)).toBeNull();
-      await settleAsync(fixture);
-      return where();
-    };
+    const focus = new DocumentFocusFixture(fixture);
 
-    await pickAsync(plan);
-    DomFixture.oneOf(host, `[data-tab-content="${plan.key}"] .second`, HTMLInputElement).focus();
-    const clicked = [await pickAsync(todo), await pickAsync(plan)];
-    const switched = [await runAsync("desktop.nextTab"), await runAsync("desktop.previousTab")];
-    const closed = [await pickAsync(notes), await runAsync("desktop.closeTab")];
-    await runAsync("desktop.nextTab");
+    await focus.pickAsync(plan);
+    focus.focusField(plan, ".second");
+    const clicked = [await focus.pickAsync(todo), await focus.pickAsync(plan)];
+    const switched = [await focus.runAsync("desktop.nextTab"), await focus.runAsync("desktop.previousTab")];
+    const closed = [await focus.pickAsync(notes), await focus.runAsync("desktop.closeTab")];
+    await focus.runAsync("desktop.nextTab");
     TestListComponent.hasSecond.set(false);
-    await settleAsync(fixture);
-    const gone = await runAsync("desktop.previousTab");
+    await focus.settleAsync();
+    const gone = await focus.runAsync("desktop.previousTab");
 
     expect(clicked).toEqual([`${todo.key} first`, `${plan.key} second`]);
     expect(switched).toEqual([`${todo.key} first`, `${plan.key} second`]);
