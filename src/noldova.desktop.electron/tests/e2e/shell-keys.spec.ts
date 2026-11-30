@@ -26,7 +26,7 @@ function isCollapsedAsync(window: Page, side: string): Promise<boolean> {
 }
 
 test.describe("the shell's keys", () => {
-  test("move between a group's tabs both ways and wrap, close the tab, and show or hide each dock", async ({ mainProcess }) => {
+  test("move between a group's tabs both ways and wrap, each tab back on the field its note last focused or on itself, close the tab, and show or hide each dock", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await note(window, 2).click();
     await expect(tag(window, 2)).toBeFocused();
@@ -37,11 +37,11 @@ test.describe("the shell's keys", () => {
     await expect(note(window, 1)).toBeFocused();
     await expect(note(window, 1)).toHaveAttribute("aria-selected", "true");
     await window.keyboard.press(isMac ? "Meta+Alt+ArrowRight" : "Control+PageDown");
-    await expect(note(window, 2)).toBeFocused();
+    await expect(tag(window, 2)).toBeFocused();
     await window.keyboard.press("Control+Shift+Tab");
     await expect(note(window, 1)).toBeFocused();
     await window.keyboard.press(isMac ? "Meta+Alt+ArrowLeft" : "Control+PageUp");
-    await expect(note(window, 2)).toBeFocused();
+    await expect(tag(window, 2)).toBeFocused();
     await expect(note(window, 2)).toHaveAttribute("aria-selected", "true");
 
     await window.keyboard.press("ControlOrMeta+KeyW");

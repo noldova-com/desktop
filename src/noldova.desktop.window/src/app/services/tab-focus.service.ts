@@ -73,6 +73,14 @@ export class TabFocusService {
     }, { injector: this.environment });
   }
 
+  public focusTabIfLost(tab: Tab): void {
+    afterNextRender(() => {
+      const active = this.document.activeElement;
+      if (Object.isNull(active) || active === this.document.body)
+        this.elementOf(tab)?.focus({ preventScroll: true });
+    }, { injector: this.environment });
+  }
+
   public notePage(tab: Tab, page: HTMLElement, element: HTMLElement): void {
     this.pages.set(tab.key, new PageFocus(page, element));
   }

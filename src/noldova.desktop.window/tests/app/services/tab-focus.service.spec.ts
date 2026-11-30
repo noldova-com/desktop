@@ -118,7 +118,7 @@ describe("TabFocusService", () => {
     }
   });
 
-  it("gives a tab's page back its last focus only when the focus was lost, and forgets only the page that goes", () => {
+  it("gives a tab's page back its last focus only when the focus was lost, focuses only the tab when asked for it, and forgets only the page that goes", () => {
     const focus = TestBed.inject(TabFocusService);
     const list = new ViewTab("notes.list");
     const page = document.body.appendChild(document.createElement("div"));
@@ -136,6 +136,10 @@ describe("TabFocusService", () => {
       focus.focusIfLost(plan);
       TestBed.tick();
       const lost = document.activeElement;
+      field.blur();
+      focus.focusTabIfLost(plan);
+      TestBed.tick();
+      const tabOnly = document.activeElement;
       focus.forgetPage(page);
       focus.focusPage(plan);
       focus.focusPage(list);
@@ -144,7 +148,7 @@ describe("TabFocusService", () => {
       focus.focusPage(plan);
       TestBed.tick();
 
-      expect([kept, lost, forgotten, document.activeElement]).toEqual([elements[0], field, box, elements[1]]);
+      expect([kept, lost, tabOnly, forgotten, document.activeElement]).toEqual([elements[0], field, elements[1], box, elements[1]]);
     }
     finally {
       page.remove();
