@@ -34,6 +34,11 @@ export class UiWorkflowsResources {
   public static readonly current: string = "The builds of the UI workflows are current.\n";
   public static readonly requireCurrent: string = "--require-current";
   public static readonly buildOnly: string = "--build-only";
+  public static readonly buildOnlyTimeout: number = 900000;
   public static readonly notCurrent: string = "The builds of the UI workflows are not current, and --require-current forbids building them here, so nothing ran.\n";
   public static readonly building: string = "Building the test build and its variants for the UI workflows...\n";
+
+  public static formatBuildTimedOut(buildArguments: readonly string[]): string {
+    return `The UI workflows' build with ${buildArguments.join(" ")} didn't end within ${UiWorkflowsResources.buildOnlyTimeout / 60000} minutes, so it was stopped and nothing more was built.\n`;
+  }
 }

@@ -13,9 +13,11 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import { ProcessTimeoutException } from "../../../src/noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
 import { ProcessResult } from "../../../src/noldova.desktop.build/src/models/processes/process-result.ts";
 import { ProcessRunner } from "../../../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { UiWorkflows } from "../../ui-workflows.ts";
+import type { UiWorkflowBuild } from "../../ui-workflow-build.ts";
 import { UiWorkflowsResources } from "../../ui-workflows.resources.ts";
 import { PreparedBinaryFixture } from "./prepared-binary.fixture.ts";
 
@@ -23,6 +25,8 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   public readonly root: string;
   public readonly ran: string[] = [];
   public readonly captured: string[] = [];
+  public readonly timeouts: (number | null)[] = [];
+  public stalled: UiWorkflowBuild | null = null;
   public readonly binary: PreparedBinaryFixture;
   private readonly output: PassThrough = new PassThrough();
 
@@ -37,10 +41,6 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
     for (const file of [UiWorkflowsResources.declarationsSegments, UiWorkflowsResources.productSegments]) {
       await mkdir(path.dirname(path.join(fixture.root, ...file)), { recursive: true });
       await writeFile(path.join(fixture.root, ...file), "{}");
-    }
-    for (const build of UiWorkflowsResources.builds) {
-      await mkdir(path.join(fixture.root, ...build.output), { recursive: true });
-      await writeFile(path.join(fixture.root, ...build.output, "index.html"), build.output.join("/"));
     }
     return fixture;
   }
@@ -62,9 +62,18 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
     return Promise.resolve(new ProcessResult(0, String.empty, String.empty));
   }
 
-  public override runAsync(command: string, commandArguments: readonly string[]): Promise<number | null> {
+  public override async runAsync(command: string, commandArguments: readonly string[], _directory: string, _environment?: NodeJS.ProcessEnv,
+    _watch?: (text: string) => void, timeout?: number): Promise<number | null> {
     this.ran.push(this.format(command, commandArguments));
-    return Promise.resolve(0);
+    this.timeouts.push(timeout ?? null);
+    const build = UiWorkflowsResources.builds.find(t => t.buildArguments.join(" ") === commandArguments.slice(2).join(" "));
+    if (Object.isUndefined(build))
+      return 0;
+    if (build === this.stalled)
+      throw new ProcessTimeoutException(command, timeout ?? 0);
+    await mkdir(path.join(this.root, ...build.output), { recursive: true });
+    await writeFile(path.join(this.root, ...build.output, "index.html"), build.output.join("/"));
+    return 0;
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

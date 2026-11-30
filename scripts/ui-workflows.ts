@@ -14,6 +14,7 @@ import "@noldova/context.core";
 
 import { DevelopmentBinary } from "../src/noldova.desktop.build/src/services/desktop/development-binary.ts";
 import { BuildRecord } from "../src/noldova.desktop.build/src/models/packages/build-record.ts";
+import { ProcessTimeoutException } from "../src/noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
 import { ContentHash } from "../src/noldova.desktop.build/src/services/packages/content-hash.ts";
 import { ProcessRunner } from "../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { Git } from "../src/noldova.desktop.build/src/services/repository/git.ts";
@@ -54,7 +55,7 @@ export class UiWorkflows {
     else {
       this.output.write(UiWorkflowsResources.building);
       for (const build of builds) {
-        const exitCode = await this.runner.runAsync(process.execPath, [path.join(this.root, ...Resources.buildCommandLineSegments), Resources.buildCommand, ...build.buildArguments], this.root);
+        const exitCode = await this.buildAsync(build, isBuildOnly);
         if (exitCode !== Resources.successExitCode)
           return exitCode ?? Resources.failedExitCode;
       }
@@ -68,6 +69,21 @@ export class UiWorkflows {
     if (typeScript !== Resources.successExitCode)
       return typeScript ?? Resources.failedExitCode;
     return await this.runner.runAsync(process.execPath, [...this.playwright(), ...playwrightArguments], this.root) ?? Resources.failedExitCode;
+  }
+
+  private async buildAsync(build: UiWorkflowBuild, isBuildOnly: boolean): Promise<number | null> {
+    const commandArguments = [path.join(this.root, ...Resources.buildCommandLineSegments), Resources.buildCommand, ...build.buildArguments];
+    if (!isBuildOnly)
+      return await this.runner.runAsync(process.execPath, commandArguments, this.root);
+    try {
+      return await this.runner.runAsync(process.execPath, commandArguments, this.root, process.env, undefined, UiWorkflowsResources.buildOnlyTimeout);
+    }
+    catch (error) {
+      if (!(error instanceof ProcessTimeoutException))
+        throw error;
+      this.output.write(UiWorkflowsResources.formatBuildTimedOut(build.buildArguments));
+      return Resources.failedExitCode;
+    }
   }
 
   private async listAsync(playwrightArguments: readonly string[]): Promise<string | null> {
