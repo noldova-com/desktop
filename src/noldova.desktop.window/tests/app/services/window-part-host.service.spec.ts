@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ElementRef, ErrorHandler, type Injector, type Type, afterNextRender, inject } from "@angular/core";
+import { Component, ElementRef, EnvironmentInjector, ErrorHandler, type Injector, type Type, afterNextRender, effect, inject, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -54,6 +54,7 @@ import type { NotificationHandle } from "../../../src/app/models/notification-ha
 import { ShellDocuments } from "../../../src/app/models/shell-documents";
 import { StatusBarItemContribution } from "../../../src/app/models/status-bar-item-contribution";
 import { StatusBarItemState } from "../../../src/app/models/status-bar-item-state";
+import type { TopBarAction } from "../../../src/app/models/top-bar-action";
 import { TopBarActionContribution } from "../../../src/app/models/top-bar-action-contribution";
 import { TopBarActionState } from "../../../src/app/models/top-bar-action-state";
 import { ViewBadge } from "../../../src/app/models/view-badge";
@@ -110,6 +111,73 @@ class FocusingPaletteComponent {
   public constructor() {
     const host: HTMLElement = DomFixture.host(inject(ElementRef));
     afterNextRender(() => host.querySelector("input")?.focus());
+  }
+}
+
+class EffectCase {
+  public readonly name: string;
+  public readonly prepareAsync: (context: IWindowPartContext, compose: TopBarAction) => Promise<(context: IWindowPartContext) => unknown>;
+  public readonly change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void;
+
+  public constructor(
+    name: string,
+    prepareAsync: (context: IWindowPartContext, compose: TopBarAction) => Promise<(context: IWindowPartContext) => unknown>,
+    change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void = () => undefined) {
+    this.name = name;
+    this.prepareAsync = prepareAsync;
+    this.change = change;
+  }
+
+  public static of(name: string, call: (context: IWindowPartContext) => unknown,
+    change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void = () => undefined): EffectCase {
+    return new EffectCase(name, () => Promise.resolve(call), change);
+  }
+
+  public static swapping(name: string, provide: (context: IWindowPartContext) => () => void): EffectCase {
+    return new EffectCase(name, () => {
+      let release: (() => void) | null = null;
+      return Promise.resolve((context: IWindowPartContext) => {
+        release?.();
+        release = provide(context);
+      });
+    });
+  }
+
+  public static all(): readonly EffectCase[] {
+    const saved = new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Success, null, [], null);
+    return [
+      EffectCase.of("updateDocument with a title and a breadcrumb", t => t.updateDocument("notes.note", "1", { title: "Plan", breadcrumb: ["Notes"] })),
+      EffectCase.of("updateDocument with a look", t => t.updateDocument("notes.note", "1", { imageGlyph: "share", status: { glyph: "error", description: "Gone" }, marker: { glyph: "lock", label: "Locked" } })),
+      EffectCase.of("openDocument", t => t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "share" })),
+      EffectCase.of("openDocument in the background", t => t.openDocument("notes.note", "3", "Note 3", { activate: false })),
+      EffectCase.of("keepDocument", t => t.keepDocument("notes.note", "1")),
+      EffectCase.of("closeDocument", t => t.closeDocument("notes.note", "1")),
+      EffectCase.of("forgetDocument", t => t.forgetDocument("notes.note", "1")),
+      EffectCase.of("updateView", t => t.updateView("notes.shell", "1", { title: "Build", breadcrumb: ["Work"] })),
+      EffectCase.of("openView", t => t.openView("notes.shell", "2", "Shell 2")),
+      EffectCase.of("closeView", t => t.closeView("notes.shell", "1")),
+      EffectCase.of("returnView", t => t.returnView("notes.shell", "1")),
+      EffectCase.of("closeDialog", t => t.closeDialog("notes.note", "1")),
+      EffectCase.of("setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(2, "2 new"))),
+      EffectCase.of("showView", t => t.showView("notes.list")),
+      EffectCase.of("hideViewDock", t => t.hideViewDock("notes.list")),
+      EffectCase.of("recordPlace", t => t.recordPlace("notes.list", "inbox")),
+      EffectCase.of("forgetPlace", t => t.forgetPlace("notes.list", "inbox")),
+      EffectCase.of("listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note"), t => t.openDocument("notes.note", "5", "Note 5")),
+      EffectCase.of("readSetting", t => t.readSetting("notes.size"), (_, u) => u.publishEvent("desktop.settingsChanged", { name: "notes.size", value: 14, isSet: true })),
+      EffectCase.of("onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)),
+      EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
+      EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
+      EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
+      EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
+      EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
+      EffectCase.swapping("registerInAppBrowser and its unregister", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })),
+      new EffectCase("a top bar action's update", (_, compose) => Promise.resolve(() => compose.update(new TopBarActionState("note_add", "New note", "notes.newNote")))),
+      new EffectCase("a notification's dismiss", async t => {
+        const handle = await t.postNotificationAsync(saved);
+        return () => handle.dismiss();
+      })
+    ];
   }
 }
 
@@ -1307,6 +1375,48 @@ describe("WindowPartHostService", () => {
 
     expect(layout.registry().views.map(t => t.name)).toEqual(["tasks.list", "git.branches"]);
     expect(layout.layout().dock(DockSide.Right).root?.groups.map(t => [t.tabs.map(u => u.name), t.active?.name])).toEqual([[["tasks.list", "git.branches"], "tasks.list"]]);
+  });
+
+  it.each(EffectCase.all())("lets a part call $name from an effect without the effect depending on the window's state", async row => {
+    bridge.responses.set("desktop.postNotification", { payload: { id: "n1" } });
+    bridge.responses.set("desktop.dismissNotification", { payload: null });
+    let compose: TopBarAction | null = null;
+    const notes = new WindowPartFixture("notes", log, t => {
+      t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
+      t.registerView(new ViewContribution("notes.shell", "Shell", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.registerDocument(new DocumentContribution("notes.note", load, undefined, { tabRowPlace: "notes.tabRow" }));
+      compose = t.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote")));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openView("notes.shell", "1", "Shell 1");
+    });
+    const { host } = start([source("notes", notes, [], ["notes.list", "notes.shell"], [], [], ["notes.compose"], ["notes.saved"])], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const context = host.findContribution(new ViewTab("notes.list"))?.context;
+    if (Object.isNullOrUndefined(context) || Object.isNull(compose))
+      throw new Error("The notes part has no context or top bar action.");
+    const call = await row.prepareAsync(context, compose);
+    const rerun = signal(0);
+    let runs = 0;
+    const settleAsync = async (): Promise<void> => {
+      for (let tick = 0; tick < 3; tick++) {
+        TestBed.tick();
+        await Promise.resolve();
+      }
+    };
+
+    const watch = effect(() => {
+      runs += 1;
+      rerun();
+      call(context);
+    }, { injector: TestBed.inject(EnvironmentInjector) });
+    await settleAsync();
+    rerun.set(1);
+    await settleAsync();
+    row.change(context, bridge);
+    await settleAsync();
+    watch.destroy();
+
+    expect([runs, errors]).toEqual([2, []]);
   });
 
   it("marks a part's renamable views and documents in the registry, and tells it each title a person keeps", async () => {
