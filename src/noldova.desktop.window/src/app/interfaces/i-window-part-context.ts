@@ -66,6 +66,7 @@ export interface IWindowPartContext {
   registerSave(save: () => Promise<void>): () => void;
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
   provideUndo(provider: IUndoProvider): () => void;
+  registerPathOpener(open: (path: string) => void): () => void;
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;

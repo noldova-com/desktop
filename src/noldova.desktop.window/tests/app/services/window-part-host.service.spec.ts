@@ -279,6 +279,32 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
+    bridge.openPath = "/home/person/notes";
+    const opened: string[] = [];
+    let loaded: readonly string[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
+      t.registerPathOpener(u => opened.push(`${u} after ${loaded.join(",")}`));
+    });
+    const { loads } = start([source("notes", part)], [status("notes")]);
+    loaded = loads;
+
+    await vi.waitFor(() => expect(opened).toEqual(["/home/person/notes after notes.list"]));
+
+    expect(bridge.openPathTakes).toEqual([true]);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process no part opens the path when none registered for it", async () => {
+    bridge.openPath = "/home/person/notes";
+
+    start([], []);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
+    expect(errors).toEqual([]);
+  });
+
   it("registers the shell's Settings and Modules documents before any module's, finds them without a part's context and labels them", async () => {
     const { host, layout, loads } = start([], []);
     await vi.waitFor(() => expect(loads).toEqual([String.empty]));

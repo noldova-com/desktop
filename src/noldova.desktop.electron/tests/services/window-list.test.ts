@@ -84,15 +84,15 @@ export class WindowListTests {
   }
 
   @TestMethod
-  public async keepsTheWindowsInTheOrderTheyWereFocusedAndBringsTheOneFocusedLastForward(): Promise<void> {
+  public async keepsTheWindowsInTheOrderTheyWereFocusedAndBringsTheOneFocusedLastForwardOnMacOS(): Promise<void> {
     const files = new FakeDeviceFiles();
-    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), undefined, undefined, undefined, files);
-    await WindowListTests.openSecondAsync(electron, files);
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(), undefined, undefined, new FakeMainProcessEnvironment("darwin"), files);
+    await WindowListTests.openSecondAsync(electron, files, "darwin");
     const [first, second] = electron.windows;
     Assert.isDefined(first);
     Assert.isDefined(second);
-    await MainProcessStartFixture.showAsync(electron, "linux", first);
-    await MainProcessStartFixture.showAsync(electron, "linux", second);
+    await MainProcessStartFixture.showAsync(electron, "darwin", first);
+    await MainProcessStartFixture.showAsync(electron, "darwin", second);
 
     second.gainFocus();
     first.gainFocus();

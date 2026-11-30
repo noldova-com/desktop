@@ -65,6 +65,7 @@ import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
+import { LaunchPath } from "./launch-path.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
@@ -123,6 +124,7 @@ export class MainProcess {
   private readonly router: IpcRouter;
   private readonly events: RuntimeEvents;
   private readonly earlyEvents: Event[] = [];
+  private readonly openPaths: string[] = [];
   private readonly policy: SenderPolicy;
   private isReleased: boolean = false;
 
@@ -130,6 +132,9 @@ export class MainProcess {
     const { electron, process, settings, installation, log } = options;
     this.options = options;
     this.launchArguments = options.argv.filter(t => Resources.handoverArguments.some(u => t.startsWith(u)));
+    const launchPath = settings.isManyWindows ? LaunchPath.find(options.argv, options.isPackaged, AppImageEnvironment.locateStartFolder(process)) : null;
+    if (!Object.isNull(launchPath))
+      this.openPaths.push(launchPath);
     const policy = new SenderPolicy(settings.windowUrl);
     this.policy = policy;
     this.windows = new WindowRegistry(policy);
@@ -219,7 +224,8 @@ export class MainProcess {
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
-      openWindowFrom: t => this.openFrom(t)
+      openWindowFrom: t => this.openFrom(t),
+      takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {
       notifier: this.notifier,
@@ -391,7 +397,12 @@ export class MainProcess {
 
   private listen(): void {
     const app = this.options.electron.app;
-    app.on(Resources.secondInstanceEvent, () => this.reopen());
+    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory) => this.startAgain(argv, workingDirectory));
+    if (this.options.settings.isManyWindows)
+      app.on(Resources.openFileEvent, (event, path) => {
+        event.preventDefault();
+        this.openPath(path);
+      });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
     app.on(Resources.windowAllClosedEvent, () => {
       if (!this.keepsRunningWithoutWindows())
@@ -437,7 +448,7 @@ export class MainProcess {
       }
       this.phase.hasPassedBarrier = true;
       this.trays.start(state);
-      this.restore(saved);
+      this.handOpenPaths(this.restore(saved));
       this.updates.start(state);
       this.enter(this.startup.current);
       for (const event of this.earlyEvents.splice(0))
@@ -482,10 +493,54 @@ export class MainProcess {
   private openFrom(source: OpenWindow): boolean {
     if (!this.options.settings.isManyWindows || this.quits.isQuitting)
       return false;
-    const { screen } = this.options.electron;
-    this.open(WindowList.createKey(), WindowState.cascadeFrom(ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)),
-      ScreenArea.of(screen.getPrimaryDisplay().workArea)));
+    this.open(WindowList.createKey(), this.cascadeFrom(source));
     return true;
+  }
+
+  private cascadeFrom(source: OpenWindow): WindowState {
+    const { screen } = this.options.electron;
+    return WindowState.cascadeFrom(ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)),
+      ScreenArea.of(screen.getPrimaryDisplay().workArea));
+  }
+
+  private startAgain(argv: readonly string[], workingDirectory: string): void {
+    if (this.options.settings.isManyWindows && this.options.settings.platform !== Resources.macPlatform)
+      this.openPath(LaunchPath.find(argv, this.options.isPackaged, workingDirectory));
+    else
+      this.reopen();
+  }
+
+  private openPath(path: string | null): void {
+    if (!this.phase.hasPassedBarrier) {
+      if (!Object.isNull(path))
+        this.openPaths.push(path);
+      return;
+    }
+    if (!this.phase.isExiting && !this.isReleased && !this.quits.isQuitting)
+      this.openNew(path);
+  }
+
+  private handOpenPaths(last: OpenWindow): void {
+    const [first, ...rest] = this.openPaths.splice(0);
+    if (!Object.isUndefined(first))
+      last.giveOpenPath(first);
+    for (const path of rest)
+      this.openNew(path);
+  }
+
+  private openNew(path: string | null): void {
+    const source = this.windows.last;
+    const open = this.open(WindowList.createKey(), Object.isNull(source) ? null : this.cascadeFrom(source));
+    if (!Object.isNull(path))
+      open.giveOpenPath(path);
+  }
+
+  private takeOpenPath(open: OpenWindow, hasOpener: unknown): string | null {
+    const path = open.takeOpenPath();
+    if (Object.isNull(path) || hasOpener === true)
+      return path;
+    this.options.log.write(Resources.formatOpenPathRefused(path));
+    return null;
   }
 
   private forget(window: string): void {

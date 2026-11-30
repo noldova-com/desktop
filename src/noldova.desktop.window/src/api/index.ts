@@ -21,6 +21,7 @@ export { TopBarSide } from "../app/enums/top-bar-side.js";
 export { FileNotOpenedException } from "../app/exceptions/file-not-opened.exception.js";
 export { FileNotShownException } from "../app/exceptions/file-not-shown.exception.js";
 export { InAppBrowserTakenException } from "../app/exceptions/in-app-browser-taken.exception.js";
+export { PathOpenerTakenException } from "../app/exceptions/path-opener-taken.exception.js";
 export { RuntimeRequestException } from "../app/exceptions/runtime-request.exception.js";
 export { UndoProviderTakenException } from "../app/exceptions/undo-provider-taken.exception.js";
 export { WindowException } from "../app/exceptions/window.exception.js";

@@ -30,9 +30,10 @@ export interface IApplicationHost {
   relaunch(options?: { execPath: string, args: string[] }): void;
   exit(exitCode: number): void;
   whenReady(): Promise<unknown>;
-  on(event: "second-instance", listener: () => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string) => void): unknown;
   on(event: "window-all-closed", listener: () => void): unknown;
   on(event: "activate", listener: () => void): unknown;
+  on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;
   on(event: "will-quit", listener: () => void): unknown;
   on(event: "before-quit", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "web-contents-created", listener: (event: unknown, contents: IDeviceChooserContents) => void): unknown;

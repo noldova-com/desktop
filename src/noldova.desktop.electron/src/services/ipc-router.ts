@@ -39,6 +39,7 @@ export class IpcRouter {
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
     ipc.handle(Resources.addToDictionaryChannel, (event, word) => owners.controls.addToDictionary(this.findTrusted(event), word));
@@ -117,6 +118,11 @@ export class IpcRouter {
     if (action !== WindowAction.NewWindow)
       return this.owners.controls.actOnWindow(open, action);
     return !Object.isNull(open) && this.owners.openWindowFrom(open);
+  }
+
+  private takeOpenPath(event: IIpcEvent, hasOpener: unknown): string | null {
+    const open = this.findTrusted(event);
+    return Object.isNull(open) ? null : this.owners.takeOpenPath(open, hasOpener);
   }
 
   private answerQuit(event: IIpcEvent, choice: unknown): boolean {

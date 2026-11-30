@@ -331,6 +331,38 @@ export declare class RuntimeRequestException extends WindowException {
 }
 
 /**
+ * The exception {@link IWindowPartContext.registerPathOpener} throws when
+ * another part already opens the path the app was launched with in the
+ * window, so a part tells a taken opener apart from other failures.
+ */
+export declare class PathOpenerTakenException extends WindowException {
+  /**
+   * The exception's name, `PathOpenerTakenException`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, for the window to throw.
+   *
+   * @example
+   * ```ts
+   * import { PathOpenerTakenException, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tryOpenPaths(context: IWindowPartContext, open: (path: string) => void): (() => void) | null {
+   *   try {
+   *     return context.registerPathOpener(open);
+   *   } catch (error) {
+   *     if (error instanceof PathOpenerTakenException)
+   *       return null;
+   *     throw error;
+   *   }
+   * }
+   * ```
+   */
+  public constructor();
+}
+
+/**
  * The exception {@link IWindowPartContext.provideUndo} throws when another
  * part already provides Undo in the window, so a part tells a taken Undo apart
  * from other failures.
@@ -2096,6 +2128,37 @@ export interface IWindowPartContext {
    * ```
    */
   provideUndo(provider: IUndoProvider): () => void;
+
+  /**
+   * Opens the path the app was launched with in this window: a file or folder
+   * given on the command line of a later start, or one macOS asks the app to
+   * open, such as a file dropped on its Dock icon. Only an app that allows
+   * many windows takes a path; it opens a new window for it, or gives the
+   * first start's path to the window it restores last, as WINDOW.md says.
+   * The window calls `open` once with the path, resolved against the folder
+   * the start ran in, after its parts have activated. When no part has
+   * registered by then, the window opens without the path and the main
+   * process logs it.
+   *
+   * One part at a time opens paths in a window, from whichever module.
+   *
+   * @param open Called with the path, which may not exist; an error it
+   * throws reaches the log under the module.
+   * @returns A function that withdraws the opener; deactivation withdraws it
+   * too.
+   * @throws {@link PathOpenerTakenException} when another part already opens
+   * paths in the window. After the part is withdrawn, it registers nothing
+   * and returns a function that does nothing.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function openLaunchedFolder(context: IWindowPartContext): () => void {
+   *   return context.registerPathOpener(path => context.openDocument("files.folder", path, path));
+   * }
+   * ```
+   */
+  registerPathOpener(open: (path: string) => void): () => void;
 
   /**
    * Supplies the rows of one of the module's dynamic menu groups. The window

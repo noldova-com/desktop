@@ -131,6 +131,20 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t === "withdrawUndo")).toHaveLength(3);
   });
 
+  it("registers the part's path opener with its module until it withdraws it or is withdrawn", () => {
+    const open = (): void => undefined;
+
+    const withdrawOpener = context.registerPathOpener(open);
+    const registered = [...host.pathOpeners];
+    withdrawOpener();
+    const withdrawnByPart = host.calls.filter(t => t === "withdrawPathOpener notes").length;
+    context.registerPathOpener(open);
+    context.withdraw();
+
+    expect([registered, withdrawnByPart]).toEqual([[open], 1]);
+    expect(host.calls.filter(t => t === "withdrawPathOpener notes")).toHaveLength(3);
+  });
+
   it("refuses a notification of another module, an undeclared kind or another module's command", async () => {
     await context.postNotificationAsync(notification("notes.saved", "Saved", null));
 
@@ -1284,6 +1298,7 @@ describe("WindowPartContext", () => {
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" }),
       () => host.selectionSources.size],
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() }), () => host.undoProviders.length],
+    ["registerPathOpener", t => t.registerPathOpener(() => undefined), () => host.pathOpeners.length],
     ["provideMenuGroup", t => t.provideMenuGroup("notes.recent", () => []), () => host.providers.size],
     ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => []), () => host.optionProviders.size],
     ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null), () => host.checks.size],

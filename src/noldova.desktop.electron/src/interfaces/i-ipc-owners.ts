@@ -45,4 +45,5 @@ export interface IIpcOwners {
   actOnUpdate(action: unknown): boolean;
   answerQuit(open: OpenWindow, choice: unknown): boolean;
   openWindowFrom(open: OpenWindow): boolean;
+  takeOpenPath(open: OpenWindow, hasOpener: unknown): string | null;
 }

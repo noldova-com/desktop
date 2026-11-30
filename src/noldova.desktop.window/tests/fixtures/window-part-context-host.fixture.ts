@@ -56,6 +56,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
   public readonly selectionSources: Map<HTMLElement, ISelectionSource> = new Map();
   public readonly undoProviders: IUndoProvider[] = [];
+  public readonly pathOpeners: ((path: string) => void)[] = [];
   public readonly inAppBrowsers: [IInAppBrowser, (message: string) => void][] = [];
   public readonly providers: Map<string, (context: JsonObject) => readonly MenuItem[]> = new Map();
   public readonly webViews: WebViewHandleFixture[] = [];
@@ -387,6 +388,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public provideUndo(provider: IUndoProvider): () => void {
     this.undoProviders.push(provider);
     return () => this.calls.push("withdrawUndo");
+  }
+
+  public registerPathOpener(moduleId: string, open: (path: string) => void): () => void {
+    this.pathOpeners.push(open);
+    return () => this.calls.push(`withdrawPathOpener ${moduleId}`);
   }
 
   public refresh(): void {

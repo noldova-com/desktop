@@ -2711,22 +2711,21 @@ export interface IApplicationHost {
   whenReady(): Promise<unknown>;
 
   /**
-   * Listens for a lifecycle event: another instance starting, the last window closing, the application being
-   * activated or about to quit.
+   * Listens for another instance starting, which hands its command line over and quits.
    *
    * @param event The event's name.
-   * @param listener Called on each occurrence.
+   * @param listener Called on each start, with the other instance's arguments and the folder it started in.
    * @returns Electron's own return value, which the main process does not use.
    * @example
    * ```ts
    * import type { IApplicationHost } from "@noldova/desktop.electron";
    *
-   * export function quitWithLastWindow(app: IApplicationHost): void {
-   *   app.on("window-all-closed", () => app.quit());
+   * export function logStarts(app: IApplicationHost, log: (text: string) => void): void {
+   *   app.on("second-instance", (_event, argv, workingDirectory) => log(`${workingDirectory}: ${argv.join(" ")}`));
    * }
    * ```
    */
-  on(event: "second-instance", listener: () => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string) => void): unknown;
 
   /**
    * Listens for the last window closing.
@@ -2745,6 +2744,15 @@ export interface IApplicationHost {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "activate", listener: () => void): unknown;
+
+  /**
+   * Listens for macOS asking the application to open a file or folder, such as one dropped on its Dock icon.
+   *
+   * @param event The event, whose default the main process prevents to take the path.
+   * @param listener Called for each path, also before the application is ready.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;
 
   /**
    * Listens for the application being about to quit, after its windows have closed.

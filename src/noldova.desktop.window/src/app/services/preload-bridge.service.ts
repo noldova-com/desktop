@@ -318,6 +318,11 @@ export class PreloadBridgeService extends ClipboardWriter {
     return await this.bridge.actOnWindow(action) === true;
   }
 
+  public async takeOpenPathAsync(hasOpener: boolean): Promise<string | null> {
+    const path = await this.bridge.takeOpenPath(hasOpener);
+    return Object.isString(path) && !String.isNullOrWhitespace(path) ? path : null;
+  }
+
   public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null): Promise<IOpenedWebView | null> {
     const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name);
     if (Object.isNull(answer))
@@ -591,6 +596,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWindow))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&

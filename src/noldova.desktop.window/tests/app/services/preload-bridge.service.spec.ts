@@ -83,6 +83,7 @@ describe("PreloadBridgeService", () => {
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
     onMaximized: (): (() => void) => () => undefined,
     actOnWindow: (): Promise<unknown> => Promise.resolve(true),
+    takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -156,6 +157,7 @@ describe("PreloadBridgeService", () => {
     ["no readMaximized", { ...complete, readMaximized: null }],
     ["no onMaximized", { ...complete, onMaximized: null }],
     ["no actOnWindow", { ...complete, actOnWindow: null }],
+    ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
@@ -831,6 +833,21 @@ describe("PreloadBridgeService", () => {
 
     expect([done, refused]).toEqual([true, false]);
     expect(bridge.windowActions).toEqual(["Minimize", "Close"]);
+  });
+
+  it("takes the path the window was opened with, counting anything but a path as none", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+
+    bridge.openPath = "/home/person/notes";
+    const taken = await service.takeOpenPathAsync(true);
+    bridge.openPath = " ";
+    const blank = await service.takeOpenPathAsync(false);
+    bridge.openPath = 5;
+    const number = await service.takeOpenPathAsync(true);
+
+    expect([taken, blank, number]).toEqual(["/home/person/notes", null, null]);
+    expect(bridge.openPathTakes).toEqual([true, false, true]);
   });
 
   it("reads whether the main process can show its tray icon, counting anything but a no as yes, and passes on each yes or no it reports", async () => {
