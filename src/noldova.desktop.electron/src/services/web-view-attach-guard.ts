@@ -34,7 +34,7 @@ export class WebViewAttachGuard {
     }
     const view = WebViewAttachGuard.viewOf(params.webpreferences);
     params.src = !Object.isNull(view) && this.claim(contentsId, partition, view) ? String.empty : Resources.blankPage;
-    Reflect.deleteProperty(preferences, Resources.webViewMarker);
+    delete preferences.noldovaView;
     delete preferences.preload;
     delete preferences.preloadURL;
     delete preferences.disableBlinkFeatures;

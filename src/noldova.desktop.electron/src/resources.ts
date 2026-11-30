@@ -1367,10 +1367,6 @@ export class Resources {
     return `A <webview> in window ${windowId} was refused, because its partition "${partition}" belongs to no web view the window opened.`;
   }
 
-  public static formatWebViewClaimRefused(module: string, view: string, windowId: number): string {
-    return `Web view ${view} of ${module} could not take back its page in window ${windowId} after it moved, so it was closed.`;
-  }
-
   public static formatShortcutPress(windowId: number, press: number): string {
     return `${windowId} ${press}`;
   }

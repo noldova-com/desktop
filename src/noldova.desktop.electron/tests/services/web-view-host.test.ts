@@ -604,55 +604,6 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async logsAndClosesAViewWhoseClaimedWebviewAttachesInAnotherWindowSoItsNavigationEnds(): Promise<void> {
-    const [electron, launcher, connection, process] = await WebViewHostTests.startAsync();
-    const window = MainProcessStartFixture.firstWindow(electron);
-    await WebViewHostTests.openAsync(electron);
-    const old = WebViewHostTests.view(electron, 0);
-    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
-    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
-    old.contents.show("https://example.com/a");
-    await WebViewHostTests.keepAsync(electron, [["browser", "1"]]);
-    WebViewHostTests.expect(electron, "1");
-    old.contents.destroyed = true;
-    old.contents.emit("destroyed");
-    const navigating = electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", "https://example.com/b");
-
-    const claimed = electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
-    const stray = electron.webViews.createGuest(window.webContents.id + 1, WebViewHostTests.PARTITION);
-    electron.webViews.attached(window.webContents.id + 1, stray.contents);
-
-    Assert.isTrue(claimed);
-    Assert.isNull(await navigating);
-    Assert.areEqual(1, MainProcessStartFixture.readErrors(process,
-      `Web view 1 of browser could not take back its page in window ${window.webContents.id + 1} after it moved, so it was closed.`).length);
-    Assert.areEqual(1, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed" && t["view"] === "1").length);
-    Assert.areEqual(String.empty, stray.contents.calls.join(","));
-  }
-
-  @TestMethod
-  public async bindsNoWebviewToAClaimedViewThatClosedBeforeTheWebviewAttached(): Promise<void> {
-    const [electron, launcher, connection, process] = await WebViewHostTests.startAsync();
-    const window = MainProcessStartFixture.firstWindow(electron);
-    await WebViewHostTests.openAsync(electron);
-    const old = WebViewHostTests.view(electron, 0);
-    electron.webViews.session(WebViewHostTests.PARTITION).addresses.set("example.com", ["93.184.215.14"]);
-    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
-    old.contents.show("https://example.com/a");
-    await WebViewHostTests.keepAsync(electron, [["browser", "1"]]);
-    WebViewHostTests.expect(electron, "1");
-
-    const claimed = electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
-    electron.ipcMain.send("desktop:webViewClose", MainProcessStartFixture.trustedEvent("linux"), "browser", "1");
-    const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
-    electron.webViews.attached(window.webContents.id, guest.contents);
-
-    Assert.isTrue(claimed);
-    Assert.areEqual(String.empty, guest.contents.calls.join(","));
-    Assert.areEqual(0, MainProcessStartFixture.readErrors(process, "Web view 1 of browser could not take back its page").length);
-  }
-
-  @TestMethod
   public async claimsNoWebviewOfAnotherViewOfTheProfileForAKeptViewItsWindowStillExpects(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);

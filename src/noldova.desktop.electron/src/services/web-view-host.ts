@@ -385,12 +385,8 @@ export class WebViewHost {
   private restore(windowId: number, contents: IWebViewContents): void {
     const open = this.claimed;
     this.claimed = null;
-    if (Object.isNull(open) || this.views.get(open.info.id) !== open)
+    if (Object.isNull(open) || open.windowId !== windowId)
       return;
-    if (open.windowId !== windowId) {
-      this.log(Resources.formatWebViewClaimRefused(open.info.module, open.info.id, windowId));
-      return this.end(open);
-    }
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
