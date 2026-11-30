@@ -15071,7 +15071,7 @@ export declare enum PermissionDetailKind {
  */
 export interface IPermissionDetail {
   /**
-   * The item's label, not blank.
+   * The item's label, not blank, one line with no control or bidirectional control characters.
    */
   readonly label: string;
 
@@ -15106,7 +15106,7 @@ export interface IPermissionRequest {
   readonly subject?: string | undefined;
 
   /**
-   * One line, at most 200 characters, that tells the person what the agent wants to do.
+   * One line, at most 200 characters, with no control or bidirectional control characters, that tells the person what the agent wants to do.
    */
   readonly title: string;
 
@@ -15131,7 +15131,7 @@ export interface IPermissionRequest {
   readonly options: readonly PermissionOption[];
 
   /**
-   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, such as
+   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
    * "Allow for this chat" or "I'll type it myself"; `TakeOver` requires one, the answerer gets them exactly as given, and an empty object counts as none.
    */
   readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;

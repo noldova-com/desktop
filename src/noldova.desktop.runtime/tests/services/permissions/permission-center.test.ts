@@ -208,8 +208,8 @@ export class PermissionCenterTests {
       const request = PermissionCenterTests.REQUEST;
       const text = (value: string): IPermissionDetail => ({ label: "Item", kind: PermissionDetailKind.Code, value });
       const subject = "The subject, when there is one, must be a string of at most 1,024 characters.";
-      const title = "The title must be one line that isn't blank, of at most 200 characters.";
-      const details = "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+      const title = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
+      const details = "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
       const options = "The options must be a list of distinct options from AllowOnce, AllowAlways, Deny, DenyAlways and TakeOver, and not empty.";
       const cases: readonly (readonly [unknown, string])[] = [
         [{ ...request, action: "tasks.deleteItem" }, "The action must be notes, a dot and a camelCase name."],
@@ -462,7 +462,7 @@ export class PermissionCenterTests {
         const outcome = await PermissionCenterTests.requestAsync(center, invalid, "conversation-1", "notes", log);
         PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
         Assert.areEqual("The permission request for notes_delete was denied: The labels must name only offered AllowAlways or TakeOver options, each one line that "
-          + "isn't blank, of at most 40 characters, and TakeOver must have one.", log.lines.join("\n"), JSON.stringify(invalid));
+          + "isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.", log.lines.join("\n"), JSON.stringify(invalid));
       }
       Assert.areEqual(0, answerer.questions.length);
     });
