@@ -14,6 +14,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { type ElectronApplication, type Page, type TestInfo, _electron, expect } from "@playwright/test";
+import type { Rectangle } from "electron";
 
 import { SettingsSnapshot, StopPolicy } from "@noldova/desktop.protocol";
 import { DataDirectory, DiscoveryReader, Endpoint, OwnershipLock, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
@@ -228,6 +229,10 @@ export class MainProcessFixture {
     if (Object.isNull(this.page))
       throw new AppNotRunningException();
     return this.page;
+  }
+
+  public readAllBoundsAsync(): Promise<Rectangle[]> {
+    return this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id).map(t => t.getNormalBounds()));
   }
 
   public async stopTracingAsync(): Promise<void> {

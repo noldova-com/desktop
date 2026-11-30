@@ -358,10 +358,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Several windows
 
 - Each app chooses, in its product's `manyWindows`, as [BUILD.md](BUILD.md#an-apps-inputs) says, whether it opens more than one window.
-  An app that says nothing keeps one window, as before: it offers no New Window, keeps no `window-list.json`, and launching it again brings its window forward.
+  An app that says nothing keeps one window, as before: it offers no New Window and leaves `Mod+Shift+N` to its modules, keeps no `window-list.json`, and launching it again brings its window forward.
   The rest of this section is about an app that sets `manyWindows` to `true`.
 - An app runs one process with any number of windows, each with its own tabs, docks and groups.
-  File → New window and `desktop.newWindow`, `Mod+Shift+N` by default, open another window with an empty workspace, at the size of the window they run in, 32 pixels down and right of it.
+  File → New window and `desktop.newWindow`, `Mod+Shift+N` by default as the command's own default key, which a module's default key or a web view's declared key may meet as any command's does, open another window with an empty workspace, at the size of the window they run in, 32 pixels down and right of it.
   A side that would pass the edge of that window's display work area starts at the work area's edge instead, so the new window stays on that display; the window is never larger than that work area.
 - Each window has a key that stays across restarts: the first window's is `main`, so the bounds and layout kept before there were several windows stay with it, and each new window gets `window-` and a random UUID.
   The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.

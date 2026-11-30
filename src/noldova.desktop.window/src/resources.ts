@@ -237,6 +237,7 @@ export class Resources {
   public static readonly newWindowCommand: string = "desktop.newWindow";
   public static readonly newWindowTitle: string = "New window";
   public static readonly newWindowGlyph: IconName = "new_window";
+  public static readonly newWindowKey: string = "Mod+Shift+N";
   public static readonly keepTabCommand: string = "desktop.keepTab";
   public static readonly renameTabCommand: string = "desktop.renameTab";
   public static readonly closeOtherTabsCommand: string = "desktop.closeOtherTabs";

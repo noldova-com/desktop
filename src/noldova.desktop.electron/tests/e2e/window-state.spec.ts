@@ -20,8 +20,6 @@ test.describe("window state", () => {
   const layout = { version: 1, probe: "window-state" };
   const readBounds = (mainProcess: MainProcessFixture): Promise<Rectangle | undefined> =>
     mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getNormalBounds());
-  const readAllBounds = (mainProcess: MainProcessFixture): Promise<Rectangle[]> =>
-    mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id).map(t => t.getNormalBounds()));
   const readPlatform = (mainProcess: MainProcessFixture): Promise<string> =>
     mainProcess.application.evaluate(({ app }) => app.commandLine.getSwitchValue("ozone-platform"));
   const readFocus = async (mainProcess: MainProcessFixture): Promise<string> => {
@@ -64,11 +62,11 @@ test.describe("window state", () => {
       const opened = mainProcess.application.waitForEvent("window");
       await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
       await expect((await opened).locator("nol-empty-window")).toBeVisible();
-      await expect.poll(() => readAllBounds(mainProcess)).toEqual([moved, shifted]);
+      await expect.poll(() => mainProcess.readAllBoundsAsync()).toEqual([moved, shifted]);
 
       await mainProcess.reopenAsync();
 
-      await expect.poll(() => readAllBounds(mainProcess)).toEqual([moved, shifted]);
+      await expect.poll(() => mainProcess.readAllBoundsAsync()).toEqual([moved, shifted]);
     });
 
     test("Noldova Desktop Sample quit and reopened with its window maximized opens it maximized and focused, so it takes keys without a click @smoke", async ({ mainProcess }) => {

@@ -150,7 +150,7 @@ describe("ShellCommandsService", () => {
     ]);
     expect(service.commands.every(t => t.title.length > 0)).toBe(true);
     expect(service.commands.filter(t => Object.isNull(t.icon)).map(t => t.name)).toEqual(["desktop.replaceMisspelling"]);
-    expect(service.commands.filter(t => !Object.isNull(t.defaultKey))).toEqual([]);
+    expect(service.commands.filter(t => !Object.isNull(t.defaultKey)).map(t => [t.name, t.defaultKey?.text])).toEqual([["desktop.newWindow", "Mod+Shift+N"]]);
     expect(command("desktop.keepTab").title).toBe("Keep the tab open");
   });
 
@@ -261,7 +261,10 @@ describe("ShellCommandsService", () => {
   it("offers no new window in an app that keeps one window", () => {
     bridge.isManyWindows = false;
 
+    const oneWindow = TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.newWindow");
+
     expect([command("desktop.newWindow").isApplicable(null), enabled("desktop.newWindow")]).toEqual([false, false]);
+    expect([oneWindow?.defaultKey, oneWindow?.isApplicable(null)]).toEqual([null, false]);
   });
 
   it("installs the command in PATH through the main process, offered and enabled only on macOS", async () => {
@@ -618,12 +621,12 @@ describe("ShellCommandsService", () => {
     const names = new Set(service.commands.map(t => t.name));
 
     expect(labels("win32")).toEqual([
-      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.newWindow", "Ctrl+Shift+N"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
+      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
       ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
-      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.newWindow", "⇧⌘N"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
+      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
       ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.showShortcuts", "⌘/"]
     ]);

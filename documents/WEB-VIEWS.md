@@ -310,7 +310,7 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Mod+Shift+N`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 

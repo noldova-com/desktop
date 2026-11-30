@@ -129,7 +129,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.openLinkInBrowserCommand, Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph, null,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
-    new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, null,
+    new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,
       () => this.bridge.actOnWindowAsync(WindowAction.NewWindow), () => this.bridge.isManyWindows, null, () => this.bridge.isManyWindows),
     new CommandContribution(Resources.searchCommand, Resources.searchTitle, Resources.searchGlyph, null,
       commandArguments => this.done(() => this.search.open(new SearchRequest(String.empty, ShellCommandsService.textOf(commandArguments, Resources.sourceArgument))))),

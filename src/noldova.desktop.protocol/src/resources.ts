@@ -247,7 +247,6 @@ export class Resources {
     ["desktop.goForward", ["Alt+ArrowRight"], ["Mod+BracketRight"]],
     ["desktop.openSettings", ["Mod+Comma"], ["Mod+Comma"]],
     ["desktop.closeTab", ["Mod+W"], ["Mod+W"]],
-    ["desktop.newWindow", ["Mod+Shift+N"], ["Mod+Shift+N"]],
     ["desktop.nextTab", ["Ctrl+Tab", "Ctrl+PageDown"], ["Ctrl+Tab", "Mod+Alt+ArrowRight"]],
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],

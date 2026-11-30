@@ -45,8 +45,9 @@ describe("CommandService", () => {
   let bridge: PreloadBridgeFixture;
   let added: Element[];
 
-  function start(platform: string, isDialogOpen: boolean = false, viewModule: string | null = null): CommandService {
+  function start(platform: string, isDialogOpen: boolean = false, viewModule: string | null = null, isManyWindows: boolean = false): CommandService {
     bridge = PreloadBridgeFixture.install(platform);
+    bridge.isManyWindows = isManyWindows;
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
@@ -394,6 +395,18 @@ describe("CommandService", () => {
     expect([service.keyOf("notes.newNote"), service.keyOf("notes.sync"), service.keyOf("notes.gone")]).toEqual([{ label: "⌥⌘N", ariaKeyShortcuts: "Alt+Meta+N" }, null, null]);
     expect(service.titleOf("notes.sync")).toBe("notes.sync");
     expect(() => service.titleOf("notes.gone")).toThrowError(CommandNotFoundException);
+  });
+
+  it("leaves Mod+Shift+N to a module's command in an app that keeps one window, and gives it to New window in an app that allows many", () => {
+    const oneWindow = start("linux");
+    oneWindow.setCommands([command("notes.newBranch", "Mod+Shift+N")]);
+    const kept = [oneWindow.keyLabel("notes.newBranch"), oneWindow.keyLabel("desktop.newWindow"), oneWindow.shortcuts().collisions.length];
+    TestBed.resetTestingModule();
+    const manyWindows = start("linux", false, null, true);
+    manyWindows.setCommands([command("notes.newBranch", "Mod+Shift+N")]);
+
+    expect(kept).toEqual(["Ctrl+Shift+N", null, 0]);
+    expect([manyWindows.keyLabel("desktop.newWindow"), manyWindows.keyLabel("notes.newBranch")]).toEqual(["Ctrl+Shift+N", null]);
   });
 
   it("lists a command's default keys on the platform, the shell's own and a module's", () => {
