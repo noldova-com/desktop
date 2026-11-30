@@ -26,6 +26,36 @@ class FakeSettingsService {
   }
 }
 
+class FormatPart implements Intl.DateTimeFormatPart {
+  public readonly type: Intl.DateTimeFormatPartTypes;
+  public readonly value: string;
+
+  public constructor(type: Intl.DateTimeFormatPartTypes, value: string) {
+    this.type = type;
+    this.value = value;
+  }
+}
+
+class FormsFixture {
+  private readonly settings: FakeSettingsService;
+  private readonly times: TimeFormatService;
+
+  public constructor(settings: FakeSettingsService, times: TimeFormatService) {
+    this.settings = settings;
+    this.times = times;
+  }
+
+  public shortForms(at: number, dateTime: string): readonly string[] {
+    this.settings.use("h:mm a", dateTime);
+    return [this.times.shortDateTime(at), this.times.date(at), this.times.shortDate(at)];
+  }
+
+  public secondsForms(at: number, time: string, dateTime: string): readonly string[] {
+    this.settings.use(time, dateTime);
+    return [this.times.timeWithSeconds(at), this.times.dateTimeWithSeconds(at)];
+  }
+}
+
 describe("TimeFormatService", () => {
   const at = new Date(2026, 9, 22, 13, 5).getTime();
   let settings: FakeSettingsService;
@@ -36,6 +66,8 @@ describe("TimeFormatService", () => {
     TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: settings }] });
     times = TestBed.inject(TimeFormatService);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("writes in the 12-hour defaults until the settings load, then follows a change of each setting on its own", () => {
     const shown = computed(() => [times.time(at), times.dateTime(at), times.weekdayTime(at)]);
@@ -54,13 +86,11 @@ describe("TimeFormatService", () => {
   });
 
   it("writes the shorter forms in the date-and-time format's order and separators, without the tokens each drops", () => {
-    const forms = (dateTime: string): readonly string[] => {
-      settings.use("h:mm a", dateTime);
-      return [times.shortDateTime(at), times.date(at), times.shortDate(at)];
-    };
+    const forms = new FormsFixture(settings, times);
     const before = [times.shortDateTime(at), times.date(at), times.shortDate(at)];
 
-    expect([before, forms("d MMM yyyy, HH:mm"), forms("yyyy-MM-dd HH:mm"), forms("EEE, dd/MM/yy 'at' HH:mm"), forms("HH:mm, d MMMM yyyy"), forms("HH:mm")]).toEqual([
+    expect([before, forms.shortForms(at, "d MMM yyyy, HH:mm"), forms.shortForms(at, "yyyy-MM-dd HH:mm"), forms.shortForms(at, "EEE, dd/MM/yy 'at' HH:mm"),
+      forms.shortForms(at, "HH:mm, d MMMM yyyy"), forms.shortForms(at, "HH:mm")]).toEqual([
       ["Oct 22, 1:05 PM", "Oct 22, 2026", "Oct 22"],
       ["22 Oct, 13:05", "22 Oct 2026", "22 Oct"],
       ["10-22 13:05", "2026-10-22", "10-22"],
@@ -71,20 +101,36 @@ describe("TimeFormatService", () => {
 
   it("writes a time and a date and time with seconds after the minutes, with the format's own separator and clock, and keeps a format that has seconds or no minutes", () => {
     const seconds = new Date(2026, 10, 30, 14, 4, 7).getTime();
-    const forms = (time: string, dateTime: string): readonly string[] => {
-      settings.use(time, dateTime);
-      return [times.timeWithSeconds(seconds), times.dateTimeWithSeconds(seconds)];
-    };
+    const forms = new FormsFixture(settings, times);
     const before = [times.timeWithSeconds(seconds), times.dateTimeWithSeconds(seconds)];
 
-    expect([before, forms("HH:mm", "d MMM yyyy, HH:mm"), forms("H.mm", "d.M.yyyy 'klo' H.mm"), forms("HHmm", "mm 'past' h a"), forms("h:mm:ss a", "h a, d MMM")])
-      .toEqual([
+    expect([before, forms.secondsForms(seconds, "HH:mm", "d MMM yyyy, HH:mm"), forms.secondsForms(seconds, "H.mm", "d.M.yyyy 'klo' H.mm"),
+      forms.secondsForms(seconds, "HHmm", "mm 'past' h a"), forms.secondsForms(seconds, "h:mm:ss a", "h a, d MMM")]).toEqual([
         ["2:04:07 PM", "Nov 30, 2026, 2:04:07 PM"],
         ["14:04:07", "30 Nov 2026, 14:04:07"],
         ["14.04.07", "30.11.2026 klo 14.04.07"],
         ["140407", "0407 past 2 PM"],
         ["2:04:07 PM", "2 PM, 30 Nov"]]);
     expect([times.time(seconds), times.dateTime(seconds)]).toEqual(["2:04:07 PM", "2 PM, 30 Nov"]);
+  });
+
+  it("puts the locale's own separator before the seconds where the minutes follow letters or quoted text, and a colon where the locale has none to give", () => {
+    const seconds = new Date(2026, 10, 30, 14, 4, 7).getTime();
+    const forms = new FormsFixture(settings, times);
+    const quoted = [forms.secondsForms(seconds, "H'h'mm", "d MMM, H 'h' mm"), forms.secondsForms(seconds, "H.mm", "d MMM H'h'mm")];
+    const format = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    format.mockReturnValue([new FormatPart("minute", "04"), new FormatPart("literal", "."), new FormatPart("second", "07")]);
+    const dotted = forms.secondsForms(seconds, "H 'h' mm", "d MMM, H 'h' mm");
+    format.mockReturnValue([new FormatPart("minute", "04"), new FormatPart("literal", " min "), new FormatPart("second", "07")]);
+    const worded = forms.secondsForms(seconds, "H'h'mm", "d MMM H'h'mm");
+    format.mockReturnValue([new FormatPart("second", "07")]);
+    const bare = forms.secondsForms(seconds, "H 'h' mm", "d MMM, H 'h' mm");
+
+    expect([quoted, dotted, worded, bare]).toEqual([
+      [["14h04:07", "30 Nov, 14 h 04:07"], ["14.04.07", "30 Nov 14h04:07"]],
+      ["14 h 04.07", "30 Nov, 14 h 04.07"],
+      ["14h04:07", "30 Nov 14h04:07"],
+      ["14 h 04:07", "30 Nov, 14 h 04:07"]]);
   });
 
   it("reads a moment given as an ISO 8601 text as it reads one given in milliseconds", () => {

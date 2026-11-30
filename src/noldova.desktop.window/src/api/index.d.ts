@@ -4931,8 +4931,10 @@ export declare class TimeFormatService {
    * Writes the time of a moment in `desktop.timeFormat` with its seconds after
    * the minutes, with the format's own separator and clock, such as
    * `2:04:07 PM`, or `14:04:07` for `HH:mm` and `14.04.07` for `H.mm`, so
-   * moments within the same minute differ. A format that already shows seconds
-   * or shows no minutes is written as it is.
+   * moments within the same minute differ. A separator of letters or quoted
+   * text, as in `H'h'mm`, gives way to the locale's own between minutes and
+   * seconds, such as `14h04:07`. A format that already shows seconds or shows
+   * no minutes is written as it is.
    *
    * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
    * @returns The time with its seconds.
@@ -4952,8 +4954,9 @@ export declare class TimeFormatService {
    * seconds after the minutes, with the format's own separator and clock,
    * such as `Nov 30, 2026, 2:04:07 PM`, or `30 Nov 2026, 14:04:07` for
    * `d MMM yyyy, HH:mm`, so things made within the same minute, such as saved
-   * copies of a folder, can be told apart. A format that already shows seconds
-   * or shows no minutes is written as it is.
+   * copies of a folder, can be told apart. A separator of letters or quoted
+   * text gives way to the locale's own between minutes and seconds. A format
+   * that already shows seconds or shows no minutes is written as it is.
    *
    * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
    * @returns The date and time with its seconds.

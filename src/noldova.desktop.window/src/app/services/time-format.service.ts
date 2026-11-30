@@ -11,7 +11,7 @@ import { Injectable, type Signal, computed, inject } from "@angular/core";
 import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 
-import type { IDatePatternPart } from "../interfaces/i-date-pattern-part.js";
+import { DatePatternPart } from "../models/date-pattern-part.js";
 import { Resources } from "../../resources.js";
 import { TimeFormatsService } from "./time-formats.service.js";
 
@@ -77,24 +77,35 @@ export class TimeFormatService {
       return pattern;
     const before = parts[minutes - 1];
     const separator = before?.isToken === false ? before.text : String.empty;
-    parts.splice(minutes + 1, 0, { text: separator, isToken: false }, { text: Resources.secondsToken, isToken: true });
+    parts.splice(minutes + 1, 0, new DatePatternPart(TimeFormatService.isPlainSeparator(separator) ? separator : TimeFormatService.localeSecondsSeparator(), false),
+      new DatePatternPart(Resources.secondsToken, true));
     return parts.map(t => t.text).join(String.empty);
   }
 
-  private static partsOf(pattern: string): IDatePatternPart[] {
-    const parts: IDatePatternPart[] = [];
+  private static localeSecondsSeparator(): string {
+    const parts = new Intl.DateTimeFormat(undefined, Resources.minutesAndSecondsFormat).formatToParts(new Date(0));
+    const literal = parts[parts.findIndex(t => t.type === "second") - 1];
+    return literal?.type === "literal" && TimeFormatService.isPlainSeparator(literal.value) ? literal.value : Resources.defaultSecondsSeparator;
+  }
+
+  private static isPlainSeparator(text: string): boolean {
+    return !text.includes(Resources.datePatternQuote) && Resources.plainSeparator.test(text);
+  }
+
+  private static partsOf(pattern: string): DatePatternPart[] {
+    const parts: DatePatternPart[] = [];
     pattern.split(Resources.datePatternToken).forEach((text, index) => {
       const isToken = index % 2 === 1 && !text.startsWith(Resources.datePatternQuote);
       const last = parts.at(-1);
       if (!isToken && !Object.isUndefined(last) && !last.isToken)
-        parts.splice(-1, 1, { text: last.text + text, isToken: false });
+        parts.splice(-1, 1, new DatePatternPart(last.text + text, false));
       else if (isToken || text.length > 0)
-        parts.push({ text, isToken });
+        parts.push(new DatePatternPart(text, isToken));
     });
     return parts;
   }
 
-  private static findDropped(parts: readonly IDatePatternPart[], dropped: readonly string[]): number {
+  private static findDropped(parts: readonly DatePatternPart[], dropped: readonly string[]): number {
     return parts.findIndex(t => t.isToken && dropped.includes(t.text));
   }
 }
