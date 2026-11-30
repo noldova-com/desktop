@@ -397,6 +397,27 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
   });
 
+  it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one whose own release came outside the view", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+    const down = expect.objectContaining({ kind: "mouseDown" });
+
+    await userEvent.dragAndDrop(outside, handle.guest);
+    const fromWindow = presses();
+    await userEvent.dragAndDrop(handle.guest, outside);
+    const leftView = presses();
+    await userEvent.dragAndDrop(outside, handle.guest);
+    outside.remove();
+
+    expect([fromWindow, leftView]).toEqual([[], [down]]);
+    expect(presses()).toEqual([down]);
+  });
+
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {
     const handle = await openAsync();
 
