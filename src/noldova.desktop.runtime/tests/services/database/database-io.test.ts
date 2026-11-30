@@ -31,6 +31,15 @@ export class DatabaseIoTests {
   }
 
   @TestMethod
+  public async runsAnAsynchronousActionAndDescribesWhatItRejectsWith(): Promise<void> {
+    Assert.areEqual(7, await DatabaseIo.runAsync(DatabaseIoTests.FILE, () => Promise.resolve(7)));
+
+    const exception = await Assert.throwsAsync(() => DatabaseIo.runAsync(DatabaseIoTests.FILE, () => Promise.reject(SqliteIoFailureFixture.create(778))), DatabaseIoException);
+
+    Assert.areEqual(`${DatabaseIoTests.FILE} 778`, `${exception.file} ${exception.errcode}`);
+  }
+
+  @TestMethod
   @TestData(10, "SQLITE_IOERR")
   @TestData(778, "SQLITE_IOERR_WRITE")
   @TestData(1034, "SQLITE_IOERR_FSYNC")

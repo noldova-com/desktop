@@ -24,6 +24,15 @@ export class DatabaseIo {
     }
   }
 
+  public static async runAsync<T>(file: string, action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    }
+    catch (error) {
+      throw DatabaseIo.describe(error, file);
+    }
+  }
+
   public static describe(error: unknown, file: string): unknown {
     if (!(error instanceof Error) || !SystemErrorCode.is(error, Resources.sqliteErrorCode) || error instanceof DatabaseIoException)
       return error;
