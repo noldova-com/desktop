@@ -574,6 +574,28 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async answersTheListARestartedRuntimeSendsWhileTheMainProcessIsStillAttachingWithTheViewsTheWindowsKept(): Promise<void> {
+    const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
+    const attached = Promise.withResolvers<FakeRuntimeConnection>();
+    const launcher = new FakeRuntimeLauncher(first, attached.promise);
+    const [electron] = await WebViewHostTests.startWithAsync(launcher);
+    await WebViewHostTests.openAsync(electron);
+    const call = ++this.calls;
+    launcher.onListening = listener => listener.onEvent(new Event(ShellEvents.webViewCommand, new WebViewCommand(call, "browser", WebViewAction.List, null, null).toJson()));
+
+    launcher.listener?.onDisconnected(null);
+    await Condition.waitAsync(() => launcher.listeners.length === 2);
+    for (let turn = 0; turn < 5; turn++)
+      await setImmediate();
+    attached.resolve(second);
+    await Condition.waitAsync(() => WebViewHostTests.answers(second).some(t => t["call"] === call));
+    const listed = WebViewHostTests.answers(second).find(t => t["call"] === call)?.["value"];
+
+    Assert.areEqual(JSON.stringify(["1"]), JSON.stringify((Array.isArray(listed) ? listed : []).map(t => WebViewHostTests.json(t)["id"])));
+    Assert.areEqual(0, WebViewHostTests.answers(first).filter(t => t["call"] === call).length);
+  }
+
+  @TestMethod
   public async readsTheScrollOfEveryViewOfAMoveAtOnceSoTheWindowWaitsForOneBoundWhenNoPageAnswers(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
