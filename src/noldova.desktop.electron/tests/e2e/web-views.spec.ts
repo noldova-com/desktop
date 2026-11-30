@@ -38,6 +38,7 @@ const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;d
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
+const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
 
 function png(side: number): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
@@ -221,7 +222,7 @@ async function enterOnFirstViewElementAsync(mainProcess: MainProcessFixture, id:
   expect(await runInFirstViewAsync(mainProcess, `void document.getElementById(${JSON.stringify(id)}).addEventListener("keydown", event => { if (event.key === "Enter") globalThis.noldovaEnters = (globalThis.noldovaEnters ?? 0) + 1; }, { once: true })`)).toBe(true);
   expect(await runInFirstViewAsync(mainProcess, `void (globalThis.noldovaEnters = 0, document.getElementById(${JSON.stringify(id)}).focus())`)).toBe(true);
   await expect.poll(() => readFirstViewAsync(mainProcess, "document.activeElement?.id")).toBe(id);
-  expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+  expect(await runInFirstViewAsync(mainProcess, paintedScript)).toBe(true);
   expect(await mainProcess.application.evaluate(({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     if (first === undefined)
@@ -1302,7 +1303,7 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveText("First page");
       expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { href: ${JSON.stringify(outside)}, textContent: "Out", style: "display:block;font-size:40px" }))`)).toBe(true);
       expect(await runInFirstViewAsync(mainProcess, `new Promise(resolve => { const before = Object.assign(document.createElement("button"), { id: "before", textContent: "Before" }); const frame = Object.assign(document.createElement("iframe"), { srcdoc: "<input id=field>" }); frame.addEventListener("load", resolve); document.body.append(before, frame); })`)).toBe(true);
-      expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, paintedScript)).toBe(true);
 
       await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
       expect(await runInFirstViewAsync(mainProcess, `void document.getElementById("before").focus()`)).toBe(true);
