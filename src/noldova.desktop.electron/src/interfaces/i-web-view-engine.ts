@@ -14,7 +14,7 @@ export interface IWebViewEngine {
   readSession(partition: string): IWebViewSession;
   findGuest(contentsId: number): IWebViewGuest | null;
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim?: (windowId: number, partition: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
+    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
   now(): number;
   waitAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }

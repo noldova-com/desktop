@@ -92,7 +92,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
-      (windowId, partition) => this.claim(windowId, partition), (windowId, contents) => this.restore(windowId, contents));
+      (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown): Promise<JsonObject | null> {
@@ -124,6 +124,7 @@ export class WebViewHost {
     const guest = this.engine.findGuest(Number(contentsId));
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
+    this.forget(open);
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
@@ -373,8 +374,8 @@ export class WebViewHost {
     return [...this.views.values()].some(t => t.windowId === windowId && t.partition === partition);
   }
 
-  private claim(windowId: number, partition: string): boolean {
-    const claimed = this.expected.find(t => t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+  private claim(windowId: number, partition: string, view: string): boolean {
+    const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
     if (!Object.isNull(claimed))
       this.forget(claimed);
     this.claimed = claimed;
@@ -384,8 +385,12 @@ export class WebViewHost {
   private restore(windowId: number, contents: IWebViewContents): void {
     const open = this.claimed;
     this.claimed = null;
-    if (Object.isNull(open) || open.windowId !== windowId)
+    if (Object.isNull(open) || this.views.get(open.info.id) !== open)
       return;
+    if (open.windowId !== windowId) {
+      this.log(Resources.formatWebViewClaimRefused(open.info.module, open.info.id, windowId));
+      return this.end(open);
+    }
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);

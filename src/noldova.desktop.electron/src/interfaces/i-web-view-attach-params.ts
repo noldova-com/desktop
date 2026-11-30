@@ -9,4 +9,5 @@
 export interface IWebViewAttachParams {
   src?: string;
   readonly partition?: string;
+  readonly webpreferences?: string;
 }

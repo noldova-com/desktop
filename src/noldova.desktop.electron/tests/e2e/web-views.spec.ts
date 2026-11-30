@@ -401,6 +401,36 @@ async function stopServerAsync(server: Server): Promise<void> {
 }
 
 test.describe("web views", () => {
+  test("a view of a profile opens and shows its page while the window still expects another view of that profile it kept, since only the kept view's own webview is claimed for it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/form?page` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Form");
+      const kept = await view(window, 0).getAttribute("data-view") ?? String.empty;
+      const left = await PageBridgeFixture.evaluateAsync(window, (bridge, id) => [bridge.keepWebViews([["pages", id]]), bridge.expectWebView("pages", id)], kept);
+
+      await CommandSearchFixture.searchAsync(window, "Open the side page");
+      await window.keyboard.press("Enter");
+      const side = window.locator("[data-tab-content=\"view/pages.side/1\"] [data-fixture-content=pages-view-0]");
+      await expect(side).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+
+      expect(left).toEqual([[true], true]);
+      expect(await requestAsync(window, "pages.navigate", { view: 2, url: `${origin}/form?side` })).toEqual({ kind: "Started", origin: null });
+      await expect(side).toHaveText("Form");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's document opens two web views over its content and shows the first, its runtime part loads each from the one loopback origin it allows, is refused another, captures the shown one through the relay, attaches to it again once its debugger detaches, and both close with the document", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const tab = window.locator("nol-tab[data-tab-key=\"document/pages.page/1\"]");

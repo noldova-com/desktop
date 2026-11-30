@@ -202,6 +202,7 @@ export class Resources {
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
+  public static readonly webViewMarker: string = "noldovaView";
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
   public static readonly aboutScheme: string = "about:";
@@ -1364,6 +1365,10 @@ export class Resources {
 
   public static formatWebViewAttachRefused(windowId: number, partition: string): string {
     return `A <webview> in window ${windowId} was refused, because its partition "${partition}" belongs to no web view the window opened.`;
+  }
+
+  public static formatWebViewClaimRefused(module: string, view: string, windowId: number): string {
+    return `Web view ${view} of ${module} could not take back its page in window ${windowId} after it moved, so it was closed.`;
   }
 
   public static formatShortcutPress(windowId: number, press: number): string {

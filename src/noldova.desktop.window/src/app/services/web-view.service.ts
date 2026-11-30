@@ -82,7 +82,7 @@ export class WebViewService {
     const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
-    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition));
+    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
@@ -165,13 +165,14 @@ export class WebViewService {
     return frame;
   }
 
-  private createGuest(partition: string): IWebViewGuest {
+  private createGuest(partition: string, view: string): IWebViewGuest {
     const guest = this.document.createElement(Resources.webViewElement);
     guest.className = Resources.webViewGuestClass;
     WebViewService.style(guest, Resources.webViewGuestStyle);
     guest.setAttribute(Resources.webViewPartitionAttribute, partition);
     guest.setAttribute(Resources.webViewSourceAttribute, Resources.webViewStartAddress);
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
+    guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}=${view}`);
     return guest;
   }
 
