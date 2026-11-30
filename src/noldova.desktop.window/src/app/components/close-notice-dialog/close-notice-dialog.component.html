@@ -1,0 +1,15 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (checks.notice(); as notice) {
+  <nol-dialog [title]="notice.title" (dismissed)="checks.chooseInNotice(false)">
+    <p class="nol-close-notice-text">{{ notice.text }}</p>
+    <button nol-button nolDialogAction type="button" [attr.data-nol-close-notice]="resources.keepOpenChoice" (click)="checks.chooseInNotice(false)">{{ resources.keepOpen }}</button>
+    <button nol-button nolDialogAction type="button" [variant]="secondary" [attr.data-nol-close-notice]="resources.closeAnywayChoice" (click)="checks.chooseInNotice(true)">{{ resources.closeAnyway }}</button>
+  </nol-dialog>
+}

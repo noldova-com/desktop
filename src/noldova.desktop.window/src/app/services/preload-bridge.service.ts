@@ -75,12 +75,16 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyAppearance(appearance.toJson());
   }
 
-  public onCloseRequest(listener: (requestId: string) => void): () => void {
+  public onCloseRequest(listener: (requestId: string, isQuitting: boolean) => void): () => void {
     return this.bridge.onCloseRequest(listener);
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean): Promise<boolean> {
     return this.bridge.answerClose(requestId, isSaved);
+  }
+
+  public holdCloseAsync(requestId: string): Promise<boolean> {
+    return this.bridge.holdClose(requestId);
   }
 
   public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
@@ -548,6 +552,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCloseRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerClose))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.holdClose))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&

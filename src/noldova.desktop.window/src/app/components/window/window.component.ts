@@ -14,6 +14,7 @@ import { AppearanceService } from "@noldova/ui.components.angular";
 
 import { AppearanceSettingsService } from "../../services/appearance-settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
+import { CloseCheckService } from "../../services/close-check.service.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
@@ -41,6 +42,7 @@ import { Resources } from "../../../resources.js";
 export class WindowComponent {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly closing: ClosingService = inject(ClosingService);
+  private readonly checks: CloseCheckService = inject(CloseCheckService);
 
   private readonly injector: Injector = inject(Injector);
   private readonly origin: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CdkOverlayOrigin, { read: ElementRef });
@@ -60,7 +62,7 @@ export class WindowComponent {
     inject(WindowPartHostService);
     inject(RecentCommandsService);
     const destroyed = inject(DestroyRef);
-    destroyed.onDestroy(this.bridge.onCloseRequest(t => void this.closeAsync(t)));
+    destroyed.onDestroy(this.bridge.onCloseRequest((t, u) => void this.closeAsync(t, u)));
     destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
     destroyed.onDestroy(inject(QuitService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
@@ -106,8 +108,9 @@ export class WindowComponent {
       afterNextRender(() => [...document.querySelectorAll<HTMLElement>(Resources.reconnectingButtonSelector)].at(index)?.focus({ preventScroll: true }), { injector: this.injector });
   }
 
-  private async closeAsync(requestId: string): Promise<void> {
-    await this.bridge.answerCloseAsync(requestId, await this.closing.saveAsync());
+  private async closeAsync(requestId: string, isQuitting: boolean): Promise<void> {
+    const canClose = await this.checks.confirmWindowCloseAsync(requestId, isQuitting) && await this.closing.saveAsync();
+    await this.bridge.answerCloseAsync(requestId, canClose);
   }
 
   private async saveForUpdateAsync(requestId: string): Promise<void> {

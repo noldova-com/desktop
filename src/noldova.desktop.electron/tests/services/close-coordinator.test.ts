@@ -89,6 +89,48 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async tellsTheWindowWhetherTheCloseIsAQuit(): Promise<void> {
+    const quitting: boolean[] = [];
+    const coordinator = new CloseCoordinator((_t, u) => quitting.push(u) > 0, 60000);
+
+    const closing = coordinator.requestAsync();
+    const quit = coordinator.requestAsync(true);
+    coordinator.release();
+    await Promise.all([closing, quit]);
+
+    Assert.areEqual("false,true", quitting.join(","));
+  }
+
+  @TestMethod
+  public async waitsPastTheTimeoutForAHeldRequest(): Promise<void> {
+    const requestIds: string[] = [];
+    const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 1);
+
+    const canClose = coordinator.requestAsync();
+    const isHeld = coordinator.hold(requestIds[0]);
+    const timedOut = coordinator.requestAsync();
+    await timedOut;
+
+    Assert.isTrue(isHeld);
+    Assert.isTrue(coordinator.answer(requestIds[0], false));
+    Assert.isFalse(await canClose);
+  }
+
+  @TestMethod
+  public async holdsOnlyAPendingRequest(): Promise<void> {
+    const requestIds: string[] = [];
+    const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);
+
+    const canClose = coordinator.requestAsync();
+    const held = [coordinator.hold("another"), coordinator.hold(42), coordinator.hold(requestIds[0]), coordinator.hold(requestIds[0])];
+    coordinator.answer(requestIds[0], true);
+    await canClose;
+
+    Assert.areEqual("false,false,true,false", held.join(","));
+    Assert.isFalse(coordinator.hold(requestIds[0]));
+  }
+
+  @TestMethod
   public async closesEveryPendingRequestOnRelease(): Promise<void> {
     const coordinator = new CloseCoordinator(() => true, 60000);
 

@@ -37,6 +37,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   registerStatusBarItem: FakeMember.answered(t => t.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")))),
   registerTopBarAction: FakeMember.answered(t => t.registerTopBarAction(new TopBarActionContribution("notes.print", new TopBarActionState("print", "Print", "notes.print")))),
   registerSave: FakeMember.tracked(t => t.registerSave(() => Promise.resolve())),
+  registerCloseCheck: FakeMember.tracked(t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
   registerSelectionSource: FakeMember.tracked(t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })),
   provideUndo: FakeMember.tracked(t => t.provideUndo({ canUndo: () => false, undoAsync: () => Promise.resolve() })),
   provideMenuGroup: FakeMember.tracked(t => t.provideMenuGroup("notes.context", () => [])),

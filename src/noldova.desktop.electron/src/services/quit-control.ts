@@ -72,7 +72,7 @@ export class QuitControl {
   }
 
   private async saveAllAsync(): Promise<boolean> {
-    const saved = await Promise.all(this.parts.windows.all.map(t => t.saveAsync()));
+    const saved = await Promise.all(this.parts.windows.all.map(t => t.saveAsync(true)));
     return saved.every(t => t);
   }
 

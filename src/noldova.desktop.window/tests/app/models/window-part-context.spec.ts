@@ -774,6 +774,28 @@ describe("WindowPartContext", () => {
     expect(host.documentListeners.size).toBe(0);
   });
 
+  it("registers one close check for each of its own documents, logs one that throws as keeping the tab open, and withdraws it when it stops or is withdrawn", async () => {
+    const asked: string[] = [];
+    const withdraw = context.registerCloseCheck("notes.note", t => {
+      asked.push(t);
+      if (t === "2")
+        throw new Error("unreadable");
+      return Promise.resolve(t === "1");
+    });
+    const refusals = [() => context.registerCloseCheck("clock.alarm", () => Promise.resolve(true)), () => context.registerCloseCheck("notes.draft", () => Promise.resolve(true)),
+      () => context.registerCloseCheck("notes.note", () => Promise.resolve(true))];
+    refusals.forEach(t => expect(t).toThrowError(WindowPartAccessException));
+    const check = host.closeChecks.get("notes.note");
+    const answers = await Promise.all(["1", "2", "3"].map(t => check?.(t)));
+    withdraw();
+    const isWithdrawn = !host.closeChecks.has("notes.note");
+    context.registerCloseCheck("notes.note", () => Promise.resolve(true));
+    context.withdraw();
+
+    expect([asked, answers, isWithdrawn, host.closeChecks.size]).toEqual([["1", "2", "3"], [true, false, false], true, 0]);
+    expect(host.calls.filter(t => t.startsWith("log "))).toEqual(["log notes The close check of the document notes.note failed, so its tab stayed open: Error."]);
+  });
+
   it("hears the person renaming its own renamable view's or document's tabs until it stops listening or is withdrawn", () => {
     const heard: string[] = [];
     const tell = (name: string, instance: string, title: string): void => {
@@ -1281,6 +1303,7 @@ describe("WindowPartContext", () => {
     ["registerTopBarAction", t => t.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote"))),
       t => t.topBarActions.length],
     ["registerSave", t => t.registerSave(() => Promise.resolve()), t => t.saves.length],
+    ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true)), () => host.closeChecks.size],
     ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" }),
       () => host.selectionSources.size],
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() }), () => host.undoProviders.length],

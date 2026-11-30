@@ -2028,6 +2028,41 @@ export interface IWindowPartContext {
   registerSave(save: () => Promise<void>): () => void;
 
   /**
+   * Registers a check that runs before the person closes a tab of one of the
+   * part's own documents, so it can ask "Save changes?" and keep the tab open.
+   * The tab's close button, Close tab, Close other tabs, Close tabs to the
+   * right and a group's Close all ask the checks of the tabs they close one at
+   * a time, in tab order, and stop at the first that answers `false`: that tab
+   * and the ones after it stay open. A check that throws or rejects keeps its
+   * tab open and is logged under the module; a check still running keeps its
+   * tab open until it answers, and closing that tab again meanwhile doesn't
+   * ask again. The part's own `closeDocument` and `forgetDocument`, and the
+   * part's deactivation, close its tabs without asking.
+   *
+   * Closing the window and quitting ask each open document that has a check,
+   * in turn, before the parts' saves; the first `false` keeps the window open,
+   * or the app running. A check that hasn't answered after 10 seconds, counted
+   * only while no dialog is open in the window, shows a notice naming the
+   * document, with Keep open, which counts as `false`, and Close anyway, which
+   * counts as `true`.
+   *
+   * @param document The document's name; one the part's module declares, with one check each.
+   * @param check Answers whether the document instance may close.
+   * @returns A function that removes the check; deactivation removes it too.
+   * @throws Error synchronously when the document belongs to another module, is
+   * undeclared, or already has a check.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function askBeforeClosing(context: IWindowPartContext, askAsync: (instance: string) => Promise<boolean>): () => void {
+   *   return context.registerCloseCheck("notes.note", askAsync);
+   * }
+   * ```
+   */
+  registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void;
+
+  /**
    * Makes the Edit menu's and the text field menu's Copy follow a selection
    * the part keeps itself, such as a terminal's. While focus is in the
    * element, Copy is enabled when the source has a selection, and copies its

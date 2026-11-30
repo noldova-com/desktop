@@ -599,6 +599,7 @@ export class Resources {
   public static readonly commandParameter: string = "command";
   public static readonly viewKind: string = "view";
   public static readonly documentKind: string = "document";
+  public static readonly closeCheckKind: string = "close check";
   public static readonly placeholderKind: string = "placeholder";
   public static readonly settingsPageKind: string = "settings page";
   public static readonly settingsPageLoading: string = "Loading the page";
@@ -1074,6 +1075,12 @@ export class Resources {
   public static readonly cancel: string = "Cancel";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly closeNoticeDelay: number = 10000;
+  public static readonly keepOpen: string = "Keep open";
+  public static readonly closeAnyway: string = "Close anyway";
+  public static readonly keepOpenChoice: string = "KeepOpen";
+  public static readonly closeAnywayChoice: string = "CloseAnyway";
+  public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
@@ -1231,6 +1238,18 @@ export class Resources {
 
   public static formatUnknownIcon(name: string): string {
     return `The icon ${name} isn't one of the kit's icon names, so it shows as if no icon were given.`;
+  }
+
+  public static formatCloseNoticeTitle(document: string): string {
+    return `${document} is taking a while to close`;
+  }
+
+  public static formatCloseNoticeText(productName: string, isQuitting: boolean): string {
+    return `It may still be busy. If you close it anyway, its unsaved changes may be lost. ${isQuitting ? `Keep open stops ${productName} from quitting.` : "Keep open stops the window from closing."}`;
+  }
+
+  public static formatCloseCheckFailed(document: string, error: unknown): string {
+    return `The close check of the document ${document} failed, so its tab stayed open: ${error instanceof Error ? error.name : typeof error}.`;
   }
 
   public static formatSettingCheckFailed(setting: string, error: unknown): string {

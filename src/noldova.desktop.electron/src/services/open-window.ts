@@ -51,7 +51,7 @@ export class OpenWindow implements IQuitPrompt {
     this.key = key;
     this.log = log;
     this.guard = guard;
-    this.coordinator = new CloseCoordinator(t => this.sendRequest(Resources.closeRequestChannel, t), Resources.closeAnswerTimeout);
+    this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
     this.closing = undefined;
@@ -137,8 +137,8 @@ export class OpenWindow implements IQuitPrompt {
     return true;
   }
 
-  public async saveAsync(): Promise<boolean> {
-    if (!await this.coordinator.requestAsync())
+  public async saveAsync(isQuitting: boolean = false): Promise<boolean> {
+    if (!await this.coordinator.requestAsync(isQuitting))
       return false;
     if (this.window.isDestroyed())
       return true;
@@ -186,6 +186,13 @@ export class OpenWindow implements IQuitPrompt {
     this.closing = undefined;
     if (canClose)
       this.closeNow();
+  }
+
+  private sendCloseRequest(requestId: string, isQuitting: boolean): boolean {
+    if (this.window.isDestroyed() || this.window.webContents.isCrashed())
+      return false;
+    this.window.webContents.send(Resources.closeRequestChannel, requestId, isQuitting);
+    return true;
   }
 
   private sendRequest(channel: string, requestId: string): boolean {

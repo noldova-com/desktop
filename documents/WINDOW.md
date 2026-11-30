@@ -447,9 +447,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Closing and quitting
 
 - Closing the last window quits the app, except on macOS and while the tray icon shows, where the window closes once it has saved.
-- Closing a window, and quitting, wait for each window to save: the window runs the save steps its parts register with its own layout save.
+- Closing a window, and quitting, first ask each open document whose window part registered a close check, as [MODULES.md](MODULES.md#closing-a-document) says, one at a time in tab order: the first that answers `false`, or throws, keeps the window open, or the app running, and nothing saves.
+  While a document is asking, the window tells the main process so, and the main process waits for its answer however long the person takes.
+  A check that hasn't answered after 10 seconds, counted only while no dialog of the window is open, so never over the question the check itself shows, brings a notice naming the document: Keep open, the default, counts as `false`, and Close anyway as `true`.
+- Closing a window, and quitting, then wait for each window to save: the window runs the save steps its parts register with its own layout save.
   A part whose save fails keeps the app open and is reported as `desktop.saveFailed`; a part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
-  The main process waits at most 5 seconds for each window's answer.
+  The main process waits at most 5 seconds for each window's answer, unless a document is asking.
 - A failed save of the layout is logged and closing goes on.
 - Quitting asks the runtime to stop as [RUNTIME.md](RUNTIME.md#work-and-quitting) says, and asks the person first when work is in progress; closing the window that asks answers Cancel, so the app stays open.
 - On Linux and macOS the main process quits this way on SIGTERM and SIGHUP.

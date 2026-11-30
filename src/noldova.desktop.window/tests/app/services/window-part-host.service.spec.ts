@@ -76,6 +76,7 @@ import { ModuleStatusService } from "../../../src/app/services/module-status.ser
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
+import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
 import { UndoService } from "../../../src/app/services/undo.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
@@ -1334,6 +1335,30 @@ describe("WindowPartHostService", () => {
     expect([layout.registry().isRenamableView("notes.list"), layout.registry().isRenamableDocument("notes.note"), layout.registry().isRenamableDocument("notes.page")])
       .toEqual([true, true, false]);
     expect(heard).toEqual(["list 1 Inbox", "note 2 Plans"]);
+  });
+
+  it("asks a part's close check before the person closes its document's tab, and stops asking once the part is withdrawn", async () => {
+    const asked: string[] = [];
+    let withdraw: () => void = () => undefined;
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      withdraw = t.registerCloseCheck("notes.note", u => Promise.resolve(asked.push(u) < 0));
+    });
+    const { layout } = start([source("notes", part, [], [], [], [], [], [], ["notes.note"])], [status("notes")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.registry().hasDocument("notes.note")).toBe(true));
+    const note = new DocumentTab("notes.note", "2");
+    layout.openDocument(note);
+    const checks = TestBed.inject(CloseCheckService);
+
+    checks.close([note], () => undefined);
+    await vi.waitFor(() => expect(asked).toEqual(["2"]));
+    const kept = layout.layout().isOpen(note);
+    withdraw();
+    checks.close([note], () => undefined);
+
+    expect([kept, layout.layout().isOpen(note), asked]).toEqual([true, false, ["2"]]);
   });
 
   it("gives the registry the preferred width of each of a part's views and documents that declares one", async () => {

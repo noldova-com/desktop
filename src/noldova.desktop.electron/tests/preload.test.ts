@@ -19,7 +19,7 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
@@ -146,6 +146,7 @@ export class PreloadTests {
 
     const replies = await Promise.all([
       PreloadTests.invoke(api["answerClose"], "request", true),
+      PreloadTests.invoke(api["holdClose"], "request"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
@@ -187,6 +188,7 @@ export class PreloadTests {
 
     Assert.areEqual(JSON.stringify([
       ["desktop:closeAnswer", "request", true],
+      ["desktop:closeHold", "request"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
@@ -281,7 +283,7 @@ export class PreloadTests {
   }
 
   @TestMethod
-  @TestData("onCloseRequest", "desktop:closeRequest", 1)
+  @TestData("onCloseRequest", "desktop:closeRequest", 2)
   @TestData("onUpdateSaveRequest", "desktop:updateSaveRequest", 1)
   @TestData("onStartup", "desktop:startupState", 1)
   @TestData("onEvent", "desktop:runtimeEvent", 2)

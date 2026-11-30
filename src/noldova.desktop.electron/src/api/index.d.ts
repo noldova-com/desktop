@@ -6711,14 +6711,15 @@ export declare class CommandLineRelay {
 }
 
 /**
- * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save
- * stays open, while a window that is gone or does not answer in time does not block closing.
+ * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
+ * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
+ * not block closing. A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a close request with its id to the window; returns `false` when the window is gone.
+   * @param send Sends a close request with its id, and whether the app is quitting, to the window; returns `false` when the window is gone.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -6728,11 +6729,12 @@ export declare class CloseCoordinator {
    * export const coordinator: CloseCoordinator = new CloseCoordinator(() => true, 5000);
    * ```
    */
-  public constructor(send: (requestId: string) => boolean, timeout: number);
+  public constructor(send: (requestId: string, isQuitting: boolean) => boolean, timeout: number);
 
   /**
    * Asks the window to save.
    *
+   * @param isQuitting Whether the app is quitting; `false` by default.
    * @returns A promise of `true` when the window may close: it saved, it is gone or it did not answer in time; `false`
    * when it reported a failed save.
    * @example
@@ -6743,7 +6745,7 @@ export declare class CloseCoordinator {
    * export const canClose: boolean = await coordinator.requestAsync();
    * ```
    */
-  public requestAsync(): Promise<boolean>;
+  public requestAsync(isQuitting?: boolean): Promise<boolean>;
 
   /**
    * Takes the window's answer to a request.
@@ -6759,6 +6761,21 @@ export declare class CloseCoordinator {
    * ```
    */
   public answer(requestId: unknown, isSaved: unknown): boolean;
+
+  /**
+   * Waits past the timeout for a request, while the window asks its documents whether they may close; their questions
+   * can take as long as the person does.
+   *
+   * @param requestId The request's id, as the window sent it.
+   * @returns `true` when the request was waiting on its timeout; `false` for an unknown, settled or already held id.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const isHeld: boolean = new CloseCoordinator(() => true, 5000).hold("unknown");
+   * ```
+   */
+  public hold(requestId: unknown): boolean;
 
   /**
    * Lets every waiting request close, as when the window is gone.
@@ -7057,9 +7074,11 @@ export declare class OpenWindow implements IQuitPrompt {
 
   /**
    * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds.
+   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
+   * it may close, when the window waits for its answer.
    *
-   * @returns A promise of whether the page saved; a failed bounds save is logged and does not count.
+   * @param isQuitting Whether the app is quitting, which the page passes on to the documents it asks; `false` by default.
+   * @returns A promise of whether the page saved and every document it asked may close; a failed bounds save is logged and does not count.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";
@@ -7069,7 +7088,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public saveAsync(): Promise<boolean>;
+  public saveAsync(isQuitting?: boolean): Promise<boolean>;
 
   /**
    * Closes the window at once, without its guard or another save, because Noldova Desktop Sample is exiting.

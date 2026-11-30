@@ -362,6 +362,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly registerSave: IWindowPartContext["registerSave"];
 
   /**
+   * Stands in for {@link IWindowPartContext.registerCloseCheck}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeRegisterCloseCheck(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("registerCloseCheck").length;
+   * }
+   * ```
+   */
+  public readonly registerCloseCheck: IWindowPartContext["registerCloseCheck"];
+
+  /**
    * Stands in for {@link IWindowPartContext.registerSelectionSource}. Records
    * each registration, which {@link Fake.activeCallsOf} lists until the
    * disposer it returns runs; it takes no answer.

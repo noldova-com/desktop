@@ -91,6 +91,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly searchSourceList: SearchSourceContribution[] = [];
   private readonly settingsRows: WritableSignal<ReadonlyMap<string, readonly SettingsRow[]>> = signal(new Map());
   private readonly saveList: (() => Promise<void>)[] = [];
+  private readonly closeChecks: Set<string> = new Set();
   private readonly subscriptions: (() => void)[] = [];
   private readonly dependencyListeners: Set<(moduleId: string, isActive: boolean) => void> = new Set();
   private readonly activeDependencies: Set<string> = new Set();
@@ -272,6 +273,22 @@ export class WindowPartContext implements IWindowPartContext {
       if (index >= 0)
         this.saveList.splice(index, 1);
     };
+  }
+
+  public registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void {
+    this.requireOwnDocument(document);
+    if (this.isWithdrawn)
+      return WindowPartContext.ignore;
+    if (this.closeChecks.has(document))
+      throw new ContributionRegisteredException(this.moduleId, document, Resources.closeCheckKind);
+    const unregister = this.host.registerCloseCheck(document, instance => this.runCloseCheckAsync(document, check, instance));
+    this.closeChecks.add(document);
+    const withdraw = (): void => {
+      if (this.closeChecks.delete(document))
+        unregister();
+    };
+    this.subscriptions.push(withdraw);
+    return withdraw;
   }
 
   public registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void {
@@ -785,6 +802,16 @@ export class WindowPartContext implements IWindowPartContext {
 
   private get knownViews(): readonly ViewContribution[] {
     return this.isWithdrawn ? this.withdrawnViews : this.viewList;
+  }
+
+  private async runCloseCheckAsync(document: string, check: (instance: string) => Promise<boolean>, instance: string): Promise<boolean> {
+    try {
+      return await check(instance);
+    }
+    catch (error) {
+      this.log(Resources.formatCloseCheckFailed(document, error));
+      return false;
+    }
   }
 
   private keepGrants(issued: IssuedFileGrants): IssuedFileGrants {

@@ -18,6 +18,7 @@ import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { Toolbar } from "../../../../src/app/models/toolbar";
+import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../../src/app/services/closing.service";
 import { LayoutStoreService } from "../../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
@@ -363,6 +364,20 @@ describe("WindowComponent", () => {
     bridge.requestClose("request");
 
     await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    fixture.destroy();
+  });
+
+  it("keeps the window open without saving when an open document's close check answers false, telling the checks whether it is a quit", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync").mockResolvedValue(false);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
+
+    bridge.requestClose("request", true);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    expect([confirm.mock.calls, save.mock.calls.length]).toEqual([[["request", true]], 0]);
     fixture.destroy();
   });
 

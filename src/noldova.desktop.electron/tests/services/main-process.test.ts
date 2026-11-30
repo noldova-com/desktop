@@ -191,9 +191,13 @@ export class MainProcessTests {
     await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
     await setImmediate();
     const [request] = MainProcessStartFixture.closeRequests(window);
+    const isQuitting = window.webContents.sent.find(t => t[0] === "desktop:closeRequest")?.[2];
 
     Assert.areEqual(1, MainProcessStartFixture.closeRequests(window).length);
+    Assert.isTrue(isQuitting === true);
     Assert.isFalse(window.isGone);
+    Assert.isFalse(electron.ipcMain.invoke("desktop:closeHold", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, request) === true);
+    Assert.isTrue(electron.ipcMain.invoke("desktop:closeHold", MainProcessStartFixture.trustedEvent("linux"), request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), request, true) === true);
     await Condition.waitAsync(() => window.isGone);
   }
