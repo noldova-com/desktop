@@ -131,7 +131,7 @@ describe("LayoutService", () => {
     service.toggleDock(DockSide.Left);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.plan, LayoutFixture.todo]);
     expect(service.layout().documents.active).toEqual(LayoutFixture.plan);
@@ -143,7 +143,7 @@ describe("LayoutService", () => {
     service.openDocument(LayoutFixture.todo, false, null, false);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect([service.layout().documents.tabs, service.layout().documents.active]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], LayoutFixture.plan]);
   });
@@ -155,7 +155,7 @@ describe("LayoutService", () => {
     service.openDocument(readme, false, new DocumentTab("notes.note", "gone"));
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.settings, readme]);
   });
@@ -167,7 +167,7 @@ describe("LayoutService", () => {
 
     await service.loadAsync();
     const loaded = service.layout().documents.tabs;
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(loaded).toEqual([]);
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.todo]);
@@ -176,24 +176,24 @@ describe("LayoutService", () => {
   it("opens them again only once, and keeps no document opened after the layout loaded", async () => {
     service.openDocument(LayoutFixture.todo);
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     service.close(LayoutFixture.todo);
     service.openDocument(LayoutFixture.plan);
     service.close(LayoutFixture.plan);
 
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([]);
   });
 
   it("stops keeping documents once told to open them again without a load, as after a layout that cannot be read", async () => {
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     service.openDocument(LayoutFixture.todo);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([]);
   });

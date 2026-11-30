@@ -43,7 +43,10 @@ import { SettingsService } from "./settings.service.js";
 import { StartupService } from "./startup.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 
+export type HeldOpen = readonly [number, () => void];
+
 @Injectable({ providedIn: "root" })
+
 export class LayoutService {
   private readonly store: ILayoutStore = inject(LayoutStoreService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -65,8 +68,7 @@ export class LayoutService {
   private savedTitles: ReadonlyMap<string, string> = new Map();
   private early: EarlyDocument[] | null = [];
   private reopening: readonly EarlyDocument[] = [];
-  private isStarting: boolean = true;
-  private requested: DocumentTab | null = null;
+  private requests: number = 0;
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
@@ -174,9 +176,7 @@ export class LayoutService {
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
-    this.early?.push(new EarlyDocument(tab, isPreview, after, activate));
-    if (activate)
-      this.noteRequested(tab);
+    this.early?.push(new EarlyDocument(tab, isPreview, after, activate, this.nextRequest()));
     this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate));
     if (activate)
       this.reveal(tab);
@@ -190,27 +190,16 @@ export class LayoutService {
     this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
   }
 
-  public noteRequested(tab: DocumentTab): void {
-    if (this.isStarting)
-      this.requested = tab;
+  public nextRequest(): number {
+    return this.requests++;
   }
 
-  public beginReplay(): void {
-    this.isStarting = false;
-  }
-
-  public reopenEarlyDocuments(): void {
+  public reopenEarlyDocuments(held: readonly HeldOpen[]): void {
     this.early = null;
-    this.isStarting = false;
-    for (const early of this.reopening)
-      this.openDocument(early.tab, early.isPreview, early.after, early.activates);
+    const reopening = this.reopening.map((t): HeldOpen => [t.order, () => this.openDocument(t.tab, t.isPreview, t.after, t.activates)]);
     this.reopening = [];
-    const requested = this.requested;
-    this.requested = null;
-    if (!Object.isNull(requested) && this.layoutState().isOpen(requested)) {
-      this.update(this.layoutState().activate(requested));
-      this.reveal(requested);
-    }
+    for (const [, open] of [...held, ...reopening].sort((a, b) => a[0] - b[0]))
+      open();
   }
 
   public openInCurrentGroup(tab: Tab): void {

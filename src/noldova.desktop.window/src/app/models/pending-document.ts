@@ -17,8 +17,9 @@ export class PendingDocument {
   public readonly after: string | null;
   public readonly activates: boolean;
   public readonly isEarly: boolean;
+  public readonly order: number;
 
-  public constructor(moduleId: string, name: string, instance: string, heading: DocumentHeading, isPreview: boolean, after: string | null, activates: boolean, isEarly: boolean) {
+  public constructor(moduleId: string, name: string, instance: string, heading: DocumentHeading, isPreview: boolean, after: string | null, activates: boolean, isEarly: boolean, order: number) {
     this.moduleId = moduleId;
     this.name = name;
     this.instance = instance;
@@ -27,14 +28,15 @@ export class PendingDocument {
     this.after = after;
     this.activates = activates;
     this.isEarly = isEarly;
+    this.order = order;
   }
 
   public kept(moduleId: string, name: string, instance: string): PendingDocument {
-    return this.isFor(moduleId, name, instance) ? new PendingDocument(this.moduleId, this.name, this.instance, this.heading, false, this.after, this.activates, this.isEarly) : this;
+    return this.isFor(moduleId, name, instance) ? new PendingDocument(this.moduleId, this.name, this.instance, this.heading, false, this.after, this.activates, this.isEarly, this.order) : this;
   }
 
   public updated(moduleId: string, name: string, instance: string, title: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): PendingDocument {
-    return this.isFor(moduleId, name, instance) ? new PendingDocument(this.moduleId, this.name, this.instance, this.heading.with(title, breadcrumb, breadcrumbIcon), this.isPreview, this.after, this.activates, this.isEarly) : this;
+    return this.isFor(moduleId, name, instance) ? new PendingDocument(this.moduleId, this.name, this.instance, this.heading.with(title, breadcrumb, breadcrumbIcon), this.isPreview, this.after, this.activates, this.isEarly, this.order) : this;
   }
 
   public isFor(moduleId: string, name: string, instance: string): boolean {

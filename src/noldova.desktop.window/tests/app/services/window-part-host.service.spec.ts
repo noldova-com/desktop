@@ -43,6 +43,7 @@ import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
@@ -1504,8 +1505,7 @@ describe("WindowPartHostService", () => {
     expect(TestBed.inject(TabLabelService).headingOf(note("1")).text).toBe("Notes / First note");
   });
 
-  async function activeAfterLoadAsync(asks: readonly ("settings" | "page")[]): Promise<DocumentTab | null> {
-    const note = new DocumentTab("notes.note", "1");
+  async function openedWhileLoadingAsync(asks: readonly ("settings" | "page")[], saved: Layout): Promise<readonly [readonly Tab[], Tab | null]> {
     const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
     let read: (value: JsonValue) => void = () => undefined;
     const { host, layout } = start([source("notes", part)], [status("notes")]);
@@ -1516,18 +1516,35 @@ describe("WindowPartHostService", () => {
         layout.openDocument(ShellDocuments.settingsTab);
       else
         host.openDocument("notes", "notes.note", "1", new DocumentHeading("Note 1"), false);
-    read(Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note).toJson());
-    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([ShellDocuments.settingsTab, note]));
-    const active = layout.layout().documents.active;
-    return active instanceof DocumentTab ? active : null;
+    read(saved.toJson());
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(2));
+    return [layout.layout().documents.tabs, layout.layout().documents.active];
   }
 
-  it("brings to the front a module's document asked for while the saved layout loads, after the shell opened Settings", async () => {
-    expect(await activeAfterLoadAsync(["settings", "page"])).toEqual(new DocumentTab("notes.note", "1"));
+  it("brings to the front a module's document asked for while the saved layout loads, after the shell opened Settings, both in the layout", async () => {
+    const note = new DocumentTab("notes.note", "1");
+    const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note);
+
+    expect(await openedWhileLoadingAsync(["settings", "page"], saved)).toEqual([[ShellDocuments.settingsTab, note], note]);
   });
 
-  it("brings Settings to the front when the shell opens it while the saved layout loads, after a module asked for its document", async () => {
-    expect(await activeAfterLoadAsync(["page", "settings"])).toEqual(ShellDocuments.settingsTab);
+  it("brings Settings to the front when the shell opens it while the saved layout loads, after a module asked for its document, both in the layout", async () => {
+    const note = new DocumentTab("notes.note", "1");
+    const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note);
+
+    expect(await openedWhileLoadingAsync(["page", "settings"], saved)).toEqual([[ShellDocuments.settingsTab, note], ShellDocuments.settingsTab]);
+  });
+
+  it("opens Settings, then a module's document, asked for while the saved layout loads, in that order with the document in front, when the layout holds neither", async () => {
+    const note = new DocumentTab("notes.note", "1");
+
+    expect(await openedWhileLoadingAsync(["settings", "page"], Layout.createDefault(new ViewRegistry([], [])))).toEqual([[ShellDocuments.settingsTab, note], note]);
+  });
+
+  it("opens a module's document, then Settings, asked for while the saved layout loads, in that order with Settings in front, when the layout holds neither", async () => {
+    const note = new DocumentTab("notes.note", "1");
+
+    expect(await openedWhileLoadingAsync(["page", "settings"], Layout.createDefault(new ViewRegistry([], [])))).toEqual([[note, ShellDocuments.settingsTab], ShellDocuments.settingsTab]);
   });
 
   it("keeps the active document when the runtime is ready again, and adds a document the parts open while reactivating that is not open", async () => {

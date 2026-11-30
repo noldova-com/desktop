@@ -82,7 +82,7 @@ import { DocumentHistoryService } from "./document-history.service.js";
 import { DocumentInstancesService } from "./document-instances.service.js";
 import { DocumentOpenerService } from "./document-opener.service.js";
 import { EditTargetService } from "./edit-target.service.js";
-import { LayoutService } from "./layout.service.js";
+import { type HeldOpen, LayoutService } from "./layout.service.js";
 import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuService } from "./menu.service.js";
@@ -236,12 +236,8 @@ export class WindowPartHostService implements IWindowPartHost {
     if (this.activatingModules.has(moduleId) && this.documentInstances.isUnheard(name, instance))
       return;
     this.documentInstances.reopen(name, instance);
-    if (this.isActivating) {
-      const isEarly = this.activatingModules.has(moduleId);
-      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, isEarly));
-      if (activate && !isEarly)
-        this.layout.noteRequested(new DocumentTab(name, instance));
-    }
+    if (this.isActivating)
+      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId), this.layout.nextRequest()));
     else
       this.opener.open(moduleId, name, instance, heading, isPreview, after, activate);
   }
@@ -761,12 +757,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
-    this.layout.beginReplay();
-    for (const pending of this.startOpens.splice(0))
-      this.replay(pending, openAtStart);
-    for (const pending of this.pendingOpens.splice(0))
-      this.replay(pending, t => this.openPending(t));
-    this.layout.reopenEarlyDocuments();
+    this.layout.reopenEarlyDocuments([
+      ...this.startOpens.splice(0).map((t): HeldOpen => [t.order, () => this.replay(t, openAtStart)]),
+      ...this.pendingOpens.splice(0).map((t): HeldOpen => [t.order, () => this.replay(t, u => this.openPending(u))])
+    ]);
     for (const [moduleId, name, instance, title, breadcrumb, breadcrumbIcon] of this.pendingUpdates.splice(0))
       this.later(() => this.opener.update(moduleId, name, instance, title, breadcrumb, breadcrumbIcon));
     for (const [moduleId, name, instance, isForgotten] of this.pendingCloses.splice(0))
