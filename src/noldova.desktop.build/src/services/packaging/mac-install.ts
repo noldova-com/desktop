@@ -67,6 +67,9 @@ export class MacInstall implements ISystemInstall {
   public async verifyAsync(): Promise<string> {
     if (!await MacInstall.existsAsync(this.runner, this.folder, this.neighbour))
       throw new BuildException(Resources.formatMacNeighbourTouched(this.neighbour));
+    for (const file of [this.application, path.posix.dirname(this.application)])
+      if (!(await this.runner.captureAsync(Resources.testCommand, [Resources.testWritableOption, file], this.folder, Resources.smokeCommandLimit)).isSuccessful)
+        throw new BuildException(Resources.formatMacInstallUnwritable(file));
     return Resources.formatMacInstalled(this.file, this.application, this.neighbour);
   }
 

@@ -20,4 +20,13 @@ export class UpdateNotStagedInTimeExceptionTests {
     Assert.areEqual("UpdateNotStagedInTimeException", failure.name);
     Assert.isInstanceOf(failure, UpdateHandoffException);
   }
+
+  @TestMethod
+  public saysAnAdministratorsPasswordWasAskedForWhenTheAccountCannotWriteTheApp(): void {
+    const failure = new UpdateNotStagedInTimeException(true);
+
+    Assert.areEqual("macOS asked for an administrator's password to install the update, and none was given within 2 minutes. This copy was installed for every "
+      + "account on the Mac, so updating it needs an administrator, or the new version's installer package.", failure.message);
+    Assert.areEqual("macOS didn't prepare the update for installing within 2 minutes.", new UpdateNotStagedInTimeException(false).message);
+  }
 }

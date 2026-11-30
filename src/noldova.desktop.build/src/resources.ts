@@ -1360,6 +1360,8 @@ export class Resources {
   public static readonly builderLibraryManifest: string = "app-builder-lib/package.json";
   public static readonly builderLinuxTemplatesSegments: readonly string[] = ["templates", "linux"];
   public static readonly packageDebianTemplatesFolder: string = "debian-templates";
+  public static readonly packageMacInstallerScriptsFolder: string = "mac-installer-scripts";
+  public static readonly macPostinstallFile: string = "postinstall";
   public static readonly debianTemplates: ReadonlyMap<string, string> = new Map([["afterInstall", "after-install.tpl"], ["afterRemove", "after-remove.tpl"],
     ["appArmorProfile", "apparmor-profile.tpl"]]);
   public static readonly debianTemplateProductPath: string = "/opt/${sanitizedProductName}/";
@@ -1462,6 +1464,7 @@ export class Resources {
   public static readonly testCommand: string = "test";
   public static readonly testMissingOption: string = "!";
   public static readonly testExistsOption: string = "-e";
+  public static readonly testWritableOption: string = "-w";
   public static readonly testFolderOption: string = "-d";
   public static readonly cmpCommand: string = "cmp";
   public static readonly cmpSilentOption: string = "--silent";
@@ -4230,8 +4233,12 @@ export class Resources {
     return `Installing the installer package removed or replaced ${neighbour}, which it must leave beside the app.`;
   }
 
+  public static formatMacInstallUnwritable(file: string): string {
+    return `Installing the installer package left ${file} unwritable for the person who installed it, so Restart to update would ask for an administrator's password.`;
+  }
+
   public static formatMacInstalled(installer: string, application: string, neighbour: string): string {
-    return `${installer} installed ${application} and left ${neighbour} beside it.`;
+    return `${installer} installed ${application}, writable with its folder by the person who installed it, and left ${neighbour} beside it.`;
   }
 
   public static formatMacRemoved(application: string, neighbour: string): string {
@@ -4425,6 +4432,25 @@ export class Resources {
 
   public static formatMacInstallLocation(installFolder: string): string {
     return `${Resources.macApplicationsFolder}/${installFolder}`;
+  }
+
+  public static formatMacPostinstallScript(installFolder: string, name: string): string {
+    return [
+      "#!/bin/sh",
+      "set -u",
+      `folder="\${3%/}"${Resources.formatShellQuoted(Resources.formatMacInstallLocation(installFolder))}`,
+      `application="$folder/"${Resources.formatShellQuoted(`${name}${Resources.appBundleExtension}`)}`,
+      "[ -d \"$application\" ] || exit 0",
+      "user=$(/usr/bin/stat -f %Su /dev/console)",
+      "case $user in",
+      "  ''|root|loginwindow|_mbsetupuser) exit 0 ;;",
+      "esac",
+      "group=$(/usr/bin/id -gn \"$user\") || exit 0",
+      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || exit 0",
+      "/usr/sbin/chown root:admin \"$folder\" && /bin/chmod 775 \"$folder\"",
+      "exit 0",
+      String.empty
+    ].join(Resources.lineSeparator);
   }
 
   public static formatDebianUpdateActionId(applicationId: string): string {

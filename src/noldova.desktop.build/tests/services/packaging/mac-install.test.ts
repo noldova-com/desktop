@@ -55,9 +55,25 @@ export class MacInstallTests {
     Assert.areEqual(`${MacInstallTests.PROGRAM}|${MacInstallTests.PROGRAM}|${MacInstallTests.APPLICATION}/Contents/Resources`,
       [install.installed.program, install.installed.mainProcess, install.installed.resources].join("|"));
     Assert.isNull(install.installed.command);
-    Assert.areEqual([MacInstallTests.PROBES, MacInstallTests.PLACE, MacInstallTests.INSTALL, `test -e ${MacInstallTests.PROGRAM}`, `test -e ${MacInstallTests.NEIGHBOUR}`].join("\n"),
-      runner.captured.join("\n"));
-    Assert.areEqual(`${MacInstallTests.FILE} installed ${MacInstallTests.APPLICATION} and left ${MacInstallTests.NEIGHBOUR} beside it.`, report);
+    Assert.areEqual([MacInstallTests.PROBES, MacInstallTests.PLACE, MacInstallTests.INSTALL, `test -e ${MacInstallTests.PROGRAM}`, `test -e ${MacInstallTests.NEIGHBOUR}`,
+      `test -w ${MacInstallTests.APPLICATION}`, "test -w /Applications/Sample Makers"].join("\n"), runner.captured.join("\n"));
+    Assert.areEqual(`${MacInstallTests.FILE} installed ${MacInstallTests.APPLICATION}, writable with its folder by the person who installed it, and left `
+      + `${MacInstallTests.NEIGHBOUR} beside it.`, report);
+  }
+
+  @TestMethod
+  public async refusesAnInstallThatLeftTheAppOrItsFolderUnwritableForThePersonAsync(): Promise<void> {
+    const messages: string[] = [];
+    for (const file of [MacInstallTests.APPLICATION, "/Applications/Sample Makers"]) {
+      const runner = new ScriptedRunnerFixture((command, commandArguments) =>
+        ScriptedRunnerFixture.format(command, commandArguments) === `test -w ${file}` ? MacInstallTests.FAILURE : ScriptedRunnerFixture.SUCCESS);
+      const install = await MacInstall.installAsync(runner, MacInstallTests.FILE, MacInstallTests.product(), MacInstallTests.FOLDER);
+
+      messages.push((await Assert.throwsAsync(() => install.verifyAsync(), BuildException)).message);
+    }
+
+    Assert.areEqual([MacInstallTests.APPLICATION, "/Applications/Sample Makers"].map(t => `Installing the installer package left ${t} unwritable for the person who `
+      + "installed it, so Restart to update would ask for an administrator's password.").join("\n"), messages.join("\n"));
   }
 
   @TestMethod

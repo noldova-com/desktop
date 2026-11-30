@@ -181,7 +181,7 @@ export class PackageConfigurationTests {
 
     Assert.isFalse(json.hasField("dmg"));
     Assert.areEqual(JSON.stringify({ installLocation: "/Applications/Sample Makers", isRelocatable: false, overwriteAction: "upgrade", allowAnywhere: false, allowCurrentUserHome: false,
-      allowRootDirectory: true }), JSON.stringify(json.readValue("pkg")));
+      allowRootDirectory: true, scripts: path.join(PackageConfigurationTests.ROOT, "_build", "package", "mac-installer-scripts") }), JSON.stringify(json.readValue("pkg")));
     Assert.areEqual(JSON.stringify([{ target: "pkg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }]), JSON.stringify(json.readObject("mac").readValue("target")));
     Assert.isTrue(json.readObject("mac").readBoolean("notarize"));
     Assert.areEqual("Sample App-1.2.3-macos-arm64.pkg,Sample App-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
@@ -397,6 +397,60 @@ export class PackageConfigurationTests {
     Assert.isTrue(command.endsWith("exec \"$resources/../MacOS/Sample App\" \"$resources/app.asar/node_modules/@noldova/desktop.cli/services/cli-entry.js\" \"$@\"\n"), command);
     Assert.areEqual(JSON.stringify(["**/*.node"]), JSON.stringify(JsonReader.parse(await readFile(file, "utf8")).readStringArray("asarUnpack")));
     Assert.isFalse(existsSync(path.join(root.path, "_build", "package", "command", "sample-app.cmd")));
+    Assert.isFalse(existsSync(path.join(root.path, "_build", "package", "mac-installer-scripts")));
+  }
+
+  @TestMethod
+  public async writesAnExecutablePostinstallThatGivesTheInstalledAppToThePersonAtTheMacsScreenAsync(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const configuration = PackageConfigurationTests.create(new PackageTarget("macos", "arm64", true), false, null, false, root.path, PackageConfigurationTests.FOLDERED);
+
+    await configuration.writeAsync(path.join(root.path, "_build", "package", "electron-builder.json"));
+
+    const postinstall = path.join(root.path, "_build", "package", "mac-installer-scripts", "postinstall");
+    Assert.areEqual([
+      "#!/bin/sh",
+      "set -u",
+      "folder=\"${3%/}\"'/Applications/Sample Makers'",
+      "application=\"$folder/\"'Sample App.app'",
+      "[ -d \"$application\" ] || exit 0",
+      "user=$(/usr/bin/stat -f %Su /dev/console)",
+      "case $user in",
+      "  ''|root|loginwindow|_mbsetupuser) exit 0 ;;",
+      "esac",
+      "group=$(/usr/bin/id -gn \"$user\") || exit 0",
+      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || exit 0",
+      "/usr/sbin/chown root:admin \"$folder\" && /bin/chmod 775 \"$folder\"",
+      "exit 0",
+      ""
+    ].join("\n"), await readFile(postinstall, "utf8"));
+    Assert.isTrue(process.platform === "win32" || ((await stat(postinstall)).mode & 0o777) === 0o755);
+  }
+
+  @TestMethod
+  public quotesTheInstallFolderAndTheAppNameForTheShell(): void {
+    const script = Resources.formatMacPostinstallScript("Bob's Tools", "Bob's App");
+
+    Assert.isTrue(script.includes("folder=\"${3%/}\"'/Applications/Bob'\\''s Tools'\n"), script);
+    Assert.isTrue(script.includes("application=\"$folder/\"'Bob'\\''s App.app'\n"), script);
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async runsThePostinstallToItsEndWithoutFailingTheInstallAsync(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const scripts = path.join(root.path, "scripts");
+    const volume = path.join(root.path, "volume");
+    const application = path.join(volume, "Applications", "Bob's Tools", "Bob's App.app");
+    await mkdir(scripts);
+    await writeFile(path.join(scripts, "postinstall"), Resources.formatMacPostinstallScript("Bob's Tools", "Bob's App"));
+    const runAsync = async (): Promise<string> => (await promisify(execFile)("/bin/sh", [path.join(scripts, "postinstall"), "package.pkg", "/Applications", `${volume}/`])).stdout;
+
+    Assert.areEqual(String.empty, await runAsync());
+    await mkdir(path.join(application, "Contents"), { recursive: true });
+    await writeFile(path.join(application, "Contents", "Info.plist"), "plist");
+    Assert.areEqual(String.empty, await runAsync());
+    Assert.areEqual("plist", await readFile(path.join(application, "Contents", "Info.plist"), "utf8"));
   }
 
   @TestMethod

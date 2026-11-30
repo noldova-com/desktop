@@ -498,6 +498,8 @@ export class Resources {
   public static readonly updateNotStaged: string = "macOS couldn't prepare the update for installing.";
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
+  public static readonly updateNotStagedForAdministrator: string = "macOS asked for an administrator's password to install the update, and none was given "
+    + "within 2 minutes. This copy was installed for every account on the Mac, so updating it needs an administrator, or the new version's installer package.";
   public static readonly updateFeedRedirected: string = "The update feed redirected to an address with another protocol.";
   public static readonly updateCheckerUnknown: string = "The main process could not identify its own process, so it cannot check for updates.";
   public static readonly restartToUpdateTitle: string = "Restart to update";
@@ -1994,6 +1996,10 @@ export class Resources {
 
   public static formatUpdateNoLongerOffered(version: string): string {
     return `The update feed no longer offers version ${version}.`;
+  }
+
+  public static formatUpdateNeedsAdministrator(bundle: string): string {
+    return `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`;
   }
 
   public static formatStagedUpdateKept(error: string): string {

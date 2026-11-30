@@ -24,10 +24,10 @@ export class PackageLayoutTests {
 
     Assert.areEqual(JSON.stringify([
       "app", path.join("app", "_build", "product.json"), "npm-cache", "electron", "tool-cache", "out", "smoke", "command", "signing", "archive-check",
-      "electron-builder.json", "package-report.json", "third-party", "company", "runtime-third-party.txt"
+      "electron-builder.json", "package-report.json", "third-party", "company", "runtime-third-party.txt", "mac-installer-scripts"
     ].map(t => path.join(PackageLayoutTests.FOLDER, t))), JSON.stringify([
       layout.stage, layout.stagedProduct, layout.npmCache, layout.electron, layout.toolCache, layout.output, layout.smoke, layout.command, layout.signing,
-      layout.archiveCheck, layout.configuration, layout.report, layout.thirdParty, layout.company, layout.thirdPartyLicenses
+      layout.archiveCheck, layout.configuration, layout.report, layout.thirdParty, layout.company, layout.thirdPartyLicenses, layout.macInstallerScripts
     ]));
   }
 

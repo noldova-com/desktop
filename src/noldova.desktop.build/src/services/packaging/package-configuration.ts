@@ -103,6 +103,12 @@ export class PackageConfiguration {
       await FolderCreation.createAsync(path.dirname(this.posixCommand));
       await writeFile(this.posixCommand, this.describePosixCommand(), { mode: Resources.executableMode });
     }
+    if (this.target.platform === Resources.macosTarget && !Object.isNull(this.product.installFolder)) {
+      const scripts = new PackageLayout(this.root).macInstallerScripts;
+      await FolderCreation.createAsync(scripts);
+      await writeFile(path.join(scripts, Resources.macPostinstallFile), Resources.formatMacPostinstallScript(this.product.installFolder, this.product.name),
+        { mode: Resources.executableMode });
+    }
     if (this.target.platform === Resources.linuxTarget) {
       await writeFile(this.updateInstaller, Resources.debianUpdateInstallerScript, { mode: Resources.executableMode });
       await this.writeDebianTemplatesAsync(this.product.installFolder);
@@ -224,7 +230,7 @@ export class PackageConfiguration {
           ...Object.isNull(product.installFolder)
             ? this.isSigned ? { dmg: { sign: true } } : {}
             : { pkg: { installLocation: Resources.formatMacInstallLocation(product.installFolder), isRelocatable: false, overwriteAction: Resources.macInstallerOverwriteAction,
-              allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true } }
+              allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true, scripts: new PackageLayout(this.root).macInstallerScripts } }
         };
       default:
         return {

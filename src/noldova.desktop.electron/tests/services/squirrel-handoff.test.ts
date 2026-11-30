@@ -18,6 +18,7 @@ import {
 import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { UnwritableFolderFixture } from "../fixtures/unwritable-folder.fixture.js";
 import { FakeNativeUpdater } from "../fixtures/fake-native-updater.fixture.js";
 import { FakeUpdater } from "../fixtures/fake-updater.fixture.js";
 
@@ -54,22 +55,22 @@ class SquirrelHandoffFixture {
   public readonly lines: string[] = [];
   public readonly handoff: SquirrelHandoff;
 
-  private constructor(folder: string) {
+  private constructor(folder: string, bundle: string | null) {
     this.updater = new FakeUpdater(join(folder, "pending", "Noldova Desktop Sample-macos-arm64.zip"));
     this.handoff = new SquirrelHandoff(this.updater, this.native, this.shipIt, (delay, run) => {
       const timer = { delay, run, isCancelled: false };
       this.timers.push(timer);
       return () => timer.isCancelled = true;
-    }, t => this.lines.push(t));
+    }, t => this.lines.push(t), bundle);
   }
 
-  public static async runAsync(run: (fixture: SquirrelHandoffFixture) => Promise<void>): Promise<void> {
+  public static async runAsync(run: (fixture: SquirrelHandoffFixture, folder: string) => Promise<void>, bundle: string | null = null): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-squirrel-handoff-");
     try {
-      const fixture = new SquirrelHandoffFixture(folder);
+      const fixture = new SquirrelHandoffFixture(folder, Object.isNull(bundle) ? null : join(folder, bundle));
       await mkdir(dirname(fixture.updater.packagePath), { recursive: true });
       await writeFile(fixture.updater.packagePath, SquirrelHandoffFixture.CONTENT);
-      await run(fixture);
+      await run(fixture, folder);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -187,6 +188,29 @@ export class SquirrelHandoffTests {
       Assert.areEqual(0, fixture.native.count);
       Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify(fixture.timers.map(t => t.isCancelled)));
     });
+  }
+
+  @TestMethod
+  public saysWhenTheStageRunsOutOfTimeThatMacOSAskedForAnAdministratorsPassword(): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(async (fixture, folder) => {
+      const bundle = join(folder, "Applications", "Noldova Desktop Sample.app");
+      await mkdir(bundle, { recursive: true });
+      fixture.updater.downloadedFile = fixture.updater.packagePath;
+      fixture.native.onCheck = () => undefined;
+      const late: string[] = [];
+      for (const unwritable of [null, bundle, dirname(bundle)]) {
+        using _folder = Object.isNull(unwritable) ? null : new UnwritableFolderFixture(unwritable);
+        const waiting = Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotStagedInTimeException);
+        await Condition.waitAsync(() => fixture.timers.length === late.length + 1);
+        fixture.timers[late.length]?.run();
+        late.push((await waiting).message);
+      }
+
+      Assert.areEqual(JSON.stringify([new UpdateNotStagedInTimeException(false).message, ...[1, 2].map(() => new UpdateNotStagedInTimeException(true).message)]),
+        JSON.stringify(late));
+      Assert.areEqual(JSON.stringify([1, 2].map(() => `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`)),
+        JSON.stringify(fixture.lines));
+    }, join("Applications", "Noldova Desktop Sample.app"));
   }
 
   @TestMethod

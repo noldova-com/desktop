@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { accessSync, constants } from "node:fs";
+import { dirname } from "node:path";
+
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
@@ -29,6 +32,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
   private readonly shipIt: IShipItProcess;
   private readonly schedule: (delay: number, run: () => void) => () => void;
   private readonly log: (text: string) => void;
+  private readonly bundle: string | null;
   private lateStage: (() => void) | undefined;
 
   public readonly refusal: string | null = null;
@@ -38,12 +42,14 @@ export class SquirrelHandoff implements IUpdateHandoff {
     native: INativeUpdater,
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
-    log: (text: string) => void) {
+    log: (text: string) => void,
+    bundle: string | null = null) {
     this.updater = updater;
     this.native = native;
     this.shipIt = shipIt;
     this.schedule = schedule;
     this.log = log;
+    this.bundle = bundle;
     this.lateStage = undefined;
   }
 
@@ -73,6 +79,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
   }
 
   private stageAsync(): Promise<void> {
+    const needsAdministrator = this.needsAdministrator();
     return new Promise((resolve, reject) => {
       const finish = (failure: UpdateHandoffException | null): void => {
         cancel();
@@ -86,7 +93,7 @@ export class SquirrelHandoff implements IUpdateHandoff {
       const onStaged = (): void => finish(null);
       const onFailed = (error: unknown): void => finish(new UpdateNotStagedException(new ExceptionOptions(error)));
       const cancel = this.schedule(Resources.updateStageLimit, () => {
-        finish(new UpdateNotStagedInTimeException());
+        finish(new UpdateNotStagedInTimeException(needsAdministrator));
         this.lateStage = () => {
           this.forgetLateStage();
           void this.removeShipItAsync();
@@ -103,6 +110,20 @@ export class SquirrelHandoff implements IUpdateHandoff {
         onFailed(error);
       }
     });
+  }
+
+  private needsAdministrator(): boolean {
+    if (Object.isNull(this.bundle))
+      return false;
+    try {
+      accessSync(this.bundle, constants.W_OK);
+      accessSync(dirname(this.bundle), constants.W_OK);
+      return false;
+    }
+    catch {
+      this.log(Resources.formatUpdateNeedsAdministrator(this.bundle));
+      return true;
+    }
   }
 
   private forgetLateStage(): void {

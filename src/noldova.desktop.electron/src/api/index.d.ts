@@ -1299,7 +1299,9 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    * @param native Electron's `autoUpdater`.
    * @param shipIt The ShipIt job of the staged update.
    * @param schedule Runs a callback after a delay and gives what cancels it.
-   * @param log Records a ShipIt job that cannot be removed.
+   * @param log Records a ShipIt job that cannot be removed, and a copy whose update needs an administrator's password.
+   * @param bundle The app bundle the update replaces, or `null` by default. When this account can't write it or its
+   * folder, macOS asks for an administrator's password, and a stage that runs out of time says so.
    * @example
    * ```ts
    * import { autoUpdater } from "electron";
@@ -1309,7 +1311,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    *   return new SquirrelHandoff(updater, autoUpdater, shipIt, (wait, run) => {
    *     const timer = setTimeout(run, wait);
    *     return () => clearTimeout(timer);
-   *   }, console.error);
+   *   }, console.error, "/Applications/Noldova Desktop Sample.app");
    * }
    * ```
    */
@@ -1318,7 +1320,8 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
     native: INativeUpdater,
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
-    log: (text: string) => void);
+    log: (text: string) => void,
+    bundle?: string | null);
 
   /**
    * Stages the update and finds the process that installs it.
@@ -10857,14 +10860,16 @@ export declare class UpdateNotStagedInTimeException extends UpdateHandoffExcepti
   /**
    * Creates the exception, with its message from the package's own text.
    *
+   * @param needsAdministrator Whether macOS asked for an administrator's password, because this account can't write
+   * the app; `false` by default.
    * @example
    * ```ts
    * import { UpdateNotStagedInTimeException } from "@noldova/desktop.electron";
    *
-   * export const failure: UpdateNotStagedInTimeException = new UpdateNotStagedInTimeException();
+   * export const failure: UpdateNotStagedInTimeException = new UpdateNotStagedInTimeException(true);
    * ```
    */
-  public constructor();
+  public constructor(needsAdministrator?: boolean);
 }
 
 /**

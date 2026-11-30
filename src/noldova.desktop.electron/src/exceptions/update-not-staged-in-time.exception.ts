@@ -10,7 +10,7 @@ import { Resources } from "../resources.js";
 import { UpdateHandoffException } from "./update-handoff.exception.js";
 
 export class UpdateNotStagedInTimeException extends UpdateHandoffException {
-  public constructor() {
-    super(Resources.updateNotStagedInTime);
+  public constructor(needsAdministrator: boolean = false) {
+    super(needsAdministrator ? Resources.updateNotStagedForAdministrator : Resources.updateNotStagedInTime);
   }
 }
