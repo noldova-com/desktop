@@ -221,16 +221,16 @@ async function enterOnFirstViewElementAsync(mainProcess: MainProcessFixture, id:
   expect(await runInFirstViewAsync(mainProcess, `void document.getElementById(${JSON.stringify(id)}).addEventListener("keydown", event => { if (event.key === "Enter") globalThis.noldovaEnters = (globalThis.noldovaEnters ?? 0) + 1; }, { once: true })`)).toBe(true);
   expect(await runInFirstViewAsync(mainProcess, `void (globalThis.noldovaEnters = 0, document.getElementById(${JSON.stringify(id)}).focus())`)).toBe(true);
   await expect.poll(() => readFirstViewAsync(mainProcess, "document.activeElement?.id")).toBe(id);
-  await expect.poll(async () => {
-    const entered = await readFirstViewAsync(mainProcess, "globalThis.noldovaEnters");
-    if (entered === 0)
-      await mainProcess.application.evaluate(({ webContents }) => {
-        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-        for (const type of ["keyDown", "char", "keyUp"] as const)
-          first?.sendInputEvent({ type, keyCode: "Enter" });
-      });
-    return entered;
-  }, { intervals: [1000] }).toBe(1);
+  expect(await runInFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")).toBe(true);
+  expect(await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    if (first === undefined)
+      return false;
+    for (const type of ["keyDown", "char", "keyUp"] as const)
+      first.sendInputEvent({ type, keyCode: "Enter" });
+    return true;
+  })).toBe(true);
+  await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.noldovaEnters")).toBe(1);
 }
 
 function runInFirstViewLinkWorldAsync(mainProcess: MainProcessFixture, script: string): Promise<boolean> {
@@ -1271,10 +1271,10 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveText("First page");
       expect(await runInFirstViewAsync(mainProcess, `void document.body.prepend(Object.assign(document.createElement("a"), { id: "out", href: ${JSON.stringify(outside)}, textContent: "Out" }), Object.assign(document.createElement("a"), { id: "again", href: ${JSON.stringify(again)}, textContent: "Again" }))`)).toBe(true);
 
-      expect(await runInFirstViewLinkWorldAsync(mainProcess, "void globalThis.noldovaExpectKeys()")).toBe(true);
+      expect(await runInFirstViewLinkWorldAsync(mainProcess, "{ const now = performance.now.bind(performance); performance.now = () => now() + 1000000; globalThis.noldovaExpectKeys(); void (performance.now = now); }")).toBe(true);
       await enterOnFirstViewElementAsync(mainProcess, "out");
       await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`]);
-      expect(await runInFirstViewLinkWorldAsync(mainProcess, "const now = performance.now.bind(performance); performance.now = () => now() - 10000; globalThis.noldovaExpectKeys(); void (performance.now = now);")).toBe(true);
+      expect(await runInFirstViewLinkWorldAsync(mainProcess, "{ const now = performance.now.bind(performance); performance.now = () => now() - 10000; globalThis.noldovaExpectKeys(); void (performance.now = now); }")).toBe(true);
       await enterOnFirstViewElementAsync(mainProcess, "again");
 
       await expect.poll(() => refusalsAsync(window)).toEqual([`${id} ${outside} false`, `${id} ${again} true`]);
