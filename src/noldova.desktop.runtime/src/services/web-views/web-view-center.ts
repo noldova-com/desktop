@@ -24,6 +24,7 @@ export class WebViewCenter implements IPortBlocker {
   private readonly diagnostics: Writable;
   private readonly channel: EventChannel | null;
   private readonly portsChannel: EventChannel | null;
+  private readonly listTimeout: number;
   private readonly ports: Set<number> = new Set();
   private readonly calls: Map<number, { readonly connection: number; readonly wait: PromiseWithResolvers<JsonValue> }> = new Map();
   private readonly modules: Map<string, { readonly views: Map<string, WebViewInfo>; readonly listeners: Set<(event: WebViewEvent) => void> }> = new Map();
@@ -32,10 +33,12 @@ export class WebViewCenter implements IPortBlocker {
   private portsSerial: number = 0;
   private portWaits: readonly { readonly serial: number; readonly wait: PromiseWithResolvers<void> }[] = [];
 
-  public constructor(diagnostics: Writable, channel: EventChannel | null = null, portsChannel: EventChannel | null = null) {
+  public constructor(diagnostics: Writable, channel: EventChannel | null = null, portsChannel: EventChannel | null = null,
+    listTimeout: number = Resources.webViewListTimeoutMilliseconds) {
     this.diagnostics = diagnostics;
     this.channel = channel;
     this.portsChannel = portsChannel;
+    this.listTimeout = listTimeout;
   }
 
   public attach(moduleId: string): Registration {
@@ -169,7 +172,15 @@ export class WebViewCenter implements IPortBlocker {
   }
 
   private refresh(moduleId: string): void {
-    this.commandAsync(moduleId, WebViewAction.List)
+    const call = this.nextCall;
+    const listed = this.commandAsync(moduleId, WebViewAction.List);
+    const expiry = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      this.calls.delete(call);
+      expiry.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.TimedOut)));
+    }, this.listTimeout).unref();
+    Promise.race([listed, expiry.promise])
+      .finally(() => clearTimeout(timer))
       .then(value => {
         for (const info of (Array.isArray(value) ? value : []).map(t => WebViewInfo.fromJson(t)))
           if (info.module === moduleId && this.modules.get(moduleId)?.views.has(info.id) === false)

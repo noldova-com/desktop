@@ -17154,6 +17154,10 @@ export declare class WebViewCenter {
    * @param portsChannel The `desktop.webViewBlockedPorts` event each change of
    * the blocked loopback ports goes out on; with none, a block waits for no
    * acknowledgement.
+   * @param listTimeout How long, in milliseconds, the list of a module's open
+   * views may wait for the main process's answer; once it passes, the list
+   * fails as `TimedOut`, the runtime's log names the module, and the list isn't
+   * asked again until another main process connects. 30 seconds by default.
    * @example
    * ```ts
    * import { ShellEvents } from "@noldova/desktop.protocol";
@@ -17164,7 +17168,7 @@ export declare class WebViewCenter {
    * }
    * ```
    */
-  public constructor(diagnostics: Writable, channel?: EventChannel | null, portsChannel?: EventChannel | null);
+  public constructor(diagnostics: Writable, channel?: EventChannel | null, portsChannel?: EventChannel | null, listTimeout?: number);
 
   /**
    * Starts a module's mirror, listing its open views when a main process is
