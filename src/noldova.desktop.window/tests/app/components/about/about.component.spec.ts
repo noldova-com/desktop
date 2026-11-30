@@ -95,7 +95,7 @@ describe("AboutComponent", () => {
   }
 
   function buttons(fixture: ComponentFixture<AboutComponent>): readonly HTMLButtonElement[] {
-    return [...hostOf(fixture).querySelectorAll<HTMLButtonElement>("button")];
+    return [...hostOf(fixture).querySelectorAll<HTMLButtonElement>(".nol-about-update button")];
   }
 
   function find<T extends Element>(fixture: ComponentFixture<AboutComponent>, selector: string, type: abstract new () => T): T {
@@ -126,21 +126,49 @@ describe("AboutComponent", () => {
     }
   });
 
-  it("shows the description under the name, the website by its host and Releases, and the licences after the updates, as the app supplies them", async () => {
+  it("shows the description under the name, the website by its host and Releases, and the licences after the updates with the link to their files, as the app supplies them", async () => {
     const fixture = await renderWithAsync(supplied);
     const host = hostOf(fixture);
 
     expect(parts(fixture)).toEqual(["nol-about-heading", "nol-about-description", "nol-about-platform", "nol-about-links", "nol-about-state", "nol-about-licenses-title",
-      "nol-about-licenses"]);
-    expect([text(fixture, ".nol-about-description"), text(fixture, ".nol-about-licenses-title"), host.querySelector(".nol-about-licenses")?.textContent])
-      .toEqual(["Sample work, done together.", "Licenses", supplied.licenses]);
+      "nol-about-licenses", "nol-about-notices"]);
+    expect([text(fixture, ".nol-about-description"), text(fixture, ".nol-about-licenses-title"), host.querySelector(".nol-about-licenses")?.textContent,
+      text(fixture, ".nol-about-open-licenses"), text(fixture, ".nol-about-notices [role=status]")])
+      .toEqual(["Sample work, done together.", "Licenses", supplied.licenses, "Show license files", String.empty]);
     expect(links(fixture).map(t => [t.textContent?.trim(), t.getAttribute("href")])).toEqual([["sample.example", supplied.website], ["Releases", supplied.releases]]);
   });
 
-  it("shows only the name, platform and updates for an app that supplies no details", async () => {
+  it("shows only the name, platform, updates and the link to the bundled license files for an app that supplies no details", async () => {
     const fixture = await renderAsync();
 
-    expect([parts(fixture), links(fixture).length, hostOf(fixture).querySelector("img")]).toEqual([["nol-about-heading", "nol-about-platform", "nol-about-state"], 0, null]);
+    expect([parts(fixture), links(fixture).length, hostOf(fixture).querySelector("img")]).toEqual([
+      ["nol-about-heading", "nol-about-platform", "nol-about-state", "nol-about-licenses-title", "nol-about-notices"], 0, null]);
+  });
+
+  it("opens the bundled license files through the main process, and says so when they didn't open or the call failed", async () => {
+    const fixture = await renderAsync();
+    const open = find(fixture, ".nol-about-open-licenses", HTMLButtonElement);
+    const status = (): string => text(fixture, ".nol-about-notices [role=status]");
+    const shown: string[] = [];
+
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.resolve(false);
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.resolve(true);
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.reject(new Error("The bridge is gone."));
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+
+    const notOpened = "The license files didn't open. They come with an installed app, not a development build.";
+    expect([shown, bridge.licensesOpens, errors.map(t => String(t))]).toEqual([[String.empty, notOpened, String.empty, notOpened], 4, ["Error: The bridge is gone."]]);
   });
 
   for (const [about, shown] of [
@@ -151,7 +179,7 @@ describe("AboutComponent", () => {
       const fixture = await renderWithAsync(about);
 
       expect([parts(fixture), links(fixture).map(t => [t.textContent?.trim(), t.getAttribute("href")])]).toEqual([
-        ["nol-about-heading", "nol-about-platform", "nol-about-links", "nol-about-state"], shown]);
+        ["nol-about-heading", "nol-about-platform", "nol-about-links", "nol-about-state", "nol-about-licenses-title", "nol-about-notices"], shown]);
     });
 
   it("opens the website and Releases in the system browser, through the window's one path for links", async () => {
@@ -186,20 +214,25 @@ describe("AboutComponent", () => {
       const state = box(".nol-about-state");
       const heading = box(".nol-about-licenses-title");
       const licenses = box(".nol-about-licenses");
+      const files = find(fixture, ".nol-about-open-licenses", HTMLButtonElement);
+      const notices = files.getBoundingClientRect();
+      const filesStyle = getComputedStyle(files);
       const anchor = find(fixture, ".nol-about-link:first-child", HTMLAnchorElement);
       const website = anchor.getBoundingClientRect();
       const releases = find(fixture, ".nol-about-link:last-child", HTMLAnchorElement).getBoundingClientRect();
       const link = getComputedStyle(anchor);
 
       expect(links(fixture)).toHaveLength(2);
-      expect([description.top - box(".nol-about-heading").bottom, platform.top - description.bottom, row.top - platform.bottom, heading.top - state.bottom, licenses.top - heading.bottom])
-        .toEqual([0.75, 0.25, 0.25, 1.5, 0.25].map(t => AppearanceFixture.toPixels(t)));
+      expect([description.top - box(".nol-about-heading").bottom, platform.top - description.bottom, row.top - platform.bottom, heading.top - state.bottom, licenses.top - heading.bottom,
+        notices.top - licenses.bottom]).toEqual([0.75, 0.25, 0.25, 1.5, 0.25, 0.5].map(t => AppearanceFixture.toPixels(t)));
       expect([image.getAttribute("src"), image.alt, logo.width, logo.height, title.left - logo.right, (logo.top + logo.bottom) / 2])
         .toEqual([mode === ThemeMode.Dark ? supplied.logo?.dark : supplied.logo?.light, String.empty, AppearanceFixture.toPixels(2.25), AppearanceFixture.toPixels(2.25),
           AppearanceFixture.toPixels(0.75), (title.top + title.bottom) / 2]);
-      expect([logo.left, description.left, platform.left, website.left, heading.left, licenses.left]).toEqual(Array(6).fill(host.getBoundingClientRect().left));
+      expect([logo.left, description.left, platform.left, website.left, heading.left, licenses.left, notices.left]).toEqual(Array(7).fill(host.getBoundingClientRect().left));
       expect([releases.left - website.right, releases.top]).toEqual([AppearanceFixture.toPixels(1), website.top]);
       expect([link.color, link.textDecorationLine]).toEqual([AppearanceFixture.readColor(DefaultTheme.theme, mode, "link"), "underline"]);
+      expect([filesStyle.color, filesStyle.textDecorationLine, filesStyle.fontSize, filesStyle.lineHeight, notices.height, filesStyle.backgroundColor, filesStyle.borderTopWidth])
+        .toEqual([link.color, "underline", link.fontSize, link.lineHeight, website.height, "rgba(0, 0, 0, 0)", "0px"]);
       expect(getComputedStyle(find(fixture, ".nol-about-licenses", HTMLElement)).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "text-muted"));
     });
 

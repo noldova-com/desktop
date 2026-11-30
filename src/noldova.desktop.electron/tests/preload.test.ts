@@ -20,7 +20,7 @@ export class PreloadTests {
 
     Assert.areEqual([
       "platform", "processor", "appearance", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
-      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
+      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
@@ -146,6 +146,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["copyText"], "text"),
       PreloadTests.invoke(api["copyImage"], "bytes"),
       PreloadTests.invoke(api["openLogFolder"]),
+      PreloadTests.invoke(api["openLicenses"]),
       PreloadTests.invoke(api["copyDetails"], "details"),
       PreloadTests.invoke(api["openLink"], "https://example.com/"),
       PreloadTests.invoke(api["showInFolder"], "/home/ada/report.pdf"),
@@ -186,6 +187,7 @@ export class PreloadTests {
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],
       ["desktop:openLogFolder"],
+      ["desktop:openLicenses"],
       ["desktop:copyDetails", "details"],
       ["desktop:openLink", "https://example.com/"],
       ["desktop:showInFolder", "/home/ada/report.pdf"],

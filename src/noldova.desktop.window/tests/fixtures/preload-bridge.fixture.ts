@@ -71,11 +71,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isImageCopyAccepted: boolean = true;
   public imageCopyHold: Promise<void> = Promise.resolve();
   public logFolderOpens: number = 0;
+  public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
   public logFolderOpened: Promise<boolean> = Promise.resolve(true);
+  public licensesOpened: Promise<boolean> = Promise.resolve(true);
   public readonly links: string[] = [];
   public isLinkOpened: boolean = true;
   public readonly shownFiles: string[] = [];
@@ -268,6 +270,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public openLogFolder(): Promise<boolean> {
     this.logFolderOpens++;
     return this.logFolderOpened;
+  }
+
+  public openLicenses(): Promise<boolean> {
+    this.licensesOpens++;
+    return this.licensesOpened;
   }
 
   public openLink(url: string): Promise<boolean> {

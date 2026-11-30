@@ -59,6 +59,7 @@ export class IpcRouter {
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));
     ipc.handle(Resources.copyImageChannel, (event, bytes) => owners.clipboard.copyImageAsync(this.findTrusted(event), bytes));
     ipc.handle(Resources.openLogFolderChannel, event => Object.isNull(this.findTrusted(event)) ? false : owners.shellOpener.openLogFolderAsync());
+    ipc.handle(Resources.openLicensesChannel, event => Object.isNull(this.findTrusted(event)) ? false : owners.shellOpener.openLicensesAsync());
     ipc.handle(Resources.copyDetailsChannel, (event, text) => owners.clipboard.copyDetailsFrom(this.findTrusted(event), text));
     ipc.handle(Resources.openLinkChannel, (event, url) => owners.shellOpener.openLinkAsync(this.findTrusted(event), url));
     ipc.handle(Resources.showInFolderChannel, (event, file) => owners.shellOpener.showInFolderAsync(this.findTrusted(event), file));
