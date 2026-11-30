@@ -343,6 +343,7 @@ export class WebViewHostTests {
     guest.contents.emit("did-fail-load", {}, -3, "The load was aborted.", "about:blank", true);
     guest.contents.emit("did-fail-load", {}, -105, "The name was not resolved.", "https://example.com/frame", false);
     const attached = await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
+    guest.contents.emit("destroyed");
     guest.contents.emit("render-process-gone", {});
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(attached));

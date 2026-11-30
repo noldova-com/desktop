@@ -69,6 +69,7 @@ export class WebViewHost {
   private isFlushing: boolean = false;
   private claimed: OpenWebView | null = null;
   private attaching: OpenWebView | null = null;
+  private readonly unbound: Map<OpenWebView, number> = new Map();
 
   public constructor(
     engine: IWebViewEngine,
@@ -127,6 +128,7 @@ export class WebViewHost {
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
     this.forget(open);
+    this.unbound.delete(open);
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
@@ -411,8 +413,9 @@ export class WebViewHost {
   }
 
   private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
+    this.unbound.set(open, contents.id);
     const lose = (): void => {
-      if (this.views.get(open.info.id) !== open || !Object.isNull(open.contents))
+      if (this.unbound.get(open) !== contents.id)
         return;
       this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
       this.end(open);
@@ -476,6 +479,7 @@ export class WebViewHost {
 
   private end(open: OpenWebView): void {
     this.views.delete(open.info.id);
+    this.unbound.delete(open);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);
