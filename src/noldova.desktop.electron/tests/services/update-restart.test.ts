@@ -445,6 +445,48 @@ export class UpdateRestartTests {
     }, target);
   }
 
+  @TestMethod
+  public async asksFirstWhenMacOSWillAskForAnAdministratorsPasswordAndHandsOffNothingWhenThePersonCancels(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    handoff.needsAdministrator = true;
+    await UpdateRestartTests.restartToUpdateAsync("darwin", handoff, async electron => {
+      await Condition.waitAsync(() => electron.dialog.pendingBoxes.length === 1);
+      electron.dialog.pendingBoxes[0]?.({ response: 1, checkboxChecked: false });
+      electron.dialog.answers.push(1);
+      await Condition.waitAsync(() => electron.ipcMain.invoke("desktop:updateAction", MainProcessStartFixture.trustedEvent("darwin"), "Restart") === true);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 2);
+
+      Assert.areEqual(0, handoff.handedOff.length);
+      Assert.isFalse(electron.app.calls.includes("exit 0"));
+      Assert.areEqual(JSON.stringify({
+        type: "info",
+        message: "macOS will ask for an administrator's password",
+        detail: "This copy of Noldova Desktop Sample was installed for the whole Mac rather than for you, so only an administrator can replace it. "
+          + "When you continue, macOS asks for an administrator's name and password, then installs Noldova Desktop Sample 999.0.0 and restarts it.",
+        buttons: ["Continue", "Cancel"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      }), JSON.stringify(electron.dialog.boxes[0]?.options));
+      Assert.isNull(electron.dialog.boxes[0]?.windowId);
+    });
+  }
+
+  @TestMethod
+  public async handsTheUpdateOffOnceThePersonContinuesToMacOSsAdministratorsPassword(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    handoff.needsAdministrator = true;
+    await UpdateRestartTests.restartToUpdateAsync("darwin", handoff, async electron => {
+      await Condition.waitAsync(() => electron.dialog.pendingBoxes.length === 1);
+      Assert.areEqual(0, handoff.handedOff.length);
+      electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      await Condition.waitAsync(() => handoff.handedOff.length === 1);
+
+      Assert.areEqual(JSON.stringify(["999.0.0"]), JSON.stringify(handoff.handedOff));
+      Assert.areEqual(1, electron.dialog.boxes.length);
+    });
+  }
+
   private static async restartToUpdateAsync(
     platform: string,
     handoff: FakeUpdateHandoff,

@@ -279,6 +279,7 @@ export class Resources {
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly installFolderField: string = "installFolder";
+  public static readonly websiteField: string = "website";
   public static readonly trayField: string = "tray";
   public static readonly trayItemField: string = "item";
   public static readonly traySeparatorField: string = "separator";

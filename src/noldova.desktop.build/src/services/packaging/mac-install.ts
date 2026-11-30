@@ -58,7 +58,7 @@ export class MacInstall implements ISystemInstall {
         throw new BuildException(Resources.formatInstalledFilesMissing([program]));
     }
     catch (error) {
-      throw await MacInstall.removeAfterAsync(runner, folder, [application, neighbour, product.applicationId], error);
+      throw await MacInstall.removeAfterAsync(runner, folder, application, neighbour, product.applicationId, error);
     }
     return new MacInstall(runner, folder, file, application, neighbour, product.applicationId,
       new InstalledPackage(program, program, path.posix.join(application, ...Resources.macBundleResourcesSegments), null));
@@ -67,6 +67,9 @@ export class MacInstall implements ISystemInstall {
   public async verifyAsync(): Promise<string> {
     if (!await MacInstall.existsAsync(this.runner, this.folder, this.neighbour))
       throw new BuildException(Resources.formatMacNeighbourTouched(this.neighbour));
+    for (const file of [this.application, path.posix.dirname(this.application)])
+      if (!(await this.runner.captureAsync(Resources.testCommand, [Resources.testWritableOption, file], this.folder, Resources.smokeCommandLimit)).isSuccessful)
+        throw new BuildException(Resources.formatMacInstallUnwritable(file));
     return Resources.formatMacInstalled(this.file, this.application, this.neighbour);
   }
 
@@ -76,7 +79,7 @@ export class MacInstall implements ISystemInstall {
     return Resources.formatMacRemoved(this.application, this.neighbour);
   }
 
-  private static async removeAfterAsync(runner: ProcessRunner, folder: string, [application, neighbour, packageName]: readonly [string, string, string], failure: unknown):
+  private static async removeAfterAsync(runner: ProcessRunner, folder: string, application: string, neighbour: string, packageName: string, failure: unknown):
     Promise<unknown> {
     try {
       for (const commandLine of [[Resources.removeCommand, Resources.removeRecursiveOption, application, neighbour], [Resources.pkgutilCommand, Resources.pkgutilForgetOption, packageName]])

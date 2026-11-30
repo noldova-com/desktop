@@ -88,6 +88,8 @@ export class UpdateRestart {
   }
 
   public async restartAsync(record: UpdateReadyRecord, handoff: IUpdateHandoff): Promise<void> {
+    if (handoff.needsAdministrator && !await this.confirmAdministratorAsync(record.version))
+      return;
     const restart = AppImageRestart.find(this.process.platform, this.process.env, this.process.execPath, this.launchArguments, new ChildProcessStarter(), this.process.processId,
       join(this.logsFolder, Resources.restartErrorFile));
     const stop = new UpdateStop(this.installation, this.presence, (t, onChange) => this.connector.connectAsync(t, onChange),
@@ -137,6 +139,14 @@ export class UpdateRestart {
       await this.restartArguments.removeAsync().catch((failure: unknown) => this.log(Resources.formatRestartArgumentsNotRemoved(String(failure))));
       throw error;
     }
+  }
+
+  private async confirmAdministratorAsync(version: string): Promise<boolean> {
+    const answer = await this.dialog.showMessageBox(null, {
+      type: Resources.infoBoxType, message: Resources.updateNeedsAdministratorTitle, detail: Resources.formatUpdateNeedsAdministratorDetail(version),
+      buttons: [Resources.continueButton, Resources.cancelButton], defaultId: 0, cancelId: 1, noLink: true
+    });
+    return answer.response === 0;
   }
 
   private async askWorkAsync(work: readonly string[], readWorkAsync: () => Promise<readonly string[]>, waitForChangeAsync: (signal: AbortSignal) => Promise<void>): Promise<readonly string[] | null> {

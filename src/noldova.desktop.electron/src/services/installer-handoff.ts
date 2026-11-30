@@ -32,6 +32,7 @@ export class InstallerHandoff implements IUpdateHandoff {
   private readonly log: (text: string) => void;
 
   public readonly refusal: string | null = null;
+  public readonly needsAdministrator: boolean = false;
 
   public constructor(
     installationFolder: string,

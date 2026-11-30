@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { accessSync, constants } from "node:fs";
+import { dirname } from "node:path";
+
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
@@ -13,6 +16,7 @@ import { ShipItNotFoundException } from "../exceptions/ship-it-not-found.excepti
 import { UpdateChangedBeforeHandoffException } from "../exceptions/update-changed-before-handoff.exception.js";
 import { UpdateHandoffException } from "../exceptions/update-handoff.exception.js";
 import { UpdateNoLongerOfferedException } from "../exceptions/update-no-longer-offered.exception.js";
+import { UpdateNotAuthorizedException } from "../exceptions/update-not-authorized.exception.js";
 import { UpdateNotStagedInTimeException } from "../exceptions/update-not-staged-in-time.exception.js";
 import { UpdateNotStagedException } from "../exceptions/update-not-staged.exception.js";
 import type { INativeUpdater } from "../interfaces/i-native-updater.js";
@@ -29,6 +33,8 @@ export class SquirrelHandoff implements IUpdateHandoff {
   private readonly shipIt: IShipItProcess;
   private readonly schedule: (delay: number, run: () => void) => () => void;
   private readonly log: (text: string) => void;
+  private readonly bundle: string | null;
+  private readonly website: string | null;
   private lateStage: (() => void) | undefined;
 
   public readonly refusal: string | null = null;
@@ -38,13 +44,21 @@ export class SquirrelHandoff implements IUpdateHandoff {
     native: INativeUpdater,
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
-    log: (text: string) => void) {
+    log: (text: string) => void,
+    bundle: string | null = null,
+    website: string | null = null) {
     this.updater = updater;
     this.native = native;
     this.shipIt = shipIt;
     this.schedule = schedule;
     this.log = log;
+    this.bundle = bundle;
+    this.website = website;
     this.lateStage = undefined;
+  }
+
+  public get needsAdministrator(): boolean {
+    return !Object.isNull(this.findUnwritable());
   }
 
   public async clearAsync(): Promise<void> {
@@ -73,6 +87,9 @@ export class SquirrelHandoff implements IUpdateHandoff {
   }
 
   private stageAsync(): Promise<void> {
+    const unwritable = this.findUnwritable();
+    if (!Object.isNull(unwritable))
+      this.log(Resources.formatUpdateNeedsAdministrator(unwritable));
     return new Promise((resolve, reject) => {
       const finish = (failure: UpdateHandoffException | null): void => {
         cancel();
@@ -84,15 +101,17 @@ export class SquirrelHandoff implements IUpdateHandoff {
           reject(failure);
       };
       const onStaged = (): void => finish(null);
-      const onFailed = (error: unknown): void => finish(new UpdateNotStagedException(new ExceptionOptions(error)));
-      const cancel = this.schedule(Resources.updateStageLimit, () => {
+      const onFailed = (error: unknown): void => finish(SquirrelHandoff.isRefused(error)
+        ? new UpdateNotAuthorizedException(this.website, new ExceptionOptions(error))
+        : new UpdateNotStagedException(new ExceptionOptions(error)));
+      const cancel = Object.isNull(unwritable) ? this.schedule(Resources.updateStageLimit, () => {
         finish(new UpdateNotStagedInTimeException());
         this.lateStage = () => {
           this.forgetLateStage();
           void this.removeShipItAsync();
         };
         this.native.on(Resources.squirrelStagedEvent, this.lateStage);
-      });
+      }) : () => undefined;
       this.native.on(Resources.squirrelStagedEvent, onStaged);
       this.native.on(Resources.errorEvent, onFailed);
       this.forgetLateStage();
@@ -103,6 +122,24 @@ export class SquirrelHandoff implements IUpdateHandoff {
         onFailed(error);
       }
     });
+  }
+
+  private static isRefused(error: unknown): boolean {
+    return error instanceof Error && Resources.errorDomainField in error && Resources.errorCodeField in error
+      && error[Resources.errorDomainField] === Resources.osStatusErrorDomain && Resources.authorizationRefusals.includes(Number(error[Resources.errorCodeField]));
+  }
+
+  private findUnwritable(): string | null {
+    if (Object.isNull(this.bundle))
+      return null;
+    try {
+      accessSync(this.bundle, constants.W_OK);
+      accessSync(dirname(this.bundle), constants.W_OK);
+      return null;
+    }
+    catch {
+      return this.bundle;
+    }
   }
 
   private forgetLateStage(): void {
