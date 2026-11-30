@@ -1119,9 +1119,9 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async forgetsThePagesLinkClickAfterARelayedKeyAndTakesALinkOnlyAfterThePersonsNextPress(): Promise<void> {
+  public async asksThePageToForgetItsLinkClickAfterARelayedKeyEvenWhenThatFailsAndTakesALinkOnlyAfterThePersonsNextPress(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
-    harness.contents.onLink = () => Promise.resolve(true);
+    harness.contents.onLink = code => code.includes("noldovaForgetLink") ? Promise.reject(new Error("The page went away.")) : Promise.resolve(true);
 
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter" }, 1000);
