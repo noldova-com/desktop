@@ -31,7 +31,7 @@ export class PermissionRequestChecker {
     if (hasSubject && (Object.isUndefined(subject) || subject.length > Resources.maximumPermissionSubjectLength))
       return Resources.permissionSubjectInvalid;
     const title = PermissionRequestChecker.tryRead(() => fields.readString(Resources.permissionTitleField));
-    if (Object.isUndefined(title) || String.isNullOrWhitespace(title) || title.length > Resources.maximumPermissionTitleLength || Resources.logLineBreakPattern.test(title))
+    if (Object.isUndefined(title) || String.isNullOrWhitespace(title) || title.length > Resources.maximumPermissionTitleLength || Resources.permissionLineControlPattern.test(title))
       return Resources.permissionTitleInvalid;
     const details = PermissionRequestChecker.readDetails(fields);
     if (Object.isUndefined(details))
@@ -155,7 +155,7 @@ export class PermissionRequestChecker {
     if (!labels.hasField(option))
       return undefined;
     const label = PermissionRequestChecker.tryRead(() => labels.readString(option));
-    if (Object.isUndefined(label) || String.isNullOrWhitespace(label) || label.length > Resources.maximumPermissionLabelLength || Resources.logLineBreakPattern.test(label))
+    if (Object.isUndefined(label) || String.isNullOrWhitespace(label) || label.length > Resources.maximumPermissionLabelLength || Resources.permissionLineControlPattern.test(label))
       return null;
     return label;
   }

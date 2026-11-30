@@ -72,7 +72,7 @@ export class PermissionRequestCheckerTests {
     Assert.areEqual("The subject, when there is one, must be a string of at most 1,024 characters.", PermissionRequestCheckerTests.check({ ...request, subject: null }));
     Assert.areEqual("isAsking and isRememberedOnly, when present, must be true or false.", PermissionRequestCheckerTests.check({ ...request, isAsking: "yes" }));
     Assert.areEqual(
-      "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, and TakeOver must have one.",
+      "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.",
       PermissionRequestCheckerTests.check({ ...request, labels: null }));
     Assert.throws(() => PermissionRequestCheckerTests.check({ ...request, title: (): string => "Delete" }), JsonException);
     Assert.throws(() => PermissionRequestCheckerTests.check("Delete the note"), JsonException);
@@ -101,7 +101,7 @@ export class PermissionRequestCheckerTests {
 
   @TestMethod
   public refusesASubjectOverItsLimitAndATitleThatIsBlankLongOrMoreThanOneLine(): void {
-    const title = "The title must be one line that isn't blank, of at most 200 characters.";
+    const title = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
 
     Assert.areEqual("The subject, when there is one, must be a string of at most 1,024 characters.",
       PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, subject: "s".repeat(1_025) }));
@@ -109,6 +109,19 @@ export class PermissionRequestCheckerTests {
     Assert.areEqual(title, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, title: "t".repeat(201) }));
     Assert.areEqual(title, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, title: "Delete\nthe note" }));
     Assert.isNull(PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, subject: "s".repeat(1_024), title: "t".repeat(200) }));
+  }
+
+  @TestMethod
+  public refusesControlAndBidirectionalControlCharactersInATitleOrLabel(): void {
+    const title = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
+    const labels = "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
+    const controls = ["\u0000", "\u0008", "\t", "\u001B", "\u007F", "\u0085", "\u202A", "\u202E", "\u2066", "\u2069"];
+    const request = PermissionRequestCheckerTests.REQUEST;
+
+    Assert.areEqual(controls.map(() => title).join("|"), controls.map(t => PermissionRequestCheckerTests.check({ ...request, title: `Delete the note ${t}Plans` })).join("|"));
+    Assert.areEqual(controls.map(() => labels).join("|"),
+      controls.map(t => PermissionRequestCheckerTests.check({ ...request, labels: { [PermissionOption.AllowAlways]: `Allow ${t}this note` } })).join("|"));
+    Assert.isNull(PermissionRequestCheckerTests.check({ ...request, title: "Supprimer la note \u00ABPlans\u00BB \u05E9\u05DC\u05D5\u05DD", labels: { [PermissionOption.AllowAlways]: "Allow \u200Dthis note" } }));
   }
 
   @TestMethod
@@ -210,7 +223,7 @@ export class PermissionRequestCheckerTests {
 
   @TestMethod
   public refusesLabelsForOptionsNotOfferedTooLongOrMissingForTakeOver(): void {
-    const expected = "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, and TakeOver must have one.";
+    const expected = "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
     const offered = [PermissionOption.AllowOnce, PermissionOption.TakeOver];
 
     Assert.areEqual(expected, PermissionRequestCheckerTests.check({ ...PermissionRequestCheckerTests.REQUEST, options: offered }));

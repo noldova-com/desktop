@@ -19,7 +19,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 |---|---|
 | `action` | The action's name, `<id>.<name>` in camelCase, such as `notes.deleteItem`; the module lists its actions in its document. |
 | `subject` | Optional: an opaque string, at most 1,024 characters, naming what the action is on, such as an item or an origin; remembered answers match it exactly, and a module refuses an action whose subject would be longer. |
-| `title` | One line that tells the person what the agent wants to do. |
+| `title` | One line that tells the person what the agent wants to do, with no control or bidirectional control characters. |
 | `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
 | `risk` | `low`, `medium` or `high`, within the tool's `risk.maximum`. |
 | `isAsking` | Optional: `false` when the module would let the app's policy answer without asking the person; `true` when absent. |
@@ -91,7 +91,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
-| A request's label | One line that isn't blank, at most 40 characters, for an offered `allowAlways` or `takeOver` only. |
+| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowAlways` or `takeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
 | A call's requests in all | No limit: each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises is the module's to limit. |
 
