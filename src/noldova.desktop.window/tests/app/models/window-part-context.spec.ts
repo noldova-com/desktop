@@ -780,7 +780,7 @@ describe("WindowPartContext", () => {
       asked.push(t);
       if (t === "2")
         throw new Error("unreadable");
-      return Promise.resolve(t === "1");
+      return t === "1" ? Promise.resolve(true) : Promise.reject<boolean>("gone");
     });
     const refusals = [() => context.registerCloseCheck("clock.alarm", () => Promise.resolve(true)), () => context.registerCloseCheck("notes.draft", () => Promise.resolve(true)),
       () => context.registerCloseCheck("notes.note", () => Promise.resolve(true))];
@@ -793,7 +793,8 @@ describe("WindowPartContext", () => {
     context.withdraw();
 
     expect([asked, answers, isWithdrawn, host.closeChecks.size]).toEqual([["1", "2", "3"], [true, false, false], true, 0]);
-    expect(host.calls.filter(t => t.startsWith("log "))).toEqual(["log notes The close check of the document notes.note failed, so its tab stayed open: Error."]);
+    expect(host.calls.filter(t => t.startsWith("log "))).toEqual(["log notes The close check of the document notes.note failed, so its tab stayed open: Error.",
+      "log notes The close check of the document notes.note failed, so its tab stayed open: string."]);
   });
 
   it("hears the person renaming its own renamable view's or document's tabs until it stops listening or is withdrawn", () => {
