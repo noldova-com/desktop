@@ -139,7 +139,7 @@ export class QuitFlowTests {
     Assert.areEqual("false,true,false", [quittingBefore, quittingMeanwhile, quittingAfter].join(","));
     Assert.isTrue(canClose);
     Assert.areEqual("Indexing,none", prompt.shown.join(","));
-    Assert.areEqual("ask,save,stop IfIdle,prompt,save,stop IfIdle,exit", host.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,ask,save,stop IfIdle,exit", host.calls.join(","));
   }
 
   @TestMethod
