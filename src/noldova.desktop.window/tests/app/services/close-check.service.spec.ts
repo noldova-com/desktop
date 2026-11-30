@@ -140,7 +140,7 @@ describe("CloseCheckService", () => {
 
   it("shows a notice naming the document once its check hasn't answered for 10 seconds, and Close anyway lets the window close", async () => {
     vi.useFakeTimers();
-    service.register("notes.note", () => new Promise<boolean>(() => undefined));
+    service.register("notes.note", t => t === "plan" ? new Promise<boolean>(() => undefined) : Promise.resolve(true));
 
     const canClose = service.confirmWindowCloseAsync("request", false);
     await settleAsync();
@@ -173,9 +173,9 @@ describe("CloseCheckService", () => {
   it("counts the 10 seconds only while no dialog is open in the window, so a check's own question gets no notice on top of it", async () => {
     vi.useFakeTimers();
     let answer: (canClose: boolean) => void = () => undefined;
-    service.register("notes.note", () => new Promise<boolean>(resolve => {
+    service.register("notes.note", t => t === "plan" ? new Promise<boolean>(resolve => {
       answer = resolve;
-    }));
+    }) : Promise.resolve(true));
 
     const canClose = service.confirmWindowCloseAsync("request", false);
     await settleAsync();

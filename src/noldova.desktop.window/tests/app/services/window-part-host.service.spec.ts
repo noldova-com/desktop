@@ -1351,12 +1351,16 @@ describe("WindowPartHostService", () => {
     const note = new DocumentTab("notes.note", "2");
     layout.openDocument(note);
     const checks = TestBed.inject(CloseCheckService);
+    let closes = 0;
+    const done = (): void => {
+      closes += 1;
+    };
 
-    checks.close([note], () => undefined);
-    await vi.waitFor(() => expect(asked).toEqual(["2"]));
+    checks.close([note], done);
+    await vi.waitFor(() => expect(closes).toBe(1));
     const kept = layout.layout().isOpen(note);
     withdraw();
-    checks.close([note], () => undefined);
+    checks.close([note], done);
 
     expect([kept, layout.layout().isOpen(note), asked]).toEqual([true, false, ["2"]]);
   });
