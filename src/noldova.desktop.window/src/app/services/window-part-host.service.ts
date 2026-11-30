@@ -30,6 +30,7 @@ import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
@@ -82,7 +83,7 @@ import { DocumentHistoryService } from "./document-history.service.js";
 import { DocumentInstancesService } from "./document-instances.service.js";
 import { DocumentOpenerService } from "./document-opener.service.js";
 import { EditTargetService } from "./edit-target.service.js";
-import { type HeldOpen, LayoutService } from "./layout.service.js";
+import { LayoutService } from "./layout.service.js";
 import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuService } from "./menu.service.js";
@@ -758,8 +759,8 @@ export class WindowPartHostService implements IWindowPartHost {
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
     this.layout.reopenEarlyDocuments([
-      ...this.startOpens.splice(0).map((t): HeldOpen => [t.order, () => this.replay(t, openAtStart)]),
-      ...this.pendingOpens.splice(0).map((t): HeldOpen => [t.order, () => this.replay(t, u => this.openPending(u))])
+      ...this.startOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, openAtStart) })),
+      ...this.pendingOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, u => this.openPending(u)) }))
     ]);
     for (const [moduleId, name, instance, title, breadcrumb, breadcrumbIcon] of this.pendingUpdates.splice(0))
       this.later(() => this.opener.update(moduleId, name, instance, title, breadcrumb, breadcrumbIcon));

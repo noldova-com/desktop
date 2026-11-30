@@ -17,6 +17,7 @@ import type { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
 import { DockStyle } from "../enums/dock-style.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { DockYield } from "../models/layout/dock-yield.js";
@@ -42,8 +43,6 @@ import { LayoutReader } from "./layout.reader.js";
 import { SettingsService } from "./settings.service.js";
 import { StartupService } from "./startup.service.js";
 import { TabLabelService } from "./tab-label.service.js";
-
-export type HeldOpen = readonly [number, () => void];
 
 @Injectable({ providedIn: "root" })
 
@@ -194,12 +193,12 @@ export class LayoutService {
     return this.requests++;
   }
 
-  public reopenEarlyDocuments(held: readonly HeldOpen[]): void {
+  public reopenEarlyDocuments(held: readonly IHeldOpen[]): void {
     this.early = null;
-    const reopening = this.reopening.map((t): HeldOpen => [t.order, () => this.openDocument(t.tab, t.isPreview, t.after, t.activates)]);
+    const reopening = this.reopening.map((t): IHeldOpen => ({ order: t.order, open: () => this.openDocument(t.tab, t.isPreview, t.after, t.activates) }));
     this.reopening = [];
-    for (const [, open] of [...held, ...reopening].sort((a, b) => a[0] - b[0]))
-      open();
+    for (const t of [...held, ...reopening].sort((a, b) => a.order - b.order))
+      t.open();
   }
 
   public openInCurrentGroup(tab: Tab): void {
