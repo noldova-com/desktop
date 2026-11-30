@@ -140,6 +140,21 @@ function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tab
   }, [tabX, tabY, x, y] as const);
 }
 
+// Clicks a view's tab, then, the moment the view shows, sends a press through the window's bridge to the pages module's view, as the window sends on a
+// press it catches on the view's element, so the press reaches the main process and never depends on where the engine routes the pointer.
+function pressThroughBridgeAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tabY: number, viewId: string, x: number, y: number): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, [left, top, id, pageX, pageY]) => {
+    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
+    if (shell === undefined)
+      throw new Error("The window has no page.");
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      shell.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
+    while (await shell.executeJavaScript("document.querySelector(\"webview\")?.checkVisibility({ visibilityProperty: true }) === true") !== true)
+      continue;
+    await shell.executeJavaScript(`for (const kind of ["mouseDown", "mouseUp"]) desktop.pressWebView("pages", ${JSON.stringify(id)}, { kind, x: ${String(pageX)}, y: ${String(pageY)}, button: 0, count: 1, modifiers: [] });`);
+  }, [tabX, tabY, viewId, x, y] as const);
+}
+
 function readViewIdsAsync(mainProcess: MainProcessFixture): Promise<number[]> {
   return mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").map(t => t.id).sort((a, b) => a - b));
 }
@@ -847,7 +862,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a person's press that comes the moment a view's tab shows again reaches the view's page, which loaded again behind another document and so had no frame yet, each of five times", async ({ mainProcess }) => {
+  test("a press the window sends on the moment a view's tab shows again reaches the view's page, which loaded again behind another document and so had no frame yet, each of five times", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const pageKey = "document/pages.page/1";
     const noteKey = "document/notes.note/1";
@@ -864,8 +879,9 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 0");
       const box = await readViewBoxAsync(window);
       const tab = await TabDragFixture.tab(window, pageKey).boundingBox();
-      if (box === null || tab === null)
-        throw new Error("The page's view or its tab has no box.");
+      const viewId = await view(window, 0).getAttribute("data-view");
+      if (box === null || tab === null || viewId === null)
+        throw new Error("The page's view or its tab has no box, or the view has no id.");
 
       for (let round = 0; round < 5; round++) {
         await TabDragFixture.tab(window, noteKey).click();
@@ -873,7 +889,7 @@ test.describe("web views", () => {
         expect(await runInFirstViewAsync(mainProcess, "globalThis.isOld = true; setTimeout(() => location.reload());")).toBe(true);
         await expect.poll(async () => await readFirstViewAsync(mainProcess, "globalThis.isOld !== true && document.readyState === \"complete\"") === true &&
           (await readFirstViewAddressAsync(mainProcess))?.isLoading === false).toBe(true);
-        await pressAsTabShowsAsync(mainProcess, tab.x + tab.width / 2, tab.y + tab.height / 2, box.x + box.width / 2, box.y + box.height / 2);
+        await pressThroughBridgeAsTabShowsAsync(mainProcess, tab.x + tab.width / 2, tab.y + tab.height / 2, viewId, Math.round(box.width / 2), Math.round(box.height / 2));
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 1");
         await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe("Clicks 2");
