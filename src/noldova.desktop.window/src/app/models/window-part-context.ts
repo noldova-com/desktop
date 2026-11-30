@@ -315,11 +315,13 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public registerPathOpener(open: (path: string) => void): () => void {
-    if (this.isWithdrawn)
-      return WindowPartContext.ignore;
-    const withdraw = this.host.registerPathOpener(this.moduleId, open);
-    this.subscriptions.push(withdraw);
-    return withdraw;
+    return WindowPartContext.untrack(untracked(() => {
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const withdraw = this.host.registerPathOpener(this.moduleId, open);
+      this.subscriptions.push(withdraw);
+      return withdraw;
+    }));
   }
 
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void {
