@@ -415,12 +415,15 @@ export class WebViewHost {
   private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
     this.unbound.set(open, contents.id);
     const lose = (): void => {
-      if (this.unbound.get(open) !== contents.id)
+      if (this.unbound.get(open) !== contents.id || contents.isDestroyed())
         return;
       this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
       this.end(open);
     };
-    contents.on(Resources.destroyedEvent, lose);
+    contents.on(Resources.destroyedEvent, () => {
+      if (this.unbound.get(open) === contents.id)
+        this.unbound.delete(open);
+    });
     contents.on(Resources.renderProcessGoneEvent, lose);
     contents.on(Resources.didFailLoadEvent, (_event, code, _description, _url, isMainFrame) => {
       if (isMainFrame && code !== Resources.webViewAbortedLoadCode)

@@ -309,7 +309,7 @@ export class WebViewHostTests {
   @TestMethod
   public async closesAViewWhosePageIsLostBeforeItAttachesAnsweringItsWaitingNavigationAndLogsTheViewAndModule(): Promise<void> {
     const lost: string[] = [];
-    for (const lose of ["destroyed", "render-process-gone", "did-fail-load"]) {
+    for (const lose of ["render-process-gone", "did-fail-load"]) {
       const [electron, , , process] = await WebViewHostTests.startAsync();
       const window = MainProcessStartFixture.firstWindow(electron);
       await WebViewHostTests.openUnattachedAsync(electron);
@@ -318,37 +318,73 @@ export class WebViewHostTests {
       electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
       electron.webViews.attached(window.webContents.id, guest.contents);
       guest.contents.emit(lose, {}, -105, "The name was not resolved.", "about:blank", true);
-      guest.contents.emit("destroyed");
+      guest.contents.emit("render-process-gone", {});
 
       lost.push(`${lose} ${JSON.stringify(await navigation.answer)} ${WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length} ${MainProcessStartFixture.readErrors(process, "Web view 1 of browser lost its page before the page could attach, so it was closed.").length}`);
     }
 
-    Assert.areEqual(["destroyed null 1 1", "render-process-gone null 1 1", "did-fail-load null 1 1"].join(","), lost.join(","));
+    Assert.areEqual(["render-process-gone null 1 1", "did-fail-load null 1 1"].join(","), lost.join(","));
   }
 
   @TestMethod
-  public async keepsAViewWhosePageOnlyStoppedALoadBeforeAttachingOrIsLostAfterItAttachedOrBelongsToAnotherView(): Promise<void> {
+  public async keepsAViewWhosePageOnlyStoppedALoadOrIsLostAfterItAttachedOrWhenAPageOfAnotherWindowOrAnotherViewIsLost(): Promise<void> {
     const [electron, , , process] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
     await WebViewHostTests.openUnattachedAsync(electron);
+    await WebViewHostTests.openUnattachedAsync(electron);
     const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    const stray = electron.webViews.createGuest(window.webContents.id + 1, WebViewHostTests.PARTITION);
     const other = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+    electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
+    electron.webViews.attached(window.webContents.id + 1, stray.contents);
+    stray.contents.emit("render-process-gone", {});
     electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "2");
     electron.webViews.attached(window.webContents.id, other.contents);
     electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
-    electron.webViews.attached(window.webContents.id + 1, guest.contents);
-    electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
     electron.webViews.attached(window.webContents.id, guest.contents);
-    other.contents.emit("render-process-gone", {});
     guest.contents.emit("did-fail-load", {}, -3, "The load was aborted.", "about:blank", true);
     guest.contents.emit("did-fail-load", {}, -105, "The name was not resolved.", "https://example.com/frame", false);
     const attached = await WebViewHostTests.attachAsync(electron, "1", guest.contents.id);
     guest.contents.emit("destroyed");
     guest.contents.emit("render-process-gone", {});
+    const otherAttached = await WebViewHostTests.attachAsync(electron, "2", other.contents.id);
 
-    Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(attached));
+    Assert.areEqual(JSON.stringify([{ isAttached: true }, { isAttached: true }]), JSON.stringify([attached, otherAttached]));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
     Assert.areEqual(0, MainProcessStartFixture.readErrors(process, "Web view 1 of browser lost its page").length);
+  }
+
+  @TestMethod
+  public async keepsAViewWhoseUnboundPageEndsAsItsElementMovesOrItsWindowClosesAndBindsItsNextPage(): Promise<void> {
+    const [electron, , , process] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openUnattachedAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const attachAgain = (view: string): FakeWebView => {
+      const guest = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+      electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, view);
+      electron.webViews.attached(window.webContents.id, guest.contents);
+      return guest;
+    };
+    const end = (guest: FakeWebView): void => {
+      guest.contents.destroyed = true;
+      guest.contents.emit("destroyed");
+    };
+    const moved = attachAgain("1");
+    end(moved);
+    const fresh = attachAgain("1");
+    end(WebViewHostTests.view(electron, 0));
+    const unkept = attachAgain("2");
+    end(unkept);
+    const next = attachAgain("2");
+    const closing = attachAgain("1");
+    closing.contents.destroyed = true;
+    closing.contents.emit("render-process-gone", {});
+    const attached = [await WebViewHostTests.attachAsync(electron, "1", fresh.contents.id), await WebViewHostTests.attachAsync(electron, "2", next.contents.id)];
+
+    Assert.areEqual(JSON.stringify([{ isAttached: true }, { isAttached: true }]), JSON.stringify(attached));
+    Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
+    Assert.areEqual(0, MainProcessStartFixture.readErrors(process, "Web view ").filter(t => t.includes("lost its page")).length);
   }
 
   @TestMethod
