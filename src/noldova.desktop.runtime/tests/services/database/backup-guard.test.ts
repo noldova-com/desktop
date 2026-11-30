@@ -35,7 +35,7 @@ export class BackupGuardTests {
   public async namesItsGuardFileWhenSqliteFailsToReadOrWriteIt(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const guard = path.join(folder.path, ".backup-guard");
-    using failure = new SqliteIoFailureFixture(".backup-guard");
+    using _failure = new SqliteIoFailureFixture(".backup-guard");
 
     const held = await Assert.throwsAsync(() => BackupGuard.holdAsync(folder.path), DatabaseIoException);
     const alone = await Assert.throwsAsync(() => BackupGuard.holdAloneAsync(folder.path, BackupGuardTests.REFUSAL_WAIT), DatabaseIoException);

@@ -60,7 +60,7 @@ export class MigratedDatabaseTests {
     const thrown = Assert.throws(() => database.transaction(() => {
       throw SqliteIoFailureFixture.create(778);
     }), DatabaseIoException);
-    using failure = new SqliteIoFailureFixture(name);
+    using _failure = new SqliteIoFailureFixture(name);
 
     const failures = [
       Assert.throws(() => database.read("SELECT title FROM notes"), DatabaseIoException),
@@ -79,7 +79,7 @@ export class MigratedDatabaseTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const name = path.basename(directory.locateModuleDatabase("notes"));
-    using failure = new SqliteIoFailureFixture(name);
+    using _failure = new SqliteIoFailureFixture(name);
 
     const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]), DatabaseIoException);
 

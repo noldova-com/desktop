@@ -38,7 +38,7 @@ export class OwnershipLockTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     OwnershipLock.acquire(directory).release();
-    using failure = new SqliteIoFailureFixture(path.basename(directory.ownershipDatabase));
+    using _failure = new SqliteIoFailureFixture(path.basename(directory.ownershipDatabase));
 
     const acquired = Assert.throws(() => OwnershipLock.acquire(directory), DatabaseIoException);
     const probed = Assert.throws(() => OwnershipLock.isOwned(directory), DatabaseIoException);
