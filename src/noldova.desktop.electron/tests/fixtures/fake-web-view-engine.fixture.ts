@@ -20,7 +20,7 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public prepare: (view: FakeWebView) => void = () => undefined;
   public isAllowed: (windowId: number, partition: string) => boolean = () => false;
   public logRefusal: (text: string) => void = () => undefined;
-  public claim: (windowId: number, partition: string) => boolean = () => false;
+  public claim: (windowId: number, partition: string, view: string) => boolean = () => false;
   public attached: (windowId: number, contents: IWebViewContents) => void = () => undefined;
   public time: number = 1000;
   public readonly clock: FakeClock = new FakeClock();
@@ -44,7 +44,7 @@ export class FakeWebViewEngine implements IWebViewEngine {
   }
 
   public watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim: (windowId: number, partition: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined): void {
+    claim: (windowId: number, partition: string, view: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined): void {
     this.isAllowed = isAllowed;
     this.logRefusal = log;
     this.claim = claim;

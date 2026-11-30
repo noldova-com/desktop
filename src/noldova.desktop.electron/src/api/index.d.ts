@@ -3256,7 +3256,7 @@ export interface IWebViewEngine {
    *
    * @param isAllowed Says whether a window may use a partition.
    * @param log Writes a line to the main process's log for each refused `<webview>`.
-   * @param claim Says whether a view of the window with that partition takes the allowed `<webview>` to restore its page in; none does when omitted.
+   * @param claim Says whether the view of the window with that partition that the allowed `<webview>` names, by `noldovaView=view:<view>` as its whole `webpreferences` attribute, takes it to restore its page in; it isn't asked for a `<webview>` that names no view, and none does when omitted.
    * @param attached Gets the page of each allowed `<webview>` of a window as it attaches, right after `claim` judged it.
    * @example
    * ```ts
@@ -3268,7 +3268,7 @@ export interface IWebViewEngine {
    * ```
    */
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim?: (windowId: number, partition: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
+    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
 
   /**
    * Reads a clock that only moves forward, for how long ago a view last had the person's input.

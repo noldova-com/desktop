@@ -14,14 +14,31 @@ import type { IWebViewAttachPreferences } from "../../src/interfaces/i-web-view-
 import { WebViewAttachGuard } from "../../src/services/web-view-attach-guard.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
 
+class JudgedAttach {
+  public readonly asked: string[] = [];
+  public readonly logs: string[] = [];
+  public readonly claims: string[] = [];
+  public readonly guard: WebViewAttachGuard;
+
+  public constructor(claimed: readonly string[] = []) {
+    this.guard = new WebViewAttachGuard((windowId, partition) => {
+      this.asked.push(`${windowId} ${partition}`);
+      return windowId === WebViewAttachGuardTests.WINDOW && partition === WebViewAttachGuardTests.PARTITION;
+    }, (windowId, partition, view) => {
+      this.claims.push(`${windowId} ${partition} ${view}`);
+      return claimed.includes(`${windowId} ${partition} ${view}`);
+    }, t => this.logs.push(t));
+  }
+}
+
 @TestClass
 export class WebViewAttachGuardTests {
-  private static readonly WINDOW: number = 3;
-  private static readonly PARTITION: string = "persist:browser.workspace-1";
+  public static readonly WINDOW: number = 3;
+  public static readonly PARTITION: string = "persist:browser.workspace-1";
 
   @TestMethod
   public allowsTheWindowsWebviewOnABlankPageInItsViewsPartitionAndLocksItDown(): void {
-    const [guard, asked, logs] = WebViewAttachGuardTests.create();
+    const { guard, asked, logs } = new JudgedAttach();
     const event = new FakePreventableEvent();
     const preferences: IWebViewAttachPreferences = {
       preload: "file:///forbidden.js",
@@ -61,7 +78,7 @@ export class WebViewAttachGuardTests {
 
   @TestMethod
   public dropsTheWebviewsOwnBlinkFeaturesSoItKeepsTheWindowsOnes(): void {
-    const [guard] = WebViewAttachGuardTests.create();
+    const { guard } = new JudgedAttach();
     const preferences: IWebViewAttachPreferences = { disableBlinkFeatures: "Auxclick", enableBlinkFeatures: "WebBluetooth", experimentalFeatures: true };
 
     guard.judge(WebViewAttachGuardTests.WINDOW, false, new FakePreventableEvent(), preferences, { src: "about:blank", partition: WebViewAttachGuardTests.PARTITION });
@@ -74,7 +91,7 @@ export class WebViewAttachGuardTests {
   @TestData(null, "about:blank")
   @TestData(null, "https://example.com/")
   public refusesAndLogsAnIntruderWebviewWithAnotherPartition(partition: string | null, src: string): void {
-    const [guard, , logs] = WebViewAttachGuardTests.create();
+    const { guard, logs } = new JudgedAttach();
     const event = new FakePreventableEvent();
     const preferences: IWebViewAttachPreferences = { preload: "file:///forbidden.js" };
 
@@ -91,7 +108,7 @@ export class WebViewAttachGuardTests {
   @TestData(String.empty)
   @TestData(null)
   public startsTheWindowsWebviewInItsViewsPartitionOnABlankPageWhateverAddressItCarries(src: string | null): void {
-    const [guard, , logs] = WebViewAttachGuardTests.create();
+    const { guard, logs } = new JudgedAttach();
     const event = new FakePreventableEvent();
     const params: IWebViewAttachParams = Object.isNull(src) ? { partition: WebViewAttachGuardTests.PARTITION } : { src, partition: WebViewAttachGuardTests.PARTITION };
 
@@ -106,37 +123,49 @@ export class WebViewAttachGuardTests {
   @TestData("https://example.com/form")
   @TestData(null)
   public startsAWebviewAViewClaimsWithNoPageSoTheViewCanRestoreItsOwn(src: string | null): void {
-    const [guard, , logs] = WebViewAttachGuardTests.create([`${WebViewAttachGuardTests.WINDOW} ${WebViewAttachGuardTests.PARTITION}`]);
+    const { guard, logs } = new JudgedAttach([`${WebViewAttachGuardTests.WINDOW} ${WebViewAttachGuardTests.PARTITION} 1`]);
     const event = new FakePreventableEvent();
-    const preferences: IWebViewAttachPreferences = { preload: "file:///forbidden.js", sandbox: false };
-    const params: IWebViewAttachParams = Object.isNull(src) ? { partition: WebViewAttachGuardTests.PARTITION } : { src, partition: WebViewAttachGuardTests.PARTITION };
+    const preferences: IWebViewAttachPreferences = { preload: "file:///forbidden.js", sandbox: false, noldovaView: "view:1" };
+    const webpreferences = "noldovaView=view:1";
+    const params: IWebViewAttachParams = Object.isNull(src) ? { partition: WebViewAttachGuardTests.PARTITION, webpreferences }
+      : { src, partition: WebViewAttachGuardTests.PARTITION, webpreferences };
 
     guard.judge(WebViewAttachGuardTests.WINDOW, false, event, preferences, params);
 
     Assert.isFalse(event.isPrevented);
     Assert.areEqual(String.empty, params.src);
-    Assert.areEqual(JSON.stringify([undefined, true]), JSON.stringify([preferences.preload, preferences.sandbox]));
+    Assert.areEqual(JSON.stringify([undefined, true, false]), JSON.stringify([preferences.preload, preferences.sandbox, "noldovaView" in preferences]));
+    Assert.areEqual(0, logs.length);
+  }
+
+  @TestMethod
+  @TestData("noldovaView=view:2")
+  @TestData("noldovaView=view:")
+  @TestData("noldovaView=1")
+  @TestData("sandbox=yes,noldovaView=view:1")
+  @TestData(null)
+  public claimsAWebviewOnlyForTheViewItNamesSoAnotherViewsExpectationNeverTakesIt(webpreferences: string | null): void {
+    const { guard, logs, claims } = new JudgedAttach([`${WebViewAttachGuardTests.WINDOW} ${WebViewAttachGuardTests.PARTITION} 1`]);
+    const event = new FakePreventableEvent();
+    const params: IWebViewAttachParams = Object.isNull(webpreferences) ? { partition: WebViewAttachGuardTests.PARTITION }
+      : { partition: WebViewAttachGuardTests.PARTITION, webpreferences };
+
+    guard.judge(WebViewAttachGuardTests.WINDOW, false, event, {}, params);
+
+    Assert.isFalse(event.isPrevented);
+    Assert.areEqual("about:blank", params.src);
+    Assert.areEqual(webpreferences === "noldovaView=view:2" ? `3 ${WebViewAttachGuardTests.PARTITION} 2` : String.empty, claims.join(","));
     Assert.areEqual(0, logs.length);
   }
 
   @TestMethod
   public refusesAWebviewInsideAWebViewsPageWithoutAsking(): void {
-    const [guard, asked, logs] = WebViewAttachGuardTests.create();
+    const { guard, asked, logs } = new JudgedAttach();
     const event = new FakePreventableEvent();
 
     guard.judge(WebViewAttachGuardTests.WINDOW, true, event, {}, { src: "about:blank", partition: WebViewAttachGuardTests.PARTITION });
 
     Assert.isTrue(event.isPrevented);
     Assert.areEqual("0,0", [asked.length, logs.length].join(","));
-  }
-
-  private static create(claimed: string[] = []): [WebViewAttachGuard, string[], string[]] {
-    const asked: string[] = [];
-    const logs: string[] = [];
-    const guard = new WebViewAttachGuard((windowId, partition) => {
-      asked.push(`${windowId} ${partition}`);
-      return windowId === WebViewAttachGuardTests.WINDOW && partition === WebViewAttachGuardTests.PARTITION;
-    }, (windowId, partition) => claimed.includes(`${windowId} ${partition}`), t => logs.push(t));
-    return [guard, asked, logs];
   }
 }

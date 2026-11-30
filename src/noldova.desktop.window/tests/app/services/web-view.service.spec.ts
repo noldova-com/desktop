@@ -133,7 +133,7 @@ describe("WebViewService", () => {
     return Injector.create({ providers: [{ provide: LAYER_NAME, useValue: "Ada clicks Save" }], parent: TestBed.inject(Injector) });
   }
 
-  it("opens a view for an open pane, hidden and unmounted, as a webview element in the main process's partition, and refuses a pane that isn't open or a view the main process refuses", async () => {
+  it("opens a view for an open pane, hidden and unmounted, as a webview element in the main process's partition that names its view, and refuses a pane that isn't open or a view the main process refuses", async () => {
     const handle = await openAsync();
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
@@ -142,8 +142,9 @@ describe("WebViewService", () => {
     const refused = await openAsync().catch((error: unknown) => error);
 
     expect([handle.id, handle.pane.toJson(), handle.profileKey, handle.isClosed]).toEqual(["1", { name: "notes.note", instance: "plan" }, "workspace-1", false]);
-    expect([handle.guest.localName, handle.guest.getAttributeNames().sort(), handle.guest.getAttribute("partition"), handle.guest.getAttribute("src")])
-      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style"], "persist:notes.workspace-1", "about:blank"]);
+    expect([handle.guest.localName, handle.guest.getAttributeNames().sort(), handle.guest.getAttribute("partition"), handle.guest.getAttribute("src"),
+      handle.guest.getAttribute("webpreferences")])
+      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style", "webpreferences"], "persist:notes.workspace-1", "about:blank", "noldovaView=view:1"]);
     expect([handle.guest.parentElement, handle.frame.isConnected, handle.frame.style.visibility]).toEqual([handle.frame, false, "hidden"]);
     expect(closedPane).toBeInstanceOf(WebViewNotOpenedException);
     expect(refused).toBeInstanceOf(WebViewNotOpenedException);
