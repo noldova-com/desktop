@@ -247,7 +247,7 @@ export class ToolRegistry implements IToolSessionHost {
     const run = new RunningToolCall(tool, session, (r, s, id) => this.permissions.requestAsync(tool.moduleId, tool.descriptor, tool.log, session, r, s, id));
     const taking = turn;
     this.running.add(run);
-    return new Promise(resolve => this.start(run, input, milliseconds, taking, options.signal, t => resolve(ToolRegistry.withRequests(t, run.requests))));
+    return new Promise(resolve => this.start(run, input, milliseconds, taking, options.signal, t => resolve(this.finish(run, t))));
   }
 
   public end(session: ToolSession): void {
@@ -262,6 +262,12 @@ export class ToolRegistry implements IToolSessionHost {
         listener(session.id);
     if (!this.isActing)
       this.reportControl();
+  }
+
+  private finish(run: RunningToolCall, outcome: ToolResult | ToolFailure): ToolResult | ToolFailure {
+    const whole = ToolRegistry.withRequests(outcome, run.requests);
+    const checked = this.validator.checkSize(run.tool, whole, run.isPastPointOfNoReturn);
+    return checked === whole ? whole : ToolRegistry.withRequests(checked, run.requests);
   }
 
   private start(

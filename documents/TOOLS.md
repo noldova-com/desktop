@@ -228,7 +228,7 @@ A size "as JSON" is the number of UTF-8 bytes of the value written as JSON witho
 | A call's arguments | At most 64 KiB as JSON. |
 | A text item | At most 256 KiB as UTF-8. |
 | An image item | At most 1 MiB before base64. |
-| A whole result or failure | At most 2 MiB as JSON. |
+| A whole result or failure | At most 2 MiB as JSON, with its `requests`. |
 | A session's calls in flight | At most 16. |
 
 ## What fails closed
@@ -237,7 +237,7 @@ A size "as JSON" is the number of UTF-8 bytes of the value written as JSON witho
 - Every call has a deadline, and the registry enforces it.
 - A result that doesn't fit its shape or its schema becomes `Unavailable` with `<id>.malformedResult`, such as an origin that is neither a web origin nor `<id>:<label>`, an image whose size can't be read, or structured fields that the tool has no output schema for or that don't fit it.
 - So does a failure whose module code isn't `<id>.<name>`, whose `nextTool` isn't one of its module's tools, whose code is `OutcomeUncertain` from a tool that can't end uncertain, or whose fields can't be checked, such as a module code that isn't a string; `ToolContent` refuses text or an origin that isn't a string where the item is made.
-- A result over a limit becomes `TooLarge`.
+- A result over a limit becomes `TooLarge`, also one that goes over only once the call's `requests` are added, and keeps them.
 - A call of a tool that is switched off, unregistered or whose part isn't active fails as `Unavailable`.
 - An unknown abort reason counts as `Cancelled`.
 

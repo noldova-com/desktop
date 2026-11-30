@@ -308,6 +308,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
   On a row too narrow for 10rem of note beside the field, the whole note goes under it.
+- A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
+  Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
+  Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
+  An item the module's check refuses keeps the field open with the typed text and the message under the field; a stored item it refuses shows the message under that item, which describes the item's Edit.
 - About shows the app's logo left of its name and version, the icon drawn dark in light mode and the one drawn light in dark mode, then the one-line description the app gives, the platform and processor, the links to the app's website, named by its host, and to its Releases, the update's state, and under Licenses the text the app gives and **Show license files**; it shows only what the app gives in `desktop.product.about`, as [BUILD.md](BUILD.md#an-apps-inputs) says, and its links open in the system's browser through the window's one path for links.
   **Show license files** asks the main process to open the `licenses` folder an installed app ships in its resources, its own license and the third-party notices; a development build has none, and About then says the files didn't open.
 - Keyboard shortcuts lists every command with its owner and key; each change writes `desktop.keyBindings` whole, in one write.

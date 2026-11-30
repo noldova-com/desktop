@@ -19,8 +19,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 |---|---|
 | `action` | The action's name, `<id>.<name>` in camelCase, such as `notes.deleteItem`; the module lists its actions in its document. |
 | `subject` | Optional: an opaque string, at most 1,024 characters, naming what the action is on, such as an item or an origin; remembered answers match it exactly, and a module refuses an action whose subject would be longer. |
-| `title` | One line that tells the person what the agent wants to do. |
-| `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
+| `title` | One line that tells the person what the agent wants to do, with no control or bidirectional control characters: none of Unicode's `Cc` or `Bidi_Control`, and no line or paragraph separator. |
+| `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. Each item's label is one line with no control or bidirectional control characters, as the title's. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
 | `risk` | `low`, `medium` or `high`, within the tool's `risk.maximum`. |
 | `isAsking` | Optional: `false` when the module would let the app's policy answer without asking the person; `true` when absent. |
 | `options` | The answers the person may give, a non-empty subset of `allowOnce`, `allowAlways`, `deny`, `denyAlways` and `takeOver`; a `high` request that gives `labels` with at least one entry or offers `takeOver` offers neither `allowAlways` nor `denyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does. |
@@ -91,9 +91,9 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
-| A request's label | One line that isn't blank, at most 40 characters, for an offered `allowAlways` or `takeOver` only. |
+| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowAlways` or `takeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
-| A call's requests in all | No limit: each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises is the module's to limit. |
+| A call's requests in all | At most 1,000: a later one is `denied`, the log says why, and the result doesn't list it in its `requests`, so a failure that carries them stays within [TOOLS.md](TOOLS.md#limits)'s 2 MiB. Each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises below that is the module's to limit. |
 
 ## What fails closed
 
@@ -108,6 +108,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 ## What stays product-neutral
 
 - The module owns its actions, their risk, a request's details, the options it offers and their labels.
+  A module that puts text it doesn't write, such as a person's, an agent's or a page's, in a title, a label or a detail's label removes or replaces control and bidirectional control characters first, or the request is `denied`.
 - The app owns the answerer: its policy for each risk and whether it asks the person at all.
 - Noldova Desktop names no action, subject or app, and treats subjects and scopes as opaque strings.
 

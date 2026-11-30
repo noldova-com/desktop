@@ -363,7 +363,16 @@ export declare enum SettingKind {
    * document. It holds no value: its default and only accepted value is
    * `null`, so nothing is stored.
    */
-  Action = "Action"
+  Action = "Action",
+
+  /**
+   * An ordered list of non-blank strings, each up to a length, such as
+   * file patterns or folders. Its row lists the items, with Add item, and
+   * Edit and Remove for each; its module may check each item, and may
+   * name separators that split a value stored as one line of text, as a
+   * text setting turned into a list leaves it, into the list's items.
+   */
+  List = "List"
 }
 
 /**
@@ -5313,9 +5322,16 @@ export declare class SettingType {
   public readonly step: number | null;
 
   /**
-   * A text's maximum length; `null` for the other kinds.
+   * A text's or a list item's maximum length; `null` for the other kinds.
    */
   public readonly maxLength: number | null;
+
+  /**
+   * The separators that split a list's value stored as one line of text
+   * into its items, in order; empty when the list names none, and for the
+   * other kinds.
+   */
+  public readonly separators: readonly string[];
 
   /**
    * The command an action runs; `null` for the other kinds.
@@ -5416,6 +5432,29 @@ export declare class SettingType {
   public static text(maxLength: number, isChecked?: boolean): SettingType;
 
   /**
+   * Creates the type of a setting that holds an ordered list of non-blank
+   * strings.
+   *
+   * @param maxLength The longest item accepted; a positive integer.
+   * @param isChecked Whether the module's window part checks each item
+   * before Settings saves it; `false` by default.
+   * @param separators The separators that split a value stored as one
+   * line of text into the list's items, such as `[";", "\n"]`; each piece
+   * is trimmed and an empty one is dropped; none by default.
+   * @returns The list type.
+   * @throws ArgumentException synchronously when the length is not a
+   * positive integer, or a separator is empty or repeated.
+   *
+   * @example
+   * ```ts
+   * import { SettingType } from "@noldova/desktop.protocol";
+   *
+   * export const type: SettingType = SettingType.list(260, true, [";", "\n"]);
+   * ```
+   */
+  public static list(maxLength: number, isChecked?: boolean, separators?: readonly string[]): SettingType;
+
+  /**
    * Creates the type of a setting that holds a list of distinct module
    * ids.
    *
@@ -5478,16 +5517,18 @@ export declare class SettingType {
 
   /**
    * Reads a type from its wire form: `kind` and the fields of that kind; a
-   * choice has either `options` or `dynamic: true`, and a text may have
-   * `checked: true`.
+   * choice has either `options` or `dynamic: true`, a text may have
+   * `checked: true`, and a list has `maxLength` and may have
+   * `checked: true` and `split`, its separators.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
    * @returns The type.
    * @throws JsonException synchronously when the kind is unknown, a field of
    * the kind is missing or invalid, a choice has both `options` and
-   * `dynamic` or a `dynamic` other than `true`, a text has a `checked`
-   * other than `true`, or a field of another kind is present.
+   * `dynamic` or a `dynamic` other than `true`, a text or a list has a
+   * `checked` other than `true`, a list's `split` holds an empty or
+   * repeated separator, or a field of another kind is present.
    *
    * @example
    * ```ts
@@ -5503,7 +5544,8 @@ export declare class SettingType {
    * values, or any string for a dynamic choice; a number within the limits on a step; a string within the
    * length; a list of distinct, non-blank strings; an object from
    * command names to `null` or a key `KeyChord.canBind` accepts for the
-   * command; or, for an action, only `null`.
+   * command; for an action, only `null`; or, for a list, an array of
+   * non-blank strings, each within the item length.
    *
    * @param value The value.
    * @returns Whether the type accepts it.
@@ -5531,6 +5573,26 @@ export declare class SettingType {
    * ```
    */
   public toJson(): JsonObject;
+
+  /**
+   * Reads a stored value as this type holds it: a list with separators
+   * reads a string, as a text setting turned into a list leaves it, as its
+   * items, split on every separator, trimmed, with empty pieces dropped;
+   * any other value, and every value of the other kinds, is returned as
+   * it is. {@link accepts} then decides whether the result fits.
+   *
+   * @param value The stored value.
+   * @returns The value as the type holds it.
+   *
+   * @example
+   * ```ts
+   * import type { JsonValue } from "@noldova/context.json";
+   * import { SettingType } from "@noldova/desktop.protocol";
+   *
+   * export const items: JsonValue = SettingType.list(260, false, [";", "\n"]).fromStored("*.log; dist\nbuild");
+   * ```
+   */
+  public fromStored(value: JsonValue): JsonValue;
 }
 
 /**

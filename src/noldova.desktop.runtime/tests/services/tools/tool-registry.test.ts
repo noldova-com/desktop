@@ -1497,6 +1497,61 @@ export class ToolPermissionsTests {
   }
 
   @TestMethod
+  public answersAResultOverItsSizeOnlyWithItsRequestsAsTooLargeAndKeepsTheRequests(): Promise<void> {
+    return ToolPermissionsTests.withRegistryAsync(new PermissionAnswererFixture(), async registry => {
+      const filled = (length: number): ToolResult => new ToolResult([
+        ...Array.from({ length: 8 }, () => ToolContent.fromText("x".repeat(256 * 1024 - 100), null)),
+        ToolContent.fromText("x".repeat(length), null)
+      ]);
+      const full = filled(2 * 1024 * 1024 - Buffer.byteLength(JSON.stringify(filled(0).toJson())));
+      let isAsking = true;
+      const handler = new ToolHandlerFixture(async t => {
+        if (isAsking)
+          await t.requestPermissionAsync(ToolPermissionsTests.REQUEST);
+        t.markSending();
+        return full;
+      });
+      registry.register("notes", new ToolDescriptor({ ...ToolPermissionsTests.RESTORE, isResumable: true }, ToolPermissionsTests.TOOLS), handler, ToolPermissionsTests.TOOLS,
+        new ModuleLogFixture());
+      registry.register("notes", new ToolDescriptor(ToolPermissionsTests.DELETE, ToolPermissionsTests.TOOLS), handler, ToolPermissionsTests.TOOLS, new ModuleLogFixture());
+      const session = registry.openSession("conversation-1", {});
+
+      const restored = await session.callAsync("notes_restore", {});
+      const deleted = await session.callAsync("notes_delete", {});
+      isAsking = false;
+      const unasked = await session.callAsync("notes_restore", {});
+
+      ToolPermissionsTests.assertFailure(ToolFailureCode.TooLarge, "The tool's result is over its limits.", restored);
+      ToolPermissionsTests.assertFailure(ToolFailureCode.OutcomeUncertain, "The tool's result is over its limits.", deleted);
+      Assert.areEqual("notes_status", deleted.isFailure ? deleted.nextTool : null);
+      Assert.areEqual(`${PermissionDecision.AllowedOnce},${PermissionDecision.AllowedOnce}`, [...restored.requests, ...deleted.requests].map(t => t.decision).join());
+      Assert.isFalse(unasked.isFailure);
+      Assert.areEqual(2 * 1024 * 1024, Buffer.byteLength(JSON.stringify(unasked.toJson())));
+    });
+  }
+
+  @TestMethod
+  public deniesARequestPastTheCallsThousandthWithoutListingItSoATooLargeFailureStaysWithinItsSize(): Promise<void> {
+    return ToolPermissionsTests.withRegistryAsync(new PermissionAnswererFixture(), async registry => {
+      const log = new ModuleLogFixture();
+      const outcomes: PermissionOutcome[] = [];
+      const handler = new ToolHandlerFixture(async t => {
+        outcomes.push(...await Promise.all(Array.from({ length: 20_000 }, async () => await t.requestPermissionAsync(ToolPermissionsTests.REQUEST))));
+        return new ToolResult([ToolContent.fromText("x".repeat(2 * 1024 * 1024), null)]);
+      });
+      registry.register("notes", new ToolDescriptor({ ...ToolPermissionsTests.RESTORE, isResumable: true }, ToolPermissionsTests.TOOLS), handler, ToolPermissionsTests.TOOLS, log);
+
+      const result = await registry.openSession("conversation-1", {}).callAsync("notes_restore", {});
+
+      ToolPermissionsTests.assertFailure(ToolFailureCode.TooLarge, "The tool's result is over its limits.", result);
+      Assert.areEqual(1_000, result.requests.length);
+      Assert.isTrue(Buffer.byteLength(JSON.stringify(result.toJson())) <= 2 * 1024 * 1024);
+      Assert.areEqual(PermissionDecision.Denied, outcomes.at(-1)?.decision);
+      Assert.areEqual(19_000, log.lines.filter(t => t.endsWith("The call has already made 1,000 permission requests, the most one may make.")).length);
+    });
+  }
+
+  @TestMethod
   public leavesOutARequestStillWaitingWhenItsCallReturns(): Promise<void> {
     let grant: (decision: PermissionDecision) => void = () => undefined;
     const answerer = new PermissionAnswererFixture(() => new Promise(resolve => grant = resolve));

@@ -1,0 +1,48 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<ng-template #editor let-edit>
+  <div class="nol-setting-list-editor">
+    <input nol-text-field type="text" class="nol-setting-list-field" [attr.aria-label]="resources.formatListItemFieldLabel(label())" [attr.maxlength]="maxLength()"
+      [value]="edit.text" [attr.aria-invalid]="edit.message ? true : null" [attr.aria-describedby]="edit.message ? errorId : null" (input)="type($event)"
+      (keydown.enter)="save(edit, $event)" (keydown.escape)="cancel(edit, $event)" />
+    <button type="button" nol-button class="nol-setting-list-save" (click)="save(edit, $event)">{{ resources.okLabel }}</button>
+    <button type="button" nol-button class="nol-setting-list-cancel" [variant]="secondary" (click)="cancel(edit, $event)">{{ resources.cancelLabel }}</button>
+  </div>
+  @if (edit.message; as text) {
+    <nol-field-message [id]="errorId">{{ text }}</nol-field-message>
+  }
+</ng-template>
+
+@if (items().length > 0) {
+  <ul class="nol-setting-list-items">
+    @for (item of items(); track $index) {
+      <li class="nol-setting-list-item" [attr.data-item]="$index">
+        @if (editing()?.index === $index) {
+          <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
+        } @else {
+          <div class="nol-setting-list-line">
+            <span class="nol-setting-list-text">{{ item }}</span>
+            <button type="button" nol-icon-button class="nol-setting-list-edit" [icon]="resources.editItemGlyph" [label]="resources.formatEditItemLabel(item)"
+              [nolTooltip]="resources.formatEditItemLabel(item)" [attr.aria-describedby]="refusals()[$index] ? itemErrorId($index) : null" (click)="edit($index, item)"></button>
+            <button type="button" nol-icon-button class="nol-setting-list-remove" [icon]="resources.removeItemGlyph" [label]="resources.formatRemoveItemLabel(item)"
+              [nolTooltip]="resources.formatRemoveItemLabel(item)" (click)="remove($index)"></button>
+          </div>
+          @if (refusals()[$index]; as text) {
+            <nol-field-message [id]="itemErrorId($index)">{{ text }}</nol-field-message>
+          }
+        }
+      </li>
+    }
+  </ul>
+}
+@if (editing()?.index === null) {
+  <ng-container *ngTemplateOutlet="editor; context: { $implicit: editing() }" />
+} @else {
+  <button type="button" nol-button class="nol-setting-list-add" [variant]="secondary" (click)="add()">{{ resources.addItemLabel }}</button>
+}
