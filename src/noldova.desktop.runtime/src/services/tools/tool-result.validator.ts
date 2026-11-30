@@ -34,6 +34,10 @@ export class ToolResultValidator {
     return Object.isNull(problem) ? result : this.checkFailure(tool, problem, isPastPointOfNoReturn);
   }
 
+  public checkSize(tool: RegisteredTool, outcome: ToolResult | ToolFailure, isPastPointOfNoReturn: boolean): ToolResult | ToolFailure {
+    return ToolResultValidator.isWithinSize(outcome.toJson()) ? outcome : this.checkFailure(tool, ToolResultValidator.tooLarge(), isPastPointOfNoReturn);
+  }
+
   public isWellFormed(tool: RegisteredTool, failure: ToolFailure): boolean {
     return Object.isNull(this.findFailureProblem(tool, failure));
   }
