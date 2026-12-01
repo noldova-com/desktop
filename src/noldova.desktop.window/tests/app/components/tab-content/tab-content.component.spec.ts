@@ -106,6 +106,7 @@ describe("TabContentComponent", () => {
     agentControl: signal(null),
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
+    windowKey: "main",
     requestAsync: () => Promise.resolve(null),
     onEvent: () => () => undefined,
     openDocument: () => undefined,

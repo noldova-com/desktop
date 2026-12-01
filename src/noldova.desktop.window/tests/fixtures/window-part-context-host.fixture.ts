@@ -49,6 +49,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
+  public windowKey: string = "main";
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
   public readonly listeners: Set<readonly [string, (payload: JsonValue) => void]> = new Set();
   public readonly registered: Set<string> = new Set(["notes.taken"]);

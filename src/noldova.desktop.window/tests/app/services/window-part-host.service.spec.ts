@@ -2203,6 +2203,13 @@ describe("WindowPartHostService", () => {
     expect(host.platform).toBe("win32");
   });
 
+  it("tells a window part's context the key of its window", () => {
+    const { host } = start([], []);
+    bridge.windowKey = "window-5d1f0c2e";
+
+    expect(host.windowKey).toBe("window-5d1f0c2e");
+  });
+
   it("asks the main process for a window part's files, discards its grants through the runtime and reports a discard that fails", async () => {
     const { host } = start([], []);
     bridge.fileGrants = { granted: [{ grant: "a".repeat(32), name: "report.pdf", mediaType: "application/pdf", size: 1204 }], refused: [] };

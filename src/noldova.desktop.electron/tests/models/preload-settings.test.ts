@@ -21,15 +21,16 @@ export class PreloadSettingsTests {
     Assert.areEqual("desktop:ready|desktop:closeAnswer", `${settings.channels.ready}|${settings.channels.closeAnswer}`);
     Assert.isNull(settings.appearance);
     Assert.isFalse(settings.isManyWindows);
+    Assert.areEqual("main", settings.windowKey);
   }
 
   @TestMethod
   public writesItselfAsOneArgumentAfterThePreloadPrefix(): void {
-    const settings = new PreloadSettings({ background: "#181818" }, true);
+    const settings = new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e");
 
     const argument = settings.toArgument();
 
-    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, channels: settings.channels })}`,
+    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, windowKey: "window-5d1f0c2e", channels: settings.channels })}`,
       argument);
   }
 

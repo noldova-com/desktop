@@ -373,7 +373,7 @@ export class RuntimeClientTests {
   }
 
   @TestMethod
-  public sendsTheWindowAndThePageACallIsFor(): Promise<void> {
+  public sendsTheWindowThePageAndTheWindowsKeyACallIsFor(): Promise<void> {
     return RuntimeClientFixture.runRawAsync(
       (frame, index) => index === 0 ? [RuntimeClientFixture.AUTHENTICATED] : [Response.success(RawServerFixture.readId(frame), null).toText()],
       async (server, listener) => {
@@ -382,7 +382,9 @@ export class RuntimeClientTests {
         Assert.isFalse((await client.callAsync(ShellMethods.windowClosed, { window: 3 }, 60_000, undefined, 3)).hasFailed);
         Assert.isFalse((await client.callAsync(ShellMethods.windowClosed, { window: 3 }, 60_000, undefined, 3, 2)).hasFailed);
         Assert.throws(() => client.callAsync(ShellMethods.windowClosed, null, 60_000, undefined, 0), ArgumentOutOfRangeException);
+        Assert.isFalse((await client.callAsync(ShellMethods.windowClosed, { window: 3 }, 60_000, undefined, 3, 2, "main")).hasFailed);
         Assert.throws(() => client.callAsync(ShellMethods.windowClosed, null, 60_000, undefined, undefined, 2), ArgumentOutOfRangeException);
+        Assert.throws(() => client.callAsync(ShellMethods.windowClosed, null, 60_000, undefined, undefined, undefined, "main"), ArgumentOutOfRangeException);
 
         Assert.areEqual(
           "{\"kind\":\"Request\",\"id\":\"main:1\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3}",
@@ -390,7 +392,10 @@ export class RuntimeClientTests {
         Assert.areEqual(
           "{\"kind\":\"Request\",\"id\":\"main:2\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3,\"page\":2}",
           server.frames[2]);
-        Assert.areEqual(3, server.frames.length);
+        Assert.areEqual(
+          "{\"kind\":\"Request\",\"id\":\"main:3\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3,\"page\":2,\"windowKey\":\"main\"}",
+          server.frames[3]);
+        Assert.areEqual(4, server.frames.length);
       });
   }
 

@@ -553,7 +553,8 @@ export class MainProcess {
 
   private open(key: string, saved: WindowState | null): OpenWindow {
     const { electron, process, log } = this.options;
-    const window = this.factory.create(saved ?? WindowState.createDefault(ScreenArea.of(electron.screen.getPrimaryDisplay().workArea)), this.appearance.current);
+    const window = this.factory.create(saved ?? WindowState.createDefault(ScreenArea.of(electron.screen.getPrimaryDisplay().workArea)), this.appearance.current,
+      key);
     const contentsId = window.webContents.id;
     this.services.sharedFiles.serveOn(window.webContents.session);
     const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
@@ -596,13 +597,14 @@ export class MainProcess {
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
-      if (this.windows.size > 0 && !this.quits.isQuitting)
+      const isForgotten = this.windows.size > 0 && !this.quits.isQuitting;
+      if (isForgotten)
         this.forget(key);
       this.controls.closeWindow(contentsId);
       this.surface.closeWindow(contentsId);
       this.windows.endPage(contentsId);
       this.webViews.host.closeWindow(contentsId);
-      void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId).toJson());
+      void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       this.closeToBackground();
     });
     if (Object.isNull(saved))

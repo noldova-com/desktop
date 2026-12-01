@@ -43,6 +43,50 @@ export class WindowClosedMethodTests {
     String.empty
   ].join("\n");
 
+  private static readonly KEYED_PART: string = [
+    "export class RuntimePart {",
+    "  async activateAsync(context) {",
+    "    const closed = [];",
+    "    context.onClientClosed(t => {",
+    "      closed.push(`${t.window}:${t.windowKey}:${t.isForgotten}`);",
+    "    });",
+    "    context.registerMethod(`${context.moduleId}.echo`, { handleAsync: async request => {",
+    "      return { window: request.window, windowKey: request.windowKey, closed: [...closed] };",
+    "    } });",
+    "  }",
+    String.empty,
+    "  async deactivateAsync() {",
+    "  }",
+    "}",
+    String.empty
+  ].join("\n");
+
+  @TestMethod
+  public givesPartsTheWindowsKeyAndWhetherItsClosedWindowWasForgotten(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("watch", WindowClosedMethodTests.KEYED_PART)]));
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+
+      mainProcess.sendMessages(
+        new Request("main:1", WindowClosedMethodTests.ECHO, null, undefined, 3, 1, "main"),
+        new Request("main:2", WindowClosedMethodTests.ECHO, null, undefined, 4, 1, "window-5d1f0c2e"),
+        new Request("main:3", ShellMethods.windowClosed, new WindowClosed(4, "window-5d1f0c2e", true).toJson()),
+        new Request("main:4", ShellMethods.windowClosed, new WindowClosed(3, "main").toJson()),
+        new Request("main:5", ShellMethods.windowClosed, new WindowClosed(5).toJson()),
+        new Request("main:6", ShellMethods.windowClosed, { window: 6, windowKey: " " }));
+      const answers = await RuntimeHostFixture.readResponsesAsync(mainProcess, 6);
+      const fromCli = await RuntimeHostFixture.callAsync(cli, "cli:1", WindowClosedMethodTests.ECHO, null);
+
+      Assert.areEqual("{\"window\":3,\"windowKey\":\"main\",\"closed\":[]}", WindowClosedMethodTests.describe(answers.get("main:1")));
+      Assert.areEqual("{\"window\":4,\"windowKey\":\"window-5d1f0c2e\",\"closed\":[]}", WindowClosedMethodTests.describe(answers.get("main:2")));
+      Assert.areEqual(FailureCode.InvalidParams, answers.get("main:6")?.failure?.code);
+      Assert.areEqual(
+        "{\"window\":null,\"windowKey\":null,\"closed\":[\"4:window-5d1f0c2e:true\",\"3:main:false\",\"5:null:false\"]}",
+        WindowClosedMethodTests.describe(fromCli));
+    });
+  }
+
   @TestMethod
   public givesPartsTheWindowAndReportsItsClosureAfterItsRequestsAndNoneOfItsRequestsAfter(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {

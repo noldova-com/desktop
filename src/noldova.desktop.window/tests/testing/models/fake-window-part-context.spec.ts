@@ -100,6 +100,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   onDependencyChanged: FakeMember.listened(t => t.onDependencyChanged(() => undefined)),
   agentControl: FakeMember.property(t => t.agentControl),
   productName: FakeMember.property(t => t.productName),
+  windowKey: FakeMember.property(t => t.windowKey),
   openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };
 

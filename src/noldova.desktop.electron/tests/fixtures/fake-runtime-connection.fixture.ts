@@ -25,6 +25,7 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
   public readonly timeouts: (number | undefined)[] = [];
   public readonly windows: (number | undefined)[] = [];
   public readonly pages: (number | undefined)[] = [];
+  public readonly windowKeys: (string | undefined)[] = [];
   public readonly signals: (AbortSignal | undefined)[] = [];
 
   public constructor() {
@@ -36,12 +37,13 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
     return !this.isClosed;
   }
 
-  public callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response> {
+  public callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number, windowKey?: string): Promise<Response> {
     this.calls.push(method.text);
     this.payloads.push(payload);
     this.timeouts.push(timeout);
     this.windows.push(window);
     this.pages.push(page);
+    this.windowKeys.push(windowKey);
     this.signals.push(signal);
     this.onCall?.();
     if (!Object.isUndefined(this.rejection))

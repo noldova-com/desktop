@@ -58,11 +58,11 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 
 - A connection opens with an authenticated handshake that names the protocol version.
   Requests then get their answers by correlation, and events reach every connected client, or one window of one connection.
-- A request the main process forwards for a window carries that window's id, which a reload keeps, and `desktop.runCommand` passes it on to the command's handler.
+- A request the main process forwards for a window carries that window's id, which a reload keeps, and its key, which a restart keeps, and `desktop.runCommand` passes both on to the command's handler.
   A part's handler reads it with the request's connection and its client, `ShellClients.mainProcess` for the app and `ShellClients.commandLine` for the command line.
   The command line's requests carry none, and neither do the settings, recent-command and notification requests the main process makes for the device, which the runtime answers itself.
-- The main process sends `desktop.windowClosed` when a window closes for good, its web contents destroyed; a reload, including one after a page crash, sends nothing.
-  The runtime then cancels that window's requests still running, tells each active part `{ connection, window }`, after every request the window sent before it has reached its handler, answers any later request from that window with `NotFound` and sends it no more events.
+- The main process sends `desktop.windowClosed` when a window closes for good, its web contents destroyed, with the window's key and whether it forgot the window, since it closed while others stayed open; a reload, including one after a page crash, sends nothing.
+  The runtime then cancels that window's requests still running, tells each active part `{ connection, window, windowKey, isForgotten }`, after every request the window sent before it has reached its handler, answers any later request from that window with `NotFound` and sends it no more events.
 - Each page a window loads names itself to the main process with an id of its own before any of its requests, and its requests carry that id.
   When the next page names itself, or the page's renderer goes, the main process cancels the old page's requests still running, so their signals abort, including one the old page sent after the load started; a later request from the old page is answered `Cancelled` at once.
   A navigation the window prevents loads no page, so it cancels nothing.

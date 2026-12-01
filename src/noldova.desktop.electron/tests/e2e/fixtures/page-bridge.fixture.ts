@@ -20,6 +20,8 @@ export interface IStartupState {
 }
 
 export interface IPageBridge {
+  readonly windowKey: string;
+
   request(method: string, payload: unknown): Promise<unknown>;
   readBuild(): Promise<unknown>;
   readLayout(): Promise<unknown>;

@@ -36,6 +36,7 @@ describe("PreloadBridgeService", () => {
     platform: "linux",
     processor: "x64",
     isManyWindows: false,
+    windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
     onCloseRequest: (): (() => void) => () => undefined,
@@ -111,6 +112,7 @@ describe("PreloadBridgeService", () => {
     ["no platform", { ...complete, platform: 1 }],
     ["no processor", { ...complete, processor: null }],
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
+    ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
     ["no onCloseRequest", { ...complete, onCloseRequest: null }],
@@ -193,6 +195,7 @@ describe("PreloadBridgeService", () => {
     PreloadBridgeFixture.installValue(complete);
 
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
+    expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
   });
 
   it("knows when it runs on macOS", () => {

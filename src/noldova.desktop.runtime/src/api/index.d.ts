@@ -5068,18 +5068,33 @@ export declare class ClientClosure {
   public readonly window: number | null;
 
   /**
+   * The key of the window that closed, as its requests' `RequestContext.windowKey` gives it; `null` when the whole
+   * connection closed or the main process didn't name the window.
+   */
+  public readonly windowKey: string | null;
+
+  /**
+   * Whether the app forgot the window, since it closed while others stayed open, so it won't come back after a
+   * restart and a part drops what it kept under its key; `false` when the window closed but comes back, such as the
+   * last window closed while the app keeps running, and when the whole connection closed, such as for a quit.
+   */
+  public readonly isForgotten: boolean;
+
+  /**
    * Creates the closure.
    *
    * @param connection The connection's number.
    * @param window The window's id, or `null` for the whole connection.
+   * @param windowKey The window's key; `null` by default.
+   * @param isForgotten Whether the app forgot the window; `false` by default.
    * @example
    * ```ts
    * import { ClientClosure } from "@noldova/desktop.runtime";
    *
-   * export const closed: ClientClosure = new ClientClosure(1, 3);
+   * export const closed: ClientClosure = new ClientClosure(1, 3, "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934", true);
    * ```
    */
-  public constructor(connection: number, window: number | null);
+  public constructor(connection: number, window: number | null, windowKey?: string | null, isForgotten?: boolean);
 }
 
 /**
@@ -9221,6 +9236,13 @@ export declare class RequestContext {
   public readonly page: number | null;
 
   /**
+   * The key of the window the request came from, which stays the same across restarts: `main` for the app's first
+   * window and `window-` with a UUID for the others; `null` when no window sent it. A part keys by it what a window
+   * keeps after a restart, such as the folder it works in, and by `window` what lasts only while the window is open.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates the context.
    *
    * @param client The calling client's name; it must contain a non-whitespace character.
@@ -9229,6 +9251,7 @@ export declare class RequestContext {
    * @param connection The calling connection's number.
    * @param window The window the request came from; `null` by default.
    * @param page The page of that window that sent it; `null` by default.
+   * @param windowKey The key of that window, which stays the same across restarts; `null` by default.
    * @throws {ArgumentException} When the client name is empty or whitespace only.
    * @example
    * ```ts
@@ -9240,7 +9263,8 @@ export declare class RequestContext {
    * }
    * ```
    */
-  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window?: number | null, page?: number | null);
+  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window?: number | null, page?: number | null,
+    windowKey?: string | null);
 }
 
 /**
@@ -10910,10 +10934,12 @@ export declare class RuntimeClient {
    * window sends it.
    * @param page The serial the main process gave the window's current page; the runtime ends a page's file grants by it.
    * Give it only with a window.
+   * @param windowKey The key of the window, which stays the same across restarts, not blank and at most 64 characters.
+   * Give it only with a window.
    * @returns A promise of the response, successful or failed. A request too large for one frame is not sent; it fails with
    * `FrameTooLarge`, as an answer too large for one frame does.
    * @throws {ArgumentOutOfRangeException} Synchronously when the time limit, the window or the page is not a positive integer,
-   * or a page is given without a window.
+   * the window key is blank or longer than 64 characters, or a page or a window key is given without a window.
    * @throws {TypeError} Synchronously when the payload cannot be written as JSON, such as one that contains itself.
    * @throws {ConnectionException} Rejected with a `Disconnected` failure when the connection is closed or closes, and with none when the runtime does not answer within the limit and its grace.
    * @example
@@ -10926,7 +10952,8 @@ export declare class RuntimeClient {
    * }
    * ```
    */
-  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response>;
+  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, signal?: AbortSignal, window?: number, page?: number,
+    windowKey?: string): Promise<Response>;
 
   /**
    * Asks the runtime to stop; the only request another build may send, and one a refused connection may send.
@@ -11454,6 +11481,8 @@ export declare class RuntimeServer implements IEventSink {
    *
    * @param context The request that told it, from the connection the window belongs to.
    * @param window The window's id.
+   * @param windowKey The window's key, which `ClientClosure.windowKey` reports; `null` by default.
+   * @param isForgotten Whether the app forgot the window, which `ClientClosure.isForgotten` reports; `false` by default.
    * @example
    * ```ts
    * import type { RequestContext, RuntimeServer } from "@noldova/desktop.runtime";
@@ -11463,7 +11492,7 @@ export declare class RuntimeServer implements IEventSink {
    * }
    * ```
    */
-  public closeWindow(context: RequestContext, window: number): void;
+  public closeWindow(context: RequestContext, window: number, windowKey?: string | null, isForgotten?: boolean): void;
 
   /**
    * Stops accepting connections, ends the open ones and removes the socket file.

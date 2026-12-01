@@ -67,6 +67,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.isManyWindows;
   }
 
+  public get windowKey(): string {
+    return this.bridge.windowKey;
+  }
+
   public notifyReady(appearance: WindowAppearance): void {
     this.bridge.notifyReady(appearance.toJson());
   }
@@ -553,6 +557,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.platform))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.processor))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isManyWindows))) &&
+      Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.windowKey))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCloseRequest))) &&

@@ -23,7 +23,7 @@ export class RunCommandMethodTests {
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
 
       const ran = await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.tick"), { by: 2 }).toJson());
-      connection.sendMessages(new Request("main:6", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.tick"), null).toJson(), undefined, 7));
+      connection.sendMessages(new Request("main:6", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.tick"), null).toJson(), undefined, 7, 2, "main"));
       const fromWindow = await connection.readResponseAsync();
       const missing = await RuntimeHostFixture.callAsync(connection, "main:2", ShellMethods.runCommand, new CommandRun(QualifiedName.parse("clock.reset"), null).toJson());
       const invalid = await RuntimeHostFixture.callAsync(connection, "main:3", ShellMethods.runCommand, { name: "clock.tick" });
@@ -34,8 +34,8 @@ export class RunCommandMethodTests {
       host.requestStop("test");
       await host.waitForStopAsync();
 
-      Assert.areEqual("{\"client\":\"main\",\"window\":null,\"arguments\":{\"by\":2}}", JSON.stringify(ran.payload));
-      Assert.areEqual("{\"client\":\"main\",\"window\":7,\"arguments\":null}", JSON.stringify(fromWindow.payload));
+      Assert.areEqual("{\"client\":\"main\",\"window\":null,\"windowKey\":null,\"arguments\":{\"by\":2}}", JSON.stringify(ran.payload));
+      Assert.areEqual("{\"client\":\"main\",\"window\":7,\"windowKey\":\"main\",\"arguments\":null}", JSON.stringify(fromWindow.payload));
       Assert.areEqual(FailureCode.NotFound, missing.failure?.code);
       Assert.areEqual("The command clock.reset is not registered; its module may not be active.", missing.failure?.message);
       Assert.areEqual(FailureCode.InvalidParams, invalid.failure?.code);
