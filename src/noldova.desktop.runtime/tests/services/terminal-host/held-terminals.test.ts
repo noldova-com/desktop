@@ -216,12 +216,13 @@ export class HeldTerminalsTests {
     const attachment = HeldTerminalAttachment.fromJson(await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, pausedName.toJson(), 2));
     copies.handle.emit("four\n");
 
-    Assert.areEqual(`1 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "one\n" })}`, sent[0]);
-    Assert.areEqual(`1 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "two\n" })}`, sent[1]);
-    Assert.areEqual(`2 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "four\n" })}`, sent[2]);
+    Assert.areEqual(`1 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "one\n", sequence: 1 })}`, sent[0]);
+    Assert.areEqual(`1 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "two\n", sequence: 2 })}`, sent[1]);
+    Assert.areEqual(`2 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "four\n", sequence: 4 })}`, sent[2]);
     Assert.areEqual(3, sent.length);
     Assert.areEqual("one\ntwo\nthree\n", attachment.replay.text);
     Assert.isFalse(attachment.replay.isTruncated);
+    Assert.areEqual(3, attachment.sequence);
     Assert.areEqual(42, attachment.record.processId);
     Assert.areEqual("pause,resume", copies.handle.calls.join(","));
   }
@@ -263,7 +264,7 @@ export class HeldTerminalsTests {
     await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.resume, name.toJson(), 1);
     await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.kill, new HeldTerminalSignal(name, "SIGTERM").toJson(), 1);
     await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.kill, new HeldTerminalSignal(name, null).toJson(), 1);
-    const listed = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.list, name.toJson(), 1);
+    const listed = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.list, { module: "notes" }, 1);
 
     Assert.areEqual(["write \"ls\\r\"", "resize 120x40", "pause", "resume", "kill SIGTERM", "kill default"].join(","), copies.handle.calls.join(","));
     Assert.areEqual(120, HeldTerminalRecord.fromJson(Array.isArray(listed) ? listed[0] : null).columns);

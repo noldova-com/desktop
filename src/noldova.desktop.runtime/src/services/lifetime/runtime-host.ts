@@ -25,9 +25,11 @@ import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -77,6 +79,8 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { ChildProcessStarter } from "../process/child-process-starter.js";
+import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
 import { ProgramsMethod } from "../process/programs-method.js";
 import { RecentCommandsMethod } from "../recent-commands/recent-commands-method.js";
@@ -101,6 +105,7 @@ import { ShellSettings } from "../settings/shell-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
+import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
@@ -419,7 +424,11 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
-    const processes = ProcessSupervisor.create(database, this.platform, this.environment, this.log.diagnostics);
+    const diagnostics = this.log.diagnostics;
+    const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
+      new ClientSettings(), t => diagnostics.write(t));
+    const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
+      ProcessClock.create(this.platform), terminalHost);
     this.processes = processes;
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));

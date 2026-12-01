@@ -9,8 +9,8 @@
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
-import { type Event, Failure, FailureCode, type QualifiedName } from "@noldova/desktop.protocol";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type Event, Failure, FailureCode, type QualifiedName, WireContract } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import type { ILibraryCopies } from "../../interfaces/i-library-copies.js";
@@ -30,6 +30,8 @@ import type { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminal } from "./held-terminal.js";
 
 export class HeldTerminals {
+  private static readonly MODULE_FIELDS: readonly string[] = [Resources.moduleField];
+
   private readonly copies: ILibraryCopies;
   private readonly platform: string;
   private readonly send: (event: Event, connection: number) => boolean;
@@ -53,7 +55,7 @@ export class HeldTerminals {
       methods.register(name, { handleAsync: async t => await act(t) });
     };
     handle(HeldTerminalMethods.start, async t => await this.startAsync(HeldTerminalStart.fromJson(t.payload), t.connection));
-    handle(HeldTerminalMethods.list, t => this.list(HeldTerminalName.fromJson(t.payload).moduleId).map(u => u.toJson()));
+    handle(HeldTerminalMethods.list, t => this.list(HeldTerminals.readModule(t.payload)).map(u => u.toJson()));
     handle(HeldTerminalMethods.attach, t => this.attach(HeldTerminalName.fromJson(t.payload), t.connection).toJson());
     handle(HeldTerminalMethods.detach, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.detach(t.connection)));
     handle(HeldTerminalMethods.write, t => this.write(HeldTerminalText.fromJson(t.payload)));
@@ -148,6 +150,12 @@ export class HeldTerminals {
     if (Object.isUndefined(terminal))
       throw new MethodFailureException(new Failure(FailureCode.NotFound, Resources.formatHeldTerminalNotFound(name.key)));
     return terminal;
+  }
+
+  private static readModule(payload: JsonValue): string {
+    const reader = JsonReader.fromValue(payload);
+    WireContract.requireKnownFields(reader, HeldTerminals.MODULE_FIELDS);
+    return WireContract.create(reader, () => reader.readNonBlankString(Resources.moduleField));
   }
 
   private static formatReservation(name: HeldTerminalName): string {

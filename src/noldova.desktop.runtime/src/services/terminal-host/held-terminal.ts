@@ -17,7 +17,7 @@ import { HeldTerminalExit } from "../../models/held-terminal-exit.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalRecord } from "../../models/held-terminal-record.js";
-import { HeldTerminalText } from "../../models/held-terminal-text.js";
+import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
 import { Resources } from "../../resources.js";
 import { OutputRing } from "./output-ring.js";
 
@@ -32,6 +32,7 @@ export class HeldTerminal {
   private columns: number;
   private rows: number;
   private exit: HeldTerminalEnd | null = null;
+  private sequence: number = 0;
 
   public readonly name: HeldTerminalName;
   public readonly program: string;
@@ -72,7 +73,7 @@ export class HeldTerminal {
 
   public attach(connection: number): HeldTerminalAttachment {
     this.attached = connection;
-    return new HeldTerminalAttachment(this.toRecord(), this.ring.read());
+    return new HeldTerminalAttachment(this.toRecord(), this.ring.read(), this.sequence);
   }
 
   public detach(connection: number): void {
@@ -116,8 +117,9 @@ export class HeldTerminal {
 
   private receive(data: string): void {
     this.ring.append(data);
+    this.sequence++;
     if (!Object.isNull(this.attached)
-      && this.send(new Event(HeldTerminalMethods.output, new HeldTerminalText(this.name, data).toJson()), this.attached))
+      && this.send(new Event(HeldTerminalMethods.output, new HeldTerminalOutput(this.name, data, this.sequence).toJson()), this.attached))
       return;
     this.attached = null;
     this.resume();

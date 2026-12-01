@@ -13,6 +13,7 @@ import { ConnectionException } from "../../exceptions/connection.exception.js";
 import { TerminalHostUnreachedException } from "../../exceptions/terminal-host-unreached.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
+import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
 import type { ClientSettings } from "../../models/client-settings.js";
 import { Endpoint } from "../../models/endpoint.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
@@ -24,7 +25,7 @@ import { DiscoveryReader } from "../discovery/discovery.reader.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import { TerminalHostEntry } from "./terminal-host-entry.js";
 
-export class TerminalHostConnector {
+export class TerminalHostConnector implements ITerminalHostConnector {
   private readonly dataDirectory: DataDirectory;
   private readonly platform: string;
   private readonly environment: NodeJS.ProcessEnv;

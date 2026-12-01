@@ -43,6 +43,9 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly readEnvironmentAsync: IRuntimePartContext["readEnvironmentAsync"] = (...args) => this.respondAsync("readEnvironmentAsync", args, this.answers.readEnvironmentAsync);
   public readonly startProcessAsync: IRuntimePartContext["startProcessAsync"] = (...args) => this.respondAsync("startProcessAsync", args, this.answers.startProcessAsync);
   public readonly startPseudoTerminalAsync: IRuntimePartContext["startPseudoTerminalAsync"] = (...args) => this.respondAsync("startPseudoTerminalAsync", args, this.answers.startPseudoTerminalAsync);
+  public readonly listLastingPseudoTerminalsAsync: IRuntimePartContext["listLastingPseudoTerminalsAsync"] = (...args) => this.respondAsync("listLastingPseudoTerminalsAsync", args, this.answers.listLastingPseudoTerminalsAsync);
+  public readonly attachPseudoTerminalAsync: IRuntimePartContext["attachPseudoTerminalAsync"] = (...args) => this.respondAsync("attachPseudoTerminalAsync", args, this.answers.attachPseudoTerminalAsync);
+  public readonly forgetPseudoTerminalAsync: IRuntimePartContext["forgetPseudoTerminalAsync"] = (...args) => this.respondAsync("forgetPseudoTerminalAsync", args, this.answers.forgetPseudoTerminalAsync);
   public readonly registerMethod: IRuntimePartContext["registerMethod"] = (...args) => this.tell("registerMethod", args, this.answers.registerMethod);
   public readonly declareEvent: IRuntimePartContext["declareEvent"] = (...args) => this.ask("declareEvent", args, this.answers.declareEvent);
   public readonly registerCommand: IRuntimePartContext["registerCommand"] = (...args) => this.tell("registerCommand", args, this.answers.registerCommand);

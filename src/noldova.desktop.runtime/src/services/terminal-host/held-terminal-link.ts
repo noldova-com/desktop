@@ -1,0 +1,163 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { Writable } from "node:stream";
+import { inspect } from "node:util";
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { type Event, type Failure, FailureCode, type QualifiedName } from "@noldova/desktop.protocol";
+
+import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
+import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
+import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
+import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
+import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
+import { HeldTerminalAttachment } from "../../models/held-terminal-attachment.js";
+import { HeldTerminalExit } from "../../models/held-terminal-exit.js";
+import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
+import { HeldTerminalName } from "../../models/held-terminal-name.js";
+import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
+import { HeldTerminalRecord } from "../../models/held-terminal-record.js";
+import type { HeldTerminalStart } from "../../models/held-terminal-start.js";
+import { Resources } from "../../resources.js";
+import type { RuntimeClient } from "../client/runtime-client.js";
+import { RemoteTerminalHandle } from "./remote-terminal-handle.js";
+
+export class HeldTerminalLink implements IRuntimeClientListener {
+  private readonly connector: ITerminalHostConnector;
+  private readonly diagnostics: Writable;
+  private readonly handles: Map<string, RemoteTerminalHandle> = new Map();
+  private client: Promise<RuntimeClient> | null = null;
+
+  public constructor(connector: ITerminalHostConnector, diagnostics: Writable) {
+    this.connector = connector;
+    this.diagnostics = diagnostics;
+  }
+
+  public async startAsync(start: HeldTerminalStart): Promise<RemoteTerminalHandle> {
+    const name = start.name;
+    if (this.handles.has(HeldTerminalLink.formatKey(name)))
+      throw new PseudoTerminalKeyTakenException(name.key);
+    const handle = new RemoteTerminalHandle(name, (t, u) => this.post(t, u));
+    this.handles.set(HeldTerminalLink.formatKey(name), handle);
+    try {
+      const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name);
+      handle.open(typeof processId === "number" ? processId : 0, 0);
+      return handle;
+    }
+    catch (error) {
+      this.release(handle);
+      throw error;
+    }
+  }
+
+  public async listAsync(moduleId: string): Promise<HeldTerminalRecord[]> {
+    const records = await this.callAsync(HeldTerminalMethods.list, { [Resources.moduleField]: moduleId }, null);
+    return Array.isArray(records) ? records.map(t => HeldTerminalRecord.fromJson(t)) : [];
+  }
+
+  public async attachAsync(name: HeldTerminalName): Promise<{ handle: RemoteTerminalHandle; attachment: HeldTerminalAttachment }> {
+    const key = HeldTerminalLink.formatKey(name);
+    const previous = this.handles.get(key);
+    const handle = new RemoteTerminalHandle(name, (t, u) => this.post(t, u));
+    this.handles.set(key, handle);
+    let attachment: HeldTerminalAttachment;
+    try {
+      attachment = HeldTerminalAttachment.fromJson(await this.callAsync(HeldTerminalMethods.attach, name.toJson(), name));
+    }
+    catch (error) {
+      if (Object.isUndefined(previous))
+        this.handles.delete(key);
+      else
+        this.handles.set(key, previous);
+      throw error;
+    }
+    previous?.detach();
+    handle.open(attachment.record.processId, attachment.sequence);
+    if (!Object.isNull(attachment.record.exit))
+      handle.end(attachment.record.exit);
+    return { handle, attachment };
+  }
+
+  public async forgetAsync(name: HeldTerminalName): Promise<void> {
+    await this.callAsync(HeldTerminalMethods.forget, name.toJson(), name);
+  }
+
+  public async closeAsync(): Promise<void> {
+    const client = this.client;
+    this.client = null;
+    for (const handle of this.handles.values())
+      handle.detach();
+    this.handles.clear();
+    if (!Object.isNull(client))
+      (await client.catch(() => null))?.close();
+  }
+
+  public onEvent(event: Event): void {
+    if (event.name.text === HeldTerminalMethods.output.text) {
+      const output = HeldTerminalOutput.fromJson(event.payload);
+      this.handles.get(HeldTerminalLink.formatKey(output.name))?.receive(output);
+    }
+    else if (event.name.text === HeldTerminalMethods.exited.text) {
+      const exit = HeldTerminalExit.fromJson(event.payload);
+      const handle = this.handles.get(HeldTerminalLink.formatKey(exit.name));
+      handle?.end(exit.exit);
+      if (!Object.isUndefined(handle))
+        this.release(handle);
+    }
+  }
+
+  public onDisconnected(failure: Failure | null): void {
+    this.client = null;
+    if (!Object.isNull(failure))
+      this.diagnostics.write(Resources.formatTerminalHostLost(failure.message));
+    for (const handle of [...this.handles.values()])
+      handle.end({ exitCode: undefined });
+    this.handles.clear();
+  }
+
+  private release(handle: RemoteTerminalHandle): void {
+    const key = HeldTerminalLink.formatKey(handle.name);
+    if (this.handles.get(key) === handle)
+      this.handles.delete(key);
+  }
+
+  private post(method: QualifiedName, payload: JsonValue): void {
+    void this.callAsync(method, payload, null).catch((error: unknown) => {
+      this.diagnostics.write(Resources.formatTerminalHostCallFailed(method.text, inspect(error)));
+    });
+  }
+
+  private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null): Promise<JsonValue> {
+    this.client ??= this.connector.connectAsync(this);
+    const connecting = this.client;
+    let client: RuntimeClient;
+    try {
+      client = await connecting;
+    }
+    catch (error) {
+      if (this.client === connecting)
+        this.client = null;
+      throw error;
+    }
+    const response = await client.callAsync(method, payload);
+    const failure = response.failure;
+    if (Object.isUndefined(failure))
+      return response.payload ?? null;
+    if (!Object.isNull(name) && failure.code === FailureCode.Conflict)
+      throw new PseudoTerminalKeyTakenException(name.key);
+    if (!Object.isNull(name) && failure.code === FailureCode.NotFound)
+      throw new PseudoTerminalNotFoundException(name.key);
+    throw new MethodFailureException(failure);
+  }
+
+  private static formatKey(name: HeldTerminalName): string {
+    return `${name.moduleId}${Resources.hashFieldSeparator}${name.key}`;
+  }
+}

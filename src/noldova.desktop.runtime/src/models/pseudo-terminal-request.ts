@@ -14,6 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { IPseudoTerminalLibrary } from "../interfaces/i-pseudo-terminal-library.js";
 import type { IPseudoTerminalStartOptions } from "../interfaces/i-pseudo-terminal-start-options.js";
 import { Resources } from "../resources.js";
+import type { LastingPseudoTerminalOptions } from "./lasting-pseudo-terminal-options.js";
 import { TerminalSize } from "./terminal-size.js";
 
 export class PseudoTerminalRequest {
@@ -27,6 +28,7 @@ export class PseudoTerminalRequest {
   public readonly environment: Readonly<Record<string, string>>;
   public readonly inheritsCursor: boolean;
   public readonly signal: AbortSignal | undefined;
+  public readonly lasting: LastingPseudoTerminalOptions | null;
 
   public constructor(
     library: IPseudoTerminalLibrary,
@@ -54,5 +56,6 @@ export class PseudoTerminalRequest {
     this.environment = { ...environment };
     this.inheritsCursor = options.inheritCursor ?? false;
     this.signal = options.signal;
+    this.lasting = options.lasting ?? null;
   }
 }

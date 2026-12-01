@@ -3820,6 +3820,58 @@ export declare class PseudoTerminalsUndeclaredException extends ProcessStartExce
 }
 
 /**
+ * The exception thrown when a module starts a lasting pseudo-terminal with a
+ * key one of its lasting pseudo-terminals already has.
+ */
+export declare class PseudoTerminalKeyTakenException extends ProcessStartException {
+  /**
+   * The key that is taken.
+   */
+  public readonly key: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param key The key that is taken.
+   * @example
+   * ```ts
+   * import { PseudoTerminalKeyTakenException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PseudoTerminalKeyTakenException("shell-1");
+   * }
+   * ```
+   */
+  public constructor(key: string);
+}
+
+/**
+ * The exception thrown when a module attaches to or forgets a lasting
+ * pseudo-terminal that it does not hold under the key.
+ */
+export declare class PseudoTerminalNotFoundException extends RuntimeException {
+  /**
+   * The key no lasting pseudo-terminal of the module has.
+   */
+  public readonly key: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param key The key no lasting pseudo-terminal of the module has.
+   * @example
+   * ```ts
+   * import { PseudoTerminalNotFoundException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PseudoTerminalNotFoundException("shell-1");
+   * }
+   * ```
+   */
+  public constructor(key: string);
+}
+
+/**
  * The exception thrown when a batch file is to start through `cmd.exe` but `SystemRoot` is not set, so
  * `cmd.exe` cannot be found.
  */
@@ -6499,10 +6551,45 @@ export interface IPseudoTerminalStartOptions {
   readonly inheritCursor?: boolean;
 
   /**
+   * Makes the pseudo-terminal lasting: the terminal host, a process of its
+   * own, holds it under the key, so it outlives the runtime, and the module
+   * attaches to it again with
+   * {@link IRuntimePartContext.attachPseudoTerminalAsync}. A lasting
+   * pseudo-terminal ignores `signal`; {@link PseudoTerminal.stopAsync} ends
+   * it.
+   */
+  readonly lasting?: LastingPseudoTerminalOptions;
+
+  /**
    * Stops the program when it aborts; while the start waits for the
    * program's process id, it rejects the start with the signal's reason.
    */
   readonly signal?: AbortSignal;
+}
+
+/**
+ * Reaches the terminal host, the process that holds lasting
+ * pseudo-terminals, starting it when none runs.
+ */
+export interface ITerminalHostConnector {
+  /**
+   * Connects to the running terminal host, or starts one and connects to it.
+   *
+   * @param listener Receives the terminal host's events and the end of the
+   * connection.
+   * @returns A promise of the connection.
+   * @throws {ConnectionException} Rejected when the terminal host can't be
+   * reached.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener, ITerminalHostConnector, RuntimeClient } from "@noldova/desktop.runtime";
+   *
+   * export function connectAsync(connector: ITerminalHostConnector, listener: IRuntimeClientListener): Promise<RuntimeClient> {
+   *   return connector.connectAsync(listener);
+   * }
+   * ```
+   */
+  connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient>;
 }
 
 /**
@@ -8130,6 +8217,74 @@ export interface IRuntimePartContext {
    * ```
    */
   startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
+
+  /**
+   * Lists the module's lasting pseudo-terminals the terminal host holds,
+   * those whose program has exited and that the module has not forgotten
+   * included.
+   *
+   * @returns A promise of the records, empty while the terminal host isn't
+   * running.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminalRecord[]> {
+   *   return context.listLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Attaches to the module's lasting pseudo-terminal with the key, such as
+   * after the runtime restarted. The attachment's replay holds the output the
+   * terminal host kept, and the terminal's output continues right after it,
+   * with nothing lost or repeated. An earlier attachment to the same key
+   * detaches. While nothing is attached, the terminal host keeps the program
+   * running and, on Windows, answers its cursor-position and device-attribute
+   * queries.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(context: IRuntimePartContext): Promise<AttachedPseudoTerminal> {
+   *   return context.attachPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * Forgets the module's lasting pseudo-terminal with the key: the terminal
+   * host ends its program, when it still runs, and drops its output.
+   * {@link PseudoTerminal.stopAsync} on a lasting pseudo-terminal forgets it.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the terminal host has let it go.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(context: IRuntimePartContext): Promise<void> {
+   *   return context.forgetPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  forgetPseudoTerminalAsync(key: string): Promise<void>;
 
   /**
    * Registers a handler for one of the methods the module's declaration
@@ -10447,6 +10602,12 @@ export declare class PseudoTerminalRequest {
   public readonly library: IPseudoTerminalLibrary;
 
   /**
+   * The key and library of a lasting pseudo-terminal, or `null` for one that
+   * ends with the runtime.
+   */
+  public readonly lasting: LastingPseudoTerminalOptions | null;
+
+  /**
    * The program: a name searched for on the environment's PATH, or an
    * absolute path. On Windows it must be a console program, because a
    * windowed one, such as Electron run as Node, never attaches to the
@@ -10545,6 +10706,22 @@ export declare class PseudoTerminalExit {
    * no code.
    */
   public readonly code: number | null;
+
+  /**
+   * Reads the exit a pseudo-terminal library reports: a signal number the
+   * platform names becomes that signal, and otherwise an integer exit code
+   * becomes the code.
+   *
+   * @param exit The exit the library reported.
+   * @returns The exit.
+   * @example
+   * ```ts
+   * import { PseudoTerminalExit } from "@noldova/desktop.runtime";
+   *
+   * export const exit = PseudoTerminalExit.from({ exitCode: 0 });
+   * ```
+   */
+  public static from(exit: IPseudoTerminalExit): PseudoTerminalExit;
 
   /**
    * The signal that ended the program, or `null`.
@@ -10650,6 +10827,138 @@ export declare class ForegroundProcess {
 }
 
 /**
+ * The key and library of a lasting pseudo-terminal.
+ */
+export declare class LastingPseudoTerminalOptions {
+  /**
+   * The key the module names the pseudo-terminal by, unique among its
+   * lasting pseudo-terminals.
+   */
+  public readonly key: string;
+
+  /**
+   * The file URL of the pseudo-terminal library's entry, such as
+   * `import.meta.resolve("node-pty")`, which the terminal host copies and
+   * imports.
+   */
+  public readonly libraryUrl: string;
+
+  /**
+   * Creates the options.
+   *
+   * @param key The key, 1 to 256 characters long.
+   * @param libraryUrl The file URL of the library's entry.
+   * @throws {ArgumentException} When the key is empty or longer than 256
+   * characters, or the URL is empty or whitespace.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalOptions } from "@noldova/desktop.runtime";
+   *
+   * export const lasting = new LastingPseudoTerminalOptions("shell-1", import.meta.resolve("node-pty"));
+   * ```
+   */
+  public constructor(key: string, libraryUrl: string);
+}
+
+/**
+ * A lasting pseudo-terminal the terminal host holds for a module.
+ */
+export declare class LastingPseudoTerminalRecord {
+  /**
+   * The key the module named it by.
+   */
+  public readonly key: string;
+
+  /**
+   * The program's path.
+   */
+  public readonly program: string;
+
+  /**
+   * The program's process id.
+   */
+  public readonly processId: number;
+
+  /**
+   * When the program started.
+   */
+  public readonly started: Date;
+
+  /**
+   * The terminal's width, in columns.
+   */
+  public readonly columns: number;
+
+  /**
+   * The terminal's height, in rows.
+   */
+  public readonly rows: number;
+
+  /**
+   * How the program ended, or `null` while it runs.
+   */
+  public readonly exit: PseudoTerminalExit | null;
+
+  /**
+   * Creates the record.
+   *
+   * @param key The key.
+   * @param program The program's path.
+   * @param processId The program's process id.
+   * @param started When the program started.
+   * @param columns The width, in columns.
+   * @param rows The height, in rows.
+   * @param exit How the program ended, or `null`.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
+   *
+   * export const record = new LastingPseudoTerminalRecord("shell-1", "/bin/bash", 4120, new Date(), 80, 24, null);
+   * ```
+   */
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null);
+}
+
+/**
+ * A lasting pseudo-terminal the module attached to again, with the output the
+ * terminal host kept for it.
+ */
+export declare class AttachedPseudoTerminal {
+  /**
+   * The pseudo-terminal, whose output continues after the replay.
+   */
+  public readonly terminal: PseudoTerminal;
+
+  /**
+   * The latest output the terminal host kept, up to 2 MiB, to write before
+   * the terminal's further output.
+   */
+  public readonly replay: string;
+
+  /**
+   * Whether earlier output was dropped from the replay.
+   */
+  public readonly isTruncated: boolean;
+
+  /**
+   * Creates the attachment.
+   *
+   * @param terminal The pseudo-terminal.
+   * @param replay The kept output.
+   * @param isTruncated Whether earlier output was dropped.
+   * @example
+   * ```ts
+   * import { AttachedPseudoTerminal, type PseudoTerminal } from "@noldova/desktop.runtime";
+   *
+   * export function attach(terminal: PseudoTerminal): AttachedPseudoTerminal {
+   *   return new AttachedPseudoTerminal(terminal, "", false);
+   * }
+   * ```
+   */
+  public constructor(terminal: PseudoTerminal, replay: string, isTruncated: boolean);
+}
+
+/**
  * A program the runtime started for a module in a pseudo-terminal.
  */
 export declare class PseudoTerminal {
@@ -10657,6 +10966,20 @@ export declare class PseudoTerminal {
    * The program's path.
    */
   public readonly program: string;
+
+  /**
+   * The key of a lasting pseudo-terminal, or `null` for one that ends with
+   * the runtime.
+   */
+  public readonly lastingKey: string | null;
+
+  /**
+   * Resolves when the runtime lets go of a lasting pseudo-terminal while its
+   * program goes on: when the runtime stops, when another attach takes it
+   * over, or when the terminal host is lost; it never resolves for one that
+   * isn't lasting.
+   */
+  public readonly detached: Promise<void>;
 
   /**
    * When the program started.
@@ -10687,6 +11010,10 @@ export declare class PseudoTerminal {
    * terminal program's own program and command line, or null when there's no
    * group; by
    * default it answers null.
+   * @param lastingKey The key of a lasting pseudo-terminal, or `null`, the
+   * default.
+   * @param detached Resolves when the runtime lets go of a lasting
+   * pseudo-terminal; by default it never resolves.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -10701,7 +11028,9 @@ export declare class PseudoTerminal {
    */
   public constructor(handle: IPseudoTerminalHandle, program: string, started: Date, stop: (terminal: PseudoTerminal) => Promise<boolean>,
     readForegroundGroupAsync?: (processId: number, started: Date) => Promise<number | null>,
-    readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>);
+    readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
+    lastingKey?: string | null,
+    detached?: Promise<void>);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -10859,7 +11188,9 @@ export declare class PseudoTerminal {
    * shell can lose a hangup before its prompt; whatever still runs after the
    * grace period, 3 seconds in the runtime, is killed. Elsewhere it then
    * hangs up the process groups of the program's jobs that still run.
-   * Calling it again returns the same promise.
+   * Calling it again returns the same promise. A lasting pseudo-terminal is
+   * forgotten instead: the terminal host ends its program, and the promise
+   * resolves once the program has exited or the runtime has let go of it.
    *
    * @returns A promise of whether everything ended within the grace period.
    * @example
@@ -12087,6 +12418,63 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
+
+  /**
+   * See {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
+   *
+   * @returns A promise of the module's lasting pseudo-terminals.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalRecord, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(context: ModuleContext): Promise<LastingPseudoTerminalRecord[]> {
+   *   return context.listLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(context: ModuleContext): Promise<AttachedPseudoTerminal> {
+   *   return context.attachPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * See {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the terminal host has let it go.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(context: ModuleContext): Promise<void> {
+   *   return context.forgetPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  public forgetPseudoTerminalAsync(key: string): Promise<void>;
 
   /**
    * See {@link IRuntimePartContext.registerMethod}.
@@ -13948,6 +14336,9 @@ export declare class ProcessSupervisor {
    * @param clock The clock that times programs' starts and names the boot;
    * {@link ProcessClock.create} for the platform this process runs on by
    * default.
+   * @param terminalHost Reaches the terminal host that holds lasting
+   * pseudo-terminals, or `null`, the default, when the supervisor starts
+   * none.
    * @example
    * ```ts
    * import { type IWindowsProcessApi, PosixProcessApi, ProcessSettings, ProcessSupervisor, type ShellDatabase } from "@noldova/desktop.runtime";
@@ -13965,7 +14356,8 @@ export declare class ProcessSupervisor {
     diagnostics: Writable,
     windows: IWindowsProcessApi,
     settings?: ProcessSettings,
-    clock?: ProcessClock);
+    clock?: ProcessClock,
+    terminalHost?: ITerminalHostConnector | null);
 
   /**
    * Creates the supervisor the runtime runs with, which reads the process
@@ -13984,6 +14376,9 @@ export declare class ProcessSupervisor {
    * @param clock The clock that times programs' starts and names the boot;
    * {@link ProcessClock.create} for the platform this process runs on by
    * default.
+   * @param terminalHost Reaches the terminal host that holds lasting
+   * pseudo-terminals, or `null`, the default, when the supervisor starts
+   * none.
    * @returns The supervisor.
    * @example
    * ```ts
@@ -14000,7 +14395,8 @@ export declare class ProcessSupervisor {
     environment: NodeJS.ProcessEnv,
     diagnostics: Writable,
     settings?: ProcessSettings,
-    clock?: ProcessClock): ProcessSupervisor;
+    clock?: ProcessClock,
+    terminalHost?: ITerminalHostConnector | null): ProcessSupervisor;
 
   /**
    * The programs running, in the order they started, then the programs that
@@ -14122,6 +14518,63 @@ export declare class ProcessSupervisor {
    * ```
    */
   public startPseudoTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal>;
+
+  /**
+   * Lists a module's lasting pseudo-terminals; see
+   * {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
+   *
+   * @param moduleId The module.
+   * @returns A promise of the records, empty without a terminal host.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminalRecord[]> {
+   *   return processes.listLastingPseudoTerminalsAsync("terminal");
+   * }
+   * ```
+   */
+  public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Attaches to a module's lasting pseudo-terminal; see
+   * {@link IRuntimePartContext.attachPseudoTerminalAsync}.
+   *
+   * @param moduleId The module.
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(processes: ProcessSupervisor): Promise<AttachedPseudoTerminal> {
+   *   return processes.attachPseudoTerminalAsync("terminal", "shell-1");
+   * }
+   * ```
+   */
+  public attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * Forgets a module's lasting pseudo-terminal; see
+   * {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
+   *
+   * @param moduleId The module.
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the terminal host has let it go.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.forgetPseudoTerminalAsync("terminal", "shell-1");
+   * }
+   * ```
+   */
+  public forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void>;
 
   /**
    * Refuses the module's further starts, then ends every program it runs and

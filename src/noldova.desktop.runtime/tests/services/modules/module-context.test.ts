@@ -38,6 +38,7 @@ import {
   PermissionCenter,
   PermissionDecision,
   PermissionsModuleOnlyException,
+  PseudoTerminalNotFoundException,
   PseudoTerminalRequest,
   PseudoTerminalsUndeclaredException,
   RememberedPermissionStore,
@@ -182,6 +183,20 @@ export class ModuleContextTests {
     Assert.areEqual(0, started);
     Assert.areEqual("notes", owners);
     Assert.areEqual(process.execPath, terminal.program);
+  }
+
+  @TestMethod
+  public async asksTheSupervisorForTheModulesLastingPseudoTerminals(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+
+    const listed = await context.listLastingPseudoTerminalsAsync();
+    const unattached = await Assert.throwsAsync(() => context.attachPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
+    const unforgotten = await Assert.throwsAsync(() => context.forgetPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual("shell-1", unattached.key);
+    Assert.areEqual("shell-1", unforgotten.key);
   }
 
   @TestMethod
@@ -722,13 +737,16 @@ export class ModuleContextTests {
     const program = await Assert.throwsAsync(() => late.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"])), ModuleDeactivatedException);
     const terminal = await Assert.throwsAsync(
       () => lateTerminals.startPseudoTerminalAsync(new PseudoTerminalRequest(library, process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, 80, 24, {})), ModuleDeactivatedException);
+    const listing = await Assert.throwsAsync(() => lateTerminals.listLastingPseudoTerminalsAsync(), ModuleDeactivatedException);
+    const attaching = await Assert.throwsAsync(() => lateTerminals.attachPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
+    const forgetting = await Assert.throwsAsync(() => lateTerminals.forgetPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
 
     Assert.areEqual(0, notifications.list.notifications.length);
     Assert.areEqual(String.empty, handle.id);
     Assert.isFalse(updated);
     Assert.areEqual(String.empty, reported);
     Assert.isTrue(ended);
-    Assert.areEqual("notes,notes", [program.moduleId, terminal.moduleId].join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes", [program.moduleId, terminal.moduleId, listing.moduleId, attaching.moduleId, forgetting.moduleId].join(","));
     Assert.areEqual(0, settings.processes.programs.length);
     Assert.areEqual(0, library.started.length);
   }

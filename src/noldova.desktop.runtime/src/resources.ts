@@ -24,6 +24,8 @@ export class Resources {
   public static readonly folderSeparator: string = "/";
   public static readonly rootParameterName: string = "root";
   public static readonly capacityParameterName: string = "capacity";
+  public static readonly keyParameterName: string = "key";
+  public static readonly libraryUrlParameterName: string = "libraryUrl";
   public static readonly idParameterName: string = "id";
   public static readonly versionParameterName: string = "version";
   public static readonly statementsParameterName: string = "statements";
@@ -63,6 +65,7 @@ export class Resources {
   public static readonly replayField: string = "replay";
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly terminalField: string = "terminal";
+  public static readonly sequenceField: string = "sequence";
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
@@ -1209,6 +1212,8 @@ export class Resources {
   public static readonly hangupAgainDivisor: number = 3;
   public static readonly terminalName: string = "xterm-256color";
   public static readonly terminalRingBytes: number = 2 * 1024 * 1024;
+  public static readonly lastingKeyMaximumLength: number = 256;
+  public static readonly lastingKeyInvalid: string = "A lasting pseudo-terminal's key must be 1 to 256 characters long.";
   public static readonly escapeCharacter: string = "\u001b";
   public static readonly libraryFolderName: string = "libraries";
   public static readonly packageManifestName: string = "package.json";
@@ -1460,6 +1465,22 @@ export class Resources {
 
   public static formatModuleOrigin(moduleId: string): string {
     return `${moduleId}:`;
+  }
+
+  public static formatPseudoTerminalKeyTaken(key: string): string {
+    return `The module already holds a lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatPseudoTerminalNotFound(key: string): string {
+    return `The module holds no lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatTerminalHostLost(reason: string): string {
+    return `The connection to the terminal host ended: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalHostCallFailed(method: string, reason: string): string {
+    return `The terminal host did not take ${method}: ${reason}${Resources.lineEnd}`;
   }
 
   public static formatHeldTerminalKeyTaken(key: string): string {

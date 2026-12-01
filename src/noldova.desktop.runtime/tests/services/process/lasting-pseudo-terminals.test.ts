@@ -1,0 +1,155 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import * as pty from "node-pty";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import {
+  LastingPseudoTerminalOptions, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalKeyTakenException,
+  PseudoTerminalNotFoundException, PseudoTerminalRequest, WindowsProcessApi
+} from "@noldova/desktop.runtime";
+
+import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
+import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
+import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+
+@TestClass
+export class LastingPseudoTerminalsTests {
+  @TestMethod
+  public async startsListsAttachesAndStopsALastingPseudoTerminal(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    const output = LastingPseudoTerminalsTests.collect(started);
+    started.write("kept");
+    await output.waitForAsync("kept");
+    const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    const attached = await processes.attachPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await started.detached;
+    const isEnded = await attached.terminal.stopAsync();
+    const exit = await attached.terminal.exited;
+    const left = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    await processes.stopAllAsync();
+
+    Assert.areEqual("shell-1", started.lastingKey);
+    Assert.areEqual(7, started.processId);
+    Assert.areEqual(1, listed.length);
+    Assert.areEqual("shell-1", listed[0]?.key);
+    Assert.areEqual(80, listed[0]?.columns);
+    Assert.isNull(listed[0]?.exit ?? null);
+    Assert.areEqual("kept", attached.replay);
+    Assert.isFalse(attached.isTruncated);
+    Assert.areEqual("shell-1", attached.terminal.lastingKey);
+    Assert.isTrue(isEnded);
+    Assert.areEqual(0, exit.code);
+    Assert.areEqual(0, left.length);
+    Assert.areEqual(0, processes.programs.length);
+  }
+
+  @TestMethod
+  public async letsGoOfLastingPseudoTerminalsWhenItStopsAndLeavesThemRunning(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const earlier = LastingPseudoTerminalsTests.create(settings, host);
+    const later = LastingPseudoTerminalsTests.create(settings, host);
+
+    const started = await earlier.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await earlier.stopAllAsync();
+    await started.detached;
+    const isExited = started.hasExited;
+    const listed = await later.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    await later.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    const left = await later.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    await later.stopAllAsync();
+
+    Assert.isFalse(isExited);
+    Assert.areEqual(1, listed.length);
+    Assert.areEqual(0, left.length);
+  }
+
+  @TestMethod
+  public async answersWhetherItEndedWhenStoppingATerminalAlreadyForgotten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await started.exited;
+    const isEnded = await started.stopAsync();
+    await processes.stopAllAsync();
+
+    Assert.isTrue(isEnded);
+  }
+
+  @TestMethod
+  public async refusesATakenKeyAndReportsAStartTheTerminalHostRefused(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const missing = pathToFileURL(path.join(host.folder, "missing", "index.js")).href;
+
+    await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    const taken = await Assert.throwsAsync(() => processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1")),
+      PseudoTerminalKeyTakenException);
+    const failed = await Assert.throwsAsync(() => processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, new PseudoTerminalRequest(pty, process.execPath, [],
+      host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions("shell-2", missing) })), ProcessStartFailedException);
+    const absent = await Assert.throwsAsync(() => processes.attachPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-2"), PseudoTerminalNotFoundException);
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await processes.stopAllAsync();
+
+    Assert.areEqual("shell-1", taken.key);
+    Assert.isNotNull(failed.cause ?? null);
+    Assert.areEqual("shell-2", absent.key);
+  }
+
+  @TestMethod
+  public async refusesLastingPseudoTerminalsWithoutATerminalHost(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const request = new PseudoTerminalRequest(pty, process.execPath, [], path.dirname(process.execPath), 80, 24, {},
+      { lasting: new LastingPseudoTerminalOptions("shell-1", pathToFileURL(process.execPath).href) });
+
+    await Assert.throwsAsync(() => processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
+    const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    const unattached = await Assert.throwsAsync(() => processes.attachPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1"), PseudoTerminalNotFoundException);
+    const unforgotten = await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1"), PseudoTerminalNotFoundException);
+    await processes.stopAllAsync();
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual("shell-1", unattached.key);
+    Assert.areEqual("shell-1", unforgotten.key);
+  }
+
+  private static create(settings: SettingsFixture, host: HeldTerminalLinkFixture): ProcessSupervisor {
+    return new ProcessSupervisor(settings.database, process.platform, process.env, PosixProcessApi.create(process.platform), settings.diagnostics, WindowsProcessApi.create(),
+      ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform), host.connector);
+  }
+
+  private static request(host: HeldTerminalLinkFixture, key: string): PseudoTerminalRequest {
+    return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions(key, host.libraryUrl) });
+  }
+
+  private static collect(terminal: PseudoTerminal): { waitForAsync(text: string): Promise<void> } {
+    let text = String.empty;
+    const waiters: [string, () => void][] = [];
+    terminal.onOutput(data => {
+      text += data;
+      for (const waiter of waiters.filter(t => text.includes(t[0]))) {
+        waiters.splice(waiters.indexOf(waiter), 1);
+        waiter[1]();
+      }
+    });
+    return { waitForAsync: (expected: string) => text.includes(expected) ? Promise.resolve() : new Promise<void>(resolve => waiters.push([expected, resolve])) };
+  }
+}
