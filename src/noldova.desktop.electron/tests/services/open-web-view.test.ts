@@ -2584,26 +2584,22 @@ export class OpenWebViewTests {
   @TestMethod
   public async tellsTheWindowOfThePersonsPressInThePageWhileACallToThePageIsOpenButNotOfTheRelaysOwnPressOrOutsideACall(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
-    let roundTrip: (value: unknown) => void = () => undefined;
-    const reached = new Promise<void>(started => {
-      harness.contents.onIsolated = () => {
-        started();
-        return new Promise(resolve => {
-          roundTrip = resolve;
-        });
-      };
-    });
+    const roundTrips: ((value: unknown) => void)[] = [];
+    harness.contents.onIsolated = () => new Promise(resolve => roundTrips.push(resolve));
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
       harness.contents.emit("input-event", {}, { type: "mouseDown" });
       return Promise.resolve({});
     });
 
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    await Condition.waitAsync(() => roundTrips.length === 1);
+    roundTrips.splice(0).forEach(t => t(0));
     const answering = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
-    await reached;
+    await Condition.waitAsync(() => roundTrips.length >= 1);
     for (const type of ["mouseDown", "mouseUp", "touchStart", "rawKeyDown"])
       harness.contents.emit("input-event", {}, { type });
-    roundTrip(0);
+    await Condition.waitAsync(() => roundTrips.length === 2);
+    roundTrips.splice(0).forEach(t => t(0));
     await answering;
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
 
