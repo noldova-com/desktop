@@ -26,6 +26,7 @@ import { AppSurface } from "../app-surface/app-surface.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
+import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
@@ -57,6 +58,7 @@ export class ModuleHost {
   private readonly work: WorkTracker;
   private readonly redactor: DiagnosticRedactor;
   private readonly closures: ClientClosures;
+  private readonly windowKeys: WindowKeys;
   private readonly webViews: WebViewCenter;
   private readonly grants: FileGrantTable;
   private readonly secrets: ISecretBackend;
@@ -93,7 +95,8 @@ export class ModuleHost {
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     platform: string = process.platform,
-    noldovaDesktop: string | null = null) {
+    noldovaDesktop: string | null = null,
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.dataDirectory = dataDirectory;
@@ -107,6 +110,7 @@ export class ModuleHost {
     this.work = work;
     this.redactor = redactor;
     this.closures = closures;
+    this.windowKeys = windowKeys;
     this.webViews = webViews;
     this.grants = grants;
     this.secrets = secrets;
@@ -306,7 +310,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface);
+      this.appSurface, this.windowKeys);
     try {
       await part.activateAsync(context);
     }
