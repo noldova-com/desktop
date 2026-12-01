@@ -26,6 +26,8 @@ import { FilePresence } from "../files/file-presence.js";
 import { FileRenamer } from "../files/file-renamer.js";
 import { IdleMonitor } from "../lifetime/idle-monitor.js";
 import { MethodRegistry } from "../registry/method-registry.js";
+import { HeldTerminals } from "./held-terminals.js";
+import { LibraryCopies } from "./library-copies.js";
 import { TerminalHostServer } from "./terminal-host-server.js";
 
 export class TerminalHost implements IIdleParticipant {
@@ -34,6 +36,8 @@ export class TerminalHost implements IIdleParticipant {
   private readonly server: TerminalHostServer;
   private readonly token: CapabilityToken = CapabilityToken.generate();
   private readonly idle: IdleMonitor;
+  private readonly copies: LibraryCopies;
+  private readonly terminals: HeldTerminals;
   private readonly stopped: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private discovery: RuntimeDiscovery | null = null;
   private isStopping: boolean = false;
@@ -47,10 +51,13 @@ export class TerminalHost implements IIdleParticipant {
     this.identity = identity;
     this.server = new TerminalHostServer(identity, this.token, this.methods, options.serverSettings, peers, () => this.idle.check(), diagnostics);
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
+    this.copies = new LibraryCopies(path.join(options.dataDirectory.terminalHostFolder, Resources.libraryFolderName), diagnostics);
+    this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check());
+    this.terminals.register(this.methods);
   }
 
   public get isIdle(): boolean {
-    return !this.isStopping && this.server.clientCount === 0;
+    return !this.isStopping && this.server.clientCount === 0 && this.terminals.count === 0;
   }
 
   public get discoveryFile(): string {
@@ -62,9 +69,10 @@ export class TerminalHost implements IIdleParticipant {
     const host = new TerminalHost(options, platform, peers, diagnostics, identity);
     try {
       await host.publishAsync(await host.listenAsync());
+      await host.copies.clearAsync();
     }
     catch (error) {
-      await host.server.closeAsync();
+      await host.stopAsync();
       throw error;
     }
     host.idle.check();

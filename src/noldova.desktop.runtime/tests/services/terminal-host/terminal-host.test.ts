@@ -13,9 +13,12 @@ import { mkdir, readFile, watch, writeFile } from "node:fs/promises";
 import type { Socket } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { QualifiedName } from "@noldova/desktop.protocol";
 
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
@@ -26,6 +29,10 @@ import { RuntimeBuild } from "../../../src/models/runtime-build.js";
 import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import type { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
+import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.js";
+import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
+import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import { RequestContext } from "../../../src/models/request-context.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
 import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
@@ -37,6 +44,13 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 @TestClass
 export class TerminalHostTests {
   private static readonly ANY_RUNTIME: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
+  private static readonly FAKE_LIBRARY: string = [
+    "exports.spawn = () => {",
+    "  let ended = () => undefined;",
+    "  const none = { dispose: () => undefined };",
+    "  return { pid: 5, onData: () => none, onExit: t => { ended = t; return none; }, write() {}, resize() {}, pause() {}, resume() {}, kill() { ended({ exitCode: 0 }); } };",
+    "};"
+  ].join("\n");
   private static readonly USAGE: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
 
   @TestMethod
@@ -166,6 +180,38 @@ export class TerminalHostTests {
     Assert.areEqual(0, code);
     Assert.isTrue(output.includes("is not from the same person's runtime of this app, so it was refused."), output);
     Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+  }
+
+  @TestMethod
+  public async clearsLeftLibraryCopiesAndStaysUpWhileItHoldsATerminal(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const libraries = path.join(dataDirectory.terminalHostFolder, "libraries");
+    await mkdir(path.join(libraries, "notes", "0123456789abcdef"), { recursive: true });
+    const library = path.join(folder.path, "pty");
+    await mkdir(path.join(library, "lib"), { recursive: true });
+    await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "fake-pty", main: "lib/index.js" }));
+    await writeFile(path.join(library, "lib", "index.js"), TerminalHostTests.FAKE_LIBRARY);
+
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    const isLeftCopyCleared = !existsSync(path.join(libraries, "notes", "0123456789abcdef"));
+    const name = new HeldTerminalName("notes", "shell-1");
+    const start = new HeldTerminalStart(name, pathToFileURL(path.join(library, "lib", "index.js")).href, "/bin/sh", [], null, 80, 24, folder.path, {}, false);
+    const processId = await TerminalHostTests.callAsync(host, HeldTerminalMethods.start, start.toJson());
+    const isIdleWhileHeld = host.isIdle;
+    await TerminalHostTests.callAsync(host, HeldTerminalMethods.forget, name.toJson());
+    await host.waitForStopAsync();
+
+    Assert.isTrue(isLeftCopyCleared);
+    Assert.areEqual(5, processId);
+    Assert.isFalse(isIdleWhileHeld);
+  }
+
+  private static async callAsync(host: TerminalHost, method: QualifiedName, payload: JsonValue): Promise<JsonValue> {
+    const handler = host.methods.find(method);
+    if (Object.isUndefined(handler))
+      throw new Error(`${method.text} is not registered.`);
+    return handler.handleAsync(new RequestContext("runtime", payload, new AbortController().signal, 1));
   }
 
   private static async createDataDirectoryAsync(folder: string): Promise<DataDirectory> {

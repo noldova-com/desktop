@@ -23,6 +23,7 @@ import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.
 export class Resources {
   public static readonly folderSeparator: string = "/";
   public static readonly rootParameterName: string = "root";
+  public static readonly capacityParameterName: string = "capacity";
   public static readonly idParameterName: string = "id";
   public static readonly versionParameterName: string = "version";
   public static readonly statementsParameterName: string = "statements";
@@ -41,6 +42,27 @@ export class Resources {
   public static readonly cliCommandsField: string = "cliCommands";
   public static readonly webViewsField: string = "webViews";
   public static readonly pseudoTerminalsField: string = "pseudoTerminals";
+  public static readonly moduleField: string = "module";
+  public static readonly keyField: string = "key";
+  public static readonly libraryUrlField: string = "libraryUrl";
+  public static readonly fileField: string = "file";
+  public static readonly argumentsField: string = "arguments";
+  public static readonly commandLineField: string = "commandLine";
+  public static readonly columnsField: string = "columns";
+  public static readonly rowsField: string = "rows";
+  public static readonly workingFolderField: string = "workingFolder";
+  public static readonly environmentField: string = "environment";
+  public static readonly inheritsCursorField: string = "inheritsCursor";
+  public static readonly dataField: string = "data";
+  public static readonly signalField: string = "signal";
+  public static readonly exitCodeField: string = "exitCode";
+  public static readonly programField: string = "program";
+  public static readonly processIdField: string = "processId";
+  public static readonly startedField: string = "started";
+  public static readonly exitField: string = "exit";
+  public static readonly replayField: string = "replay";
+  public static readonly isTruncatedField: string = "isTruncated";
+  public static readonly terminalField: string = "terminal";
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
@@ -1186,6 +1208,32 @@ export class Resources {
   public static readonly hangupSignal: NodeJS.Signals = "SIGHUP";
   public static readonly hangupAgainDivisor: number = 3;
   public static readonly terminalName: string = "xterm-256color";
+  public static readonly terminalRingBytes: number = 2 * 1024 * 1024;
+  public static readonly escapeCharacter: string = "\u001b";
+  public static readonly libraryFolderName: string = "libraries";
+  public static readonly packageManifestName: string = "package.json";
+  public static readonly libraryDigestAlgorithm: string = "sha256";
+  public static readonly hashFieldSeparator: string = "\0";
+  public static readonly libraryHashLength: number = 16;
+  public static readonly defaultExport: "default" = "default";
+  public static readonly spawnMember: "spawn" = "spawn";
+  public static readonly heldTerminalsOwner: string = "terminals";
+  public static readonly startMember: string = "start";
+  public static readonly listMember: string = "list";
+  public static readonly attachMember: string = "attach";
+  public static readonly detachMember: string = "detach";
+  public static readonly writeMember: string = "write";
+  public static readonly resizeMember: string = "resize";
+  public static readonly pauseMember: string = "pause";
+  public static readonly resumeMember: string = "resume";
+  public static readonly killMember: string = "kill";
+  public static readonly forgetMember: string = "forget";
+  public static readonly outputMember: string = "output";
+  public static readonly exitedMember: string = "exited";
+  public static readonly cursorPositionQuery: string = "\u001b[6n";
+  public static readonly cursorPositionAnswer: string = "\u001b[1;1R";
+  public static readonly deviceAttributesQueries: readonly string[] = ["\u001b[c", "\u001b[0c"];
+  public static readonly deviceAttributesAnswer: string = "\u001b[?1;2c";
   public static readonly pseudoTerminalAgent: "_agent" = "_agent";
   public static readonly pseudoTerminalOutputWorker: "_conoutSocketWorker" = "_conoutSocketWorker";
   public static readonly pseudoTerminalWorker: "_worker" = "_worker";
@@ -1412,6 +1460,26 @@ export class Resources {
 
   public static formatModuleOrigin(moduleId: string): string {
     return `${moduleId}:`;
+  }
+
+  public static formatHeldTerminalKeyTaken(key: string): string {
+    return `A pseudo-terminal with the key ${key} is already held.`;
+  }
+
+  public static formatHeldTerminalNotFound(key: string): string {
+    return `No pseudo-terminal with the key ${key} is held.`;
+  }
+
+  public static formatHeldTerminalNotStarted(reason: string): string {
+    return `The held pseudo-terminal did not start: ${reason}`;
+  }
+
+  public static formatLibraryCopyKept(folder: string, reason: string): string {
+    return `The pseudo-terminal library copy ${folder} could not be removed: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatPseudoTerminalLibraryInvalid(libraryUrl: string): string {
+    return `The pseudo-terminal library at ${libraryUrl} could not be loaded.`;
   }
 
   public static formatTerminalHostUsageFailure(failure: string): string {

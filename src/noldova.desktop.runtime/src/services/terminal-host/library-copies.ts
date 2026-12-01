@@ -1,0 +1,149 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import type { Writable } from "node:stream";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { inspect } from "node:util";
+
+import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
+
+import { PseudoTerminalLibraryException } from "../../exceptions/pseudo-terminal-library.exception.js";
+import type { ILibraryCopies } from "../../interfaces/i-library-copies.js";
+import type { IPseudoTerminalLibrary } from "../../interfaces/i-pseudo-terminal-library.js";
+import { LibraryCopy } from "../../models/library-copy.js";
+import { Resources } from "../../resources.js";
+import { FileRenamer } from "../files/file-renamer.js";
+
+export class LibraryCopies implements ILibraryCopies {
+  private readonly folder: string;
+  private readonly diagnostics: Writable;
+  private readonly users: Map<string, number> = new Map();
+  private readonly loaded: Map<string, Promise<IPseudoTerminalLibrary>> = new Map();
+
+  public constructor(folder: string, diagnostics: Writable) {
+    this.folder = folder;
+    this.diagnostics = diagnostics;
+  }
+
+  public get count(): number {
+    return this.users.size;
+  }
+
+  public clearAsync(): Promise<void> {
+    return rm(this.folder, { recursive: true, force: true });
+  }
+
+  public async acquireAsync(moduleId: string, libraryUrl: string): Promise<LibraryCopy> {
+    const entry = LibraryCopies.toPath(libraryUrl);
+    const root = LibraryCopies.findPackageRoot(entry);
+    const target = path.join(this.folder, moduleId, await LibraryCopies.hashAsync(root));
+    this.users.set(target, (this.users.get(target) ?? 0) + 1);
+    try {
+      let library = this.loaded.get(target);
+      if (Object.isUndefined(library)) {
+        library = this.prepareAsync(root, target, path.join(target, path.relative(root, entry)), libraryUrl);
+        this.loaded.set(target, library);
+      }
+      return new LibraryCopy(target, await library);
+    }
+    catch (error) {
+      await this.releaseAsync(target);
+      throw error;
+    }
+  }
+
+  public async releaseAsync(folder: string): Promise<void> {
+    const users = (this.users.get(folder) ?? 0) - 1;
+    if (users > 0) {
+      this.users.set(folder, users);
+      return;
+    }
+    this.users.delete(folder);
+    this.loaded.delete(folder);
+    try {
+      await rm(folder, { recursive: true, force: true });
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLibraryCopyKept(folder, inspect(error)));
+    }
+  }
+
+  private async prepareAsync(root: string, target: string, entry: string, libraryUrl: string): Promise<IPseudoTerminalLibrary> {
+    if (!existsSync(target))
+      await this.copyAsync(root, target);
+    return LibraryCopies.loadAsync(entry, libraryUrl);
+  }
+
+  private async copyAsync(root: string, target: string): Promise<void> {
+    const temporary = path.join(path.dirname(target), Resources.formatTemporaryName(path.basename(target), randomUUID()));
+    await mkdir(path.dirname(target), { recursive: true, mode: Resources.privateFolderMode });
+    try {
+      await cp(root, temporary, { recursive: true, verbatimSymlinks: true });
+      await new FileRenamer().renameAsync(temporary, target);
+    }
+    finally {
+      await rm(temporary, { recursive: true, force: true });
+    }
+  }
+
+  private static toPath(libraryUrl: string): string {
+    try {
+      return fileURLToPath(libraryUrl);
+    }
+    catch (error) {
+      throw new PseudoTerminalLibraryException(libraryUrl, new ExceptionOptions(error));
+    }
+  }
+
+  private static findPackageRoot(entry: string): string {
+    for (let folder = path.dirname(entry); ; folder = path.dirname(folder)) {
+      if (existsSync(path.join(folder, Resources.packageManifestName)))
+        return folder;
+      if (path.dirname(folder) === folder)
+        throw new PseudoTerminalLibraryException(pathToFileURL(entry).href);
+    }
+  }
+
+  private static async hashAsync(root: string): Promise<string> {
+    const hash = createHash(Resources.libraryDigestAlgorithm);
+    const files = (await readdir(root, { recursive: true, withFileTypes: true }))
+      .filter(t => t.isFile())
+      .map(t => path.relative(root, path.join(t.parentPath, t.name)))
+      .sort();
+    for (const file of files) {
+      hash.update(file.replaceAll(path.sep, Resources.folderSeparator));
+      hash.update(Resources.hashFieldSeparator);
+      hash.update(await readFile(path.join(root, file)));
+      hash.update(Resources.hashFieldSeparator);
+    }
+    return hash.digest(Resources.hexEncoding).slice(0, Resources.libraryHashLength);
+  }
+
+  private static async loadAsync(entry: string, libraryUrl: string): Promise<IPseudoTerminalLibrary> {
+    let exports: object;
+    try {
+      exports = await import(pathToFileURL(entry).href);
+    }
+    catch (error) {
+      throw new PseudoTerminalLibraryException(libraryUrl, new ExceptionOptions(error));
+    }
+    const library = Resources.defaultExport in exports && !LibraryCopies.isLibrary(exports) ? exports[Resources.defaultExport] : exports;
+    if (!LibraryCopies.isLibrary(library))
+      throw new PseudoTerminalLibraryException(libraryUrl);
+    return library;
+  }
+
+  private static isLibrary(value: unknown): value is IPseudoTerminalLibrary {
+    return Object.isObject(value) && Resources.spawnMember in value && Object.isFunction(value[Resources.spawnMember]);
+  }
+}
