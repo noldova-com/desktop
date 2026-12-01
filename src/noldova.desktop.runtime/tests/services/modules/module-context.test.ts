@@ -357,11 +357,12 @@ export class ModuleContextTests {
     await using settings = await SettingsFixture.createAsync();
     const closures = new ClientClosures(new TextOutputFixture());
     const keys = new WindowKeys(closures, new TextOutputFixture());
-    const create = (): ModuleContext => ModuleContextFixture.create(
+    const context = ModuleContextFixture.create(
       settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined,
       closures, undefined, undefined, undefined, undefined, keys);
-    const context = create();
-    const late = create();
+    const late = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined,
+      closures, undefined, undefined, undefined, undefined, keys);
     late[Symbol.dispose]();
     const heard: string[] = [];
     context.onWindowKeys(t => {
