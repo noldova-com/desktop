@@ -202,17 +202,13 @@ export class FeedRequestGuardTests {
       started({ id: 3, statusCode: 0, url: "not a url" });
       const invalid = await guard.takeRefused()?.text();
 
-      Assert.areEqual(["none", "none", "none", "none", `false 600 ${FeedRequestGuardTests.ASSET}`, "none", String.empty].join("
-"),
-        [before, ...statuses, last, again, invalid].join("
-"));
+      Assert.areEqual(["none", "none", "none", "none", `false 600 ${FeedRequestGuardTests.ASSET}`, "none", String.empty].join("\n"),
+        [before, ...statuses, last, again, invalid].join("\n"));
       Assert.areEqual([
         "An update response from updates.example.test had HTTP status 199, outside 200 to 599, so the check takes the feed as refused.",
         "An update response from release-assets.githubusercontent.com had HTTP status 600, outside 200 to 599, so the check takes the feed as refused.",
         "An update response from an invalid address had HTTP status 0, outside 200 to 599, so the check takes the feed as refused."
-      ].join("
-"), lines.join("
-"));
+      ].join("\n"), lines.join("\n"));
     }, t => lines.push(t));
   }
 
