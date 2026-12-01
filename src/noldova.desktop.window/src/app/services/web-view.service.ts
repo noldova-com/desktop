@@ -264,6 +264,14 @@ export class WebViewService {
       return;
     this.pressing.set(event.button, handle);
     this.deliverPress(handle, event, Resources.pressDownKind);
+    this.document.defaultView?.requestAnimationFrame(() => this.refocus(handle));
+  }
+
+  private refocus(handle: WebViewHandle): void {
+    if (this.document.activeElement !== handle.guest)
+      return;
+    handle.guest.blur();
+    handle.guest.focus({ preventScroll: true });
   }
 
   private release(event: MouseEvent): void {

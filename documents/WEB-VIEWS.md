@@ -67,6 +67,7 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
   Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
   The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
+  On macOS the engine leaves the keyboard's focus on the window's own page after such a press, though the view's element and the page's field have focus, so the person's keys would reach neither; on the frame after it, while the view's element still has the window's focus, the window takes the focus off the element and gives it back, which moves the keyboard's focus into the view's page.
 
 ### A controlled view keeps painting
 

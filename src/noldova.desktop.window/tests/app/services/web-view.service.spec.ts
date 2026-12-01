@@ -398,6 +398,38 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
   });
 
+  it("focuses a view's element afresh on the frame after the person's own press the window caught on it, so the engine moves the keys' focus into the view, but not after a synthetic press or once focus is elsewhere", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const calls: string[] = [];
+    const blur = handle.guest.blur.bind(handle.guest);
+    const focus = handle.guest.focus.bind(handle.guest);
+    vi.spyOn(handle.guest, "blur").mockImplementation(() => {
+      calls.push("blur");
+      blur();
+    });
+    vi.spyOn(handle.guest, "focus").mockImplementation(options => {
+      calls.push("focus");
+      focus(options);
+    });
+    const frame = (): Promise<void> => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+    await userEvent.click(handle.guest);
+    await frame();
+    const unfocusable = calls.splice(0);
+    handle.guest.tabIndex = 0;
+    handle.guest.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await frame();
+    const synthetic = calls.splice(0);
+    await userEvent.click(handle.guest);
+    await frame();
+
+    expect([unfocusable, synthetic]).toEqual([[], []]);
+    expect(calls).toEqual(["blur", "focus"]);
+    expect(document.activeElement).toBe(handle.guest);
+  });
+
   it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
     const handle = await openAsync();
     handle.mount(host);
