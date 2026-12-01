@@ -40,24 +40,28 @@ export class LayoutGeometry {
   public readonly handles: readonly SplitHandle[];
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none) {
-    const visible = layout.withVisibleTabs(registry);
+    const tabbed = layout.withVisibleTabs(registry);
+    const maximized = tabbed.maximizedSide;
+    const visible = tabbed.spanAroundMaximized();
+    const fitYield = Object.isNull(maximized) ? yielded : new DockYield(0, new Set(), null);
     const margin = metrics.margin;
     const gap = metrics.gap;
     const sides = [visible.dock(DockSide.Left), visible.dock(DockSide.Right)];
     const railed = new Set(sides.filter(t => iconSides.has(t.side) && !Object.isNull(t.root)).map(t => t.side));
     const rail = (side: DockSide): number => railed.has(side) ? metrics.strip + gap : 0;
     const isFull = visible.bottomSpan === BottomDockSpan.Full;
-    const across = LayoutFit.of(width, 2 * margin + rail(DockSide.Left) + rail(DockSide.Right), sides, visible.middle.minimumLength(SplitAxis.Horizontal, metrics), metrics, railed, yielded);
-    const upright = Math.max(visible.middle.minimumLength(SplitAxis.Vertical, metrics), ...(isFull ? this.uprightMinimums(sides, across, metrics) : []));
-    const below = new DockYield(0, new Set(), yielded.kept === DockSide.Bottom ? DockSide.Bottom : null);
+    const middleMinimum = (axis: SplitAxis): number => Object.isNull(maximized) ? visible.middle.minimumLength(axis, metrics) : 0;
+    const across = LayoutFit.of(width, 2 * margin + rail(DockSide.Left) + rail(DockSide.Right), sides, middleMinimum(SplitAxis.Horizontal), metrics, railed, fitYield);
+    const upright = Math.max(middleMinimum(SplitAxis.Vertical), ...(isFull ? this.uprightMinimums(sides, across, metrics) : []));
+    const below = new DockYield(0, new Set(), fitYield.kept === DockSide.Bottom ? DockSide.Bottom : null);
     const down = LayoutFit.of(height, margin, [visible.dock(DockSide.Bottom)], upright, metrics, new Set(), below);
     const inner = Math.max(0, height - margin);
     const sideHeight = isFull ? down.middle : inner;
     const left = Math.max(0, across.track(DockSide.Left) - gap);
     const right = Math.max(0, across.track(DockSide.Right) - gap);
-    const middle = new Bounds(margin + rail(DockSide.Left) + across.track(DockSide.Left), 0, across.middle, down.middle);
+    const fitted = new Bounds(margin + rail(DockSide.Left) + across.track(DockSide.Left), 0, across.middle, down.middle);
     const area = new Bounds(margin, 0, Math.max(0, width - 2 * margin), inner);
-    const bottomSpan = isFull ? area : middle;
+    const bottomSpan = isFull ? area : fitted;
     const frames: GroupFrame[] = [];
     const handles: SplitHandle[] = [];
     this.width = width;
@@ -74,11 +78,16 @@ export class LayoutGeometry {
     this.dockBounds = {
       [DockSide.Left]: new Bounds(margin + rail(DockSide.Left), 0, left, sideHeight),
       [DockSide.Right]: new Bounds(width - margin - rail(DockSide.Right) - right, 0, right, sideHeight),
-      [DockSide.Bottom]: new Bounds(bottomSpan.x, middle.bottom + gap, bottomSpan.width, Math.max(0, down.track(DockSide.Bottom) - gap))
+      [DockSide.Bottom]: new Bounds(bottomSpan.x, fitted.bottom + gap, bottomSpan.width, Math.max(0, down.track(DockSide.Bottom) - gap))
     };
+    const isMaximized = !Object.isNull(maximized) && !this.isCollapsed(maximized);
+    const middle = isMaximized ? new Bounds(fitted.x, 0, 0, 0) : fitted;
+    if (isMaximized)
+      this.dockBounds = { ...this.dockBounds, [maximized]: this.dockBounds[maximized].union(fitted) };
     for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side)))
       dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, handles, metrics);
-    visible.middle.arrange(middle, null, frames, handles, metrics);
+    if (!isMaximized)
+      visible.middle.arrange(middle, null, frames, handles, metrics);
     this.middle = middle;
     this.frames = frames;
     this.handles = handles;

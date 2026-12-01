@@ -108,6 +108,14 @@ describe("LayoutReader", () => {
     expect(failure({ ...saved(), middleSize: 40 }).path).toBe("$");
   });
 
+  it("reads a maximized dock and the docks it folded, and a dock saved without either as neither", () => {
+    const read = LayoutReader.read(saved({ Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: null, collapsed: false, maximized: true },
+      Right: { root: { tabs: [{ view: "git.changes" }], active: 0 }, size: null, collapsed: true, folded: true } }));
+
+    expect([read.maximizedSide, read.dock(DockSide.Right).isFolded, read.dock(DockSide.Bottom).isFolded]).toEqual([DockSide.Left, true, false]);
+    expect(LayoutReader.read(read.toJson())).toEqual(read);
+  });
+
   it("writes back what it read, including views whose modules are absent", () => {
     expect(LayoutReader.read(full).toJson()).toEqual(full);
     expect(LayoutReader.read(JsonReader.parse(JSON.stringify(LayoutReader.read(full).toJson())).toJson())).toEqual(LayoutReader.read(full));

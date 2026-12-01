@@ -982,6 +982,51 @@ describe("TabGroupComponent", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 
+  it("maximizes its dock from the top-right group and gives the dock back its size, its label and tooltip saying which", async () => {
+    await renderAsync();
+    const button = (): HTMLButtonElement => DomFixture.oneOf(group(1), ".nol-tab-group-maximize", HTMLButtonElement);
+
+    expect(group(0).querySelector(".nol-tab-group-maximize")).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Maximize the left dock");
+    await TooltipFixture.expectTooltipAsync(button(), "Maximize the left dock");
+    button().click();
+    update();
+    const maximized = [layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label"), host.querySelector("nol-tab-group[data-group=\"0\"]")];
+    await TooltipFixture.expectTooltipAsync(button(), "Restore the left dock's size");
+    button().click();
+    update();
+
+    expect(maximized).toEqual([DockSide.Left, true, "Restore the left dock's size", null]);
+    expect([layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label")]).toEqual([null, false, "Maximize the left dock"]);
+  });
+
+  for (const theme of AppearanceFixture.themes)
+    for (const mode of AppearanceFixture.modes)
+      it(`places the maximize button between Panel actions and the hide button at their size and spacing, in either state, with the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        try {
+          await renderAsync();
+          const rect = (selector: string): DOMRect => DomFixture.oneOf(group(1), selector, HTMLButtonElement).getBoundingClientRect();
+          const expectRow = (menu: DOMRect, maximize: DOMRect, hide: DOMRect): void => {
+            AppearanceFixture.expectPixels(maximize.width, hide.width);
+            AppearanceFixture.expectPixels(maximize.height, hide.height);
+            AppearanceFixture.expectPixels(maximize.top, hide.top);
+            AppearanceFixture.expectPixels(maximize.top, menu.top);
+            AppearanceFixture.expectPixels(maximize.left - menu.right, hide.left - maximize.right);
+            expect(maximize.left).toBeGreaterThan(menu.left);
+          };
+          expectRow(rect(".nol-tab-group-menu"), rect(".nol-tab-group-maximize"), rect(".nol-tab-group-hide"));
+
+          DomFixture.oneOf(group(1), ".nol-tab-group-maximize", HTMLButtonElement).click();
+          update();
+
+          expectRow(rect(".nol-tab-group-menu"), rect(".nol-tab-group-maximize"), rect(".nol-tab-group-hide"));
+        }
+        finally {
+          AppearanceFixture.reset();
+        }
+      });
+
   it("hides its dock from the top-right group only", async () => {
     await renderAsync(prepared.splitGroup(LayoutFixture.search, 1, PanelEdge.Bottom));
     const groups = layout.layout().dock(DockSide.Left).root?.groups.map(t => t.id) ?? [];
@@ -1276,6 +1321,26 @@ describe("TabGroupComponent", () => {
 
     expect(getComputedStyle(actions).position).toBe("sticky");
     expect(scroller.style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${actions.getBoundingClientRect().width}px`);
+  });
+
+  it("folds the maximize button into the overflow list of a narrow dock, whose item maximizes the dock", async () => {
+    await renderAsync(prepared.resizeDock(DockSide.Left, 10));
+    update();
+    await vi.waitFor(() => expect(group(1).querySelector(".nol-tab-group-overflow")).not.toBeNull());
+    update();
+    await fixture.whenStable();
+    expect(group(1).querySelector(".nol-tab-group-maximize")).toBeNull();
+    DomFixture.oneOf(group(1), ".nol-tab-group-overflow", HTMLButtonElement).click();
+    update();
+    await fixture.whenStable();
+    const item = document.querySelector<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-maximize");
+    expect(item?.querySelector(".nol-menu-item-label")?.textContent).toBe("Maximize the left dock");
+
+    item?.click();
+    update();
+    await fixture.whenStable();
+
+    expect(layout.layout().maximizedSide).toBe(DockSide.Left);
   });
 
   it("closes every tab of the group from the overflow list's Close all", async () => {

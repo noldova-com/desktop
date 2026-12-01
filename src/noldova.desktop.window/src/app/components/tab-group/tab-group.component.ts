@@ -97,6 +97,11 @@ export class TabGroupComponent {
     return !Object.isNull(side) && this.layout.layout().dock(side).root?.cornerGroup.id === this.group().id ? side : null;
   });
 
+  protected readonly isMaximized: Signal<boolean> = computed(() => {
+    const side = this.hideSide();
+    return !Object.isNull(side) && this.layout.layout().maximizedSide === side;
+  });
+
   public readonly frame = input.required<GroupFrame>();
 
   public constructor() {

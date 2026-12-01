@@ -162,7 +162,7 @@ describe("TabRowActionsComponent", () => {
     }
     expect([button(first, "New terminal").textContent?.trim(), button(first, "Split terminal").textContent?.trim(), button(first, "Choose a shell").textContent?.trim()])
       .toEqual(["add", "play_arrow", "keyboard_arrow_down"]);
-    expect(others?.querySelectorAll(".nol-tab-group-actions button").length).toBe(2);
+    expect(others?.querySelectorAll(".nol-tab-group-actions button").length).toBe(3);
     expect(others?.querySelectorAll("nol-tab-row-actions button").length).toBe(0);
   });
 
@@ -240,7 +240,7 @@ describe("TabRowActionsComponent", () => {
     part(first, ".nol-tab-group-overflow").click();
     await settleAsync();
     const menu = DomFixture.one(document, ".cdk-overlay-container .nol-tab-group-overflow-menu");
-    const listed = [...menu.querySelectorAll(".nol-menu-item-label")].map(t => t.textContent?.trim()).slice(0, 5);
+    const listed = [...menu.querySelectorAll(".nol-menu-item-label")].map(t => t.textContent?.trim()).slice(0, 6);
     DomFixture.oneOf(menu, "[data-command='terminal.split']", HTMLButtonElement).click();
     DomFixture.oneOf(menu, "[data-command='terminal.new']", HTMLButtonElement).click();
     await settleAsync();
@@ -249,9 +249,9 @@ describe("TabRowActionsComponent", () => {
     await vi.waitFor(() => expect(group(first).querySelector(".nol-tab-group-overflow")).toBeNull());
 
     expect(folded).toEqual(["Show all tabs", "Hide the left dock"]);
-    expect(listed).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Close all"]);
+    expect(listed).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Close all"]);
     expect(runs).toEqual([`terminal.new {"tabGroup":"${id}"}`]);
-    expect(actions(first).map(t => t.getAttribute("aria-label"))).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Hide the left dock"]);
+    expect(actions(first).map(t => t.getAttribute("aria-label"))).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Hide the left dock"]);
   });
 
   it("walks the folded rows in the overflow list by keyboard, with the arrows, Home, End and typeahead, a disabled one included", async () => {
@@ -300,7 +300,7 @@ describe("TabRowActionsComponent", () => {
     await settleAsync();
     await vi.waitFor(() => expect(group(first).querySelector(".nol-tab-group-overflow")).toBeNull());
 
-    expect([rows.length, actions(first).map(t => t.getAttribute("aria-label"))]).toEqual([3, ["Panel actions", "Hide the left dock"]]);
+    expect([rows.length, actions(first).map(t => t.getAttribute("aria-label"))]).toEqual([3, ["Panel actions", "Maximize the left dock", "Hide the left dock"]]);
   });
 
   it("shows a row's own icon on its button in place of its command's, and its command's on a row without one", async () => {
@@ -417,6 +417,6 @@ describe("TabRowActionsComponent", () => {
       for (const gap of shown.gaps)
         AppearanceFixture.expectPixels(gap, shown.gaps.at(-1) ?? Number.NaN);
     }
-    expect(strip.gaps.length).toBe(4);
+    expect(strip.gaps.length).toBe(5);
   });
 });

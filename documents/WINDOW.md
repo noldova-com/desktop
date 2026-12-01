@@ -102,6 +102,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The mouse wheel scrolls the row across, a wheel down toward the row's end in either direction, and a thin thumb laid over the row's bottom edge, taking none of its height, shows while the pointer is over the row and can be dragged.
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
+- A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
+  A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
+  The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
+  Hiding the dock, or showing another dock, such as from its strip, ends the maximize.
+  While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.

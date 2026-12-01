@@ -77,6 +77,31 @@ describe("Layout", () => {
     expect(() => initial.openView(new ViewTab("gone.view"), registry)).toThrow(ArgumentException);
   });
 
+  it("maximizes an open dock, folding each other open dock, and gives both back on a second press", () => {
+    const opened = initial.openView(terminal, registry).toggleDock(DockSide.Bottom);
+    const maximized = opened.toggleMaximized(DockSide.Left);
+    const restored = maximized.toggleMaximized(DockSide.Left);
+    const state = (layout: Layout): readonly unknown[] => layout.docks.map(t => [t.isCollapsed, t.isMaximized, t.isFolded]);
+
+    expect([maximized.maximizedSide, state(maximized)]).toEqual([DockSide.Left, [[false, true, false], [true, false, true], [true, false, false]]]);
+    expect([restored.maximizedSide, state(restored)]).toEqual([null, state(opened)]);
+    expect(opened.toggleMaximized(DockSide.Bottom)).toEqual(opened);
+    expect(maximized.toggleMaximized(DockSide.Right).maximizedSide).toBeNull();
+  });
+
+  it("ends a maximize when its dock hides or loses its last view, or another dock shows, and keeps it while its dock changes otherwise", () => {
+    const maximized = initial.openView(search, registry).toggleMaximized(DockSide.Left);
+    const unfolded = (layout: Layout): readonly unknown[] => [layout.maximizedSide, layout.dock(DockSide.Right).isCollapsed, layout.docks.some(t => t.isFolded)];
+
+    expect(unfolded(maximized.toggleDock(DockSide.Left))).toEqual([null, false, false]);
+    expect(unfolded(maximized.toggleDock(DockSide.Right))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openView(changes, registry))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openView(terminal, registry))).toEqual([null, false, false]);
+    expect(unfolded(maximized.close(files).close(search))).toEqual([null, false, false]);
+    expect(unfolded(maximized.activate(files))).toEqual([DockSide.Left, true, true]);
+    expect(unfolded(maximized.resizeDock(DockSide.Left, 40))).toEqual([DockSide.Left, true, true]);
+  });
+
   it("activates a view that is already open and shows its collapsed dock", () => {
     const opened = initial.openView(search, registry).toggleDock(DockSide.Left);
     const shown = opened.openView(files, registry);

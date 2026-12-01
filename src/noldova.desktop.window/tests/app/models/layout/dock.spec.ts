@@ -89,4 +89,14 @@ describe("Dock", () => {
     expect(dock.toJson()).toEqual({ root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 30, collapsed: false });
     expect(Dock.createEmpty(DockSide.Left).toJson()).toEqual({ root: null, size: null, collapsed: false });
   });
+
+  it("writes whether it is maximized or folded only when it is, and folds and unfolds back to its state", () => {
+    const maximized = dock.withMaximized(true);
+    const folded = dock.fold();
+
+    expect([maximized.toJson()["maximized"], folded.toJson()["folded"], "maximized" in dock.toJson(), "folded" in dock.toJson()]).toEqual([true, true, false, false]);
+    expect([folded.isCollapsed, folded.isFolded, folded.unfold().isCollapsed, folded.unfold().isFolded]).toEqual([true, true, false, false]);
+    expect([dock.withCollapsed(true).fold().isFolded, maximized.fold().isMaximized, maximized.unfold().isMaximized]).toEqual([false, false, false]);
+    expect([maximized.withSize(40).isMaximized, folded.withSize(40).isFolded, maximized.withRoot(null).isMaximized]).toEqual([true, true, true]);
+  });
 });

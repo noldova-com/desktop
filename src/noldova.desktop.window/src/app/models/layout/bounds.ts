@@ -36,6 +36,12 @@ export class Bounds {
     return this.y + this.height;
   }
 
+  public union(other: Bounds): Bounds {
+    const x = Math.min(this.x, other.x);
+    const y = Math.min(this.y, other.y);
+    return new Bounds(x, y, Math.max(this.right, other.right) - x, Math.max(this.bottom, other.bottom) - y);
+  }
+
   public equals(other: Bounds | null): boolean {
     return other?.x === this.x && other.y === this.y && other.width === this.width && other.height === this.height;
   }
