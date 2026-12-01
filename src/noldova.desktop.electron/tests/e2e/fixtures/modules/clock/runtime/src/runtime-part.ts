@@ -13,7 +13,8 @@ import { createInterface } from "node:readline";
 import "@noldova/context.core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import {
-  type IRuntimePart, type IRuntimePartContext, Migration, type OwnedProcess, ProcessRequest, type PseudoTerminal, PseudoTerminalRequest, RuntimeCommand, type WorkItem
+  type IRuntimePart, type IRuntimePartContext, LastingPseudoTerminalOptions, Migration, type OwnedProcess, ProcessRequest, type PseudoTerminal, PseudoTerminalRequest,
+  RuntimeCommand, type WorkItem
 } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -75,6 +76,8 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => {
         if (request.payload === Resources.terminalArgument)
           return await this.startTerminalAsync(context);
+        if (request.payload === Resources.lastingArgument)
+          return await this.startLastingAsync(context);
         const exits = request.payload === Resources.exitArgument ? [Resources.exitArgument] : [];
         const owned = await context.startProcessAsync(new ProcessRequest(
           process.execPath, [Resources.evaluateArgument, Resources.programScript, ...exits], await context.getWorkFolderAsync(), { [Resources.nodeVariable]: "1" }, []));
@@ -83,6 +86,9 @@ export class RuntimePart implements IRuntimePart {
           return { processId: owned.processId, childProcessId: Number(line) };
         throw new Error(Resources.programEndedMessage);
       }
+    }));
+    context.registerCommand(new RuntimeCommand(Resources.attachProgramCommand, Resources.attachProgramTitle, null, null, {
+      handleAsync: async () => await this.attachLastingAsync(context)
     }));
     context.registerCommand(new RuntimeCommand(Resources.stopProgramCommand, Resources.stopProgramTitle, null, null, {
       handleAsync: async () => {
@@ -126,6 +132,50 @@ export class RuntimePart implements IRuntimePart {
       void terminal.exited.then(() => reject(new Error(Resources.programEndedMessage)));
     });
     return { processId: terminal.processId, childProcessId: Number(line) };
+  }
+
+  private async startLastingAsync(context: IRuntimePartContext): Promise<Record<string, number>> {
+    const library = await import("node-pty");
+    const environment: Record<string, string> = {};
+    for (const [name, value] of Object.entries(process.env))
+      if (!Object.isUndefined(value))
+        environment[name] = value;
+    const terminal = await context.startPseudoTerminalAsync(new PseudoTerminalRequest(
+      library, Resources.terminalProgram, [Resources.evaluateArgument, Resources.lastingScript], await context.getWorkFolderAsync(), Resources.terminalColumns,
+      Resources.terminalRows, environment, { lasting: new LastingPseudoTerminalOptions(Resources.lastingKey, import.meta.resolve(Resources.ptyPackage)) }));
+    this.programs.push(terminal);
+    await RuntimePart.exchangeAsync(terminal, Resources.beforeInput, Resources.readyLine);
+    return { processId: terminal.processId };
+  }
+
+  private async attachLastingAsync(context: IRuntimePartContext): Promise<Record<string, string | number>> {
+    const keys = (await context.listLastingPseudoTerminalsAsync()).map(t => t.key);
+    const attached = await context.attachPseudoTerminalAsync(Resources.lastingKey);
+    this.programs.push(attached.terminal);
+    const live = await RuntimePart.exchangeAsync(attached.terminal, Resources.afterInput, null);
+    return { keys: keys.join(Resources.keySeparator), replay: attached.replay, live, processId: attached.terminal.processId };
+  }
+
+  private static exchangeAsync(terminal: PseudoTerminal, input: string, ready: string | null): Promise<string> {
+    const answer = `${Resources.answerPrefix}${input}`;
+    if (Object.isNull(ready))
+      terminal.write(`${input}${Resources.lineEnd}`);
+    return new Promise<string>((resolve, reject) => {
+      let text = String.empty;
+      let isAsked = Object.isNull(ready);
+      terminal.onOutput(t => {
+        text += t;
+        if (t.includes(Resources.deviceQuery))
+          terminal.write(Resources.deviceAnswer);
+        if (!isAsked && !Object.isNull(ready) && text.includes(ready)) {
+          isAsked = true;
+          terminal.write(`${input}${Resources.lineEnd}`);
+        }
+        if (text.includes(answer))
+          resolve(text);
+      });
+      void terminal.exited.then(() => reject(new Error(Resources.lastingEndedMessage)));
+    });
   }
 
   private static renameWhole(from: string, to: string): void {

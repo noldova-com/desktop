@@ -49,6 +49,22 @@ export class Resources {
   ].join(" ");
   public static readonly exitArgument: string = "exit";
   public static readonly terminalArgument: string = "terminal";
+  public static readonly lastingArgument: string = "lasting";
+  public static readonly lastingKey: string = "clock-shell";
+  public static readonly ptyPackage: string = "node-pty";
+  public static readonly lastingScript: string = [
+    "process.stdout.write(\"rea\" + \"dy\\n\");",
+    "require(\"node:readline\").createInterface({ input: process.stdin }).on(\"line\", t => process.stdout.write(\"got:\" + t + \"\\n\"));"
+  ].join(" ");
+  public static readonly readyLine: string = "ready";
+  public static readonly answerPrefix: string = "got:";
+  public static readonly lineEnd: string = "\r";
+  public static readonly beforeInput: string = "before";
+  public static readonly afterInput: string = "after";
+  public static readonly keySeparator: string = ",";
+  public static readonly attachProgramCommand: string = "clock.attachProgram";
+  public static readonly attachProgramTitle: string = "Attach to the lasting program";
+  public static readonly lastingEndedMessage: string = "The clock's lasting program ended before it answered.";
   public static readonly terminalProgram: string = "node";
   public static readonly terminalColumns: number = 80;
   public static readonly terminalRows: number = 24;
