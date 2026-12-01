@@ -189,8 +189,9 @@ export class ProcessSupervisor {
   public async attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal> {
     const link = this.requireLink(key);
     const name = new HeldTerminalName(moduleId, key);
-    const { handle, attachment } = await link.attachAsync(name);
-    const terminal = this.createLasting(link, name, handle, attachment.record.program, attachment.record.started);
+    const attach = await link.attachAsync(name);
+    const attachment = attach.attachment;
+    const terminal = this.createLasting(link, name, attach.handle, attachment.record.program, attachment.record.started);
     return new AttachedPseudoTerminal(terminal, attachment.replay.text, attachment.replay.isTruncated);
   }
 
@@ -414,7 +415,13 @@ export class ProcessSupervisor {
 
   private static async endLastingOfAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
     for (const record of await link.listAsync(moduleId))
-      await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
+      try {
+        await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
+      }
+      catch (error) {
+        if (!(error instanceof PseudoTerminalNotFoundException))
+          throw error;
+      }
   }
 
   private static async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {
@@ -426,7 +433,6 @@ export class ProcessSupervisor {
         return terminal.hasExited;
       throw error;
     }
-    await Promise.race([terminal.exited, terminal.detached]);
     return true;
   }
 

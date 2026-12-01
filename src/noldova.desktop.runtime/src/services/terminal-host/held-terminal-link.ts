@@ -18,6 +18,7 @@ import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-termina
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
+import { HeldTerminalAttach } from "../../models/held-terminal-attach.js";
 import { HeldTerminalAttachment } from "../../models/held-terminal-attachment.js";
 import { HeldTerminalExit } from "../../models/held-terminal-exit.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
@@ -68,7 +69,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     return Array.isArray(modules) ? modules.filter(t => Object.isString(t)) : [];
   }
 
-  public async attachAsync(name: HeldTerminalName): Promise<{ handle: RemoteTerminalHandle; attachment: HeldTerminalAttachment }> {
+  public async attachAsync(name: HeldTerminalName): Promise<HeldTerminalAttach> {
     const key = HeldTerminalLink.formatKey(name);
     const previous = this.handles.get(key);
     const handle = new RemoteTerminalHandle(name, (t, u) => this.post(t, u));
@@ -78,17 +79,16 @@ export class HeldTerminalLink implements IRuntimeClientListener {
       attachment = HeldTerminalAttachment.fromJson(await this.callAsync(HeldTerminalMethods.attach, name.toJson(), name, false));
     }
     catch (error) {
-      if (Object.isUndefined(previous))
-        this.handles.delete(key);
-      else
-        this.handles.set(key, previous);
+      handle.end({ exitCode: undefined });
+      this.release(handle);
+      previous?.end({ exitCode: undefined });
       throw error;
     }
     previous?.detach();
     handle.open(attachment.record.processId, attachment.sequence);
     if (!Object.isNull(attachment.record.exit))
       handle.end(attachment.record.exit);
-    return { handle, attachment };
+    return new HeldTerminalAttach(handle, attachment);
   }
 
   public async forgetAsync(name: HeldTerminalName): Promise<void> {

@@ -53,7 +53,7 @@ export class TerminalHost implements IIdleParticipant {
     this.server = new TerminalHostServer(identity, this.token, this.methods, options.serverSettings, peers, () => this.idle.check(), diagnostics);
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
     this.copies = new LibraryCopies(path.join(options.dataDirectory.terminalHostFolder, Resources.libraryFolderName), diagnostics);
-    this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check());
+    this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), options.endGraceMilliseconds);
     this.terminals.register(this.methods);
     this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => this.end() });
   }

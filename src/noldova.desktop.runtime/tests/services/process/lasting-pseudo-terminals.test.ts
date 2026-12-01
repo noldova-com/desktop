@@ -14,11 +14,13 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
-  LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalKeyTakenException,
+  LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
   PseudoTerminalNotFoundException, PseudoTerminalRequest, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
+import { FailingConnectorFixture } from "../../fixtures/failing-connector.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
+import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
@@ -31,7 +33,7 @@ export class LastingPseudoTerminalsTests {
     const processes = LastingPseudoTerminalsTests.create(settings, host);
 
     const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
-    const output = LastingPseudoTerminalsTests.collect(started);
+    const output = new OutputCollectorFixture(t => started.onOutput(t));
     started.write("kept");
     await output.waitForAsync("kept");
     const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
@@ -209,7 +211,7 @@ export class LastingPseudoTerminalsTests {
     const unreadable = new Error("The terminal host could not be read.");
     const processes = new ProcessSupervisor(settings.database, process.platform, process.env, PosixProcessApi.create(process.platform), settings.diagnostics,
       WindowsProcessApi.create(), ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform),
-      { connectAsync: () => Promise.reject(unreadable), findAsync: () => Promise.reject(unreadable) });
+      new FailingConnectorFixture(unreadable));
 
     await processes.endLastingOfAsync("notes");
     await processes.endLastingExceptAsync(new Set());
@@ -232,18 +234,5 @@ export class LastingPseudoTerminalsTests {
 
   private static request(host: HeldTerminalLinkFixture, key: string, libraryUrl: string = host.libraryUrl): PseudoTerminalRequest {
     return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions(key, libraryUrl) });
-  }
-
-  private static collect(terminal: PseudoTerminal): { waitForAsync(text: string): Promise<void> } {
-    let text = String.empty;
-    const waiters: [string, () => void][] = [];
-    terminal.onOutput(data => {
-      text += data;
-      for (const waiter of waiters.filter(t => text.includes(t[0]))) {
-        waiters.splice(waiters.indexOf(waiter), 1);
-        waiter[1]();
-      }
-    });
-    return { waitForAsync: (expected: string) => text.includes(expected) ? Promise.resolve() : new Promise<void>(resolve => waiters.push([expected, resolve])) };
   }
 }

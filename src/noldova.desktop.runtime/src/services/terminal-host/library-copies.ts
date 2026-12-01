@@ -29,6 +29,7 @@ export class LibraryCopies implements ILibraryCopies {
   private readonly diagnostics: Writable;
   private readonly users: Map<string, number> = new Map();
   private readonly loaded: Map<string, Promise<IPseudoTerminalLibrary>> = new Map();
+  private readonly removals: Map<string, Promise<void>> = new Map();
 
   public constructor(folder: string, diagnostics: Writable) {
     this.folder = folder;
@@ -47,6 +48,8 @@ export class LibraryCopies implements ILibraryCopies {
     const entry = LibraryCopies.toPath(libraryUrl);
     const root = LibraryCopies.findPackageRoot(entry);
     const target = path.join(this.folder, moduleId, await LibraryCopies.hashAsync(root));
+    for (let removal = this.removals.get(target); !Object.isUndefined(removal); removal = this.removals.get(target))
+      await removal;
     this.users.set(target, (this.users.get(target) ?? 0) + 1);
     try {
       let library = this.loaded.get(target);
@@ -72,8 +75,19 @@ export class LibraryCopies implements ILibraryCopies {
     }
     this.users.delete(folder);
     this.loaded.delete(folder);
+    const removal = this.removeAsync(folder);
+    this.removals.set(folder, removal);
+    await removal;
+    this.removals.delete(folder);
+  }
+
+  private async removeAsync(folder: string): Promise<void> {
+    if (!existsSync(folder))
+      return;
+    const aside = path.join(path.dirname(folder), Resources.formatTemporaryName(path.basename(folder), randomUUID()));
     try {
-      await rm(folder, { recursive: true, force: true });
+      await new FileRenamer().renameAsync(folder, aside);
+      await rm(aside, { recursive: true, force: true });
     }
     catch (error) {
       this.diagnostics.write(Resources.formatLibraryCopyKept(folder, inspect(error)));

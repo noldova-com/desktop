@@ -17,11 +17,14 @@ export class TerminalHostOptions {
   public readonly dataDirectory: DataDirectory;
   public readonly idleGraceMilliseconds: number;
   public readonly serverSettings: ServerSettings;
+  public readonly endGraceMilliseconds: number;
 
-  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds: number = Resources.idleGrace, serverSettings: ServerSettings = new ServerSettings()) {
+  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds: number = Resources.idleGrace, serverSettings: ServerSettings = new ServerSettings(),
+    endGraceMilliseconds: number = Resources.processGraceMilliseconds) {
     this.dataDirectory = dataDirectory;
     this.idleGraceMilliseconds = idleGraceMilliseconds;
     this.serverSettings = serverSettings;
+    this.endGraceMilliseconds = endGraceMilliseconds;
   }
 
   public static parse(entryArguments: readonly string[]): TerminalHostOptions {

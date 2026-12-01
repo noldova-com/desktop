@@ -19,6 +19,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { PseudoTerminalLibraryException } from "../../../src/exceptions/pseudo-terminal-library.exception.js";
 import { LibraryCopies } from "../../../src/services/terminal-host/library-copies.js";
+import { HeldRemovalFixture } from "../../fixtures/held-removal.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 
 @TestClass
@@ -114,6 +115,44 @@ export class LibraryCopiesTests {
     await copies.releaseAsync(other);
 
     Assert.isTrue(existsSync(other));
+    Assert.areEqual(0, copies.count);
+  }
+
+  @TestMethod
+  public async handsOutAWholeCopyToAnAcquireThatComesWhileTheLastUserReleasesIt(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+    const first = await copies.acquireAsync("notes", entry);
+
+    using removal = new HeldRemovalFixture();
+    const releasing = copies.releaseAsync(first.folder);
+    const acquiring = copies.acquireAsync("notes", entry);
+    await removal.reached;
+    removal.open();
+    await releasing;
+    const second = await acquiring;
+    const whole = existsSync(path.join(second.folder, "lib", "index.js"));
+    await copies.releaseAsync(second.folder);
+
+    Assert.areEqual(first.folder, second.folder);
+    Assert.isTrue(whole);
+    Assert.areEqual([], (await readdir(path.dirname(first.folder))).filter(t => t !== path.basename(first.folder)));
+    Assert.areEqual(0, copies.count);
+  }
+
+  @TestMethod
+  public async releasesACopySomethingElseRemovedWithoutAReport(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const diagnostics = new PassThrough({ encoding: "utf8" });
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), diagnostics);
+    const copy = await copies.acquireAsync("notes", entry);
+
+    await copies.clearAsync();
+    await copies.releaseAsync(copy.folder);
+
+    Assert.isNull(diagnostics.read());
     Assert.areEqual(0, copies.count);
   }
 

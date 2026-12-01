@@ -17,6 +17,7 @@ export class OutputRing {
   private readonly chunks: string[] = [];
   private size: number = 0;
   private isCut: boolean = false;
+  private isDirty: boolean = false;
 
   public constructor(capacity: number = Resources.terminalRingBytes) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(capacity, Resources.capacityParameterName);
@@ -35,6 +36,7 @@ export class OutputRing {
     this.size += Buffer.byteLength(data, Resources.utf8Encoding);
     while (this.size > this.capacity)
       this.cutFront();
+    this.cleanFront();
   }
 
   public read(): OutputReplay {
@@ -43,16 +45,34 @@ export class OutputRing {
 
   private cutFront(): void {
     this.isCut = true;
-    const bytes = Buffer.from(this.chunks.splice(0, 1).join(String.empty), Resources.utf8Encoding);
+    const text = this.chunks.splice(0, 1).join(String.empty);
+    const bytes = Buffer.from(text, Resources.utf8Encoding);
     const excess = this.size - this.capacity;
     this.size -= bytes.length;
-    if (excess >= bytes.length)
+    const cut = excess >= bytes.length ? bytes.length : OutputRing.nextCharacter(bytes, excess);
+    if (cut >= bytes.length) {
+      this.isDirty = !text.endsWith(Resources.lineEnd);
       return;
-    const rest = OutputRing.startClean(bytes.subarray(OutputRing.nextCharacter(bytes, excess)).toString(Resources.utf8Encoding));
-    if (rest.length === 0)
-      return;
-    this.chunks.unshift(rest);
-    this.size += Buffer.byteLength(rest, Resources.utf8Encoding);
+    }
+    this.isDirty = bytes.subarray(cut - 1, cut).toString(Resources.utf8Encoding) !== Resources.lineEnd;
+    this.chunks.unshift(bytes.subarray(cut).toString(Resources.utf8Encoding));
+    this.size += bytes.length - cut;
+  }
+
+  private cleanFront(): void {
+    while (this.isDirty && this.chunks.length > 0) {
+      const text = this.chunks.splice(0, 1).join(String.empty);
+      this.size -= Buffer.byteLength(text, Resources.utf8Encoding);
+      const start = OutputRing.findCleanStart(text);
+      if (start < 0)
+        continue;
+      this.isDirty = false;
+      const rest = text.slice(start);
+      if (rest.length === 0)
+        continue;
+      this.chunks.unshift(rest);
+      this.size += Buffer.byteLength(rest, Resources.utf8Encoding);
+    }
   }
 
   private static nextCharacter(bytes: Buffer, start: number): number {
@@ -66,11 +86,11 @@ export class OutputRing {
     return (byte & Resources.utf8ContinuationMask) === Resources.utf8ContinuationBits;
   }
 
-  private static startClean(text: string): string {
+  private static findCleanStart(text: string): number {
     const line = text.indexOf(Resources.lineEnd);
     const escape = text.indexOf(Resources.escapeCharacter);
     if (escape >= 0 && (line < 0 || escape <= line))
-      return text.slice(escape);
-    return line < 0 ? String.empty : text.slice(line + Resources.lineEnd.length);
+      return escape;
+    return line < 0 ? -1 : line + Resources.lineEnd.length;
   }
 }

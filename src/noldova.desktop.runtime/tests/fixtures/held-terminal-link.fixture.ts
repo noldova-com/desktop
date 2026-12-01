@@ -7,7 +7,6 @@
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
-import type { Socket } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -27,11 +26,12 @@ import { RuntimeClient } from "../../src/services/client/runtime-client.js";
 import { DataDirectory } from "../../src/services/data-directory/data-directory.js";
 import { DiscoveryReader } from "../../src/services/discovery/discovery.reader.js";
 import { TerminalHost } from "../../src/services/terminal-host/terminal-host.js";
+import { AnsweringPeerCheckFixture } from "./answering-peer-check.fixture.js";
 import { SocketFolderFixture } from "./socket-folder.fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
-export class HeldTerminalLinkFixture implements AsyncDisposable {
-  public static readonly ANY_RUNTIME: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
+export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostConnector {
+  public static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
   public static readonly ENDING_KILL: string = "ended({ exitCode: 0 });";
 
   private readonly socketFolder: SocketFolderFixture;
@@ -39,14 +39,12 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
 
   public readonly libraryUrl: string;
   public readonly host: TerminalHost;
-  public readonly connector: ITerminalHostConnector;
 
   public constructor(socketFolder: SocketFolderFixture, host: TerminalHost, dataDirectory: DataDirectory, libraryUrl: string) {
     this.socketFolder = socketFolder;
     this.host = host;
     this.dataDirectory = dataDirectory;
     this.libraryUrl = libraryUrl;
-    this.connector = { connectAsync: t => this.connectAsync(t), findAsync: t => this.findAsync(t) };
   }
 
   public static async createAsync(): Promise<HeldTerminalLinkFixture> {
@@ -85,6 +83,10 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
     ].join("\n");
   }
 
+  public get connector(): ITerminalHostConnector {
+    return this;
+  }
+
   public get folder(): string {
     return this.socketFolder.path;
   }
@@ -99,14 +101,14 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
     await this.socketFolder[Symbol.asyncDispose]();
   }
 
-  private async connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
+  public async connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
     const client = await this.findAsync(listener);
     if (Object.isNull(client))
       throw new TerminalHostUnreachedException();
     return client;
   }
 
-  private async findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+  public async findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     const discovery = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile);
     return Object.isNull(discovery)
       ? null

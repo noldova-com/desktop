@@ -10,7 +10,6 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, watch, writeFile } from "node:fs/promises";
-import type { Socket } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -36,6 +35,7 @@ import { RequestContext } from "../../../src/models/request-context.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
 import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
+import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
@@ -43,7 +43,7 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class TerminalHostTests {
-  private static readonly ANY_RUNTIME: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
+  private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
   private static readonly FAKE_LIBRARY: string = [
     "exports.spawn = () => {",
     "  let ended = () => undefined;",

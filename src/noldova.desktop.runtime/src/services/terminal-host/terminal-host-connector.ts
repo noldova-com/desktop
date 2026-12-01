@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { BuildIdentity } from "@noldova/desktop.protocol";
 
 import { ConnectionException } from "../../exceptions/connection.exception.js";
+import { RuntimeUnreachableException } from "../../exceptions/runtime-unreachable.exception.js";
 import { TerminalHostUnreachedException } from "../../exceptions/terminal-host-unreached.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
@@ -23,6 +24,7 @@ import { RuntimeClient } from "../client/runtime-client.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
 import { FolderWatch } from "../files/folder-watch.js";
+import { ProcessSignals } from "../process/process-signals.js";
 import { TerminalHostEntry } from "./terminal-host-entry.js";
 
 export class TerminalHostConnector implements ITerminalHostConnector {
@@ -88,7 +90,9 @@ export class TerminalHostConnector implements ITerminalHostConnector {
       return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
     }
     catch (error) {
-      if (error instanceof ConnectionException && Object.isNull(error.failure))
+      if (error instanceof RuntimeUnreachableException)
+        return null;
+      if (error instanceof ConnectionException && Object.isNull(error.failure) && !ProcessSignals.isRunning(discovery.processId))
         return null;
       throw error;
     }

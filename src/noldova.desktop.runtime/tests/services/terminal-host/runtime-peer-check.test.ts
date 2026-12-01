@@ -14,6 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { IMainProcessCheck } from "../../../src/interfaces/i-main-process-check.js";
 import type { IPeerUserApi } from "../../../src/interfaces/i-peer-user-api.js";
 import { RuntimePeerCheck } from "../../../src/services/terminal-host/runtime-peer-check.js";
+import { AcceptingMainProcessCheckFixture, MainProcessCheckFixture, PeerUserFixture } from "../../fixtures/peer-check-doubles.fixture.js";
 
 @TestClass
 export class RuntimePeerCheckTests {
@@ -22,12 +23,8 @@ export class RuntimePeerCheckTests {
   @TestMethod
   public async admitsOnlyTheSameUsersRuntimeAndChecksTheUserFirst(): Promise<void> {
     const calls: string[] = [];
-    const users = (isSame: boolean): IPeerUserApi => ({ isSameUserAsync: () => { calls.push("user"); return Promise.resolve(isSame); } });
-    const program = (isRuntime: boolean): IMainProcessCheck => ({
-      accept: () => calls.push("accept"),
-      isMainProcessAsync: () => { calls.push("program"); return Promise.resolve(isRuntime); },
-      isSameSender: () => true
-    });
+    const users = (isSame: boolean): IPeerUserApi => new PeerUserFixture(isSame, calls);
+    const program = (isRuntime: boolean): IMainProcessCheck => new AcceptingMainProcessCheckFixture(isRuntime, calls);
 
     new RuntimePeerCheck(users(true), program(true)).accept(RuntimePeerCheckTests.SOCKET);
     const admitted = await new RuntimePeerCheck(users(true), program(true)).isRuntimeAsync(RuntimePeerCheckTests.SOCKET);
@@ -42,7 +39,7 @@ export class RuntimePeerCheckTests {
 
   @TestMethod
   public async acceptsWithACheckThatTakesNoSocketAtTheStart(): Promise<void> {
-    const check = new RuntimePeerCheck({ isSameUserAsync: () => Promise.resolve(false) }, { isMainProcessAsync: () => Promise.resolve(true), isSameSender: () => true });
+    const check = new RuntimePeerCheck(new PeerUserFixture(false), new MainProcessCheckFixture(true));
 
     check.accept(RuntimePeerCheckTests.SOCKET);
 

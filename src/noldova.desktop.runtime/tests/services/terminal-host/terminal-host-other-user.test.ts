@@ -24,6 +24,7 @@ import { ServerSettings } from "../../../src/models/server-settings.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { UnexpectedMessageException } from "../../exceptions/unexpected-message.exception.js";
 import { OtherUserFixture } from "../../fixtures/other-user.fixture.js";
+import { MainProcessCheckFixture } from "../../fixtures/peer-check-doubles.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -39,7 +40,7 @@ export class TerminalHostOtherUserTests {
     await using folder = await SocketFolderFixture.createAsync("nol-other-");
     const token = new CapabilityToken("host-token");
     const diagnostics = new TextOutputFixture();
-    const program: IMainProcessCheck = { isMainProcessAsync: () => Promise.resolve(true), isSameSender: () => true };
+    const program: IMainProcessCheck = new MainProcessCheckFixture(true);
     const server = new TerminalHostServer(RuntimeBuild.identity, token, new MethodRegistry(), new ServerSettings(),
       new RuntimePeerCheck(PosixPeerProcessApi.create(), program), () => undefined, diagnostics);
     const socketPath = path.join(folder.path, "terminal-host.sock");

@@ -26,6 +26,7 @@ import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { HeldTerminalText } from "../../models/held-terminal-text.js";
 import type { RequestContext } from "../../models/request-context.js";
 import { Resources } from "../../resources.js";
+import { ProcessSignals } from "../process/process-signals.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminal } from "./held-terminal.js";
 
@@ -38,16 +39,20 @@ export class HeldTerminals {
   private readonly changed: () => void;
   private readonly terminals: Map<string, Map<string, HeldTerminal>> = new Map();
   private readonly starting: Set<string> = new Set();
+  private readonly ending: Set<HeldTerminal> = new Set();
+  private readonly endGraceMilliseconds: number;
 
-  public constructor(copies: ILibraryCopies, platform: string, send: (event: Event, connection: number) => boolean, changed: () => void) {
+  public constructor(copies: ILibraryCopies, platform: string, send: (event: Event, connection: number) => boolean, changed: () => void,
+    endGraceMilliseconds: number = Resources.processGraceMilliseconds) {
     this.copies = copies;
     this.platform = platform;
     this.send = send;
     this.changed = changed;
+    this.endGraceMilliseconds = endGraceMilliseconds;
   }
 
   public get count(): number {
-    return [...this.terminals.values()].reduce((t, u) => t + u.size, this.starting.size);
+    return [...this.terminals.values()].reduce((t, u) => t + u.size, this.starting.size + this.ending.size);
   }
 
   public register(methods: MethodRegistry): void {
@@ -63,7 +68,7 @@ export class HeldTerminals {
     handle(HeldTerminalMethods.pause, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.pause()));
     handle(HeldTerminalMethods.resume, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.resume()));
     handle(HeldTerminalMethods.kill, t => this.kill(HeldTerminalSignal.fromJson(t.payload)));
-    handle(HeldTerminalMethods.forget, t => this.forget(HeldTerminalName.fromJson(t.payload)));
+    handle(HeldTerminalMethods.forget, async t => await this.forgetAsync(HeldTerminalName.fromJson(t.payload)));
     handle(HeldTerminalMethods.modules, () => [...this.terminals.keys()]);
   }
 
@@ -103,9 +108,8 @@ export class HeldTerminals {
   }
 
   public endAll(): void {
-    for (const module of this.terminals.values())
-      for (const terminal of module.values())
-        terminal.kill(null);
+    for (const terminal of [...[...this.terminals.values()].flatMap(t => [...t.values()]), ...this.ending])
+      terminal.kill(null);
     this.terminals.clear();
     this.changed();
   }
@@ -138,14 +142,23 @@ export class HeldTerminals {
     return this.act(signal.name, t => t.kill(signal.signal));
   }
 
-  private forget(name: HeldTerminalName): null {
+  private async forgetAsync(name: HeldTerminalName): Promise<null> {
     const terminal = this.find(name);
-    terminal.kill(null);
     const module = this.terminals.get(name.moduleId);
     module?.delete(name.key);
     if (module?.size === 0)
       this.terminals.delete(name.moduleId);
-    this.changed();
+    this.ending.add(terminal);
+    try {
+      terminal.kill(null);
+      if (Object.isUndefined(await ProcessSignals.waitForAsync(terminal.exited.then(() => true), this.endGraceMilliseconds)))
+        terminal.kill(this.platform === Resources.windowsPlatform ? null : Resources.killSignal);
+      await terminal.exited;
+    }
+    finally {
+      this.ending.delete(terminal);
+      this.changed();
+    }
     return null;
   }
 

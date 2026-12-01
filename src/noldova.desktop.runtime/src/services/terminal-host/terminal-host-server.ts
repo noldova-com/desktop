@@ -7,7 +7,7 @@
  */
 
 import { rm } from "node:fs/promises";
-import { type Server, type Socket, createServer } from "node:net";
+import { type Server, type Socket, connect, createServer } from "node:net";
 import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
@@ -86,6 +86,8 @@ export class TerminalHostServer {
   }
 
   public async listenSocketAsync(socketPath: string): Promise<Endpoint> {
+    if (await TerminalHostServer.isAnsweredAsync(socketPath))
+      throw new EndpointUnavailableException();
     await rm(socketPath, { force: true });
     const server = this.createListener();
     await TerminalHostServer.listenAsync(server, () => server.listen(socketPath));
@@ -116,8 +118,19 @@ export class TerminalHostServer {
     for (const session of this.sessions)
       session.end();
     await closed;
-    if (!Object.isNull(this.socketPath))
+    if (!Object.isNull(this.socketPath) && !await TerminalHostServer.isAnsweredAsync(this.socketPath))
       await rm(this.socketPath, { force: true });
+  }
+
+  private static isAnsweredAsync(socketPath: string): Promise<boolean> {
+    return new Promise<boolean>(resolve => {
+      const probe = connect(socketPath);
+      probe.once(Resources.connectEvent, () => {
+        probe.destroy();
+        resolve(true);
+      });
+      probe.once(Resources.errorEvent, () => resolve(false));
+    });
   }
 
   private static listenAsync(server: Server, listen: () => void): Promise<void> {

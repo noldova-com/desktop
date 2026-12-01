@@ -30,9 +30,22 @@ import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
 
+class SpawnCall {
+  public readonly file: string;
+  public readonly args: string[] | string;
+  public readonly options: IPseudoTerminalOptions;
+
+  public constructor(file: string, args: string[] | string, options: IPseudoTerminalOptions) {
+    this.file = file;
+    this.args = args;
+    this.options = options;
+  }
+}
+
 class FakeHandle implements IPseudoTerminalHandle {
   public pid: number;
   public readonly calls: string[] = [];
+  public killsToEnd: number = 0;
   private readonly dataListeners: Set<(data: string) => void> = new Set();
   private readonly exitListeners: Set<(exit: IPseudoTerminalExit) => void> = new Set();
 
@@ -82,12 +95,14 @@ class FakeHandle implements IPseudoTerminalHandle {
 
   public kill(signal?: string): void {
     this.calls.push(`kill ${signal ?? "default"}`);
+    if (this.calls.filter(t => t.startsWith("kill ")).length === this.killsToEnd)
+      this.end({ exitCode: undefined, signal: 9 });
   }
 }
 
 class FakeCopies implements ILibraryCopies {
   public readonly calls: string[] = [];
-  public readonly spawned: { file: string; args: string[] | string; options: IPseudoTerminalOptions }[] = [];
+  public readonly spawned: SpawnCall[] = [];
   public handle: FakeHandle = new FakeHandle(42);
   public isSpawnBroken: boolean = false;
 
@@ -97,7 +112,7 @@ class FakeCopies implements ILibraryCopies {
       spawn: (file, args, options) => {
         if (this.isSpawnBroken)
           throw new Error("The library broke.");
-        this.spawned.push({ file, args, options });
+        this.spawned.push(new SpawnCall(file, args, options));
         return this.handle;
       }
     }));
@@ -307,14 +322,11 @@ export class HeldTerminalsTests {
     const exited = terminals.list("notes")[0];
     const registry = new MethodRegistry();
     terminals.register(registry);
-    for (const [method, payload] of [
-      [HeldTerminalMethods.write, new HeldTerminalText(name, "late").toJson()],
-      [HeldTerminalMethods.resize, new HeldTerminalSize(name, 10, 10).toJson()],
-      [HeldTerminalMethods.pause, name.toJson()],
-      [HeldTerminalMethods.resume, name.toJson()],
-      [HeldTerminalMethods.kill, new HeldTerminalSignal(name, null).toJson()]
-    ] as const)
-      await HeldTerminalsTests.callAsync(registry, method, payload, 1);
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.write, new HeldTerminalText(name, "late").toJson(), 1);
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.resize, new HeldTerminalSize(name, 10, 10).toJson(), 1);
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.pause, name.toJson(), 1);
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.resume, name.toJson(), 1);
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.kill, new HeldTerminalSignal(name, null).toJson(), 1);
     const forgotten = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, name.toJson(), 1);
     const gone = await Assert.throwsAsync(() => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, name.toJson(), 1), MethodFailureException);
 
@@ -330,25 +342,81 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
-  public async forgetsARunningTerminalByEndingIt(): Promise<void> {
+  public async forgetsARunningTerminalByEndingItAndAnswersOnceItHasExited(): Promise<void> {
     const copies = new FakeCopies();
     const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined);
+    copies.handle.killsToEnd = 1;
     await terminals.startAsync(HeldTerminalsTests.start([]), 1);
-    copies.handle = new FakeHandle(43);
-    await terminals.startAsync(HeldTerminalsTests.start([], null, "shell-2"), 1);
     const first = terminals.attach(HeldTerminalsTests.NAME, 1);
-
     const registry = new MethodRegistry();
     terminals.register(registry);
+
     await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
     copies.handle.emit("unsent");
-    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, new HeldTerminalName("notes", "shell-2").toJson(), 1);
-    copies.handle.end({ exitCode: undefined, signal: 1 });
 
     Assert.areEqual(42, first.record.processId);
     Assert.areEqual("kill default", copies.handle.calls.join(","));
     Assert.areEqual(0, terminals.count);
     Assert.areEqual(0, terminals.list("notes").length);
+  }
+
+  @TestMethod
+  public async forcesTheEndOfAProgramThatIgnoresTheHangupAndCountsItUntilItExits(): Promise<void> {
+    const copies = new FakeCopies();
+    let changes = 0;
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => changes++, 1);
+    copies.handle.killsToEnd = 2;
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+
+    const forgetting = HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+    while (copies.handle.calls.length === 0)
+      await Promise.resolve();
+    const whileEnding = [terminals.count, terminals.list("notes").length];
+    const taken = await Assert.throwsAsync(() => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, HeldTerminalsTests.NAME.toJson(), 1),
+      MethodFailureException);
+    await forgetting;
+
+    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify(whileEnding));
+    Assert.areEqual(FailureCode.NotFound, taken.failure.code);
+    Assert.areEqual("kill default,kill SIGKILL", copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.count);
+    Assert.areEqual(2, changes);
+  }
+
+  @TestMethod
+  public async endsAProgramThatOutlivesItsFirstEndOnWindowsByEndingItAgain(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "win32", () => false, () => undefined, 1);
+    copies.handle.killsToEnd = 2;
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+
+    Assert.areEqual("kill default,kill default", copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.count);
+  }
+
+  @TestMethod
+  public async endsTheTerminalsBeingForgottenWithTheRest(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, 60_000);
+    copies.handle.killsToEnd = 2;
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+
+    const forgetting = HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
+    while (copies.handle.calls.length === 0)
+      await Promise.resolve();
+    terminals.endAll();
+    await forgetting;
+
+    Assert.areEqual("kill default,kill default", copies.handle.calls.join(","));
+    Assert.areEqual(0, terminals.count);
   }
 
   private static start(commandArguments: readonly string[], commandLine: string | null = null, key: string = "shell-1"): HeldTerminalStart {
