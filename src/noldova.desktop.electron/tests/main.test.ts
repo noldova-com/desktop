@@ -42,7 +42,7 @@ class CommandLineCall {
   }
 
   public static async runAsync(main: string, folders: CallFolders, commandLine: readonly string[]): Promise<CommandLineCall> {
-    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--command-line", ...commandLine],
+    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--enable-logging=stderr", "--v=1", "--command-line", ...commandLine],
       { ...process.env, HOME: folders.home, XDG_CONFIG_HOME: folders.home, XDG_CACHE_HOME: folders.cache, APPDATA: folders.home, LOCALAPPDATA: folders.home });
     let isExited = false;
     let isEnded = false;
@@ -80,7 +80,7 @@ export class MainTests {
       const call = await CommandLineCall.runAsync(path.join(copy, "main.js"), folders, ["status", "--json"]);
 
       Assert.areEqual(1, call.code, call.errors);
-      Assert.isTrue(call.errors.startsWith("The command line could not load: "), call.errors);
+      Assert.isTrue(call.errors.split("\n").some(t => t.startsWith("The command line could not load: ")), call.errors);
       await MainTests.assertUntouchedAsync(folders);
     });
   }
