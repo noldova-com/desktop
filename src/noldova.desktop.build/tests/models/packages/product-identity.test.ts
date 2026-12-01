@@ -191,7 +191,7 @@ export class ProductIdentityTests {
 
   @TestMethod
   public refusesATrayEntryThatIsNoBuiltInItemSeparatorOrCommandAndNamesItsField(): void {
-    const item = "one of work, notifications, agents, open, doNotDisturb or quit, listed once";
+    const item = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
     const command = "a module's command, such as git.fetch, and only in an entry without item";
     ProductIdentityTests.refusesTrays([{ item: "open" }], "tray", "a list of the tray menu's items");
     ProductIdentityTests.refusesTrays([["open"], [null]], "tray[0]", Resources.productTrayEntryExpected);
@@ -207,6 +207,17 @@ export class ProductIdentityTests {
     ProductIdentityTests.refusesTrays([[{ item: "open", icon: "assets/open.svg" }], [{ item: "open", icon: "../open.png" }], [{ item: "open", icon: "data:image/svg+xml,%3Csvg%2F%3E" }]],
       "tray[0].icon", Resources.productTrayIconExpected);
     ProductIdentityTests.refusesTrays([[{ item: "open", iconDark: "https://example.test/open.png" }]], "tray[0].iconDark", Resources.productTrayIconExpected);
+  }
+
+  @TestMethod
+  public readsANewWindowItemOnlyFromAnAppWithManyWindowsAndNamesItsEntry(): void {
+    const tray = [{ item: "open" }, { item: "newWindow", text: "New notebook" }];
+
+    for (const fields of [{ tray, manyWindows: false }, { tray }]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read(fields), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.tray[1].item must be an item only of an app whose manyWindows is true.", refusal.message, JSON.stringify(fields));
+    }
+    Assert.areEqual("open,newWindow", ProductIdentityTests.read({ tray, manyWindows: true }).tray?.map(t => t.item).join(","));
   }
 
   @TestMethod

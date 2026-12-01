@@ -116,6 +116,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 A module's runtime part reads a file the person gives its window only through a one-use grant for its module, connection, window and page, as [RUNTIME.md](RUNTIME.md#file-grants) says; the window part never learns the file's path.
 A runtime part shares one of its own files with its window's page only through a grant for its connection, window and page, which the main process serves on its own scheme, as [RUNTIME.md](RUNTIME.md#file-grants) and [WINDOW.md](WINDOW.md#the-main-process) say.
+The window's page loads from the main process's `desktop-window` scheme, so its origin, `desktop-window://app`, is its own: a `file://` page, a `data:` page or a sandboxed frame has an opaque origin and can't pass for it, and none of them, nor a web view, can fetch the window app's files, as [WINDOW.md](WINDOW.md#the-main-process) says.
 The page loads a share as an image or reads it with `fetch`: the scheme supports the Fetch API, and the window page's Content Security Policy allows connections to `desktop-file:` and nothing else (`connect-src desktop-file:`), so the page's script can't send or fetch anything over the network or any other scheme.
 Three risks stay, and neither grants nor shares cover them:
 

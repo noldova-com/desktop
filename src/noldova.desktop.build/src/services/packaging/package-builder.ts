@@ -68,7 +68,7 @@ export class PackageBuilder {
       throw new BuildException(Resources.formatDebianInstallFolderUnplaced(installFolder, desktopFile));
     values[index] = String(values[index]).replace(Resources.debianAppMappingPattern, (_match: string, source: string, product: string) =>
       `${source}${Resources.formatDebianInstallFolder(installFolder)}/${product}`);
-    await writeFile(desktopFile, entry.replace(Resources.debianExecPattern, (_match: string, key: string) => `${key}${Resources.formatDebianInstallFolder(installFolder)}/`));
+    await writeFile(desktopFile, entry.replaceAll(Resources.debianExecLinesPattern, (_match: string, key: string) => `${key}${Resources.formatDebianInstallFolder(installFolder)}/`));
   }
 
   private static async addPackageTypeAsync(values: unknown[], app: string, file: string, desktopFile: string): Promise<void> {

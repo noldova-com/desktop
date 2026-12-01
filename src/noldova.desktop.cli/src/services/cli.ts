@@ -209,7 +209,7 @@ export class Cli {
       };
       const outcome = await this.untilStoppedAsync(t => {
         t.addEventListener(Resources.abortEvent, () => commandConsole.abort(), { once: true });
-        return Cli.runPartsAsync(client, host, module, call, t, commandConsole);
+        return Cli.runPartsAsync(client, host, module, call, t, commandConsole, this.context.quickCallMilliseconds);
       }, commandLine.timeoutMilliseconds, lost.promise, follow)
         .then(t => ({ result: t }), (error: unknown) => ({ error }));
       const failures = await host.stopAsync();
@@ -282,8 +282,8 @@ export class Cli {
   }
 
   private static async runPartsAsync(
-    client: RuntimeClient, host: CliPartHost, module: CliModule, call: ModuleCall, signal: AbortSignal, commandConsole: CliCommandConsole): Promise<CliCommandResult> {
-    const status = await Cli.findModuleAsync(client, module.id, signal);
+    client: RuntimeClient, host: CliPartHost, module: CliModule, call: ModuleCall, signal: AbortSignal, commandConsole: CliCommandConsole, quickCall: number): Promise<CliCommandResult> {
+    const status = await Cli.findModuleAsync(client, module.id, quickCall, signal);
     if (Object.isUndefined(status))
       throw new ModuleNotActiveException(module.id, Resources.moduleNotInRuntime);
     Cli.requireActive(status);
@@ -306,9 +306,9 @@ export class Cli {
     const directory = this.locate(commandLine);
     const client = await this.attachAsync(commandLine, directory, new AttachOptions(false, false));
     try {
-      const modules = ModuleStatusList.fromJson(await Cli.callAsync(client, ShellMethods.modules, null, undefined));
-      const work = WorkReport.fromJson(await Cli.callAsync(client, ShellMethods.work, null, undefined));
-      const window = await Cli.callAsync(client, ShellMethods.mainWindow, null, undefined);
+      const modules = ModuleStatusList.fromJson(await Cli.callAsync(client, ShellMethods.modules, null, this.context.quickCallMilliseconds));
+      const work = WorkReport.fromJson(await Cli.callAsync(client, ShellMethods.work, null, this.context.quickCallMilliseconds));
+      const window = await Cli.callAsync(client, ShellMethods.mainWindow, null, this.context.quickCallMilliseconds);
       return new StatusReport(this.context.identity, directory.root, modules, work, Object.isNull(window) ? null : MainWindow.fromJson(window));
     }
     finally {
@@ -319,7 +319,7 @@ export class Cli {
   private async readCommandsAsync(commandLine: CommandLine): Promise<CommandList> {
     const client = await this.attachAsync(commandLine, this.locate(commandLine), new AttachOptions(commandLine.start, commandLine.takeOver));
     try {
-      return CommandList.fromJson(await Cli.callAsync(client, ShellMethods.commands, null, undefined));
+      return CommandList.fromJson(await Cli.callAsync(client, ShellMethods.commands, null, this.context.quickCallMilliseconds));
     }
     finally {
       client.close();
@@ -337,7 +337,8 @@ export class Cli {
     }
     catch (error) {
       if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound) {
-        const status = await Cli.findModuleAsync(client, run.name.owner);
+        const lookup = Math.min(this.context.quickCallMilliseconds, commandLine.timeoutMilliseconds ?? Number.POSITIVE_INFINITY);
+        const status = await Cli.findModuleAsync(client, run.name.owner, lookup, controller.signal);
         if (!Object.isUndefined(status))
           Cli.requireActive(status);
       }
@@ -404,8 +405,8 @@ export class Cli {
     return ExitCode.Success;
   }
 
-  private static async findModuleAsync(client: RuntimeClient, moduleId: string, signal?: AbortSignal): Promise<ModuleStatus | undefined> {
-    return ModuleStatusList.fromJson(await Cli.callAsync(client, ShellMethods.modules, null, undefined, signal)).modules.find(t => t.id === moduleId);
+  private static async findModuleAsync(client: RuntimeClient, moduleId: string, timeout: number, signal?: AbortSignal): Promise<ModuleStatus | undefined> {
+    return ModuleStatusList.fromJson(await Cli.callAsync(client, ShellMethods.modules, null, timeout, signal)).modules.find(t => t.id === moduleId);
   }
 
   private static requireActive(status: ModuleStatus): void {

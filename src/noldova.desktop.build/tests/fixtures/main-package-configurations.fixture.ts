@@ -36,7 +36,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true
+        "grantFileProtocolExtraPrivileges": false
       },
       "extraResources": [
         {
@@ -124,7 +124,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true
+        "grantFileProtocolExtraPrivileges": false
       },
       "extraResources": [
         {
@@ -254,7 +254,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true
+        "grantFileProtocolExtraPrivileges": false
       },
       "extraResources": [
         {
@@ -347,7 +347,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true,
+        "grantFileProtocolExtraPrivileges": false,
         "resetAdHocDarwinSignature": true
       },
       "extraResources": [
@@ -433,7 +433,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true
+        "grantFileProtocolExtraPrivileges": false
       },
       "extraResources": [
         {
@@ -542,7 +542,7 @@ export class MainPackageConfigurationsFixture {
         "enableEmbeddedAsarIntegrityValidation": true,
         "onlyLoadAppFromAsar": true,
         "loadBrowserProcessSpecificV8Snapshot": false,
-        "grantFileProtocolExtraPrivileges": true
+        "grantFileProtocolExtraPrivileges": false
       },
       "extraResources": [
         {

@@ -21,6 +21,9 @@ import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
 
 @TestClass
 export class CliFailureTests {
+  private static readonly QUICK_CALL: number = 1_000;
+  private static readonly LONG_QUICK_CALL: number = 60_000;
+
   @TestMethod
   public async reportsThatNoRuntimeIsRunningWithoutStartingOne(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
@@ -191,6 +194,62 @@ export class CliFailureTests {
   }
 
   @TestMethod
+  public async endsAStatusWhoseModulesCallTheRuntimeNeverAnswersAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.modules", ["status"]);
+  }
+
+  @TestMethod
+  public async endsAStatusWhoseWorkCallTheRuntimeNeverAnswersAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.work", ["status"]);
+  }
+
+  @TestMethod
+  public async endsAStatusWhoseMainWindowCallTheRuntimeNeverAnswersAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.mainWindow", ["status"]);
+  }
+
+  @TestMethod
+  public async endsCommandsTheRuntimeNeverAnswersAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.commands", ["commands"]);
+  }
+
+  @TestMethod
+  public async endsTheModuleLookupOfAModuleCommandAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.modules", ["probe", "echo-values", "hi", "--level", "2"]);
+  }
+
+  @TestMethod
+  public async endsTheModuleLookupAfterRunNamesAnAbsentCommandAtItsQuickCallDeadline(): Promise<void> {
+    await CliFailureTests.assertUnansweredAsync("desktop.modules", ["run", "x.absent"]);
+  }
+
+  @TestMethod
+  public async endsTheModuleLookupAfterRunNamesAnAbsentCommandAtItsTimeoutOrByAnInterruption(): Promise<void> {
+    await using fixture = await CliFixture.createAsync(undefined, CliFailureTests.LONG_QUICK_CALL);
+    await using build = await ProbeBuildFixture.createAsync("1.0.0");
+    const started = await fixture.runAsync(fixture.withDataDirectory(["run", "probe.echo", "1", "--json"]), build);
+    await ProbeBuildFixture.deafenAsync(fixture.dataDirectory, "desktop.modules");
+    const held = ProbeBuildFixture.heldPath(fixture.dataDirectory);
+
+    const before = performance.now();
+    const timedOut = await fixture.runAsync(fixture.withDataDirectory(["run", "x.absent", "--timeout", "1", "--json"]), build);
+    const timedOutAfter = performance.now() - before;
+    await rm(held, { force: true });
+    const running = fixture.runAsync(fixture.withDataDirectory(["run", "x.absent", "--json"]), build);
+    await ProbeBuildFixture.waitUntilWaitingAsync(held);
+    fixture.signals.emit("SIGINT");
+    const interrupted = await running;
+
+    Assert.areEqual(0, started.code);
+    Assert.areEqual(1, timedOut.code);
+    Assert.areEqual(JSON.stringify({ code: "Unavailable", message: "The runtime did not answer desktop.modules in time." }), JSON.stringify(JsonReader.parse(timedOut.error).toJson()));
+    Assert.isTrue(timedOutAfter < CliFailureTests.LONG_QUICK_CALL, `the lookup took ${timedOutAfter} ms`);
+    Assert.areEqual(6, interrupted.code, interrupted.error);
+    Assert.areEqual("Cancelled", JsonReader.parse(interrupted.error).readString("code"));
+    Assert.areEqual(0, fixture.signals.listenerCount("SIGINT"));
+  }
+
+  @TestMethod
   public async letsAnUnexpectedErrorReachItsCaller(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
     const starter = { startAsync: (): Promise<number> => Promise.reject(new RangeError("The starter broke.")) };
@@ -198,5 +257,18 @@ export class CliFailureTests {
     const run = fixture.runAsync(fixture.withDataDirectory(["commands"]), null, fixture.environment, String.empty, starter);
 
     Assert.areEqual("The starter broke.", (await Assert.throwsAsync(() => run, RangeError)).message);
+  }
+
+  private static async assertUnansweredAsync(method: string, commandLineArguments: readonly string[]): Promise<void> {
+    await using fixture = await CliFixture.createAsync(undefined, CliFailureTests.QUICK_CALL);
+    await using build = await ProbeBuildFixture.createAsync("1.0.0", true);
+    const started = await fixture.runAsync(fixture.withDataDirectory(["run", "probe.echo", "1", "--json"]), build);
+    await ProbeBuildFixture.deafenAsync(fixture.dataDirectory, method);
+
+    const unanswered = await fixture.runAsync(["--data-dir", fixture.dataDirectory, ...commandLineArguments, "--json"], build);
+
+    Assert.areEqual(0, started.code);
+    Assert.areEqual(1, unanswered.code, unanswered.error);
+    Assert.areEqual(JSON.stringify({ code: "Unavailable", message: `The runtime did not answer ${method} in time.` }), JSON.stringify(JsonReader.parse(unanswered.error).toJson()));
   }
 }

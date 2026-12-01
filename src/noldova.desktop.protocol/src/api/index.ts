@@ -112,6 +112,7 @@ export { WebViewMethod } from "../models/web-view-method.js";
 export { WebViewPane } from "../models/web-view-pane.js";
 export { WebViewParameter } from "../models/web-view-parameter.js";
 export { WindowClosed } from "../models/window-closed.js";
+export { WindowKeyList } from "../models/window-key-list.js";
 export { WindowStateKey } from "../models/window-state-key.js";
 export { WindowStateValue } from "../models/window-state-value.js";
 export { WindowStateWrite } from "../models/window-state-write.js";

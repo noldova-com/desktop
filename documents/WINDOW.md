@@ -386,6 +386,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
+- The app's launcher entries offer New window too: on Windows, the taskbar's jump list has a New window task, which runs the app's program, with the switches it started with, and `--new-window`; on macOS, the Dock icon's menu has New Window; on Linux, the `.desktop` file has a New Window action, which runs the program with `--new-window`, from its install folder in the Debian package and through `AppRun` in the AppImage.
+  A launch with `--new-window` opens a new window as any later launch does, and the first start opens its listed windows; an app that keeps one window gets no entry, and its jump list is cleared at start.
 - A path given at launch opens in a window: on Windows and Linux, the first positional argument on the command line, resolved against the folder the launch ran in, with the app's folder skipped in development; on macOS, a path macOS asks the app to open, such as a file dropped on its Dock icon, since its command line carries the system's own switches.
   A later launch's path, and a path macOS gives once the app has started, go to the new window it opens; the first start's path, and those macOS gives before the windows open, go to the window it restores last, and any further ones each to a new window.
   The window gives the path to the part that registered for it with the context's `registerPathOpener`, once its parts have activated and its layout has loaded, as [MODULES.md](MODULES.md#launch-paths) says; when none has, the window opens without the path and the main process logs it.
@@ -423,6 +425,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
 - When the main process meets an error it doesn't catch, it logs it and asks once, with the operating system's message box, whether to restart or quit.
 - A packaged app started from a terminal starts itself again apart from that terminal, so closing the terminal leaves the app running.
+- Each window loads its page from the main process's own scheme, `desktop-window`, at `desktop-window://app/index.html`, never from `file://`, so the page has a real, secure origin, `desktop-window://app`, that no other page shares.
+  The main process registers the scheme as standard and secure, with the Fetch API and the code cache, and never as CORS-enabled or past the content security policy, and serves it only on the session the window gets; a web view's partition never has it.
+  It serves only a `GET` of a path on the `app` host, with no query, whose real path is a file inside the folder that holds the window app's `index.html`: a path with an encoded separator or NUL, an empty, `.` or `..` segment, a link out of the folder or a missing file or folder gets a plain 404 and a log line with the reason, never the path.
+  Each file is served with its media type by its extension, `application/octet-stream` for any other, `X-Content-Type-Options: nosniff` and `Cache-Control: no-cache`; the page's content security policy stays in its HTML.
+  A page of any other origin, a `data:` page or a sandboxed frame included, can't fetch it, since the scheme answers no cross-origin request.
 - The main process serves the files runtime parts share on its own scheme, `desktop-file`, which it registers as standard and secure and nothing more, so a page can't fetch it, read it across origins or pass its content security policy with it.
   It serves the scheme only on the session the window gets; a web view's partition never has it.
   For each request it asks the runtime for the share with `desktop.resolveFileShare`, checks that the share's page is still the one its window shows, opens the file without waiting and, off Windows, without following a link, compares the open file's identity with the share's, and streams the file from disk.
@@ -450,7 +457,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
   The menu has no check or radio items, so Windows leaves no empty column for a check mark.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
-  A built-in item keeps its behaviour, and its `text` replaces the label of Open, Quit and the work's row while no work runs.
+  A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window, Quit and the work's row while no work runs.
+  `newWindow`, New window, opens another window, as [Several windows](#several-windows) says, and only an app whose `manyWindows` is `true` may list it.
   Stop agents and Do not disturb take `text` for the label of their usual state, Stop agents and Turn on Do not disturb, and `toggledText` for the label once switched, Resume agents and Turn off Do not disturb; each replaces only its own label, and a refused stop key's hint still follows the label.
   The notifications' rows keep the posts' titles.
   A command item runs its module's command through the runtime, as the command palette does, and a list item the window doesn't know, such as a command that isn't a module's qualified name, is left out.

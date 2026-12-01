@@ -70,6 +70,8 @@ export interface IRuntimePartContext {
 
   onClientClosed(listener: (closure: ClientClosure) => void | Promise<void>): void;
 
+  onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void;
+
   postNotification(post: NotificationPost): NotificationHandle;
 
   publishService(name: string, service: object): void;

@@ -94,6 +94,30 @@ export class TaskbarIdentityTests {
   }
 
   @TestMethod
+  public async makesANewWindowTaskThatRunsTheRelaunchCommandsProgramWithItsArgumentsAndTheNewWindowSwitch(): Promise<void> {
+    const identity = await TaskbarIdentity.createAsync(false, TaskbarIdentityTests.PROGRAM, TaskbarIdentityTests.ICON, "main.js", [], TaskbarIdentityTests.WORK);
+    const checkout = path.resolve(TaskbarIdentityTests.WORK, "..", "..", "..");
+
+    Assert.areEqual(JSON.stringify({
+      program: TaskbarIdentityTests.PROGRAM,
+      arguments: `"${path.join(checkout, "_build", "development-package")}" --new-window`,
+      title: "New window",
+      description: "Open a new window",
+      iconPath: TaskbarIdentityTests.ICON,
+      iconIndex: 0
+    }), JSON.stringify(identity.toNewWindowTask()));
+  }
+
+  @TestMethod
+  @TestData("\"C:\\Apps\\Sample.exe\"", "C:\\Apps\\Sample.exe", "--new-window")
+  @TestData("sample", "sample", "--new-window")
+  public givesANewWindowTaskOnlyTheSwitchWhenTheCommandHasNoArguments(relaunchCommand: string, program: string, taskArguments: string): void {
+    const task = new TaskbarIdentity("com.noldova.desktop", "icon.exe", relaunchCommand).toNewWindowTask();
+
+    Assert.areEqual(`${program}|${taskArguments}`, `${task.program}|${task.arguments}`);
+  }
+
+  @TestMethod
   @TestData(" ", "icon.exe", "\"icon.exe\"")
   @TestData("com.noldova.desktop", String.empty, "\"icon.exe\"")
   @TestData("com.noldova.desktop", "icon.exe", " ")

@@ -280,6 +280,7 @@ export { PosixResponsibilityApi } from "../services/process/posix-responsibility
 export { WindowsProcessApi } from "../services/process/windows-process-api.js";
 export { AppSurface } from "../services/app-surface/app-surface.js";
 export { ClientClosures } from "../services/endpoint/client-closures.js";
+export { WindowKeys } from "../services/endpoint/window-keys.js";
 export { RuntimeServer } from "../services/endpoint/runtime-server.js";
 export { DeviceFolder } from "../services/installation/device-folder.js";
 export { Installation } from "../services/installation/installation.js";

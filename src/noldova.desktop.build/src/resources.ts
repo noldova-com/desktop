@@ -460,7 +460,7 @@ export class Resources {
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
     loadBrowserProcessSpecificV8Snapshot: false,
-    grantFileProtocolExtraPrivileges: true
+    grantFileProtocolExtraPrivileges: false
   };
   public static readonly installerTimeout: number = 120_000;
   public static readonly installerTemporaryVariable: string = "TMP";
@@ -1304,7 +1304,7 @@ export class Resources {
   public static readonly productTrayIconField: string = "icon";
   public static readonly productTrayIconDarkField: string = "iconDark";
   public static readonly productTrayIsTemplateField: string = "isTemplate";
-  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "agents", "open", "doNotDisturb", "quit"];
+  public static readonly productTrayItems: readonly string[] = ["work", "notifications", "agents", "open", "newWindow", "doNotDisturb", "quit"];
   public static readonly productTrayToggleItems: readonly string[] = ["agents", "doNotDisturb"];
   public static readonly productTrayNotificationsItem: string = "notifications";
   public static readonly productTrayTemplateSuffix: string = "Template";
@@ -1361,6 +1361,13 @@ export class Resources {
   public static readonly debianInstallPrefix: string = "/opt";
   public static readonly debianAppMappingPattern: RegExp = /^(.+\/=)\/opt\/([^/]+)$/;
   public static readonly debianExecPattern: RegExp = /^(Exec="?)\/opt\//m;
+  public static readonly debianExecLinesPattern: RegExp = /^(Exec="?)\/opt\//gm;
+  public static readonly linuxNewWindowAction: string = "new-window";
+  public static readonly linuxNewWindowName: string = "New Window";
+  public static readonly linuxNewWindowSwitch: string = "--new-window";
+  public static readonly appImageProgram: string = "AppRun";
+  public static readonly linuxApplicationsFolder: string = "/usr/share/applications";
+  public static readonly desktopExecPlainPattern: RegExp = /^[/0-9A-Za-z._-]+$/;
   public static readonly fpmPackageOption: string = "--package";
   public static readonly fpmAppMappingSeparator: string = "/=";
   public static readonly packageTypeFile: string = "package-type";
@@ -1874,7 +1881,9 @@ export class Resources {
   public static readonly productTrayExpected: string = "a list of the tray menu's items";
   public static readonly productTrayEntryExpected: string = "a built-in item such as { \"item\": \"open\" }, a separator, { \"separator\": true }, "
     + "or a command such as { \"text\": \"Fetch\", \"command\": \"git.fetch\" }";
-  public static readonly productTrayItemExpected: string = "one of work, notifications, agents, open, doNotDisturb or quit, listed once";
+  public static readonly productTrayItemExpected: string = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
+  public static readonly productTrayNewWindowExpected: string = "an item only of an app whose manyWindows is true";
+  public static readonly productTrayNewWindowItem: string = "newWindow";
   public static readonly productTraySeparatorExpected: string = "true, alone in its entry";
   public static readonly productTrayTextExpected: string = "one line of text";
   public static readonly productTrayToggledTextExpected: string = "one line of text, and only on agents or doNotDisturb";
@@ -4532,6 +4541,40 @@ export class Resources {
 
   public static formatDebianUpdatePolicyRemove(applicationId: string): string {
     return [String.empty, `rm -f '${Resources.formatDebianUpdatePolicyFile(applicationId)}'`, String.empty].join(Resources.lineSeparator);
+  }
+
+  public static formatLinuxActions(action: string): string {
+    return `${action};`;
+  }
+
+  public static formatDebianProgram(productName: string, slug: string): string {
+    return Resources.formatDesktopProgram(`${Resources.debianInstallPrefix}/${productName}/${slug}`);
+  }
+
+  public static formatDesktopProgram(program: string): string {
+    return Resources.desktopExecPlainPattern.test(program) ? program : `"${program}"`;
+  }
+
+  public static formatDesktopActionsLine(action: string): string {
+    return `Actions=${Resources.formatLinuxActions(action)}`;
+  }
+
+  public static formatDesktopExecLine(command: string): string {
+    return `Exec=${command}`;
+  }
+
+  public static formatDebianDesktopEntryChecked(file: string, isManyWindows: boolean): string {
+    return isManyWindows ? `${file} offers New Window, which runs the installed program with ${Resources.linuxNewWindowSwitch}.`
+      : `${file} offers no New Window, since the app keeps one window.`;
+  }
+
+  public static formatDebianDesktopEntryWrong(file: string, line: string, isManyWindows: boolean): string {
+    return isManyWindows ? `${file} lacks the line ${line}, so its launcher offers no New Window that runs the installed program.`
+      : `${file} has the line ${line}, though the app keeps one window.`;
+  }
+
+  public static formatDesktopExec(program: string, switchName: string): string {
+    return `${program} ${switchName}`;
   }
 
   public static formatDebianInstallFolder(installFolder: string): string {

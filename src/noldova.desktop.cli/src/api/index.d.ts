@@ -210,6 +210,16 @@ export declare class CliContext {
   public readonly cleanupGraceMilliseconds: number;
 
   /**
+   * How long the command line waits for the runtime to answer each of its own
+   * quick calls, the ones `status` and `commands` make and the module lookup
+   * before a module command or after `run` names an absent command, in
+   * milliseconds, and no longer than a `run`'s `--timeout`; `run`, `quit` and
+   * a module command's own calls wait the runtime client's default, or their
+   * `--timeout`.
+   */
+  public readonly quickCallMilliseconds: number;
+
+  /**
    * Creates the context.
    *
    * @param environment The environment.
@@ -227,6 +237,7 @@ export declare class CliContext {
    * @param processId The command line's process id; the running process's by default.
    * @param updateWaitMilliseconds How long to wait for an update under way, in milliseconds; 30 seconds by default.
    * @param cleanupGraceMilliseconds How long a stopped module command has for its cleanup, in milliseconds; 5 seconds by default.
+   * @param quickCallMilliseconds How long the command line waits for an answer to each of its own quick calls, in milliseconds; 30 seconds by default.
    * @example
    * ```ts
    * import { homedir } from "node:os";
@@ -253,7 +264,8 @@ export declare class CliContext {
     mainProcessOpener?: IMainProcessOpener,
     processId?: number,
     updateWaitMilliseconds?: number,
-    cleanupGraceMilliseconds?: number);
+    cleanupGraceMilliseconds?: number,
+    quickCallMilliseconds?: number);
 }
 
 /**

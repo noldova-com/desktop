@@ -157,6 +157,36 @@ export class Resources {
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
+  public static readonly windowPageScheme: string = "desktop-window";
+  public static readonly windowPageHost: string = "app";
+  public static readonly windowPageEscapePattern: RegExp = /%2f|%5c|%00|\\/i;
+  public static readonly windowPageBadSegments: readonly string[] = ["", ".", ".."];
+  public static readonly windowPageHeaders: Readonly<Record<string, string>> = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache"
+  };
+  public static readonly windowPageMediaTypes: Readonly<Record<string, string>> = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json",
+    ".map": "application/json",
+    ".txt": "text/plain; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".ttf": "font/ttf",
+    ".wasm": "application/wasm"
+  };
+  public static readonly windowPageAddressRefused: string = "not a GET of a path on the window app's host";
+  public static readonly windowPageOutside: string = "it is not a file inside the window app's folder";
+  public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
   public static readonly offeredFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never granted.";
   public static readonly offeredFileNotLocal: string = "the path isn't absolute; on Windows only a path on a drive, such as C:\\, is granted, never a network or device path.";
@@ -680,6 +710,8 @@ export class Resources {
   public static readonly trayNotificationsItem: string = "notifications";
   public static readonly trayAgentsItem: string = "agents";
   public static readonly trayOpenItem: string = "open";
+  public static readonly trayNewWindowItem: string = "newWindow";
+  public static readonly newWindowTrayLabel: string = "New window";
   public static readonly trayDoNotDisturbItem: string = "doNotDisturb";
   public static readonly trayQuitItem: string = "quit";
   public static readonly defaultTrayItems: readonly ProductTrayItem[] = [
@@ -800,6 +832,11 @@ export class Resources {
   public static readonly errorEvent: "error" = "error";
   public static readonly abortEvent: "abort" = "abort";
   public static readonly secondInstanceEvent: "second-instance" = "second-instance";
+  public static readonly newWindowSwitch: string = "--new-window";
+  public static readonly newWindowTaskTitle: string = "New window";
+  public static readonly newWindowTaskDescription: string = "Open a new window";
+  public static readonly newWindowDockLabel: string = "New Window";
+  public static readonly argumentQuote: string = "\"";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
   public static readonly openFileEvent: "open-file" = "open-file";
@@ -1342,6 +1379,14 @@ export class Resources {
     return `${Resources.sharedFileScheme}://${grant}/`;
   }
 
+  public static formatWindowPageAddress(file: string): string {
+    return `${Resources.windowPageScheme}://${Resources.windowPageHost}/${encodeURIComponent(file)}`;
+  }
+
+  public static formatWindowPageRefused(reason: string): string {
+    return `A window page file was not served: ${reason}.`;
+  }
+
   public static formatSharedFileRefused(reason: string): string {
     return `A shared file was not served: ${reason}.`;
   }
@@ -1686,6 +1731,10 @@ export class Resources {
 
   public static formatAppShortcutsNotRead(reason: string): string {
     return `The window's shortcuts could not be read, so the runtime keeps the last ones: ${reason}`;
+  }
+
+  public static formatWindowKeysNotSent(reason: string): string {
+    return `The runtime was not told the window keys, so they are sent again when it next connects: ${reason}`;
   }
 
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
