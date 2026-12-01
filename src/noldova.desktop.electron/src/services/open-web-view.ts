@@ -105,6 +105,7 @@ export class OpenWebView {
   private loadStop: { readonly guest: IWebViewContents; readonly settle: () => void } | null = null;
   private navigationCount: number = 0;
   private inputCount: number = 0;
+  private isRefocusAsked: boolean = false;
   private isCrashed: boolean = false;
   private isAttached: boolean = false;
   private isReady: boolean = false;
@@ -387,10 +388,7 @@ export class OpenWebView {
       return;
     guest.sendMouseEvent(event);
     if (event.type === Resources.mouseDownType)
-      void OpenWebView.afterRendererAsync(guest, Promise.resolve()).then(() => {
-        if (this.guest === guest && guest.isKeyboardOnHost())
-          this.input(Resources.inputRefocusKind);
-      });
+      this.askRefocus(guest);
   }
 
   public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {
@@ -609,8 +607,11 @@ export class OpenWebView {
       return { action: Resources.denyWindowOpen };
     });
     guest.on(Resources.inputEvent, (_event, input) => {
-      if (this.isBound(guest))
-        this.noteInput(input);
+      if (!this.isBound(guest))
+        return;
+      this.noteInput(input);
+      if (input.type === Resources.mouseDownType)
+        this.askRefocus(guest);
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
@@ -1148,6 +1149,17 @@ export class OpenWebView {
   private endPageCall(): void {
     this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
+  }
+
+  private askRefocus(guest: IWebViewContents): void {
+    if (this.isRefocusAsked)
+      return;
+    this.isRefocusAsked = true;
+    void OpenWebView.afterRendererAsync(guest, Promise.resolve()).then(() => {
+      this.isRefocusAsked = false;
+      if (this.guest === guest && guest.isKeyboardOnHost())
+        this.input(Resources.inputRefocusKind);
+    });
   }
 
   private noteInput(input: IWebViewInputEvent): void {
