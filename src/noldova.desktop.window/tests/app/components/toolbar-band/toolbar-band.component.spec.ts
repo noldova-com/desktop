@@ -87,6 +87,14 @@ describe("ToolbarBandComponent", () => {
         AppearanceFixture.expectPixels(band.bottom - (shown.at(-1)?.bottom ?? Number.NaN), gap);
       });
 
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`paints the window's band with the window's background in the ${theme.id} theme in ${mode} mode`, () => {
+        AppearanceFixture.apply(theme, mode);
+
+        expect(getComputedStyle(element).backgroundColor).toBe(AppearanceFixture.readColor(theme, mode, "window"));
+      });
+
   it("shows nothing while no toolbar has anything to show", () => {
     rows.set([[new Toolbar("notes.empty", "Empty", [])]]);
     fixture.detectChanges();

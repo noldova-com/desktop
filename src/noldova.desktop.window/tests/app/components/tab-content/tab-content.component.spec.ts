@@ -14,6 +14,7 @@ import { ModuleState } from "@noldova/desktop.protocol";
 
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { TabContentComponent } from "../../../../src/app/components/tab-content/tab-content.component";
+import { ViewToolbarBandComponent } from "../../../../src/app/components/view-toolbar-band/view-toolbar-band.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../../src/app/enums/file-save-outcome";
@@ -35,6 +36,8 @@ import { PageTokens } from "../../../../src/app/models/page-tokens";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
+import { ToolbarDragService } from "../../../../src/app/services/toolbar-drag.service";
+import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { FakeTimeFormats } from "../../../../src/testing/models/fake-time-formats";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -69,6 +72,14 @@ class TestDocumentComponent {
   template: "<p class=\"page\">page</p>"
 })
 class TestPageComponent {
+}
+
+@Component({
+  selector: "nol-test-band-page",
+  imports: [ViewToolbarBandComponent],
+  template: "<nol-view-toolbar-band />"
+})
+class TestBandPageComponent {
 }
 
 @Component({
@@ -189,6 +200,12 @@ describe("TabContentComponent", () => {
     PreloadBridgeFixture.remove();
   });
 
+  function paintedBackground(element: Element): string {
+    const color = getComputedStyle(element).backgroundColor;
+    const parent = element.parentElement;
+    return color !== "rgba(0, 0, 0, 0)" || Object.isNull(parent) ? color : paintedBackground(parent);
+  }
+
   async function renderAsync(tab: Tab): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(TabContentComponent);
     fixture.componentRef.setInput("tab", tab);
@@ -283,6 +300,36 @@ describe("TabContentComponent", () => {
       ["notes.list", { view: "notes.list" }], ["notes.session", { view: "notes.session", instance: "one" }], ["notes.note", { document: "notes.note", instance: "1" }]
     ]);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`shows its page's toolbar band on the page's own background, covering and docked, in the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        try {
+          TestBed.overrideProvider(ToolbarService, { useValue: { rowsOf: () => [] } });
+          TestBed.overrideProvider(ToolbarDragService, { useValue: { dragging: signal(null), begin: () => undefined, target: signal(null), band: signal(null) } });
+          const tab = new ViewTab("notes.board");
+          host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestBandPageComponent), null, ContentPadding.Default));
+          const fixture = TestBed.createComponent(TabContentComponent);
+          fixture.componentRef.setInput("tab", tab);
+          await fixture.whenStable();
+          const element = DomFixture.host(fixture);
+          element.classList.add("nol-tab-content-covering");
+          const band = DomFixture.oneOf(element, "nol-toolbar-band", HTMLElement);
+          const covering = [paintedBackground(band), getComputedStyle(element).backgroundColor];
+          fixture.componentRef.setInput("isDocked", true);
+          fixture.detectChanges();
+          const docked = [paintedBackground(band), getComputedStyle(element).backgroundColor];
+
+          expect([covering, docked]).toEqual([
+            [AppearanceFixture.readColor(theme, mode, "panel"), AppearanceFixture.readColor(theme, mode, "panel")],
+            [AppearanceFixture.readColor(theme, mode, "window"), AppearanceFixture.readColor(theme, mode, "window")]
+          ]);
+        }
+        finally {
+          AppearanceFixture.reset();
+        }
+      });
 
   it("tells its page whether the page is shown", async () => {
     const tab = new ViewTab("notes.list");
