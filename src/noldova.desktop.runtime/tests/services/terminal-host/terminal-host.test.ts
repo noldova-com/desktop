@@ -113,12 +113,12 @@ export class TerminalHostTests {
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     const signals = new EventEmitter();
     const error = new PassThrough({ encoding: "utf8" });
-    const published = TerminalHostTests.waitForListenerAsync(signals, "uncaughtException");
+    const published = TerminalHostTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
 
     const running = TerminalHostEntry.runAsync(["--data-dir", dataDirectory.root, "--idle-grace", "60000"], process.platform, process.env, signals, error,
       TerminalHostTests.ANY_RUNTIME);
     await published;
-    signals.emit("uncaughtException", new Error("A listener broke."));
+    signals.emit("uncaughtExceptionMonitor", new Error("A listener broke."));
     signals.emit("SIGTERM");
     const code = await running;
 
