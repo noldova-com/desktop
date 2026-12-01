@@ -1049,6 +1049,7 @@ export class OpenWebViewTests {
       harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
     }
 
+    await Condition.waitAsync(() => barriers.length === 2);
     const beforeRenderer = [barriers.length, caught.inputs.filter(t => t === "Refocus").length];
     barriers.splice(0).forEach(t => t());
     await Condition.waitAsync(() => caught.inputs.includes("Refocus"));
@@ -1067,6 +1068,7 @@ export class OpenWebViewTests {
       harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
     }
 
+    await Condition.waitAsync(() => barriers.length === 2);
     left.open.close();
     barriers.splice(0).forEach(t => t());
     await Condition.waitAsync(() => kept.inputs.includes("Refocus"));
