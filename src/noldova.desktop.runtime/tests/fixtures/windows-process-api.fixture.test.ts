@@ -22,17 +22,22 @@ export class WindowsProcessApiFixtureTests {
     const windows = new WindowsProcessApiFixture();
     const other = await ProcessSupervisorFixture.spawnAsync();
     const exited = once(other, "exit");
-    const handle = windows.openProcess(other.pid ?? Number.NaN, WindowsProcessApiFixture.END);
-    Assert.isFalse(Object.isNumber(handle));
-    const opened = Object.isNumber(handle) ? 0n : handle;
+    try {
+      const handle = windows.openProcess(other.pid ?? Number.NaN, WindowsProcessApiFixture.END);
+      Assert.isFalse(Object.isNumber(handle));
+      const opened = Object.isNumber(handle) ? 0n : handle;
 
-    const ended = windows.terminateProcess(opened);
-    const hasExited = windows.hasExited(opened);
-    await exited;
-    windows.closeHandle(opened);
+      const ended = windows.terminateProcess(opened);
+      const hasExited = windows.hasExited(opened);
+      windows.closeHandle(opened);
 
-    Assert.isTrue(ended);
-    Assert.isTrue(hasExited);
+      Assert.isTrue(ended);
+      Assert.isTrue(hasExited);
+    }
+    finally {
+      other.kill("SIGKILL");
+      await exited;
+    }
   }
 
   @TestMethod
