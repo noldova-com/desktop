@@ -503,6 +503,49 @@ export interface IDocumentOptions {
 }
 
 /**
+ * The tone of a document's marker, which colours its glyph or dot with the
+ * kit's colour tokens.
+ */
+export declare enum DocumentMarkerTone {
+  /**
+   * The accent colour, as a marker has by default.
+   */
+  Accent = "Accent",
+
+  /**
+   * The colour of the tab's icons.
+   */
+  Neutral = "Neutral",
+
+  /**
+   * The status colour of a warning.
+   */
+  Warning = "Warning",
+
+  /**
+   * The status colour of an error.
+   */
+  Danger = "Danger"
+}
+
+/**
+ * Where a document's marker sits on its tab.
+ */
+export declare enum DocumentMarkerPlacement {
+  /**
+   * Before the title, as a marker sits by default.
+   */
+  Start = "Start",
+
+  /**
+   * In the close button's place, which the close button takes back while the
+   * pointer is over the tab or the tab has the keyboard focus; closing it
+   * runs the document's close checks as the close button always does.
+   */
+  Close = "Close"
+}
+
+/**
  * The tone of a document's status glyph, which colours it.
  */
 export declare enum DocumentTone {
@@ -546,14 +589,24 @@ export interface IDocumentStatus {
 }
 
 /**
- * A marker a document's tab shows first, in the accent colour.
+ * A marker a document's tab shows, first in the accent colour unless its
+ * tone and placement say otherwise.
+ *
+ * @example
+ * An editor marks unsaved changes with an accent dot in the close button's
+ * place:
+ * ```ts
+ * context.updateDocument("notes.note", id, {
+ *   marker: { glyph: null, label: "Unsaved changes", placement: DocumentMarkerPlacement.Close }
+ * });
+ * ```
  */
 export interface IDocumentMarker {
   /**
-   * The marker's glyph, such as `subdirectory_arrow_right`. It must not be
-   * blank.
+   * The marker's glyph, such as `subdirectory_arrow_right`, or `null` for a
+   * filled dot. A glyph must not be blank.
    */
-  readonly glyph: string;
+  readonly glyph: string | null;
 
   /**
    * The marker's tooltip, such as "Opened from Plans and pricing", which
@@ -561,6 +614,18 @@ export interface IDocumentMarker {
    * not be blank.
    */
   readonly label: string;
+
+  /**
+   * The marker's tone, {@link DocumentMarkerTone.Accent} when left out;
+   * under forced colours the glyph or dot takes the tab's text colour.
+   */
+  readonly tone?: DocumentMarkerTone;
+
+  /**
+   * Where the marker sits, {@link DocumentMarkerPlacement.Start} when left
+   * out.
+   */
+  readonly placement?: DocumentMarkerPlacement;
 }
 
 /**
@@ -5049,6 +5114,50 @@ export declare class TimeFormatService {
    * ```
    */
   public dateTime(at: string | number): string;
+
+  /**
+   * Writes the time of a moment in `desktop.timeFormat` with its seconds after
+   * the minutes, with the format's own separator and clock, such as
+   * `2:04:07 PM`, or `14:04:07` for `HH:mm` and `14.04.07` for `H.mm`, so
+   * moments within the same minute differ. A separator of letters or quoted
+   * text, as in `H'h'mm`, gives way to a colon between minutes and seconds,
+   * such as `14h04:07`. A format that already shows seconds or shows
+   * no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function savedAt(times: TimeFormatService, at: number): string {
+   *   return `Saved at ${times.timeWithSeconds(at)}`;
+   * }
+   * ```
+   */
+  public timeWithSeconds(at: string | number): string;
+
+  /**
+   * Writes a moment's date and time in `desktop.dateTimeFormat` with its
+   * seconds after the minutes, with the format's own separator and clock,
+   * such as `Nov 30, 2026, 2:04:07 PM`, or `30 Nov 2026, 14:04:07` for
+   * `d MMM yyyy, HH:mm`, so things made within the same minute, such as saved
+   * copies of a folder, can be told apart. A separator of letters or quoted
+   * text gives way to a colon between minutes and seconds. A format
+   * that already shows seconds or shows no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date and time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function copyLabel(times: TimeFormatService, copiedAt: string): string {
+   *   return `Copy of ${times.dateTimeWithSeconds(copiedAt)}`;
+   * }
+   * ```
+   */
+  public dateTimeWithSeconds(at: string | number): string;
 
   /**
    * Writes a moment's date and time in `desktop.dateTimeFormat` without its

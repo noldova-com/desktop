@@ -10,6 +10,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import type { NpmFakeRun } from "./npm-fake-run.fixture.ts";
 
 export class NpmFakeFixture implements AsyncDisposable {
   private static readonly SCRIPT: string = [
@@ -39,18 +40,18 @@ export class NpmFakeFixture implements AsyncDisposable {
     this.sleeper = NpmFakeFixture.toShell(path.join(folder, "sleeper.sh"));
   }
 
-  public static async createAsync(plan: readonly (readonly [number, readonly string[]])[], ending: string): Promise<NpmFakeFixture> {
+  public static async createAsync(plan: readonly NpmFakeRun[], ending: string, stallSeconds: number = 0): Promise<NpmFakeFixture> {
     const fake = new NpmFakeFixture(await FolderCreation.createTemporaryAsync("npm-fake-"));
     await writeFile(fake.script, NpmFakeFixture.SCRIPT);
     await writeFile(path.join(fake.folder, "calls.txt"), "");
     await writeFile(path.join(fake.folder, "packs.txt"), "");
-    await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(([status, lines]) => [status, lines, ending])));
+    await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(t => [t.status, t.lines, ending])));
     await mkdir(fake.bin);
     const command = path.join(fake.bin, "npm");
     await writeFile(command, `#!/bin/sh\nexec "${NpmFakeFixture.toShell(process.execPath)}" "${NpmFakeFixture.toShell(fake.script)}" "$@"\n`);
     await chmod(command, 0o755);
     await writeFile(path.join(fake.folder, "sleeps.txt"), "");
-    await writeFile(fake.sleeper, `sleep() { echo "$@" >> "${NpmFakeFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; }\n`);
+    await writeFile(fake.sleeper, `sleep() { echo "$@" >> "${NpmFakeFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; SECONDS=$((SECONDS + $1 + ${stallSeconds})); }\n`);
     return fake;
   }
 

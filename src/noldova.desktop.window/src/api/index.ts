@@ -12,6 +12,8 @@ export { ViewToolbarBandComponent } from "../app/components/view-toolbar-band/vi
 export { KeepsCtrlKeysDirective } from "../app/directives/keeps-ctrl-keys.directive.js";
 export { ContentPadding } from "../app/enums/content-padding.js";
 export { DockSide } from "../app/enums/dock-side.js";
+export { DocumentMarkerPlacement } from "../app/enums/document-marker-placement.js";
+export { DocumentMarkerTone } from "../app/enums/document-marker-tone.js";
 export { DocumentTone } from "../app/enums/document-tone.js";
 export { FileSaveOutcome } from "../app/enums/file-save-outcome.js";
 export { LinkPlace } from "../app/enums/link-place.js";

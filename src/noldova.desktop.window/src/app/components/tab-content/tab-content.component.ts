@@ -25,6 +25,7 @@ import type { Tab } from "../../models/layout/tab.js";
 import { ModuleFailure } from "../../models/module-failure.js";
 import { PageTokens } from "../../models/page-tokens.js";
 import { TabContent } from "../../models/tab-content.js";
+import { TabRevision } from "../../models/tab-revision.js";
 import { ToolbarBandPage } from "../../models/toolbar-band-page.js";
 import type { WindowPartContext } from "../../models/window-part-context.js";
 import { WindowPartTokens } from "../../models/window-part-tokens.js";
@@ -67,7 +68,7 @@ export class TabContentComponent {
   private readonly changes: MutationObserver = new MutationObserver(() => this.retry());
   private readonly failedModule: WritableSignal<string | null> = signal(null);
   private readonly loaded: ResourceRef<TabContent | null | undefined> = resource({
-    params: () => ({ tab: this.stableTab(), revision: this.revision() }),
+    params: () => new TabRevision(this.stableTab(), this.revision()),
     loader: ({ params, abortSignal }) => this.loadAsync(params.tab, abortSignal)
   });
   private readonly pageFailure: Signal<TabContent | null> = computed(() => {
@@ -105,12 +106,17 @@ export class TabContentComponent {
           untracked(() => this.growDock());
       }
     });
-    inject(DestroyRef).onDestroy(() => this.changes.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      this.changes.disconnect();
+      this.tabFocus.forgetPage(this.element);
+    });
   }
 
   protected remember(event: FocusEvent): void {
-    if (event.target instanceof HTMLElement)
-      this.focused = event.target;
+    if (!(event.target instanceof HTMLElement))
+      return;
+    this.focused = event.target;
+    this.tabFocus.notePage(this.tab(), this.element, event.target);
   }
 
   private follow(isAsked: boolean): void {

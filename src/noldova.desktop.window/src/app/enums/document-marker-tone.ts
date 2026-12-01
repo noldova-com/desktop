@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export interface IDatePatternPart {
-  readonly text: string;
-  readonly isToken: boolean;
+export enum DocumentMarkerTone {
+  Accent = "Accent",
+  Neutral = "Neutral",
+  Warning = "Warning",
+  Danger = "Danger"
 }
