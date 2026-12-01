@@ -20,12 +20,14 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   public static readonly GONE: number = 87;
   public static readonly DENIED: number = 5;
   private static readonly EPOCH: number = 11_644_473_600_000;
+  private static readonly realKill: typeof process.kill = process.kill;
 
   private readonly tables: (string | Error | (() => string))[];
   private readonly starts: Map<number, number> = new Map();
   private readonly paths: Map<number, string | null> = new Map();
   private readonly handles: Map<bigint, OpenedHandleFixture> = new Map();
   private readonly jobs: Map<bigint, number[]> = new Map();
+  private readonly terminated: Set<number> = new Set();
   private nextHandle: bigint = 1n;
 
   public readonly opened: string[] = [];
@@ -72,7 +74,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
     this.opened.push(`${processId} ${access}`);
     if (this.denied.get(processId) === access)
       return WindowsProcessApiFixture.DENIED;
-    if (access === WindowsProcessApiFixture.QUERY ? !this.starts.has(processId) : access !== WindowsProcessApiFixture.JOB && !WindowsProcessApiFixture.isRunning(processId))
+    if (access === WindowsProcessApiFixture.QUERY ? !this.starts.has(processId) : access !== WindowsProcessApiFixture.JOB && !this.isRunning(processId))
       return WindowsProcessApiFixture.GONE;
     const handle = this.nextHandle++;
     this.handles.set(handle, new OpenedHandleFixture(processId, access));
@@ -92,8 +94,13 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   }
 
   public terminateProcess(handle: bigint): boolean {
+    const processId = this.find(handle);
+    const isReal = WindowsProcessApiFixture.answers(WindowsProcessApiFixture.realKill, processId);
     try {
-      return process.kill(this.find(handle), "SIGKILL");
+      const ended = process.kill(processId, "SIGKILL");
+      if (isReal)
+        this.terminated.add(processId);
+      return ended;
     }
     catch {
       return false;
@@ -108,7 +115,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
       this.unseenExits.set(processId, unseen - 1);
       return false;
     }
-    return !WindowsProcessApiFixture.isRunning(processId);
+    return !this.isRunning(processId);
   }
 
   public readExitCode(handle: bigint): number | null {
@@ -141,7 +148,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
     const processId = this.find(handle);
     if (this.assignmentError !== 0)
       return this.assignmentError;
-    if (!WindowsProcessApiFixture.isRunning(processId))
+    if (!this.isRunning(processId))
       return WindowsProcessApiFixture.DENIED;
     this.jobs.get(job)?.push(processId);
     return 0;
@@ -149,20 +156,24 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
 
   public listJobProcesses(job: bigint): readonly number[] {
     this.jobListings.push(this.listings);
-    return [...this.jobs.get(job) ?? [], ...this.held].filter(t => WindowsProcessApiFixture.isRunning(t));
+    return [...this.jobs.get(job) ?? [], ...this.held].filter(t => this.isRunning(t));
   }
 
   public verifySignatureAsync(): Promise<IWindowsSignature> {
     return Promise.reject(new SignatureNotReadException());
   }
 
-  private static isRunning(processId: number): boolean {
+  private static answers(kill: typeof process.kill, processId: number): boolean {
     try {
-      return process.kill(processId, 0);
+      return kill(processId, 0);
     }
     catch {
       return false;
     }
+  }
+
+  private isRunning(processId: number): boolean {
+    return !this.terminated.has(processId) && WindowsProcessApiFixture.answers(process.kill, processId);
   }
 
   private find(handle: bigint): number {
