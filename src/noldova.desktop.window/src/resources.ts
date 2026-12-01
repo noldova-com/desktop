@@ -523,6 +523,18 @@ export class Resources {
     [DockSide.Right]: "right_panel_close",
     [DockSide.Bottom]: "bottom_panel_close"
   };
+  public static readonly maximizeDockGlyph: IconName = "crop_square";
+  public static readonly restoreDockGlyph: IconName = "filter_none";
+  public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
+    [DockSide.Left]: "Maximize the left dock",
+    [DockSide.Right]: "Maximize the right dock",
+    [DockSide.Bottom]: "Maximize the bottom dock"
+  };
+  public static readonly restoreDockLabels: Readonly<Record<DockSide, string>> = {
+    [DockSide.Left]: "Restore the left dock's size",
+    [DockSide.Right]: "Restore the right dock's size",
+    [DockSide.Bottom]: "Restore the bottom dock's size"
+  };
   public static readonly showLeftDockGlyph: IconName = "left_panel_open";
   public static readonly showLeftDockLabel: string = "Show the left dock";
   public static readonly hideLeftDockLabel: string = "Hide the left dock";
@@ -546,6 +558,8 @@ export class Resources {
   public static readonly rootField: string = "root";
   public static readonly sizeField: string = "size";
   public static readonly collapsedField: string = "collapsed";
+  public static readonly maximizedField: string = "maximized";
+  public static readonly foldedField: string = "folded";
   public static readonly bottomSpanField: string = "bottomSpan";
   public static readonly toolbarsField: string = "toolbars";
   public static readonly viewToolbarsField: string = "viewToolbars";

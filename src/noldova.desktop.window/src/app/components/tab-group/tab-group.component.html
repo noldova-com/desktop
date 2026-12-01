@@ -61,6 +61,10 @@ LICENSE file in the root directory of this source tree.
                   <button nol-menu-item class="nol-tab-group-overflow-actions" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel" [nolMenuTriggerFor]="folded.menu()"></button>
                   <nol-menu-separator />
                 }
+                @if (hideSide(); as side) {
+                  <button nol-menu-item class="nol-tab-group-overflow-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph"
+                    [label]="isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side]" (triggered)="layout.toggleMaximized(side)"></button>
+                }
                 <button nol-menu-item class="nol-tab-group-overflow-close-all" [icon]="resources.closeAllGlyph" [label]="resources.closeAllLabel" (triggered)="closeAll()"></button>
                 <nol-menu-separator />
                 @for (tab of group().tabs; track tab.key) {
@@ -84,6 +88,11 @@ LICENSE file in the root directory of this source tree.
         [nolTooltip]="resources.panelActionsLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="actions.menu()" [nolMenuAlignment]="end"></button>
     }
     @if (hideSide(); as side) {
+      @if (!folded) {
+        @let maximizeLabel = isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side];
+        <button type="button" nol-icon-button class="nol-tab-group-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph" [label]="maximizeLabel"
+          [nolTooltip]="maximizeLabel" [nolTooltipSide]="below" (click)="layout.toggleMaximized(side)"></button>
+      }
       <button type="button" nol-icon-button class="nol-tab-group-hide" [icon]="resources.hideDockGlyphs[side]" [label]="resources.hideDockLabels[side]"
         [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="layout.toggleDock(side)"></button>
     }

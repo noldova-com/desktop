@@ -266,6 +266,10 @@ export class LayoutService {
       this.keepOpen(side);
   }
 
+  public toggleMaximized(side: DockSide): void {
+    this.update(this.layoutState().toggleMaximized(side));
+  }
+
   public hideDock(side: DockSide): void {
     if (this.kept() === side)
       this.kept.set(null);

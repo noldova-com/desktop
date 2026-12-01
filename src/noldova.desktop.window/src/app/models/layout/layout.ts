@@ -215,6 +215,21 @@ export class Layout {
     return layout.withDock(dock.withRoot(root).withCollapsed(false));
   }
 
+  public get maximizedSide(): DockSide | null {
+    return this.docks.find(t => t.isMaximized && t.isExpanded)?.side ?? null;
+  }
+
+  public spanAroundMaximized(): Layout {
+    return this.maximizedSide === DockSide.Bottom ? this.withBottomSpan(BottomDockSpan.Between) : this;
+  }
+
+  public toggleMaximized(side: DockSide): Layout {
+    const isMaximizing = this.maximizedSide !== side && this.dock(side).isExpanded;
+    const restored = this.docks.map(t => t.unfold());
+    return new Layout(isMaximizing ? restored.map(t => t.side === side ? t.withMaximized(true) : t.fold()) : restored, this.middle, this.bottomSpan, this.toolbars,
+      this.documents.id, this.middleSize, this.viewToolbars);
+  }
+
   public toggleDock(side: DockSide): Layout {
     return this.withDock(this.dock(side).withCollapsed(!this.dock(side).isCollapsed));
   }
@@ -321,6 +336,10 @@ export class Layout {
   }
 
   private copy(docks: readonly Dock[], middle: LayoutNode | null, documentsId: number | undefined = this.documents.id): Layout {
-    return middle === this.middle && docks.every(t => t === this.dock(t.side)) && documentsId === this.documents.id ? this : new Layout(docks, middle, this.bottomSpan, this.toolbars, documentsId, this.middleSize, this.viewToolbars);
+    if (middle === this.middle && docks.every(t => t === this.dock(t.side)) && documentsId === this.documents.id)
+      return this;
+    const maximized = this.maximizedSide;
+    const isEnded = !Object.isNull(maximized) && docks.some(t => t.side === maximized ? !t.isExpanded : t.isExpanded && !this.dock(t.side).isExpanded);
+    return new Layout(isEnded ? docks.map(t => t.unfold()) : docks, middle, this.bottomSpan, this.toolbars, documentsId, this.middleSize, this.viewToolbars);
   }
 }
