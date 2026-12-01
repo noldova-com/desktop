@@ -382,6 +382,17 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["refresh", "run tasks.add", "run notes.newNote", "run desktop.search", "run desktop.openSettings", "run desktop.maximizeDock"]);
   });
 
+  it("runs desktop.maximizeDock with no arguments, a dock, or a tab of its own module or a dependency's, and refuses another module's tab or a key that names no tab", async () => {
+    const allowed = [null, { dock: "Left" }, { tab: "view/notes.list" }, { tab: "document/tasks.task/1" }];
+    for (const commandArguments of allowed)
+      await context.runCommandAsync("desktop.maximizeDock", commandArguments);
+
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "view/clock.face" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "document/clock.alarm/2" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "notes.list" })).toThrowError(WindowPartAccessException);
+    expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
+  });
+
   it("registers its declared status bar items in declared order and lets them change within its own and its dependencies' commands", () => {
     const sync = context.registerStatusBarItem(new StatusBarItemContribution("notes.sync", StatusBarSide.Right, new StatusBarItemState("Synced", { command: "tasks.sync" })));
     const count = context.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")));

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { type Signal, type Type, type WritableSignal, signal, untracked } from "@angular/core";
 
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
 import type { DockSide } from "../enums/dock-side.js";
@@ -48,6 +48,7 @@ import { DocumentLook } from "./document-look.js";
 import { IssuedFileGrants } from "./issued-file-grants.js";
 import { DocumentTab } from "./layout/document-tab.js";
 import type { Tab } from "./layout/tab.js";
+import { TabKey } from "./layout/tab-key.js";
 import { ViewTab } from "./layout/view-tab.js";
 import { MenuItem } from "./menu-item.js";
 import type { MenuRowContribution } from "./menu-row-contribution.js";
@@ -428,6 +429,8 @@ export class WindowPartContext implements IWindowPartContext {
     return untracked(() => {
       if (!WindowPartContext.runnableShellCommands.includes(name))
         this.requireAllowed(name);
+      else if (name === Resources.maximizeDockCommand)
+        this.requireOwnTab(commandArguments);
       return this.host.runCommandAsync(name, commandArguments);
     });
   }
@@ -1104,6 +1107,15 @@ export class WindowPartContext implements IWindowPartContext {
   private requireReadable(name: string): void {
     if (!name.startsWith(`${Resources.shellOwner}${Resources.contributionSeparator}`))
       this.requireAllowed(name);
+  }
+
+  private requireOwnTab(commandArguments: JsonValue): void {
+    const key = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
+    if (Object.isUndefined(key))
+      return;
+    const tab = TabKey.parse(key);
+    if (Object.isNull(tab) || !this.isAllowed(tab.name))
+      throw new ForeignNameException(this.moduleId, key);
   }
 
   private requireAllowed(name: string): void {

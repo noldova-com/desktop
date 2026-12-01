@@ -2501,7 +2501,8 @@ export interface IWindowPartContext {
    * filter of the source its `source` argument names, `desktop.openSettings`,
    * which opens Settings on the page its `page` argument names, or
    * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
-   * argument names, or the dock of the current group.
+   * argument names, the dock of the tab its `tab` argument names, which must
+   * be a tab of the module or a dependency, or the dock of the current group.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
@@ -2509,7 +2510,9 @@ export interface IWindowPartContext {
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
    * module nor a dependency, and is none of `desktop.search`,
-   * `desktop.openSettings` and `desktop.maximizeDock`.
+   * `desktop.openSettings` and `desktop.maximizeDock`, or when
+   * `desktop.maximizeDock`'s `tab` argument names no tab of the module or a
+   * dependency.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";

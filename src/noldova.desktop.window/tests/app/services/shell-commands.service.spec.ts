@@ -970,25 +970,28 @@ describe("ShellCommandsService", () => {
 
   it("maximizes and restores the dock its arguments name, the dock of a tab or of the current group, enabled only while that dock shows and checked while it is maximized", async () => {
     layout.setViewport(120, 60);
-    const dock = (side: string): JsonValue => ({ dock: side });
-    const invalid = [null, {}, dock(String.empty), dock("left"), dock("Middle"), tab(plan.key), tab("document/notes.note/gone")].map(t => enabled("desktop.maximizeDock", t));
-    const bottom = enabled("desktop.maximizeDock", dock(DockSide.Bottom));
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    const refused = [{ dock: String.empty }, { dock: "left" }, { dock: "Middle" }, tab(plan.key), tab("document/notes.note/gone")]
+      .map(t => enabled("desktop.maximizeDock", t));
+    const current = [null, {}].map(t => enabled("desktop.maximizeDock", t));
+    const bottom = enabled("desktop.maximizeDock", { dock: DockSide.Bottom });
+    await runAsync("desktop.maximizeDock", { dock: String.empty });
+    const afterRefusal = layout.layout().maximizedSide;
 
-    await runAsync("desktop.maximizeDock", dock(DockSide.Right));
-    const right = [layout.layout().maximizedSide, checked("desktop.maximizeDock", dock(DockSide.Right)), checked("desktop.maximizeDock", dock(DockSide.Left)),
-      enabled("desktop.maximizeDock", dock(DockSide.Left))];
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Right });
+    const right = [layout.layout().maximizedSide, checked("desktop.maximizeDock", { dock: DockSide.Right }), checked("desktop.maximizeDock", { dock: DockSide.Left }),
+      enabled("desktop.maximizeDock", { dock: DockSide.Left })];
     await runAsync("desktop.maximizeDock", tab(changes.key));
     const restored = [layout.layout().maximizedSide, checked("desktop.maximizeDock", tab(changes.key))];
-    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
     await runAsync("desktop.maximizeDock");
-    const current = [layout.layout().maximizedSide, checked("desktop.maximizeDock", null)];
+    const left = [layout.layout().maximizedSide, checked("desktop.maximizeDock", null)];
     await runAsync("desktop.maximizeDock");
     layout.setViewport(40, 40);
-    const narrow = enabled("desktop.maximizeDock", dock(DockSide.Left));
-    await runAsync("desktop.maximizeDock", dock(DockSide.Left));
+    const narrow = enabled("desktop.maximizeDock", { dock: DockSide.Left });
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Left });
 
-    expect([invalid, bottom]).toEqual([[false, false, false, false, false, false, false], false]);
-    expect([right, restored, current]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
+    expect([refused, current, bottom, afterRefusal]).toEqual([[false, false, false, false, false], [true, true], false, null]);
+    expect([right, restored, left]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
     expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
   });
 

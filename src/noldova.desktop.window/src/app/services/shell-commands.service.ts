@@ -363,8 +363,8 @@ export class ShellCommandsService {
   }
 
   private dockOf(commandArguments: JsonValue): DockSide | null {
-    const named = ShellCommandsService.textOf(commandArguments, Resources.dockArgument);
-    if (!Object.isNull(named))
+    const named = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.dockArgument);
+    if (!Object.isUndefined(named))
       return Object.values(DockSide).find(t => t === named) ?? null;
     const group = this.groupOf(commandArguments);
     return Object.isNull(group) ? null : this.layout.layout().sideOf(group);
