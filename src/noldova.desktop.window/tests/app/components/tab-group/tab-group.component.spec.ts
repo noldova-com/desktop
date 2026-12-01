@@ -1523,6 +1523,23 @@ describe("TabGroupComponent", () => {
         }
       });
 
+    const sideCases: readonly (readonly [string, readonly AccentEdgeSide[], readonly boolean[]])[] = [
+      ["the top side", [AccentEdgeSide.Top], [true, false, false, false]],
+      ["the end side", [AccentEdgeSide.End], [false, true, false, false]],
+      ["the bottom side", [AccentEdgeSide.Bottom], [false, false, true, false]],
+      ["the start side", [AccentEdgeSide.Start], [false, false, false, true]],
+      ["all four sides", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], [true, true, true, true]]
+    ];
+
+    for (const [name, sides, drawn] of sideCases)
+      it(`draws ${name} alone in the accent colour, over the card's border in a layer above the card's content`, async () => {
+        await renderAsync();
+        showEdge(LayoutFixture.todo, sides);
+        const accent = colorOf("var(--nol-accent)");
+
+        expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", ...drawn.map(t => t ? accent : transparent), "none", "1", "isolate"]);
+      });
+
     it("puts the Start side at the right and the End side at the left in a right-to-left window", async () => {
       document.documentElement.setAttribute("dir", "rtl");
       await renderAsync();
