@@ -453,6 +453,8 @@ export class Resources {
   public static readonly updateLockRemovalBusy: string = "another running process was removing it the whole time";
   public static readonly updateChecksStateKey: string = "updateChecks";
   public static readonly updateFeedTimeout: number = 30_000;
+  public static readonly lowestFetchStatus: number = 200;
+  public static readonly highestFetchStatus: number = 599;
   public static readonly updateCheckAction: string = "Check";
   public static readonly updateRestartAction: string = "Restart";
   public static readonly handoffFolder: string = "handoff";
@@ -2111,6 +2113,10 @@ export class Resources {
 
   public static formatUpdaterNotCreated(error: string): string {
     return `The updater could not be created, so this main process doesn't check for updates: ${error}`;
+  }
+
+  public static formatUpdateStatusOutOfRange(status: number, host: string): string {
+    return `An update response from ${host} had HTTP status ${status}, outside ${Resources.lowestFetchStatus} to ${Resources.highestFetchStatus}, so the check takes the feed as refused.`;
   }
 
   public static formatUpdateRequestCancelled(host: string): string {
