@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { basename, dirname, join } from "node:path";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 
@@ -39,7 +38,11 @@ export class MainProcessSettings {
   }
 
   public get windowUrl(): string {
-    return pathToFileURL(this.windowIndexPath).href;
+    return Resources.formatWindowPageAddress(basename(this.windowIndexPath));
+  }
+
+  public get windowFolder(): string {
+    return dirname(this.windowIndexPath);
   }
 
   public get isMac(): boolean {

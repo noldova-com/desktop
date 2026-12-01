@@ -186,7 +186,7 @@ export class WindowRegistryTests {
       t.window.destroy();
       const closed = await protocol.serveAsync(address);
 
-      Assert.areEqual("desktop-file", protocol.handled.join(","));
+      Assert.areEqual("desktop-file,desktop-window", [...protocol.handled].sort().join(","));
       Assert.areEqual("200|png|image/png|404|404", [served.status, text, served.headers.get("Content-Type"), ended.status, closed.status].join("|"));
       Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => ({ grant }))), JSON.stringify(WindowRegistryTests.payloads(t.connection, "desktop.resolveFileShare")));
       Assert.areEqual(2, WindowRegistryTests.count(t.process, "A shared file was not served: its page ended."));

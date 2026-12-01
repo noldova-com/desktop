@@ -183,10 +183,10 @@ Each target is packaged through electron-builder for its platform and processor,
   | Fuse | Setting | Reason |
   |---|---|---|
   | RunAsNode | on | The runtime and the command line run on the program in Node mode. |
-  | GrantFileProtocolExtraPrivileges | on | The window loads its scripts from `file://`. |
   | OnlyLoadAppFromAsar, EmbeddedAsarIntegrityValidation | on | The program runs only its own `app.asar`, and on Windows and macOS refuses one that was changed. |
   | NodeOptions, NodeCliInspectArguments | off | No variable or argument changes how its Node runs. |
-  | CookieEncryption | off, or on for an app with a module that declares `webViews.json` | The window loads from `file://` and signs in nowhere; web views keep their profiles' cookies encrypted, as [WEB-VIEWS.md](WEB-VIEWS.md#the-hosts-defaults) says, and `package-smoke` checks the installed program's fuse. |
+  | GrantFileProtocolExtraPrivileges | off | No page loads from `file://`: the window loads from the main process's `desktop-window` scheme, as [WINDOW.md](WINDOW.md#the-main-process) says. |
+  | CookieEncryption | off, or on for an app with a module that declares `webViews.json` | The window loads from `desktop-window` and signs in nowhere; web views keep their profiles' cookies encrypted, as [WEB-VIEWS.md](WEB-VIEWS.md#the-hosts-defaults) says, and `package-smoke` checks the installed program's fuse. |
   | LoadBrowserProcessSpecificV8Snapshot | off | The program has no snapshot of its own. |
 
 - **Tools:** electron-builder's packaging tools are downloaded once and each is checked against the SHA-256 it pins.

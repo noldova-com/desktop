@@ -18,6 +18,7 @@ import { WindowState } from "../../src/models/window-state.js";
 import { AppIcons } from "../../src/services/app-icons.js";
 import { SenderPolicy } from "../../src/services/sender-policy.js";
 import { WindowFactory } from "../../src/services/window-factory.js";
+import { WindowPageServer } from "../../src/services/window-page-server.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FailingLoadElectron } from "../fixtures/failing-load-electron.fixture.js";
 import { FailingLoadWindow } from "../fixtures/failing-load-window.fixture.js";
@@ -112,11 +113,11 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const line = Promise.withResolvers<string>();
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), t => line.resolve(t));
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t));
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 
-    Assert.areEqual(`The window's page ${settings.windowIndexPath} didn't load: Error: ${FailingLoadWindow.message}`, await line.promise);
+    Assert.areEqual(`The window's page ${settings.windowUrl} didn't load: Error: ${FailingLoadWindow.message}`, await line.promise);
     Assert.areEqual(1, electron.windows.length);
     Assert.isTrue(electron.windows[0] === window, "the factory returns the window it loaded");
   }
@@ -149,7 +150,8 @@ export class WindowFactoryTests {
     const preload = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments);
     Assert.areEqual("desktop|67108864|null", `${preload.readString("bridge")}|${preload.readInteger("pastedByteLimit")}|${JSON.stringify(preload.readValue("appearance"))}`);
     Assert.areEqual("desktop:ready|desktop:windowError", `${preload.readObject("channels").readString("ready")}|${preload.readObject("channels").readString("windowError")}`);
-    Assert.areEqual(settings.windowIndexPath, window.loadedFile);
+    Assert.areEqual("desktop-window://app/index.html", window.loadedUrl);
+    Assert.isTrue(window.servedAtLoad.includes("desktop-window"), window.servedAtLoad.join(","));
     Assert.isFalse(window.isShown);
     verifyTitleBar(window);
   }

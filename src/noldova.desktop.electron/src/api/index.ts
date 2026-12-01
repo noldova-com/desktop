@@ -194,6 +194,7 @@ export { FeedSession } from "../services/feed-session.js";
 export { FeedUpdater } from "../services/feed-updater.js";
 export { FileGrantIssuer } from "../services/file-grant-issuer.js";
 export { SharedFileServer } from "../services/shared-file-server.js";
+export { WindowPageServer } from "../services/window-page-server.js";
 export { LinkPolicy } from "@noldova/desktop.protocol";
 export { WebViewOriginCheck } from "../services/web-view-origin-check.js";
 export { MainProcessRecovery } from "../services/main-process-recovery.js";
