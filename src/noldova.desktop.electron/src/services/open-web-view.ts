@@ -607,11 +607,8 @@ export class OpenWebView {
       return { action: Resources.denyWindowOpen };
     });
     guest.on(Resources.inputEvent, (_event, input) => {
-      if (!this.isBound(guest))
-        return;
-      this.noteInput(input);
-      if (input.type === Resources.mouseDownType)
-        this.askRefocus(guest);
+      if (this.isBound(guest))
+        this.hearInput(guest, input);
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
@@ -1149,6 +1146,12 @@ export class OpenWebView {
   private endPageCall(): void {
     this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
+  }
+
+  private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
+    this.noteInput(input);
+    if (input.type === Resources.mouseDownType)
+      this.askRefocus(guest);
   }
 
   private askRefocus(guest: IWebViewContents): void {
