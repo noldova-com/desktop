@@ -48,6 +48,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public onText: (text: string) => Promise<void> = () => Promise.resolve();
   public onIsolated: () => Promise<unknown> = () => Promise.resolve(0);
   public readonly links: string[] = [];
+  public isKeyboardOnHostValue: boolean = false;
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -153,6 +154,10 @@ export class FakeWebViewContents implements IWebViewContents {
   public sendMouseEvent(event: IWebViewMouseEvent): void {
     this.mouseEvents.push(event);
     this.onMouseEvent(event);
+  }
+
+  public isKeyboardOnHost(): boolean {
+    return this.isKeyboardOnHostValue;
   }
 
   public insertText(text: string): Promise<void> {
