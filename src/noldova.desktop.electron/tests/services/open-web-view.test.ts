@@ -2618,8 +2618,10 @@ export class OpenWebViewTests {
         emit(during);
         return Promise.resolve({});
       });
+      let unsent = afterward;
       harness.contents.onIsolated = () => {
-        emit(afterward);
+        emit(unsent);
+        unsent = [];
         return Promise.resolve(0);
       };
       await harness.open.sendAsync(call, method, params, 1000);
