@@ -173,6 +173,7 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
@@ -542,6 +543,7 @@ export class Resources {
   public static readonly endedByRuntime: string = "the runtime ended it.";
   public static readonly connectionEndedByRuntime: string = "The runtime ended its connection to the main process, so the main process connects again.";
   public static readonly deviceDirectoryArgument: string = "--device-dir=";
+  public static readonly switchPrefix: string = "-";
   public static readonly handoverArguments: readonly string[] = [Resources.dataDirectoryArgument, Resources.userDataArgument, Resources.deviceDirectoryArgument];
   public static readonly windowsPlatform: string = "win32";
   public static readonly deviceFileName: string = "device.json";
@@ -741,6 +743,7 @@ export class Resources {
     spelling: Resources.spellingChannel,
     startupAction: Resources.startupActionChannel,
     startupState: Resources.startupStateChannel,
+    takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
@@ -797,6 +800,7 @@ export class Resources {
   public static readonly secondInstanceEvent: "second-instance" = "second-instance";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
+  public static readonly openFileEvent: "open-file" = "open-file";
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
   public static readonly resizeEvent: "resize" = "resize";
@@ -974,6 +978,7 @@ export class Resources {
   public static readonly environmentField: string = "environment";
   public static readonly environmentNotText: string = "An environment variable's value must be text.";
   public static readonly processIdField: string = "processId";
+  public static readonly startFolderField: "startFolder" = "startFolder";
   public static readonly failureField: string = "failure";
   public static readonly payloadField: string = "payload";
   public static readonly replyNeedsOneOutcome: string = "A start reply carries either a process id or a failure.";
@@ -1269,6 +1274,10 @@ export class Resources {
 
   public static formatRelaunchFailed(reason: string): string {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
+  }
+
+  public static formatOpenPathRefused(path: string): string {
+    return `No module opens the path the app was launched with, so the window opened without it: ${path}`;
   }
 
   public static formatHandoverFailed(reason: string): string {

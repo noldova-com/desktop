@@ -22,7 +22,7 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
-      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
+      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "logModule", "logError"
     ].join(","), Object.keys(api).join(","));
@@ -178,6 +178,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
+      PreloadTests.invoke(api["takeOpenPath"], true),
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/"),
@@ -220,6 +221,7 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
+      ["desktop:takeOpenPath", true],
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser"],
       ["desktop:webViewAttach", "browser", "1", 7],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/"],

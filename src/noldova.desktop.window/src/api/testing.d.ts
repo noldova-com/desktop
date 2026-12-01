@@ -410,6 +410,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly provideUndo: IWindowPartContext["provideUndo"];
 
   /**
+   * Stands in for {@link IWindowPartContext.registerPathOpener}. Records each
+   * opener, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activePathOpeners(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("registerPathOpener").length;
+   * }
+   * ```
+   */
+  public readonly registerPathOpener: IWindowPartContext["registerPathOpener"];
+
+  /**
    * Stands in for {@link IWindowPartContext.provideMenuGroup}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the disposer it
    * returns runs; it takes no answer.

@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import type { IApplicationHost, ICommandLineHost } from "@noldova/desktop.electron";
 
 import type { FakeDockHost } from "./fake-dock-host.fixture.js";
@@ -21,6 +22,7 @@ export class FakeApplicationHost implements IApplicationHost {
   public exiting: () => void = () => undefined;
   public readonly isPackaged: boolean;
   public hasLock: boolean;
+  public readonly lockData: (JsonObject | undefined)[] = [];
   public systemLanguages: string[] = ["en-US"];
   public isInApplications: boolean = true;
   public dock: FakeDockHost | undefined = undefined;
@@ -66,8 +68,9 @@ export class FakeApplicationHost implements IApplicationHost {
     return this.downloads;
   }
 
-  public requestSingleInstanceLock(): boolean {
+  public requestSingleInstanceLock(additionalData?: JsonObject): boolean {
     this.calls.push("requestSingleInstanceLock");
+    this.lockData.push(additionalData);
     return this.hasLock;
   }
 

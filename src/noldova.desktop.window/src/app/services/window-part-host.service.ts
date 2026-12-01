@@ -89,6 +89,7 @@ import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuService } from "./menu.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
+import { OpenPathService } from "./open-path.service.js";
 import { SettingCheckService } from "./setting-check.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
@@ -114,6 +115,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
   private readonly undo: UndoService = inject(UndoService);
+  private readonly openPaths: OpenPathService = inject(OpenPathService);
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly commands: CommandService = inject(CommandService);
@@ -513,6 +515,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.undo.provide(provider);
   }
 
+  public registerPathOpener(moduleId: string, open: (path: string) => void): () => void {
+    return this.openPaths.register(moduleId, open);
+  }
+
   public refresh(): void {
     this.commands.setCommands([Resources.shellOwner, ...this.moduleOrder].flatMap(t => [
       ...this.runtimeCommands.filter(u => u.name.startsWith(`${t}${Resources.contributionSeparator}`)),
@@ -615,6 +621,7 @@ export class WindowPartHostService implements IWindowPartHost {
       throw error;
     }
     this.replayPending(openAtStart);
+    await this.openPaths.takeAsync();
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {

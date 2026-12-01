@@ -52,6 +52,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
   public windowAnswer: unknown = true;
+  public openPath: unknown = null;
+  public readonly openPathTakes: boolean[] = [];
   public layout: unknown = null;
   public readonly requests: [string, JsonValue][] = [];
   public answer: unknown = { payload: null };
@@ -427,6 +429,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public actOnWindow(action: string): Promise<unknown> {
     this.windowActions.push(action);
     return Promise.resolve(this.windowAnswer);
+  }
+
+  public takeOpenPath(hasOpener: boolean): Promise<unknown> {
+    this.openPathTakes.push(hasOpener);
+    const path = this.openPath;
+    this.openPath = null;
+    return Promise.resolve(path);
   }
 
   public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null): Promise<unknown> {

@@ -164,6 +164,7 @@ export interface IWindowPartHost {
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
 
   provideUndo(provider: IUndoProvider): () => void;
+  registerPathOpener(moduleId: string, open: (path: string) => void): () => void;
 
   refresh(): void;
 }

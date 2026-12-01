@@ -787,6 +787,7 @@ export class Resources {
   public static readonly urlArgument: string = "url";
   public static readonly inAppBrowserTaken: string = "Another window part is already the in-app browser.";
   public static readonly undoProviderTaken: string = "Another window part already provides Undo in this window.";
+  public static readonly pathOpenerTaken: string = "Another window part already opens the path the app was launched with.";
   public static readonly noSuggestionsLabel: string = "No suggestions";
   public static readonly textArgument: string = "text";
   public static readonly wordArgument: string = "word";
@@ -931,6 +932,7 @@ export class Resources {
   public static readonly windowPartActivationFailed: string = "Its window part failed to activate.";
   public static readonly fileNotShownWithoutReason: string = "the main process gave no reason.";
   public static readonly windowPartReconnectionFailed: string = "Its window part failed to continue after the runtime started again.";
+  public static readonly windowPartPathOpenFailed: string = "Its window part failed to open the path the app was launched with.";
   public static readonly windowPartDependencyListenerFailed: string = "Its window part failed to follow a change of a module it optionally depends on.";
   public static readonly partSaveTimeout: number = 4000;
   public static readonly resetSavePasses: number = 3;
@@ -1234,6 +1236,10 @@ export class Resources {
   public static readonly webpExtendedWidthOffset: number = 24;
   public static readonly webpExtendedHeightOffset: number = 27;
   public static readonly uint16Range: number = 0x10000;
+
+  public static formatPathOpenerWithdrawn(path: string): string {
+    return `Its window part withdrew its opener while the window took the path the app was launched with, so ${path} didn't open.`;
+  }
 
   public static formatWeekdayTimePattern(time: string): string {
     return `${Resources.shortWeekdayToken} ${time}`;

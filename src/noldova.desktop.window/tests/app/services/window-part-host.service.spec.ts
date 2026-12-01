@@ -173,6 +173,7 @@ class EffectCase {
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
+      EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
       EffectCase.swapping("registerInAppBrowser and its unregister", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })),
       new EffectCase("a top bar action's update", (_, compose) => Promise.resolve(() => compose.update(new TopBarActionState("note_add", "New note", "notes.newNote")))),
       new EffectCase("a notification's dismiss", async t => {
@@ -278,6 +279,32 @@ describe("WindowPartHostService", () => {
     expect([TestBed.inject(ModuleStatusService).modules(), host.failures()]).toEqual([[], []]);
     expect(host.generation()).toBe(1);
     expect(layout.layout().documents.tabs).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
+    bridge.openPath = "/home/person/notes";
+    const opened: string[] = [];
+    let loaded: readonly string[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
+      t.registerPathOpener(u => opened.push(`${u} after ${loaded.join(",")}`));
+    });
+    const { loads } = start([source("notes", part)], [status("notes")]);
+    loaded = loads;
+
+    await vi.waitFor(() => expect(opened).toEqual(["/home/person/notes after notes.list"]));
+
+    expect(bridge.openPathTakes).toEqual([true]);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process no part opens the path when none registered for it", async () => {
+    bridge.openPath = "/home/person/notes";
+
+    start([], []);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
     expect(errors).toEqual([]);
   });
 

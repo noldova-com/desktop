@@ -40,6 +40,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   registerCloseCheck: FakeMember.tracked(t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
   registerSelectionSource: FakeMember.tracked(t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })),
   provideUndo: FakeMember.tracked(t => t.provideUndo({ canUndo: () => false, undoAsync: () => Promise.resolve() })),
+  registerPathOpener: FakeMember.tracked(t => t.registerPathOpener(() => undefined)),
   provideMenuGroup: FakeMember.tracked(t => t.provideMenuGroup("notes.context", () => [])),
   provideSettingOptions: FakeMember.tracked(t => t.provideSettingOptions("notes.sort", () => null)),
   refreshSettingOptions: FakeMember.told(t => t.refreshSettingOptions("notes.sort")),
