@@ -1287,7 +1287,7 @@ export class Resources {
   }
 
   public static npmCiOutOfTime(): string {
-    return `npm ci stopped on a read that stalled again, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
+    return `npm ci stopped on a read that stalled, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
   }
 
   public static formatScriptTestFileMissing(file: string): string {

@@ -240,7 +240,7 @@ jobs:
               exit "$status"
             fi
             if [ $((SECONDS - start + pause)) -gt 600 ]; then
-              echo "npm ci stopped on a read that stalled again, and another run would start more than 10 minutes after the first, so the install fails."
+              echo "npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails."
               exit "$status"
             fi
             echo "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
