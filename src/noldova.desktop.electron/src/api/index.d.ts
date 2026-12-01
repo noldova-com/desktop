@@ -6747,42 +6747,51 @@ export declare class CommandLineRelay {
 }
 
 /**
- * Starts a command-line call from the main process's entry, which loads no package before it: the entry checks for
- * `--command-line` with only Node's and its own package-free modules, then loads the relay, so a call whose packages
- * are missing or half installed ends with a message and exit code 1, rather than leaving an app process behind.
+ * Starts the main process's entry, which loads no package before it: the entry finds `--command-line` with only
+ * Node's and its own package-free modules, then either loads the relay and exits with the command line's exit code,
+ * or loads the app's main process. A call whose packages are missing or half installed ends with a message and exit
+ * code 1, rather than leaving an app process behind.
  */
 export declare class CommandLineStart {
   /**
-   * Tells whether the main process's arguments ask for the command line.
+   * Reads the command line's arguments from the main process's arguments.
    *
    * @param argv The main process's arguments.
-   * @returns `true` when they hold `--command-line`.
+   * @returns The arguments after the first `--command-line`, or `null` when there is none.
    * @example
    * ```ts
    * import { CommandLineStart } from "@noldova/desktop.electron";
    *
-   * export const isCommandLine: boolean = CommandLineStart.isCommandLine(process.argv);
+   * export const commandLine: readonly string[] | null = CommandLineStart.readArguments(process.argv);
    * ```
    */
-  public static isCommandLine(argv: readonly string[]): boolean;
+  public static readArguments(argv: readonly string[]): readonly string[] | null;
 
   /**
-   * Loads and runs the relay, and turns a failure to load or run it into a message and exit code 1.
+   * Runs the command line when the arguments hold `--command-line`, and exits with its exit code, 1 when the relay
+   * could not load or run, writing why; otherwise starts the app.
    *
-   * @param relayAsync Loads the relay, runs the command line and returns its exit code.
+   * @param argv The main process's arguments.
+   * @param relayAsync Loads the relay, runs the command line with the arguments after the first `--command-line`
+   * and returns its exit code.
+   * @param startAppAsync Loads and starts the app's main process, when there is no command line.
+   * @param exit Ends the main process with the command line's exit code.
    * @param error Where the start writes that the command line could not load.
-   * @returns The command line's exit code, or 1 when the relay could not load or run.
+   * @returns A promise that settles once the app has started, or once `exit` was called.
    * @example
    * ```ts
    * import { CommandLineStart } from "@noldova/desktop.electron";
    *
-   * export const code: Promise<number> = CommandLineStart.runAsync(async () => {
+   * await CommandLineStart.startAsync(process.argv, async commandArguments => {
    *   const { relayAsync } = await import("./relay.js");
-   *   return await relayAsync();
-   * }, process.stderr);
+   *   return await relayAsync(commandArguments);
+   * }, async () => {
+   *   await import("./app-main.js");
+   * }, code => process.exit(code), process.stderr);
    * ```
    */
-  public static runAsync(relayAsync: () => Promise<number>, error: Writable): Promise<number>;
+  public static startAsync(argv: readonly string[], relayAsync: (commandArguments: readonly string[]) => Promise<number>, startAppAsync: () => Promise<void>,
+    exit: (code: number) => void, error: Writable): Promise<void>;
 }
 
 /**

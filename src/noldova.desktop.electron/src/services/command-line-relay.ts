@@ -13,6 +13,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { Resources } from "../resources.js";
+import { CommandLineStart } from "./command-line-start.js";
 
 export class CommandLineRelay {
   private readonly run: (program: string, programArguments: readonly string[], options: SpawnSyncOptions) => SpawnSyncReturns<string | Buffer>;
@@ -31,8 +32,7 @@ export class CommandLineRelay {
   }
 
   public static readArguments(argv: readonly string[]): readonly string[] | null {
-    const index = argv.indexOf(Resources.commandLineArgument);
-    return index < 0 ? null : argv.slice(index + 1);
+    return CommandLineStart.readArguments(argv);
   }
 
   public relay(commandArguments: readonly string[]): number {

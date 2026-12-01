@@ -16,9 +16,22 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { ElectronMainFixture } from "./fixtures/electron-main.fixture.js";
 
+class CallFolders {
+  public readonly root: string;
+  public readonly profile: string;
+  public readonly home: string;
+  public readonly cache: string;
+
+  public constructor(root: string) {
+    this.root = root;
+    this.profile = path.join(root, "profile");
+    this.home = path.join(root, "home");
+    this.cache = path.join(root, "cache");
+  }
+}
+
 class CommandLineCall {
-  public static readonly HOME: string = "home";
-  private static readonly LIMIT: number = 60_000;
+  private static readonly LIMIT: number = 30_000;
 
   public readonly code: unknown;
   public readonly errors: string;
@@ -28,15 +41,29 @@ class CommandLineCall {
     this.errors = errors;
   }
 
-  public static async runAsync(main: string, profile: string, commandLine: readonly string[]): Promise<CommandLineCall> {
-    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", "--command-line", ...commandLine],
-      { ...process.env, HOME: path.join(path.dirname(profile), CommandLineCall.HOME), XDG_CONFIG_HOME: profile, APPDATA: profile, LOCALAPPDATA: profile });
-    const timer = setTimeout(() => started.process.kill("SIGKILL"), CommandLineCall.LIMIT);
-    const code = await started.exited;
-    clearTimeout(timer);
-    if (Object.isNumber(code))
-      await started.ended;
-    return new CommandLineCall(code, started.text.errors);
+  public static async runAsync(main: string, folders: CallFolders, commandLine: readonly string[]): Promise<CommandLineCall> {
+    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--command-line", ...commandLine],
+      { ...process.env, HOME: folders.home, XDG_CONFIG_HOME: folders.home, XDG_CACHE_HOME: folders.cache, APPDATA: folders.home, LOCALAPPDATA: folders.home });
+    let isExited = false;
+    let isEnded = false;
+    const deadline = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => deadline.resolve(false), CommandLineCall.LIMIT);
+    try {
+      const exited = started.exited.then(t => {
+        isExited = true;
+        return t;
+      });
+      const ended = started.ended.then(() => {
+        isEnded = true;
+      });
+      if (!await Promise.race([Promise.all([exited, ended]).then(() => true), deadline.promise]))
+        Assert.fail(`The call did not end within ${String(CommandLineCall.LIMIT / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}, and its output pipe was ${isEnded ? "closed" : "still open"}. ${started.text.errors}`);
+      return new CommandLineCall(await exited, started.text.errors);
+    }
+    finally {
+      clearTimeout(timer);
+      started.process.kill("SIGKILL");
+    }
   }
 }
 
@@ -45,41 +72,43 @@ export class MainTests {
   private static readonly PACKAGE: string = path.dirname(path.dirname(fileURLToPath(import.meta.resolve("@noldova/desktop.electron"))));
 
   @TestMethod
-  public async endsACallWhosePackagesCannotLoadWithOneAndLeavesNoProcessAndNoProfileAsync(): Promise<void> {
-    await MainTests.withFoldersAsync(async (folder, profile) => {
-      const copy = path.join(folder, "app", "node_modules", "@noldova", "desktop.electron");
+  public async endsACallWhosePackagesCannotLoadWithOneAndLeavesNoProcessNoProfileAndNoHomeAsync(): Promise<void> {
+    await MainTests.withFoldersAsync(async folders => {
+      const copy = path.join(folders.root, "app", "node_modules", "@noldova", "desktop.electron");
       await cp(await realpath(MainTests.PACKAGE), copy, { recursive: true });
 
-      const call = await CommandLineCall.runAsync(path.join(copy, "main.js"), profile, ["status", "--json"]);
+      const call = await CommandLineCall.runAsync(path.join(copy, "main.js"), folders, ["status", "--json"]);
 
       Assert.areEqual(1, call.code, call.errors);
       Assert.isTrue(call.errors.startsWith("The command line could not load: "), call.errors);
-      Assert.areEqual(JSON.stringify([]), JSON.stringify(await readdir(profile)));
+      await MainTests.assertUntouchedAsync(folders);
     });
   }
 
   @TestMethod
-  public async relaysACallWithNoAppRunningToItsExitCodeAndLeavesNoProcessAndNoProfileAsync(): Promise<void> {
-    await MainTests.withFoldersAsync(async (folder, profile) => {
-      const data = path.join(folder, "data");
-
-      const call = await CommandLineCall.runAsync(path.join(MainTests.PACKAGE, "main.js"), profile, ["status", "--json", "--data-dir", data]);
+  public async relaysACallWithNoAppRunningToItsExitCodeAndLeavesNoProcessNoProfileAndNoHomeAsync(): Promise<void> {
+    await MainTests.withFoldersAsync(async folders => {
+      const call = await CommandLineCall.runAsync(path.join(MainTests.PACKAGE, "main.js"), folders, ["status", "--json", "--data-dir", path.join(folders.root, "data")]);
 
       Assert.areEqual(3, call.code, call.errors);
-      Assert.areEqual(JSON.stringify([]), JSON.stringify(await readdir(profile)));
+      await MainTests.assertUntouchedAsync(folders);
     });
   }
 
-  private static async withFoldersAsync(run: (folder: string, profile: string) => Promise<void>): Promise<void> {
-    const folder = await FolderCreation.createTemporaryAsync("desktop-main-");
+  private static async assertUntouchedAsync(folders: CallFolders): Promise<void> {
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(await readdir(folders.profile)), "The call opened the profile or took its lock.");
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(await readdir(folders.home)), "The call wrote into its home folder.");
+  }
+
+  private static async withFoldersAsync(run: (folders: CallFolders) => Promise<void>): Promise<void> {
+    const folders = new CallFolders(await FolderCreation.createTemporaryAsync("desktop-main-"));
     try {
-      const profile = path.join(folder, "profile");
-      await mkdir(profile);
-      await mkdir(path.join(folder, CommandLineCall.HOME));
-      await run(folder, profile);
+      await mkdir(folders.profile);
+      await mkdir(folders.home);
+      await run(folders);
     }
     finally {
-      await rm(folder, { recursive: true, force: true });
+      await rm(folders.root, { recursive: true, force: true });
     }
   }
 }

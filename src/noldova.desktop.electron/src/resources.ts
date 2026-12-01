@@ -533,7 +533,6 @@ export class Resources {
   public static readonly downloadsPath: "downloads" = "downloads";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
-  public static readonly commandLineArgument: string = CommandLineResources.commandLineArgument;
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly inheritedStdio: "inherit" = "inherit";
   public static readonly signalExitBase: number = 128;
