@@ -28,7 +28,7 @@ class CommandLineCall {
   }
 
   public static async runAsync(main: string, profile: string, commandLine: readonly string[]): Promise<CommandLineCall> {
-    const started = ElectronMainFixture.startFile(main, ["--command-line", ...commandLine],
+    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", "--command-line", ...commandLine],
       { ...process.env, HOME: profile, XDG_CONFIG_HOME: profile, APPDATA: profile, LOCALAPPDATA: profile });
     const timer = setTimeout(() => started.process.kill("SIGKILL"), CommandLineCall.LIMIT);
     const code = await started.exited;
