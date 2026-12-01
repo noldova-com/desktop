@@ -28,6 +28,7 @@ import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens"
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ShellCommandsService } from "../../../../src/app/services/shell-commands.service";
+import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { ViewDialogService } from "../../../../src/app/services/view-dialog.service";
 import { ViewInstancesService } from "../../../../src/app/services/view-instances.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
@@ -1022,6 +1023,33 @@ describe("WorkspaceComponent", () => {
     }
     finally {
       text.remove();
+    }
+  });
+
+  it("keeps every drop guide on top of a group's content, so a view's positioned element with a z-index stays under the guides it lies beneath", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openView(LayoutFixture.search, registry).openDocument(LayoutFixture.plan));
+    const host = DomFixture.host(fixture);
+    const group = DomFixture.closest(DomFixture.one(host, `[data-tab-key="${LayoutFixture.plan.key}"]`), "nol-tab-group");
+    const raised = DomFixture.one(group, ".nol-tab-group-body").appendChild(document.createElement("div"));
+    raised.style.cssText = "position: absolute; inset: 0; z-index: 2;";
+    const box = group.getBoundingClientRect();
+    try {
+      TestBed.inject(TabDragService).begin(LayoutFixture.files, new PointerEvent("pointerdown", { pointerId: 1, button: 0, clientX: 0, clientY: 0 }));
+      document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
+      await settleAsync(fixture);
+      const guides = [...host.querySelectorAll<HTMLElement>("nol-docking-guide")];
+      const hits = guides.map(t => {
+        const bounds = t.getBoundingClientRect();
+        return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest("nol-docking-guide") === t;
+      });
+
+      expect(guides.length).toBeGreaterThan(4);
+      expect(hits).toEqual(guides.map(() => true));
+    }
+    finally {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      raised.remove();
     }
   });
 });
