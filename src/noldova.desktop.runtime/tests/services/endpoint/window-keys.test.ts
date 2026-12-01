@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClientClosure, ClientClosures, WindowKeys } from "@noldova/desktop.runtime";
+import { ClientClosure, ClientClosures, type Registration, WindowKeys } from "@noldova/desktop.runtime";
 
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -42,6 +42,25 @@ export class WindowKeysTests {
     });
 
     Assert.areEqual("first main,window-a,window-new|later main,window-a,window-new", heard.join("|"));
+  }
+
+  @TestMethod
+  public skipsAListenerWhoseRegistrationAnEarlierListenerDisposedDuringTheSameKeys(): void {
+    const keys = new WindowKeys(new ClientClosures(new TextOutputFixture()), new TextOutputFixture());
+    const heard: string[] = [];
+    let later: Registration | undefined;
+    keys.listen(t => {
+      heard.push(`first ${[...t].join(",")}`);
+      later?.[Symbol.dispose]();
+    });
+    later = keys.listen(t => {
+      heard.push(`later ${[...t].join(",")}`);
+    });
+
+    keys.receive(1, ["main"]);
+    keys.receive(1, ["main", "window-a"]);
+
+    Assert.areEqual("first main|first main,window-a", heard.join("|"));
   }
 
   @TestMethod
