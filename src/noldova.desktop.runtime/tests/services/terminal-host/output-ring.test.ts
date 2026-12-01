@@ -101,8 +101,7 @@ export class OutputRingTests {
     ring.append("éééé");
     ring.append("abcd");
     const dropped = ring.read().text;
-    ring.append("ef
-gh");
+    ring.append("ef\ngh");
 
     Assert.areEqual(String.empty, dropped);
     Assert.areEqual("gh", ring.read().text);
@@ -114,23 +113,21 @@ gh");
   public neverStartsInsideAnEscapeSequenceSplitAcrossChunks(): void {
     const ring = new OutputRing(8);
 
-    ring.append("x[3");
+    ring.append("x\u001b[3");
     ring.append("1mhello");
     const split = ring.read().text;
-    ring.append("[0mok");
+    ring.append("\u001b[0mok");
 
     Assert.areEqual(String.empty, split);
-    Assert.areEqual("[0mok", ring.read().text);
+    Assert.areEqual("\u001b[0mok", ring.read().text);
   }
 
   @TestMethod
   public neverStartsInsideALineSplitAcrossChunks(): void {
     const ring = new OutputRing(8);
 
-    ring.append("ab
-cd");
-    ring.append("efgh
-ij");
+    ring.append("ab\ncd");
+    ring.append("efgh\nij");
 
     Assert.areEqual("ij", ring.read().text);
     Assert.areEqual(2, ring.byteLength);
@@ -140,8 +137,7 @@ ij");
   public keepsTheLineACutStartsExactly(): void {
     const ring = new OutputRing(6);
 
-    ring.append("ab
-cd");
+    ring.append("ab\ncd");
     ring.append("efgh");
 
     Assert.areEqual("cdefgh", ring.read().text);
