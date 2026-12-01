@@ -10095,8 +10095,8 @@ export declare class FeedSession {
    *
    * @param url The URL.
    * @param signal Aborts the request.
-   * @returns A promise of the response; when the fetch fails because a response had an HTTP status outside 200 to 599, a
-   * response that is not ok, with that status.
+   * @returns A promise of the response; when a response starts with an HTTP status outside 200 to 599, at once a response that
+   * is not ok, with that status, and the request is aborted.
    * @example
    * ```ts
    * import type { FeedSession, IFeedResponse } from "@noldova/desktop.electron";
