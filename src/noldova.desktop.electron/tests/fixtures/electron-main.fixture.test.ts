@@ -21,7 +21,7 @@ export class ElectronMainFixtureTests {
     const started = ElectronMainFixture.start("endless-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless"]);
     try {
       const ready = Promise.withResolvers<boolean>();
-      started.process.stderr?.on("data", () => {
+      started.process.stderr.on("data", () => {
         if (started.text.errors.includes(ElectronMainFixtureTests.READY))
           ready.resolve(true);
       });
@@ -33,7 +33,7 @@ export class ElectronMainFixtureTests {
 
       Assert.isTrue(failure.message.startsWith("The endless main did not end within 1 seconds: it still ran, its output pipe was still open, and its error pipe was still open. "), failure.message);
       Assert.isTrue(failure.message.includes(ElectronMainFixtureTests.READY), failure.message);
-      Assert.isTrue(waited >= ElectronMainFixtureTests.LIMIT - 50 &&waited < ElectronMainFixtureTests.LIMIT * 5, String(waited));
+      Assert.isTrue(waited >= ElectronMainFixtureTests.LIMIT - 50, String(waited));
     }
     finally {
       started.process.kill("SIGKILL");

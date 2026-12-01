@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
@@ -22,13 +23,13 @@ export class MainProcessText {
 }
 
 export class StartedMainProcess {
-  public readonly process: ChildProcess;
+  public readonly process: ChildProcessByStdio<null, Readable, Readable>;
   public readonly text: MainProcessText;
   public readonly ended: Promise<unknown>;
   public readonly errorsEnded: Promise<unknown>;
   public readonly exited: Promise<unknown>;
 
-  public constructor(child: ChildProcess, text: MainProcessText, ended: Promise<unknown>, errorsEnded: Promise<unknown>, exited: Promise<unknown>) {
+  public constructor(child: ChildProcessByStdio<null, Readable, Readable>, text: MainProcessText, ended: Promise<unknown>, errorsEnded: Promise<unknown>, exited: Promise<unknown>) {
     this.process = child;
     this.text = text;
     this.ended = ended;
