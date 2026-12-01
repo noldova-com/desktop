@@ -49,9 +49,11 @@ export class UpdateTargetConnector {
     let connection: IRuntimeConnection | null = null;
     try {
       const discovery = await this.findDiscoveryAsync(dataDirectory, root);
-      if (Object.isNull(discovery) || this.locate(discovery.executablePath) !== this.installationFolder)
+      const isRunning = !Object.isNull(discovery) && OwnershipLock.isOwned(dataDirectory);
+      const starts = !isRunning && await this.holdsTerminalsAsync(dataDirectory);
+      if (!starts && (Object.isNull(discovery) || !this.isInstalled(discovery)))
         return null;
-      connection = await this.attachAsync(dataDirectory, UpdateTargetConnector.listen(onChange));
+      connection = await this.attachAsync(dataDirectory, UpdateTargetConnector.listen(onChange), starts);
       if (Object.isNull(connection))
         return null;
       const current = await DiscoveryReader.readAsync(dataDirectory);
@@ -88,9 +90,20 @@ export class UpdateTargetConnector {
     }
   }
 
-  private async attachAsync(dataDirectory: DataDirectory, listener: IRuntimeClientListener): Promise<IRuntimeConnection | null> {
+  private isInstalled(discovery: RuntimeDiscovery): boolean {
+    return this.locate(discovery.executablePath) === this.installationFolder;
+  }
+
+  private async holdsTerminalsAsync(dataDirectory: DataDirectory): Promise<boolean> {
+    const host = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile);
+    if (Object.isNull(host) || !this.isInstalled(host))
+      return false;
+    return (await this.presence.stampAsync([[host.processId, Resources.terminalHostRole]])).length > 0;
+  }
+
+  private async attachAsync(dataDirectory: DataDirectory, listener: IRuntimeClientListener, starts: boolean): Promise<IRuntimeConnection | null> {
     try {
-      return await this.createLauncher(dataDirectory).attachAsync(Resources.updateClientName, listener, StopPolicy.IfIdle, new AttachOptions(false, false));
+      return await this.createLauncher(dataDirectory).attachAsync(Resources.updateClientName, listener, StopPolicy.IfIdle, new AttachOptions(starts, false));
     }
     catch (error) {
       if (error instanceof NoRuntimeException)

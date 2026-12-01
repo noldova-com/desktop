@@ -36,4 +36,8 @@ export class CapturingConnector implements ITerminalHostConnector {
       this.clients.push(client);
     return client;
   }
+
+  public readProcessIdAsync(): Promise<number | null> {
+    return this.connector.readProcessIdAsync();
+  }
 }

@@ -679,6 +679,7 @@ export class Resources {
   public static readonly ownedExitCode: number = 3;
   public static readonly updatingExitCode: number = 4;
   public static readonly programRole: string = "program";
+  public static readonly terminalHostRole: string = "terminal host";
   public static readonly copyLauncherRole: string = "runtime launcher";
   public static readonly copyRuntimeRole: string = "runtime";
   public static readonly copyMounterRole: string = "AppImage mount";

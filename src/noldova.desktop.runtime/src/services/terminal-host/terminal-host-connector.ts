@@ -65,6 +65,11 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     return Object.isNull(running) ? null : await this.tryConnectAsync(running, listener);
   }
 
+  public async readProcessIdAsync(): Promise<number | null> {
+    const running = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile, this.platform);
+    return running?.processId ?? null;
+  }
+
   private async startAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
     const options = new TerminalHostOptions(this.dataDirectory, this.idleGraceMilliseconds);
     const watch = FolderWatch.open(this.dataDirectory.discoveryFolder, this.log);

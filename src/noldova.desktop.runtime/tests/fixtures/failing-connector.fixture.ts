@@ -26,4 +26,8 @@ export class FailingConnectorFixture implements ITerminalHostConnector {
   public findAsync(_listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     return Promise.reject(this.failure);
   }
+
+  public readProcessIdAsync(): Promise<number | null> {
+    return Promise.resolve(null);
+  }
 }

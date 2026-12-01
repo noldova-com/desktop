@@ -6628,6 +6628,25 @@ export interface ITerminalHostConnector {
    * ```
    */
   findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null>;
+
+  /**
+   * Reads the process id the running terminal host published, without
+   * connecting to it, so an update can wait for that process to exit.
+   *
+   * @returns A promise of the process id, or `null` when no terminal host is
+   * published.
+   * @throws {DiscoveryFormatException} Rejected when the terminal host's
+   * discovery file is not valid.
+   * @example
+   * ```ts
+   * import type { ITerminalHostConnector } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(connector: ITerminalHostConnector): Promise<number | null> {
+   *   return connector.readProcessIdAsync();
+   * }
+   * ```
+   */
+  readProcessIdAsync(): Promise<number | null>;
 }
 
 /**
@@ -14702,6 +14721,24 @@ export declare class ProcessSupervisor {
    * ```
    */
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>>;
+
+  /**
+   * Reads the process id of the terminal host that holds the lasting
+   * pseudo-terminals, which an update lists among the processes that must
+   * exit before the installation is replaced.
+   *
+   * @returns A promise of the process id, or `null` when the runtime has no
+   * terminal host or none is published.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(processes: ProcessSupervisor): Promise<number | null> {
+   *   return processes.readLastingHostProcessIdAsync();
+   * }
+   * ```
+   */
+  public readLastingHostProcessIdAsync(): Promise<number | null>;
 
   /**
    * Refuses every further start, ends the reading of the current environment,

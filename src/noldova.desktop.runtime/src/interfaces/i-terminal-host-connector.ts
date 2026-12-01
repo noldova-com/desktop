@@ -13,4 +13,6 @@ export interface ITerminalHostConnector {
   connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient>;
 
   findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null>;
+
+  readProcessIdAsync(): Promise<number | null>;
 }

@@ -661,7 +661,9 @@ export declare class UpdateTargetConnector {
     wait: (milliseconds: number) => Promise<void>);
 
   /**
-   * Connects to the data directory's runtime.
+   * Connects to the data directory's runtime; where none runs but the
+   * installation's terminal host still holds lasting pseudo-terminals there,
+   * it starts the runtime, so the update can end them.
    *
    * @param root The data directory's root.
    * @param onChange Called each time the runtime publishes `desktop.work` and when the connection ends.

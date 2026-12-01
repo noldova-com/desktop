@@ -104,6 +104,10 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     await disconnected;
   }
 
+  public readHostProcessIdAsync(): Promise<number | null> {
+    return this.connector.readProcessIdAsync();
+  }
+
   public async closeAsync(): Promise<void> {
     const client = this.client;
     this.client = null;

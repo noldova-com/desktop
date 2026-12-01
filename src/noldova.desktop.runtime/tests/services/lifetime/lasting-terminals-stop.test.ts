@@ -154,6 +154,7 @@ export class LastingTerminalsStopTests {
       const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
 
       Assert.areEqual(0, ready.problems.length);
+      Assert.areEqual(JSON.stringify([process.pid]), JSON.stringify(ready.processes.filter(t => t.role === "terminal host").map(t => t.processId)));
       Assert.areEqual(0, Array.isArray(listed) ? listed.length : -1);
     });
   }

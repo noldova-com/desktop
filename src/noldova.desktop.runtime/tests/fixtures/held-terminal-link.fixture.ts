@@ -114,4 +114,9 @@ export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostCo
       ? null
       : RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime", listener, new ClientSettings());
   }
+
+  public async readProcessIdAsync(): Promise<number | null> {
+    const discovery = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile);
+    return discovery?.processId ?? null;
+  }
 }

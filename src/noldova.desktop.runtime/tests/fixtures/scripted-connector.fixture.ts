@@ -28,4 +28,8 @@ export class ScriptedConnectorFixture implements ITerminalHostConnector {
   public findAsync(_listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     return this.find();
   }
+
+  public readProcessIdAsync(): Promise<number | null> {
+    return Promise.resolve(null);
+  }
 }

@@ -242,6 +242,10 @@ export class ProcessSupervisor {
     return this.currentEnvironment.readAsync();
   }
 
+  public async readLastingHostProcessIdAsync(): Promise<number | null> {
+    return Object.isNull(this.lasting) ? null : await this.lasting.readHostProcessIdAsync();
+  }
+
   public async stopAllAsync(endsLasting: boolean = false): Promise<void> {
     this.isStopping = true;
     this.currentEnvironment.end();

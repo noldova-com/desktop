@@ -109,6 +109,20 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
+  public async readsThePublishedHostsProcessIdAndNoneWhenNoHostIsPublished(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
+
+    const before = await connector.readProcessIdAsync();
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, 4343);
+    const after = await connector.readProcessIdAsync();
+
+    Assert.isNull(before);
+    Assert.areEqual(4343, after);
+  }
+
+  @TestMethod
   public async startsAnotherHostWhenThePublishedOneIsGone(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
@@ -201,8 +215,7 @@ export class TerminalHostConnectorTests {
   private static async publishAsync(dataDirectory: DataDirectory, port: number, processId: number): Promise<void> {
     const discovery = new RuntimeDiscovery(`tcp://127.0.0.1:${port}`, "host-token", processId, process.execPath, RuntimeBuild.identity.productVersion,
       RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
-    await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(discovery.toJson())}
-`);
+    await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(discovery.toJson())}\n`);
   }
 
   private static create(dataDirectory: DataDirectory, starter: IProcessStarter, launchTimeout: number): TerminalHostConnector {
