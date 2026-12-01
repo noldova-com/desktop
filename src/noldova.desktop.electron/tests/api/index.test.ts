@@ -26,6 +26,7 @@ export class MainProcessApiTests {
         "CloseCoordinator",
         "CloseRequestKind",
         "CommandLineRelay",
+        "CommandLineStart",
         "DatabasesNotBackedUpException",
         "DebianHandoff",
         "DebianInstallerMissingException",

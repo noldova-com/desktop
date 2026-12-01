@@ -21,8 +21,12 @@ export class ElectronMainFixture {
 
   public static start(fixture: string, launchArguments: readonly string[], environment: NodeJS.ProcessEnv = { ...process.env }):
     { process: ChildProcess; text: { output: string; errors: string }; ended: Promise<unknown>; exited: Promise<unknown> } {
+    return ElectronMainFixture.startFile(fileURLToPath(new URL(`./${fixture}`, import.meta.url)), launchArguments, environment);
+  }
+
+  public static startFile(main: string, launchArguments: readonly string[], environment: NodeJS.ProcessEnv = { ...process.env }):
+    { process: ChildProcess; text: { output: string; errors: string }; ended: Promise<unknown>; exited: Promise<unknown> } {
     const electron = ElectronMainFixture.findElectron();
-    const main = fileURLToPath(new URL(`./${fixture}`, import.meta.url));
     const mainEnvironment = { ...environment };
     delete mainEnvironment["ELECTRON_RUN_AS_NODE"];
     const mainProcess = spawn(electron, [main, ...launchArguments], { stdio: ["ignore", "pipe", "pipe"], env: mainEnvironment });

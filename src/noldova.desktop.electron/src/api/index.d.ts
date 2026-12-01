@@ -6747,6 +6747,45 @@ export declare class CommandLineRelay {
 }
 
 /**
+ * Starts a command-line call from the main process's entry, which loads no package before it: the entry checks for
+ * `--command-line` with only Node's and its own package-free modules, then loads the relay, so a call whose packages
+ * are missing or half installed ends with a message and exit code 1, rather than leaving an app process behind.
+ */
+export declare class CommandLineStart {
+  /**
+   * Tells whether the main process's arguments ask for the command line.
+   *
+   * @param argv The main process's arguments.
+   * @returns `true` when they hold `--command-line`.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * export const isCommandLine: boolean = CommandLineStart.isCommandLine(process.argv);
+   * ```
+   */
+  public static isCommandLine(argv: readonly string[]): boolean;
+
+  /**
+   * Loads and runs the relay, and turns a failure to load or run it into a message and exit code 1.
+   *
+   * @param relayAsync Loads the relay, runs the command line and returns its exit code.
+   * @param error Where the start writes that the command line could not load.
+   * @returns The command line's exit code, or 1 when the relay could not load or run.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * export const code: Promise<number> = CommandLineStart.runAsync(async () => {
+   *   const { relayAsync } = await import("./relay.js");
+   *   return await relayAsync();
+   * }, process.stderr);
+   * ```
+   */
+  public static runAsync(relayAsync: () => Promise<number>, error: Writable): Promise<number>;
+}
+
+/**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
  * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
  * not block closing. A window that holds its request is waited for past the timeout.
