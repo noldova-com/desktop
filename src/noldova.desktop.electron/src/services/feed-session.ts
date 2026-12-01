@@ -16,31 +16,47 @@ export class FeedSession {
   private readonly create: () => IFeedNetSession;
   private readonly guard: FeedRequestGuard;
   private session: IFeedNetSession | undefined;
+  private refuse: ((response: IFeedResponse) => void) | undefined;
 
   public constructor(create: () => IFeedNetSession, guard: FeedRequestGuard) {
     this.create = create;
     this.guard = guard;
     this.session = undefined;
+    this.refuse = undefined;
   }
 
   public async fetchAsync(url: string, signal: AbortSignal): Promise<IFeedResponse> {
     const session = this.open();
-    this.guard.takeRefused();
+    const stop = new AbortController();
+    const refusal = new Promise<IFeedResponse>(resolve => {
+      this.refuse = response => {
+        stop.abort();
+        resolve(response);
+      };
+    });
     try {
-      return await session.fetch(url, { signal });
+      return await Promise.race([refusal, session.fetch(url, { signal: AbortSignal.any([signal, stop.signal]) })]);
     }
-    catch (error) {
-      const refused = this.guard.takeRefused();
-      if (Object.isUndefined(refused))
-        throw error;
-      return refused;
+    finally {
+      this.refuse = undefined;
     }
   }
 
   private open(): IFeedNetSession {
     if (Object.isUndefined(this.session)) {
       const created = this.create();
-      this.guard.install(created.webRequest);
+      const webRequest = created.webRequest;
+      this.guard.install({
+        onBeforeRequest: listener => webRequest.onBeforeRequest(listener),
+        onBeforeSendHeaders: listener => webRequest.onBeforeSendHeaders(listener),
+        onResponseStarted: listener => webRequest.onResponseStarted(details => {
+          listener(details);
+          const refused = this.guard.takeRefused();
+          if (!Object.isUndefined(refused))
+            this.refuse?.(refused);
+        }),
+        onErrorOccurred: listener => webRequest.onErrorOccurred(listener)
+      });
       this.session = created;
     }
     return this.session;

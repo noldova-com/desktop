@@ -22,15 +22,18 @@ export class FeedSessionTests {
   public installsTheGuardOnceBeforeTheFirstFetchAndReusesTheSession(): Promise<void> {
     return FeedSessionTests.withGuardAsync(async guard => {
       const events: string[] = [];
-      const signal = new AbortController().signal;
+      const signals: AbortSignal[] = [];
+      const caller = new AbortController();
       const session = new FeedSession(() => {
         events.push("create");
-        return FeedSessionTests.createFake(events, signal);
+        return FeedSessionTests.createFake(events, signals);
       }, guard);
 
       const before = events.length;
-      const first = await session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", signal);
-      const second = await session.fetchAsync("https://updates.example.test/sample-app.AppImage", signal);
+      const first = await session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", caller.signal);
+      const second = await session.fetchAsync("https://updates.example.test/sample-app.AppImage", caller.signal);
+      const isAbortedBefore = signals.map(t => t.aborted).join(",");
+      caller.abort();
 
       Assert.areEqual(0, before);
       Assert.areEqual([
@@ -44,6 +47,7 @@ export class FeedSessionTests {
       ].join("\n"), events.join("\n"));
       Assert.areEqual("https://updates.example.test/latest-linux-x64.yml https://updates.example.test/sample-app.AppImage",
         [await first.text(), await second.text()].join(" "));
+      Assert.areEqual("false,false true,true", `${isAbortedBefore} ${signals.map(t => t.aborted).join(",")}`);
     });
   }
 
@@ -84,6 +88,40 @@ export class FeedSessionTests {
   }
 
   @TestMethod
+  public answersARefusedResponseAtOnceAndAbortsTheFetchWhenAStatusOutOfRangeStartsOnAFetchThatNeverSettles(): Promise<void> {
+    return FeedSessionTests.withGuardAsync(async guard => {
+      const feed = "https://updates.example.test/latest-linux-x64.yml";
+      const asset = "https://release-assets.githubusercontent.com/github-production-release-asset/1/2";
+      let started: Parameters<IFeedWebRequest["onResponseStarted"]>[0] = () => undefined;
+      const signals: AbortSignal[] = [];
+      const session = new FeedSession(() => ({
+        webRequest: {
+          onBeforeRequest: () => undefined,
+          onBeforeSendHeaders: () => undefined,
+          onResponseStarted: t => {
+            started = t;
+          },
+          onErrorOccurred: () => undefined
+        },
+        fetch: (_, init) => {
+          signals.push(init.signal);
+          return new Promise<IFeedResponse>(() => undefined);
+        }
+      }), guard);
+      const caller = new AbortController();
+
+      const fetching = session.fetchAsync(feed, caller.signal);
+      started({ id: 1, statusCode: 302, url: feed });
+      const isAbortedAfterTheRedirect = signals.map(t => t.aborted).join(",");
+      started({ id: 2, statusCode: 600, url: asset });
+      const refused = await fetching;
+
+      Assert.areEqual(["false", "600", asset, "false", "true", "false"].join("\n"),
+        [String(refused.ok), String(refused.status), refused.url, isAbortedAfterTheRedirect, signals.map(t => t.aborted).join(","), String(caller.signal.aborted)].join("\n"));
+    });
+  }
+
+  @TestMethod
   public async answersARefusedResponseForEachOutOfRangeStatusARealSessionFetchesAfterARedirectAsync(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
     const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", folder]);
@@ -102,7 +140,7 @@ export class FeedSessionTests {
     }
   }
 
-  private static createFake(events: string[], signal: AbortSignal): IFeedNetSession {
+  private static createFake(events: string[], signals: AbortSignal[]): IFeedNetSession {
     return {
       webRequest: {
         onBeforeRequest: () => {
@@ -119,7 +157,8 @@ export class FeedSessionTests {
         }
       },
       fetch: (url, init) => {
-        events.push(init.signal === signal ? `fetch ${url}` : `fetch ${url} with another signal`);
+        events.push(`fetch ${url}`);
+        signals.push(init.signal);
         return Promise.resolve(new Response(url));
       }
     };
