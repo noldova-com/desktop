@@ -404,7 +404,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
-- A row whose command doesn't apply to its arguments is left out; a row whose command isn't registered shows disabled.
+- A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.
 - A view with instances, or a document, may show one of the module's plain menu places in the tab row of each group that holds its tabs, with `{ "tabGroup": "<group id>" }` merged into each item's arguments, submenus included, and, for a document's place, `"document"` and `"instance"` while the group's active tab is one of the module's own documents; the place is never a toolbar, so it stays out of the toolbar band and the Toolbars list.
 - A view may name its group on its default side and its place in that group's tab row in a new layout (`defaultGroup` and `defaultOrder`), as [WINDOW.md](WINDOW.md#workspace) says; orders are compared across modules, so modules space them, such as 10, 20 and 30.
 - A view with instances, or a document, may declare its tabs renamable in place (`isRenamable`); the window part hears each kept title through `onTabRenamed`, an empty one meaning its automatic title, and owns the name it applies.

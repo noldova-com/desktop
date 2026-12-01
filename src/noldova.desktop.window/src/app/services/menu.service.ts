@@ -85,9 +85,7 @@ export class MenuService {
     const name = String(item.command);
     const commandArguments = { ...context, ...item.commandArguments };
     const command = this.commands.commands().find(t => t.name === name);
-    if (Object.isUndefined(command))
-      return [new CommandRow(name, commandArguments, item.label ?? name, item.icon, null, false, MenuCheck.None, false)];
-    if (!this.commands.isApplicable(name, commandArguments))
+    if (Object.isUndefined(command) || !this.commands.isApplicable(name, commandArguments))
       return [];
     const check = Object.isNull(command.isChecked) ? MenuCheck.None : group.isExclusive ? MenuCheck.Radio : MenuCheck.Checkbox;
     return [new CommandRow(name, commandArguments, item.label ?? command.title, item.icon ?? command.icon, this.commands.keyLabel(name), this.commands.isEnabled(name, commandArguments), check,
