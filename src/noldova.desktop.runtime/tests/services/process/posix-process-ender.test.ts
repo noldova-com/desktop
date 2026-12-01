@@ -265,12 +265,16 @@ export class PosixProcessEnderTests {
 
   @TestMethod
   @PlatformFixture.posixOnly()
-  public async killsAProgramThatIgnoresTheSignalAfterOneGracePeriodWhileAnotherGroupRefusesAndReadsTheTableOnceForTheKillAndOnceForItsCheck(): Promise<void> {
+  public async killsAProgramThatIgnoresTheSignalAfterOneGracePeriodWhileAnotherGroupRefusesAndReadsTheTableOnceBeforeTheKill(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
-    const rows = (): Promise<string> => Promise.resolve(simulated.list(t => `${t} 1 ${t} 00:00`));
-    const table = new ProcessTableFixture([rows, rows]);
+    let beforeKill = 0;
+    const rows = (): Promise<string> => {
+      beforeKill += simulated.signals.some(t => t.endsWith("SIGKILL")) ? 0 : 1;
+      return Promise.resolve(simulated.list(t => `${t} 1 ${t} 00:00`));
+    };
+    const table = new ProcessTableFixture(Array.from({ length: 40 }, () => rows));
     const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings(1_000, 500));
     const refusing = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
     const stubborn = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN]));
@@ -292,7 +296,7 @@ export class PosixProcessEnderTests {
     const kill = `-${stubborn.processId} SIGKILL`;
     Assert.areEqual(`${term},${kill}`, simulated.signals.filter(t => t === term || t === kill).join(","));
     Assert.isTrue(elapsed >= 990, `A timing test: the kill came ${Math.round(elapsed)} ms after the first signal, before the 1 s grace, with 10 ms for a timer's rounding; a busy machine only makes the wait longer, so it cannot fail this bound.`);
-    Assert.areEqual(2, table.reads);
+    Assert.areEqual(1, beforeKill);
   }
 
   @TestMethod
@@ -599,7 +603,7 @@ export class PosixProcessEnderTests {
   }
 
   @TestMethod
-  public async countsAZombieItsParentLeftUnreapedInAKilledGroupAsEndedOnPosix(): Promise<void> {
+  public async countsAZombieItsParentLeftUnreapedInAKilledGroupAsEndedAndStopsWaitingForItOnPosix(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
@@ -607,16 +611,21 @@ export class PosixProcessEnderTests {
     simulated.add(900_622, 900_621, true);
     const zombie = "900622 900621 900621 00:00 0 Z";
     const rows = (): Promise<string> => Promise.resolve(simulated.signals.some(t => t.endsWith("SIGKILL")) ? zombie : `900621 1 900621 00:00\n${zombie}`);
-    const table = new ProcessTableFixture(Array.from({ length: 8 }, () => rows));
-    const processes = ProcessSupervisorFixture.createLinux(settings, table);
+    const table = new ProcessTableFixture(Array.from({ length: 20 }, () => rows));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings(300, 5_000));
     const shell = new PseudoTerminalHandleFixture(900_621);
     const terminal = await PosixProcessEnderTests.startShellAsync(processes, shell, folder.path);
 
-    Assert.isFalse(await terminal.stopAsync());
+    const stopping = terminal.stopAsync();
+    await ProcessSupervisorFixture.waitForAsync(() => simulated.signals.includes("-900621 SIGKILL"), () => simulated.signals.join(","), 10_000);
     shell.exit({ exitCode: undefined, signal: 9 });
+    const isClean = await stopping;
+    const elapsed = performance.now() - simulated.timeOf("-900621 SIGKILL");
     await terminal.exited;
 
+    Assert.isFalse(isClean);
     Assert.isTrue(simulated.signals.includes("-900621 SIGKILL"), simulated.signals.join(","));
+    Assert.isTrue(elapsed < 2_500, `A timing test: the stop took ${Math.round(elapsed)} ms after the kill, where a group holding only a zombie holds the 5 s wait; a busy machine would need a 2.5 s stall to fail it.`);
     Assert.isTrue(settings.diagnostics.text.includes("processes 900621, 900622 were ended forcefully"), settings.diagnostics.text);
     Assert.isTrue(settings.diagnostics.text.includes("Processes 900621 were still running after they were ended forcefully."), settings.diagnostics.text);
   }

@@ -106,6 +106,10 @@ export class PosixProcessEnder implements IProcessEnder {
     return refusals.map(t => !Object.isUndefined(failure) || PosixProcessEnder.holdsLiveProcess(table, t.record) ? t : new ProcessEnding(t.record));
   }
 
+  private static holdsOnlyZombies(table: ProcessTable, record: ProcessRecord): boolean {
+    return [table.findLeader(record), ...table.listGroup(record.processId)].some(t => !Object.isUndefined(t)) && !PosixProcessEnder.holdsLiveProcess(table, record);
+  }
+
   private static holdsLiveProcess(table: ProcessTable, record: ProcessRecord): boolean {
     return [table.findLeader(record), ...table.listGroup(record.processId)].some(t => !Object.isUndefined(t) && !t.isZombie);
   }
@@ -222,7 +226,13 @@ export class PosixProcessEnder implements IProcessEnder {
     });
     const failures = PosixProcessEnder.signal(targets.filter(t => t.forced.length > 0).map(t => [t.record, Resources.killSignal] as const), ungrouped);
     const killed = targets.filter(t => t.forced.length > 0 && !failures.some(u => u.record === t.record));
-    await ProcessSignals.waitAsync(() => killed.every(t => PosixProcessEnder.isEnded(t.record, ungrouped)), this.settings.endMilliseconds);
+    const isSettled = async (): Promise<boolean> => {
+      if (killed.every(t => PosixProcessEnder.isEnded(t.record, ungrouped)))
+        return true;
+      const [now] = await this.tryReadAsync();
+      return killed.every(t => PosixProcessEnder.isEnded(t.record, ungrouped) || PosixProcessEnder.holdsOnlyZombies(now, t.record));
+    };
+    await ProcessSignals.waitAsync(isSettled, this.settings.endMilliseconds);
     const answering = targets.flatMap(t => t.forced).filter(t => ProcessSignals.isRunning(t));
     const [after] = answering.length === 0 ? [table] : await this.tryReadAsync();
     const isLive = (processId: number): boolean => answering.includes(processId) && after.find(processId)?.isZombie !== true;
