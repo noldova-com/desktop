@@ -6,9 +6,10 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.23
 
-Modules and apps must act on two points:
+Modules and apps must act on three points:
 - `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.48 or later, below 0.1.0.
 - A class of a module's or app's own that implements one of these interfaces, such as a test fake, adds its new member, or it no longer compiles: `IWindowPartContext` adds `registerPathOpener`, and `IApplicationHost` adds an `open-file` overload of `on` and passes the other instance's arguments, folder and data to its `second-instance` listener; a module that uses `FakeWindowPartContext` needs nothing.
+- `IDocumentMarker.glyph` is `string | null`, `null` drawing a filled dot, so code that reads a marker's glyph as a `string`, such as a helper that returns it or a test that calls `startsWith` on a recorded marker's glyph, handles `null`; a module or app that only builds markers needs nothing.
 
 Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
