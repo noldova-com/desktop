@@ -88,6 +88,7 @@ export class FeedSessionTests {
     const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
     const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", folder]);
     try {
+      await started.ended;
       Assert.areEqual(0, await started.exited, started.text.errors);
 
       Assert.areEqual(JSON.stringify({
