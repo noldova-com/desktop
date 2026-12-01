@@ -485,6 +485,18 @@ export class Resources {
     return `The file to share can't be read (${code}), so it is not shared.`;
   }
 
+  public static formatRuntimeRefused(connection: number): string {
+    return `Connection ${connection} to the terminal host is not from the same person's runtime of this app, so it was refused.\n`;
+  }
+
+  public static formatRuntimeCheckFailed(connection: number, reason: string): string {
+    return `The terminal host could not check connection ${connection}'s process, so it was refused: ${reason}\n`;
+  }
+
+  public static formatResponseNotSent(connection: number, reason: string): string {
+    return `The terminal host could not answer connection ${connection}, so it was closed: ${reason}\n`;
+  }
+
   public static formatMainProcessRefused(connection: number): string {
     return `Connection ${connection} named itself the main process, but its process is not the app's main process, so it was refused.\n`;
   }
@@ -705,6 +717,10 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
+  public static readonly terminalHostUnauthorized: string = "The capability token is not valid for this terminal host.";
+  public static readonly terminalHostBuildMismatch: string = "The terminal host belongs to another build of the app.";
+  public static readonly terminalHostInternalFailure: string = "The terminal host failed to handle the request.";
   public static readonly maximumWindowFileGrants: number = 256;
   public static readonly fileGrantsNotFromApp: string = "Only the app's main process grants files and ends a page's grants.";
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
@@ -1077,6 +1093,9 @@ export class Resources {
   public static readonly verifySignatureFunction: "verifySignatureAsync" = "verifySignatureAsync";
   public static readonly peerProcessIdFunction: "peerProcessId" = "peerProcessId";
   public static readonly peerTokenFunction: "peerToken" = "peerToken";
+  public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
+  public static readonly unknownUserId: number = -1;
+  public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1094,6 +1113,7 @@ export class Resources {
     Resources.readCreationTimeFunction,
     Resources.readImagePathFunction,
     Resources.readEnvironmentFunction,
+    Resources.isSameUserFunction,
     Resources.closeHandleFunction
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
