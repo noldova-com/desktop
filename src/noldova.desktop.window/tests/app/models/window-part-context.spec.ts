@@ -359,7 +359,7 @@ describe("WindowPartContext", () => {
     expect([context.searchSources, host.calls.at(-1)]).toEqual([[], "refresh"]);
   });
 
-  it("registers its declared commands, refuses others and runs its own and its dependencies' commands, desktop.search and desktop.openSettings", async () => {
+  it("registers its declared commands, refuses others and runs its own and its dependencies' commands, desktop.search, desktop.openSettings and desktop.maximizeDock", async () => {
     const newNote = new CommandContribution("notes.newNote", "New note", null, "Mod+Alt+N", () => Promise.resolve(null));
 
     context.registerCommand(newNote);
@@ -375,10 +375,22 @@ describe("WindowPartContext", () => {
     expect(await context.runCommandAsync("notes.newNote")).toEqual({ name: "notes.newNote", commandArguments: null });
     expect(await context.runCommandAsync("desktop.search", { source: "notes.notes" })).toEqual({ name: "desktop.search", commandArguments: { source: "notes.notes" } });
     expect(await context.runCommandAsync("desktop.openSettings", { page: "notes.hosts" })).toEqual({ name: "desktop.openSettings", commandArguments: { page: "notes.hosts" } });
+    expect(await context.runCommandAsync("desktop.maximizeDock", { dock: "Bottom" })).toEqual({ name: "desktop.maximizeDock", commandArguments: { dock: "Bottom" } });
     expect(() => context.runCommandAsync("clock.tick")).toThrowError(WindowPartAccessException);
     expect(() => context.runCommandAsync("desktop.showCommands")).toThrowError(WindowPartAccessException);
     expect(() => context.runCommandAsync("desktop.showShortcuts")).toThrowError(WindowPartAccessException);
-    expect(host.calls).toEqual(["refresh", "run tasks.add", "run notes.newNote", "run desktop.search", "run desktop.openSettings"]);
+    expect(host.calls).toEqual(["refresh", "run tasks.add", "run notes.newNote", "run desktop.search", "run desktop.openSettings", "run desktop.maximizeDock"]);
+  });
+
+  it("runs desktop.maximizeDock with no arguments, a dock, or a tab of its own module or a dependency's, and refuses another module's tab or a key that names no tab", async () => {
+    const allowed = [null, { dock: "Left" }, { tab: "view/notes.list" }, { tab: "document/tasks.task/1" }];
+    for (const commandArguments of allowed)
+      await context.runCommandAsync("desktop.maximizeDock", commandArguments);
+
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "view/clock.face" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "document/clock.alarm/2" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "notes.list" })).toThrowError(WindowPartAccessException);
+    expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
   });
 
   it("registers its declared status bar items in declared order and lets them change within its own and its dependencies' commands", () => {
