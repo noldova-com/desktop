@@ -52,6 +52,18 @@ export class OutputRingTests {
   }
 
   @TestMethod
+  public dropsAWholeChunkThatLiesInsideTheExcessAndCutsTheNext(): void {
+    const ring = new OutputRing(8);
+
+    ring.append("abcd");
+    ring.append("efg\nhijklm");
+
+    Assert.areEqual("hijklm", ring.read().text);
+    Assert.isTrue(ring.read().isTruncated);
+    Assert.areEqual(6, ring.byteLength);
+  }
+
+  @TestMethod
   public startsAtAnEscapeSequenceRatherThanInsideOne(): void {
     const ring = new OutputRing(15);
 

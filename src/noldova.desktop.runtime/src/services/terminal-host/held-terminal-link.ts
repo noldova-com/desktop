@@ -49,7 +49,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     this.handles.set(HeldTerminalLink.formatKey(name), handle);
     try {
       const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name, true);
-      handle.open(typeof processId === "number" ? processId : 0, 0);
+      handle.open(Number(processId), 0);
       return handle;
     }
     catch (error) {
@@ -100,7 +100,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     if (Object.isNull(client))
       return;
     const disconnected = this.disconnected.promise;
-    await client.callAsync(HeldTerminalMethods.end, null).catch(() => null);
+    await client.callAsync(HeldTerminalMethods.end, null);
     await disconnected;
   }
 

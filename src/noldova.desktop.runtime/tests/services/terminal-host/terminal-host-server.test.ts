@@ -11,9 +11,9 @@ import type { Socket } from "node:net";
 import path from "node:path";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BuildIdentity, Cancel, Event, Failure, FailureCode, Handshake, QualifiedName, Request, Response } from "@noldova/desktop.protocol";
+import { BuildIdentity, Cancel, Event, Failure, FailureCode, Handshake, ProtocolException, QualifiedName, Request, Response } from "@noldova/desktop.protocol";
 import { Endpoint as PublicEndpoint } from "@noldova/desktop.runtime";
 
 import { CapabilityToken } from "../../../src/models/capability-token.js";
@@ -102,6 +102,8 @@ export class TerminalHostServerTests {
   private static readonly FAIL: QualifiedName = new QualifiedName("terminals", "fail");
   private static readonly REFUSE: QualifiedName = new QualifiedName("terminals", "refuse");
   private static readonly OUTPUT: QualifiedName = new QualifiedName("terminals", "output");
+  private static readonly PROTOCOL: QualifiedName = new QualifiedName("terminals", "protocol");
+  private static readonly JSON: QualifiedName = new QualifiedName("terminals", "json");
 
   @TestMethod
   public async admitsTheSamePersonsRuntimeServesItsRequestsAndSendsItEvents(): Promise<void> {
@@ -176,8 +178,14 @@ export class TerminalHostServerTests {
     fixture.methods.register(TerminalHostServerTests.REFUSE, {
       handleAsync: () => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No such terminal.")))
     });
+    fixture.methods.register(TerminalHostServerTests.PROTOCOL, { handleAsync: () => Promise.reject(new ProtocolException(1024)) });
+    fixture.methods.register(TerminalHostServerTests.JSON, { handleAsync: () => Promise.reject(new JsonException("The key must be a string.", "$.key")) });
     using connection = await fixture.connectRawAsync();
 
+    connection.sendMessages(new Request("runtime:6", TerminalHostServerTests.PROTOCOL, null));
+    const tooLarge = await connection.readResponseAsync();
+    connection.sendMessages(new Request("runtime:7", TerminalHostServerTests.JSON, null));
+    const invalid = await connection.readResponseAsync();
     connection.sendMessages(new Request("runtime:1", new QualifiedName("terminals", "absent"), null));
     const unknown = await connection.readResponseAsync();
     connection.sendMessages(new Request("runtime:2", TerminalHostServerTests.FAIL, null));
@@ -199,6 +207,8 @@ export class TerminalHostServerTests {
     Assert.areEqual("runtime:4", duplicate.id);
     Assert.areEqual(FailureCode.Cancelled, cancelled.failure?.code);
     Assert.areEqual(FailureCode.DeadlineExceeded, late.failure?.code);
+    Assert.areEqual(`${FailureCode.FrameTooLarge}|A frame exceeds the maximum length of 1024 characters.`, `${tooLarge.failure?.code}|${tooLarge.failure?.message}`);
+    Assert.areEqual(FailureCode.InvalidParams, invalid.failure?.code);
   }
 
   @TestMethod
@@ -261,6 +271,25 @@ export class TerminalHostServerTests {
     await connection.waitForCloseAsync();
 
     Assert.areEqual(0, fixture.server.clientCount);
+  }
+
+  @TestMethod
+  public async closesAConnectionStillBeingCheckedAtTheHandshakeTimeAndKeepsAnAdmittedOne(): Promise<void> {
+    await using fixture = await HostServerFixture.listenAsync(new ServerSettings(undefined, 500));
+    fixture.methods.register(TerminalHostServerTests.ECHO, { handleAsync: (t: RequestContext) => Promise.resolve(t.payload) });
+    using admitted = await fixture.connectRawAsync();
+    fixture.peers.answer = () => Promise.withResolvers<boolean>().promise;
+    using checking = await fixture.connectBareAsync();
+    checking.sendMessages(new Handshake("runtime:0", RuntimeBuild.identity, fixture.token.value, "runtime"));
+    using silent = await fixture.connectBareAsync();
+
+    await checking.waitForCloseAsync();
+    await silent.waitForCloseAsync();
+    admitted.sendMessages(new Request("runtime:1", TerminalHostServerTests.ECHO, 7));
+    const answer = await admitted.readResponseAsync();
+
+    Assert.areEqual("7", JSON.stringify(answer.payload));
+    Assert.areEqual(1, fixture.server.clientCount);
   }
 
   @TestMethod

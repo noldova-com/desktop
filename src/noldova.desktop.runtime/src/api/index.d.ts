@@ -6143,6 +6143,24 @@ export interface IPosixProcessAddon {
   peerProcessId?(descriptor: number): unknown;
 
   /**
+   * Reads the user id of the process at the other end of a local socket;
+   * macOS and Linux builds.
+   *
+   * @param descriptor The socket's descriptor.
+   * @returns The peer's user id; the call throws when the system can't
+   * read it.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function readPeerUser(addon: IPosixProcessAddon, descriptor: number): unknown {
+   *   return addon.peerUserId?.(descriptor);
+   * }
+   * ```
+   */
+  peerUserId?(descriptor: number): unknown;
+
+  /**
    * Lists the process table; macOS builds only. See {@link IPosixProcessTableApi.listProcessesAsync}.
    *
    * @returns One row of six numbers a process.

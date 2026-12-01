@@ -120,7 +120,7 @@ export class TerminalHostConnectorTests {
     const starter = new InProcessStarter();
     starter.isPublishing = false;
 
-    const exception = await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 100).connectAsync(new ClientListenerFixture()),
+    const exception = await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 300).connectAsync(new ClientListenerFixture()),
       TerminalHostUnreachedException);
 
     Assert.areEqual("The terminal host did not start in time.", exception.message);

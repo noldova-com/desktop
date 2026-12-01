@@ -105,6 +105,19 @@ export class LibraryCopiesTests {
   }
 
   @TestMethod
+  public async leavesAFolderItDidNotHandOut(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const other = path.join(folder.path, "copies", "notes", "other");
+    await mkdir(other, { recursive: true });
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+
+    await copies.releaseAsync(other);
+
+    Assert.isTrue(existsSync(other));
+    Assert.areEqual(0, copies.count);
+  }
+
+  @TestMethod
   public async reportsACopyItCannotRemoveAndForgetsIt(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-lc-");
     const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
@@ -120,7 +133,8 @@ export class LibraryCopiesTests {
       await holder[Symbol.asyncDispose]();
     }
 
-    Assert.isTrue(String(diagnostics.read()).startsWith(`The pseudo-terminal library copy ${copy.folder} could not be removed: `));
+    const report = String(diagnostics.read());
+    Assert.isTrue(report.startsWith(`The pseudo-terminal library copy ${copy.folder} could not be removed: `), report);
     Assert.areEqual(0, copies.count);
   }
 
@@ -129,8 +143,8 @@ export class LibraryCopiesTests {
       await chmod(path.dirname(folder), 0o500);
       return { [Symbol.asyncDispose]: () => chmod(path.dirname(folder), 0o700) };
     }
-    const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { cwd: folder, stdio: "ignore" });
-    await once(child, "spawn");
+    const child = spawn(process.execPath, ["-e", "process.stdout.write(\"held\"); setInterval(() => undefined, 1000)"], { cwd: folder, stdio: ["ignore", "pipe", "ignore"] });
+    await once(child.stdout, "data");
     return {
       [Symbol.asyncDispose]: async () => {
         const exited = once(child, "exit");

@@ -12,8 +12,9 @@ import * as pty from "node-pty";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FailureCode } from "@noldova/desktop.protocol";
 import {
-  LastingPseudoTerminalOptions, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalKeyTakenException,
+  LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalKeyTakenException,
   PseudoTerminalNotFoundException, PseudoTerminalRequest, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
@@ -90,6 +91,39 @@ export class LastingPseudoTerminalsTests {
     await processes.stopAllAsync();
 
     Assert.isTrue(isEnded);
+  }
+
+  @TestMethod
+  public async listsAnEndedLastingPseudoTerminalWithItsExitUntilItIsForgotten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    started.write("exit");
+    await started.exited;
+    const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await processes.stopAllAsync();
+
+    Assert.areEqual(1, listed.length);
+    Assert.areEqual(3, listed[0]?.exit?.code);
+  }
+
+  @TestMethod
+  public async passesOnAStopTheTerminalHostFailed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const failing = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder,
+      "if (kills === 1) throw new Error(\"The program could not be ended.\"); ended({ exitCode: 0 });", "failing-pty");
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1", failing));
+    const failure = await Assert.throwsAsync(() => started.stopAsync(), MethodFailureException);
+    await processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1");
+    await processes.stopAllAsync();
+
+    Assert.areEqual(FailureCode.Internal, failure.failure.code);
   }
 
   @TestMethod
@@ -196,8 +230,8 @@ export class LastingPseudoTerminalsTests {
       ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform), host.connector);
   }
 
-  private static request(host: HeldTerminalLinkFixture, key: string): PseudoTerminalRequest {
-    return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions(key, host.libraryUrl) });
+  private static request(host: HeldTerminalLinkFixture, key: string, libraryUrl: string = host.libraryUrl): PseudoTerminalRequest {
+    return new PseudoTerminalRequest(pty, process.execPath, [], host.folder, 80, 24, {}, { lasting: new LastingPseudoTerminalOptions(key, libraryUrl) });
   }
 
   private static collect(terminal: PseudoTerminal): { waitForAsync(text: string): Promise<void> } {

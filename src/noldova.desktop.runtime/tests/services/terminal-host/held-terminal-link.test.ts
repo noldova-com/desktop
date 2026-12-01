@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Failure, FailureCode } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
@@ -19,6 +20,7 @@ import { PseudoTerminalNotFoundException } from "../../../src/exceptions/pseudo-
 import type { IPseudoTerminalExit } from "../../../src/interfaces/i-pseudo-terminal-exit.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import type { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import { HeldTerminalLink } from "../../../src/services/terminal-host/held-terminal-link.js";
 import type { RemoteTerminalHandle } from "../../../src/services/terminal-host/remote-terminal-handle.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
@@ -186,6 +188,94 @@ export class HeldTerminalLinkTests {
     Assert.areEqual("shell-1", unforgotten.key);
     Assert.areEqual(0, startsBefore);
     Assert.areEqual(1, starts);
+  }
+
+  @TestMethod
+  public async keepsItsHandleWhenAnAttachFailsAndReportsAWriteTheTerminalHostRefused(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const diagnostics = new PassThrough({ encoding: "utf8" });
+    const link = new HeldTerminalLink(fixture.connector, diagnostics);
+    const other = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+    const stubborn = await HeldTerminalLinkFixture.writeLibraryAsync(fixture.folder, String.empty, "stubborn-pty");
+
+    const started = await link.startAsync(new HeldTerminalStart(name, stubborn, "/bin/sh", [], null, 80, 24, fixture.folder, {}, false));
+    await other.forgetAsync(name);
+    const unattached = await Assert.throwsAsync(() => link.attachAsync(name), PseudoTerminalNotFoundException);
+    const isOpen = started.isOpen;
+    const reported = HeldTerminalLinkTests.readOnceAsync(diagnostics);
+    started.write("refused");
+    const report = await reported;
+    await link.closeAsync();
+    await other.closeAsync();
+
+    Assert.areEqual("shell-1", unattached.key);
+    Assert.isTrue(isOpen);
+    Assert.isTrue(report.startsWith("The terminal host did not take terminals.write: "), report);
+  }
+
+  @TestMethod
+  public async endsAnAttachedHandleAtOnceWhenItsProgramHasAlreadyExited(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const first = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const second = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    const started = await first.startAsync(fixture.createStart(name));
+    started.write("exit");
+    await HeldTerminalLinkTests.waitForExitAsync(started);
+    const { handle } = await second.attachAsync(name);
+    const exit = await HeldTerminalLinkTests.waitForExitAsync(handle);
+    await second.forgetAsync(name);
+    await first.closeAsync();
+    await second.closeAsync();
+
+    Assert.areEqual(3, exit.exitCode);
+  }
+
+  @TestMethod
+  public async letsGoOfAStartingTerminalHostWhenClosedAndReportsALostConnection(): Promise<void> {
+    const connecting = Promise.withResolvers<RuntimeClient>();
+    const diagnostics = new PassThrough({ encoding: "utf8" });
+    const link = new HeldTerminalLink({ connectAsync: () => connecting.promise, findAsync: () => Promise.resolve(null) }, diagnostics);
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    const starting = link.startAsync(new HeldTerminalStart(name, "file:///pty/index.js", "/bin/sh", [], null, 80, 24, "/", {}, false));
+    const closing = link.closeAsync();
+    connecting.reject(new Error("The terminal host did not start."));
+    await closing;
+    await Assert.throwsAsync(() => starting, Error);
+    link.onDisconnected(new Failure(FailureCode.Disconnected, "The terminal host stopped."));
+
+    Assert.areEqual("The connection to the terminal host ended: The terminal host stopped.\n", String(diagnostics.read()));
+  }
+
+  @TestMethod
+  public async startsATerminalHostWhenTheOneItLookedForIsNotRunning(): Promise<void> {
+    const finding = Promise.withResolvers<RuntimeClient | null>();
+    let starts = 0;
+    const link = new HeldTerminalLink({
+      connectAsync: () => {
+        starts++;
+        return Promise.reject(new Error("The terminal host was started."));
+      },
+      findAsync: () => finding.promise
+    }, new PassThrough());
+
+    const listing = link.listAsync("notes");
+    const starting = link.startAsync(new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"), "file:///pty/index.js", "/bin/sh", [], null, 80, 24, "/", {}, false));
+    finding.resolve(null);
+    const listed = await listing;
+    const failure = await Assert.throwsAsync(() => starting, Error);
+    await link.closeAsync();
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual("The terminal host was started.", failure.message);
+    Assert.areEqual(1, starts);
+  }
+
+  private static readOnceAsync(stream: PassThrough): Promise<string> {
+    return new Promise(resolve => stream.once("data", (chunk: string) => resolve(chunk)));
   }
 
   private static collect(handle: RemoteTerminalHandle): { readonly text: string; waitForAsync(text: string): Promise<void> } {

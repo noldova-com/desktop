@@ -43,10 +43,8 @@ export class OutputRing {
 
   private cutFront(): void {
     this.isCut = true;
-    const first = this.chunks[0] ?? String.empty;
-    const bytes = Buffer.from(first, Resources.utf8Encoding);
+    const bytes = Buffer.from(this.chunks.splice(0, 1).join(String.empty), Resources.utf8Encoding);
     const excess = this.size - this.capacity;
-    this.chunks.shift();
     this.size -= bytes.length;
     if (excess >= bytes.length)
       return;
@@ -59,7 +57,7 @@ export class OutputRing {
 
   private static nextCharacter(bytes: Buffer, start: number): number {
     let index = start;
-    while (index < bytes.length && OutputRing.isContinuation(bytes[index] ?? 0))
+    while (index < bytes.length && OutputRing.isContinuation(bytes.readUInt8(index)))
       index++;
     return index;
   }

@@ -122,6 +122,16 @@ export class TerminalHostTests {
   }
 
   @TestMethod
+  public async ignoresAStandardErrorItCanNoLongerWriteAndRaisesAnyOtherFailure(): Promise<void> {
+    const error = new PassThrough({ encoding: "utf8" });
+
+    await TerminalHostEntry.runAsync([], process.platform, process.env, new EventEmitter(), error, TerminalHostTests.ANY_RUNTIME);
+
+    error.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    Assert.throws(() => error.emit("error", new TypeError("A bug in a write.")), TypeError);
+  }
+
+  @TestMethod
   public async runsUntilASignalStopsItAndReportsAnUncaughtFailure(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);

@@ -433,7 +433,7 @@ export class RuntimeHost implements IIdleParticipant {
   private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
-      new ClientSettings(), t => diagnostics.write(t));
+      new ClientSettings(), diagnostics.write.bind(diagnostics));
     const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
       ProcessClock.create(this.platform), terminalHost);
     this.processes = processes;

@@ -63,9 +63,11 @@ export class LibraryCopies implements ILibraryCopies {
   }
 
   public async releaseAsync(folder: string): Promise<void> {
-    const users = (this.users.get(folder) ?? 0) - 1;
-    if (users > 0) {
-      this.users.set(folder, users);
+    const users = this.users.get(folder);
+    if (Object.isUndefined(users))
+      return;
+    if (users > 1) {
+      this.users.set(folder, users - 1);
       return;
     }
     this.users.delete(folder);
