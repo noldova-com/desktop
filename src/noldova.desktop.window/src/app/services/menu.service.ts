@@ -23,11 +23,13 @@ import { SubmenuRow } from "../models/submenu-row.js";
 import { ShellMenus } from "../models/shell-menus.js";
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { UnknownIconsService } from "./unknown-icons.service.js";
 
 @Injectable({ providedIn: "root" })
 export class MenuService {
   private readonly commands: CommandService = inject(CommandService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly icons: UnknownIconsService = inject(UnknownIconsService);
   private readonly declarations: readonly MenuDeclarations[] = inject(BuildTokens.menus);
   private readonly activeValue: WritableSignal<readonly string[]> = signal([]);
   private readonly providers: WritableSignal<ReadonlyMap<string, (context: JsonObject) => readonly MenuItem[]>> = signal(new Map());
@@ -40,6 +42,9 @@ export class MenuService {
 
   public setActiveModules(moduleIds: readonly string[]): void {
     this.activeValue.set([...moduleIds]);
+    for (const declaration of this.declarations.filter(t => moduleIds.includes(t.moduleId)))
+      for (const place of declaration.places)
+        this.icons.note(declaration.moduleId, place.icon);
   }
 
   public declaresDynamicGroup(moduleId: string, group: string): boolean {

@@ -96,15 +96,18 @@ export class ModuleMenus {
     const title = record.get(Resources.titleField);
     if (!Object.isString(title) || String.isNullOrWhitespace(title))
       throw fail(Resources.formatMenusPlaceTitleMissing(name));
+    const icon = record.get(Resources.iconField) ?? null;
+    if (!Object.isNull(icon) && (!Object.isString(icon) || String.isNullOrWhitespace(icon)))
+      throw fail(Resources.formatMenusPlaceIconInvalid(name));
     const shows = record.get(Resources.showsField) ?? Resources.menuShowsMenu;
     if (!Object.isString(shows) || !Resources.menuShows.includes(shows))
       throw fail(Resources.formatMenusPlaceShowsInvalid(name));
     if (shows !== Resources.menuShowsToolbar) {
       if (Resources.menuToolbarFields.some(t => record.has(t)))
         throw fail(Resources.formatMenusToolbarFieldsMisplaced(name));
-      return new MenuPlace(name, title, shows === Resources.menuShowsMenuBar);
+      return new MenuPlace(name, title, shows === Resources.menuShowsMenuBar, null, icon);
     }
-    return new MenuPlace(name, title, false, ModuleMenus.readToolbar(record, name, pages, fail));
+    return new MenuPlace(name, title, false, ModuleMenus.readToolbar(record, name, pages, fail), icon);
   }
 
   private static readToolbar(record: ReadonlyMap<string, unknown>, name: string, pages: readonly string[], fail: (problem: string) => BuildException): ToolbarPlacement {

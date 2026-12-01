@@ -665,6 +665,7 @@ export class Resources {
   public static readonly extensionsField: string = "extensions";
   public static readonly folderField: string = "folder";
   public static readonly titleField: string = "title";
+  public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
   public static readonly afterField: string = "after";
