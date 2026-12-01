@@ -14,6 +14,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DailyCheckMark, FeedRequestGuard, FeedSession, type IFeedNetSession, type IFeedResponse, type IFeedWebRequest } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
+import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
+
 @TestClass
 export class FeedSessionTests {
   @TestMethod
@@ -79,6 +81,24 @@ export class FeedSessionTests {
       Assert.areEqual(["false", "999", asset, String.empty, "true", "version: 1.2.4", "fetch failed"].join("\n"),
         [String(refused.ok), String(refused.status), refused.url, await refused.text(), String(next.ok), await next.text(), failure.message].join("\n"));
     });
+  }
+
+  @TestMethod
+  public async answersARefusedResponseForEachOutOfRangeStatusARealSessionFetchesAfterARedirectAsync(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
+    const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", folder]);
+    try {
+      Assert.areEqual(0, await started.exited, started.text.errors);
+
+      Assert.areEqual(JSON.stringify({
+        answers: Array.from({ length: 20 }, () => "false 600 /answer"),
+        lines: Array.from({ length: 20 }, () => "An update response from <host> had HTTP status 600, outside 200 to 599.")
+      }), started.text.output.trim(), started.text.errors);
+    }
+    finally {
+      started.process.kill("SIGKILL");
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 
   private static createFake(events: string[], signal: AbortSignal): IFeedNetSession {

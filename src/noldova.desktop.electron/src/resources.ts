@@ -2116,7 +2116,7 @@ export class Resources {
   }
 
   public static formatUpdateStatusOutOfRange(status: number, host: string): string {
-    return `An update response from ${host} had HTTP status ${status}, outside ${Resources.lowestFetchStatus} to ${Resources.highestFetchStatus}, so the check takes the feed as refused.`;
+    return `An update response from ${host} had HTTP status ${status}, outside ${Resources.lowestFetchStatus} to ${Resources.highestFetchStatus}.`;
   }
 
   public static formatUpdateRequestCancelled(host: string): string {
