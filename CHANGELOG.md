@@ -9,7 +9,7 @@ Each version's section is written by the pull request that changes the version, 
 Nothing needs a module or app to act: every change to the packages' API is additive.
 
 - The `desktop.maximizeDock` command maximizes a dock, or restores it when it is already maximized, so an app can bind a key to it: with `{ "dock": "Left" }`, `"Right"` or `"Bottom"` it acts on that dock, with `{ "tab": "<tab key>" }` on the dock holding that tab, and with no arguments on the dock holding the current tab group; it is enabled while that dock is open and shown, and checked while it is maximized.
-  A window part may run it through `runCommandAsync`, with no arguments, a dock, or a tab of its own module or of a module it depends on; another tab, or a tab key it cannot read, is refused with `ForeignNameException`.
+  A window part may run it through `runCommandAsync`, with no arguments, a dock, or a tab of its own module or of a module it depends on; a `tab` that names no tab of its own module or of a module it depends on makes `runCommandAsync` throw an `Error` synchronously.
 
 ## 0.0.25
 
