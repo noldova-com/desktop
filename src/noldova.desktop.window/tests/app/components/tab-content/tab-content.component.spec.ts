@@ -141,6 +141,7 @@ describe("TabContentComponent", () => {
     hideViewDock: () => undefined,
     growViewDock: () => () => undefined,
     viewDockOf: () => signal(null),
+    viewGroupOf: () => signal(null),
     onViewClosed: () => () => undefined,
     recordPlace: () => undefined,
     forgetPlace: () => undefined,

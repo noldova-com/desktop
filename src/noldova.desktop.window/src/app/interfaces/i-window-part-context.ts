@@ -98,6 +98,7 @@ export interface IWindowPartContext {
   hideViewDock(name: string, instance?: string): void;
   growViewDock(name: string, minimum: number, instance?: string): () => void;
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
+  viewGroupOf(name: string, instance?: string): Signal<string | null>;
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
   recordPlace(view: string, place: string, instance?: string): void;
   forgetPlace(view: string, place: string, instance?: string): void;

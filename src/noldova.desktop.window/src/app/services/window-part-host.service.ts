@@ -411,6 +411,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.instances.dockOf(new ViewTab(name, instance ?? undefined));
   }
 
+  public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
+    return this.instances.groupOf(new ViewTab(name, instance ?? undefined));
+  }
+
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
     return this.instances.onClosed(name, listener);
   }

@@ -21,6 +21,7 @@ import { SettingsComponent } from "../../../src/app/components/settings/settings
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { CommandNotEnabledException } from "../../../src/app/exceptions/command-not-enabled.exception";
 import { FileNotOpenedException } from "../../../src/app/exceptions/file-not-opened.exception";
@@ -43,6 +44,7 @@ import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
@@ -1155,6 +1157,35 @@ describe("WindowPartHostService", () => {
     layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
 
     expect([before, opened, panelDock(), shellDock(), errors]).toEqual([[DockSide.Bottom, null], DockSide.Bottom, DockSide.Right, null, []]);
+  });
+
+  it("reads the group that holds a part's view tab, with its instance or without, as it moves, splits off and closes", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    const panelGroup = host.viewGroupOf("terminal.panel", null);
+    const shellGroup = host.viewGroupOf("terminal.shell", "1");
+    const documents = layout.layout().documents.id;
+    const before = [panelGroup() === layout.layout().groupOf(panel)?.id.toString(), shellGroup()];
+
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    const opened = shellGroup();
+    const shared = opened === panelGroup();
+    layout.place(shell, new SplitDropTarget(Number(opened), PanelEdge.Right));
+    const split = [shellGroup() === layout.layout().groupOf(shell)?.id.toString(), shellGroup() === opened, panelGroup() === opened];
+    layout.place(shell, new TabDropTarget(documents, 0));
+    const moved = shellGroup();
+    host.closeView("terminal", "terminal.shell", "1");
+
+    expect([before, shared, split, moved, shellGroup(), errors]).toEqual([[true, null], true, [true, false, true], documents.toString(), null, []]);
   });
 
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {

@@ -79,6 +79,8 @@ export interface IWindowPartHost {
 
   viewDockOf(name: string, instance: string | null): Signal<DockSide | null>;
 
+  viewGroupOf(name: string, instance: string | null): Signal<string | null>;
+
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
   recordPlace(place: ViewPlace): void;

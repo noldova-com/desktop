@@ -15,6 +15,7 @@ import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
+import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
@@ -23,6 +24,7 @@ import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { TabRowService } from "../../../src/app/services/tab-row.service";
+import { ViewInstancesService } from "../../../src/app/services/view-instances.service";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
@@ -104,6 +106,16 @@ describe("TabRowService", () => {
     const id = layout.layout().groupOf(shell)?.id.toString();
 
     expect(rowsOf(shell)).toEqual([["New terminal", { tabGroup: id }]]);
+  });
+
+  it("gives a group's commands the tabGroup a part reads as the group of its view", () => {
+    const group = TestBed.inject(ViewInstancesService).groupOf(shell);
+    const before = group();
+    const beforeRows = rowsOf(shell).map(t => t[1]["tabGroup"]);
+    layout.place(shell, new TabDropTarget(layout.layout().groupOf(page)?.id ?? 0, 0));
+    const after = group();
+
+    expect([beforeRows, rowsOf(shell).map(t => t[1]["tabGroup"]), after === before]).toEqual([[before], [after, after], false]);
   });
 
   it("shows no rows in a group whose tabs declare no place", () => {

@@ -45,6 +45,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly icons: string[] = [];
   public readonly keys: WritableSignal<ICommandKey | null> = signal(null);
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
+  public readonly groups: WritableSignal<string | null> = signal(null);
   public readonly looks: (readonly [string, IDocumentUpdate])[] = [];
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
@@ -172,6 +173,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     this.calls.push(`viewDockOf ${name} ${instance ?? "-"}`);
     return this.docks;
+  }
+
+  public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
+    this.calls.push(`viewGroupOf ${name} ${instance ?? "-"}`);
+    return this.groups;
   }
 
   public recordPlace(place: ViewPlace): void {
