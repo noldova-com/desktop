@@ -12,6 +12,11 @@ export class Resources {
   public static readonly heldOptionsMethod: string = "notes.heldOptions";
   public static readonly releaseOptionsMethod: string = "notes.releaseOptions";
   public static readonly sharePhotoMethod: string = "notes.sharePhoto";
+  public static readonly shareTextMethod: string = "notes.shareText";
+  public static readonly textFile: string = "note.txt";
+  public static readonly textMediaType: string = "text/plain";
+  public static readonly textLine: string = "A shared note, line ";
+  public static readonly textLines: number = 50_000;
   public static readonly photoFile: string = "photo.png";
   public static readonly photoMediaType: string = "image/png";
   public static readonly photo: string = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";

@@ -38,14 +38,14 @@ export class SharedFileServerTests {
   private static readonly BYTES: Uint8Array = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
   @TestMethod
-  public registersOnlyAStandardSecureSchemeAndServesItOnceOnASession(): void {
+  public registersAStandardSecureSchemeThatPagesMayFetchAndServesItOnceOnASession(): void {
     const session = new FakeWindowSession();
     const server = new SharedFileServer(() => Promise.reject(new Error("Not asked.")), () => true, () => undefined);
 
     server.serveOn(session);
     server.serveOn(session);
 
-    Assert.areEqual("{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}}", JSON.stringify(SharedFileServer.scheme));
+    Assert.areEqual("{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true}}", JSON.stringify(SharedFileServer.scheme));
     Assert.areEqual("desktop-file", session.protocol.handled.join(","));
   }
 

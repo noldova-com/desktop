@@ -3076,7 +3076,7 @@ export interface ISchemeRegistry {
    * import type { ISchemeRegistry } from "@noldova/desktop.electron";
    *
    * export function register(registry: ISchemeRegistry): void {
-   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true } }]);
+   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
    * }
    * ```
    */

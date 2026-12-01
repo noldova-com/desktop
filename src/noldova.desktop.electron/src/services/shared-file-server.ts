@@ -20,7 +20,7 @@ import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
 
 export class SharedFileServer {
-  public static readonly scheme: CustomScheme = { scheme: Resources.sharedFileScheme, privileges: { standard: true, secure: true } };
+  public static readonly scheme: CustomScheme = { scheme: Resources.sharedFileScheme, privileges: { standard: true, secure: true, supportFetchAPI: true } };
 
   private static readonly OPEN_FLAGS: number = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
 
