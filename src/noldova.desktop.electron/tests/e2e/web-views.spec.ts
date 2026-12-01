@@ -277,14 +277,6 @@ function holdsPageStateAsync(mainProcess: MainProcessFixture, url: string, text:
   }, [url, text] as const);
 }
 
-function readKeyboardFrameAsync(mainProcess: MainProcessFixture): Promise<string | null> {
-  return mainProcess.application.evaluate(({ BrowserWindow }) => {
-    const frame: unknown = Reflect.get(BrowserWindow.getAllWindows()[0]?.webContents ?? {}, "focusedFrame");
-    const address: unknown = typeof frame === "object" && frame !== null ? Reflect.get(frame, "url") : null;
-    return typeof address === "string" ? address : null;
-  });
-}
-
 function readFirstViewAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown> {
   return mainProcess.application.evaluate(({ webContents }, code) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -889,7 +881,7 @@ test.describe("web views", () => {
         await expect(window.locator("webview").first()).toBeVisible();
         await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.pressed === true && document.hasFocus() && document.activeElement === document.querySelector(\"input\")"), { timeout: 5000 }).toBe(true).catch(() => undefined);
-        await expect.poll(() => readKeyboardFrameAsync(mainProcess), { timeout: 5000 }).toBe(`${origin}/field?${String(round)}`).catch(() => undefined);
+        await expect.poll(() => mainProcess.readKeyboardFrameAsync(), { timeout: 5000 }).toBe(`${origin}/field?${String(round)}`).catch(() => undefined);
         await window.keyboard.type("kept");
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.querySelector(\"input\").value"), { timeout: 5000 }).toBe("kept").catch(() => undefined);
         const isPressed = await readFirstViewAsync(mainProcess, "globalThis.pressed") === true;

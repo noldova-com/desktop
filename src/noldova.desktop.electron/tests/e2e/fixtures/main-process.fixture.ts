@@ -280,6 +280,10 @@ export class MainProcessFixture {
       : `${found} The system last received input ${idleSeconds} s ago, before the cursor was last outside ${seconds} s ago, so the window or a display moved under the still cursor.`;
   }
 
+  public readKeyboardFrameAsync(): Promise<string | null> {
+    return this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.focusedFrame?.url ?? null);
+  }
+
   public async readViewportAsync(): Promise<readonly number[]> {
     const [width, height, ratio] = await this.window.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     return [width, height, MainProcessFixture.roundPixelRatio(ratio)];

@@ -413,17 +413,16 @@ describe("WebViewService", () => {
       calls.push("focus");
       focus(options);
     });
-    const frame = (): Promise<void> => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
     await userEvent.click(handle.guest);
-    await frame();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const unfocusable = calls.splice(0);
     handle.guest.tabIndex = 0;
     handle.guest.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    await frame();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const synthetic = calls.splice(0);
     await userEvent.click(handle.guest);
-    await frame();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
     expect([unfocusable, synthetic]).toEqual([[], []]);
     expect(calls).toEqual(["blur", "focus"]);
