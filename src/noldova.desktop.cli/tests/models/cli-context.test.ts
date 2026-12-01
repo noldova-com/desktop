@@ -32,5 +32,6 @@ export class CliContextTests {
     Assert.areEqual(RuntimeBuild.identity, context.identity);
     Assert.areEqual(signals, context.signals);
     Assert.isTrue(context.output === streams && context.error === streams && context.input === streams);
+    Assert.areEqual(30_000, context.quickCallMilliseconds);
   }
 }
