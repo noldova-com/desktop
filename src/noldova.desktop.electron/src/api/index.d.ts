@@ -2614,6 +2614,8 @@ export interface IApplicationHost {
   /**
    * Claims the single-instance lock.
    *
+   * @param additionalData What this instance hands the running one when another instance holds the lock, which its
+   * `second-instance` listener receives; the main process sends the folder the launch ran in, as `startFolder`.
    * @returns `true` when this instance holds the lock; `false` when another instance runs.
    * @example
    * ```ts
@@ -2624,7 +2626,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  requestSingleInstanceLock(): boolean;
+  requestSingleInstanceLock(additionalData?: JsonObject): boolean;
 
   /**
    * Gives up the single-instance lock, so that the copy a main process started from a terminal starts of itself can claim
@@ -2747,22 +2749,22 @@ export interface IApplicationHost {
   whenReady(): Promise<unknown>;
 
   /**
-   * Listens for a lifecycle event: another instance starting, the last window closing, the application being
-   * activated or about to quit.
+   * Listens for another instance starting, which hands its command line over and quits.
    *
    * @param event The event's name.
-   * @param listener Called on each occurrence.
+   * @param listener Called on each start, with the other instance's arguments, its process's working folder, and the
+   * additional data it claimed the lock with, which the main process reads the launch's start folder from.
    * @returns Electron's own return value, which the main process does not use.
    * @example
    * ```ts
    * import type { IApplicationHost } from "@noldova/desktop.electron";
    *
-   * export function quitWithLastWindow(app: IApplicationHost): void {
-   *   app.on("window-all-closed", () => app.quit());
+   * export function logStarts(app: IApplicationHost, log: (text: string) => void): void {
+   *   app.on("second-instance", (_event, argv, workingDirectory) => log(`${workingDirectory}: ${argv.join(" ")}`));
    * }
    * ```
    */
-  on(event: "second-instance", listener: () => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string, additionalData: unknown) => void): unknown;
 
   /**
    * Listens for the last window closing.
@@ -2781,6 +2783,16 @@ export interface IApplicationHost {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "activate", listener: () => void): unknown;
+
+  /**
+   * Listens for macOS asking the application to open a file or folder, such as one dropped on its Dock icon.
+   *
+   * @param event The event's name.
+   * @param listener Called for each path, with an event whose default the main process prevents to take it, also before
+   * the application is ready.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;
 
   /**
    * Listens for the application being about to quit, after its windows have closed.
@@ -6747,6 +6759,54 @@ export declare class CommandLineRelay {
 }
 
 /**
+ * Starts the main process's entry, which loads no package before it: the entry finds `--command-line` with only
+ * Node's and its own package-free modules, then either loads the relay and exits with the command line's exit code,
+ * or loads the app's main process. A call whose packages are missing or half installed ends with a message and exit
+ * code 1, rather than leaving an app process behind.
+ */
+export declare class CommandLineStart {
+  /**
+   * Reads the command line's arguments from the main process's arguments.
+   *
+   * @param argv The main process's arguments.
+   * @returns The arguments after the first `--command-line`, or `null` when there is none.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * export const commandLine: readonly string[] | null = CommandLineStart.readArguments(process.argv);
+   * ```
+   */
+  public static readArguments(argv: readonly string[]): readonly string[] | null;
+
+  /**
+   * Runs the command line when the arguments hold `--command-line`, and exits with its exit code, 1 when the relay
+   * could not load or run, writing why; otherwise starts the app.
+   *
+   * @param argv The main process's arguments.
+   * @param relayAsync Loads the relay, runs the command line with the arguments after the first `--command-line`
+   * and returns its exit code.
+   * @param startAppAsync Loads and starts the app's main process, when there is no command line.
+   * @param exit Ends the main process with the command line's exit code.
+   * @param error Where the start writes that the command line could not load.
+   * @returns A promise that settles once the app has started, or once `exit` was called.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * await CommandLineStart.startAsync(process.argv, async commandArguments => {
+   *   const { relayAsync } = await import("./relay.js");
+   *   return await relayAsync(commandArguments);
+   * }, async () => {
+   *   await import("./app-main.js");
+   * }, code => process.exit(code), process.stderr);
+   * ```
+   */
+  public static startAsync(argv: readonly string[], relayAsync: (commandArguments: readonly string[]) => Promise<number>, startAppAsync: () => Promise<void>,
+    exit: (code: number) => void, error: Writable): Promise<void>;
+}
+
+/**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
  * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
  * not block closing. A window that holds its request is waited for past the timeout.
@@ -7107,6 +7167,36 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public whenPagePaintedAsync(): Promise<boolean>;
+
+  /**
+   * Keeps the path the window is to open, the one it was launched with, until its page takes it.
+   *
+   * @param path The file or folder's path, resolved against the folder the launch ran in.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, path: string): void {
+   *   open.giveOpenPath(path);
+   * }
+   * ```
+   */
+  public giveOpenPath(path: string): void;
+
+  /**
+   * Gives the page the path the window is to open, once: a page that loads again gets none.
+   *
+   * @returns The path, or `null` when the window has none or gave it already.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): string | null {
+   *   return open.takeOpenPath();
+   * }
+   * ```
+   */
+  public takeOpenPath(): string | null;
 
   /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;

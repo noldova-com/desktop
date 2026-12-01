@@ -17,7 +17,8 @@ The app installs the package at the exact version its Noldova Desktop version pi
 
 | File | What it is |
 |---|---|
-| `main.js` | The main process: it composes `MainProcess` from Electron's own modules and starts it. |
+| `main.js` | The main process's entry: it checks for `--command-line` before it loads any package, and relays the command line through `CommandLineRelay` or loads `app-main.js`. |
+| `app-main.js` | The main process: it composes `MainProcess` from Electron's own modules and starts it. |
 | `preload.cjs` | The window's preload, which runs sandboxed and exposes the bridge the window calls. |
 | `utility-entry.js` | The Electron utility process that starts a detached program on Windows. |
 | `api/index.js` | The package's exports, which `api/index.d.ts` documents member by member: the main process's classes, the interfaces they take, and the exceptions the package throws, all extending `ElectronException`. |
@@ -48,7 +49,7 @@ Every exception the package throws extends `ElectronException`, so a caller catc
 ## 6. Tests
 
 The package's tests mirror its sources under `tests/`, and run with the repository's `npm test`, as the [repository's checks](../../README.md#checks) say.
-Six files are left out of coverage, each with its reason in `package.json`'s `noldova.coverageExclusions`, since they load only inside Electron: `main.ts`, `services/electron-web-view-engine.ts`, `services/electron-web-view-contents.ts`, `services/electron-web-view-session.ts`, `services/product-app-adapter.ts` and `utility-entry.ts`.
+Seven files are left out of coverage, each with its reason in `package.json`'s `noldova.coverageExclusions`, since they load only inside Electron: `main.ts`, `app-main.ts`, `services/electron-web-view-engine.ts`, `services/electron-web-view-contents.ts`, `services/electron-web-view-session.ts`, `services/product-app-adapter.ts` and `utility-entry.ts`.
 The end-to-end workflows under `tests/e2e/` start the test build in Electron through Playwright, with `npm run test:ui`, and in CI with `npm run test:ui:ci`, which on Linux runs them under `xvfb-run` inside a `dbus-daemon --session` of their own, ended and waited for once they end, so they have a session bus and a display of their own and leave no bus behind.
 
 - **One worker:** the workflows run one at a time, since they share what a machine has one of: the system clipboard, foreground focus and the pointer, and Windows' notification history, which the tray workflow counts.

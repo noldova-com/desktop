@@ -375,6 +375,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
 - Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
+- Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
+  On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.
+- A path given at launch opens in a window: on Windows and Linux, the first positional argument on the command line, resolved against the folder the launch ran in, with the app's folder skipped in development; on macOS, a path macOS asks the app to open, such as a file dropped on its Dock icon, since its command line carries the system's own switches.
+  A later launch's path, and a path macOS gives once the app has started, go to the new window it opens; the first start's path, and those macOS gives before the windows open, go to the window it restores last, and any further ones each to a new window.
+  The window gives the path to the part that registered for it with the context's `registerPathOpener`, once its parts have activated and its layout has loaded, as [MODULES.md](MODULES.md#launch-paths) says; when none has, the window opens without the path and the main process logs it.
+  The main process gives each path once, so a window whose page loads again doesn't open it a second time.
+  An app that keeps one window takes no path, and macOS's paths go unheard.
 
 ## The main process
 

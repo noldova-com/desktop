@@ -53,6 +53,10 @@
     "coverageExclusions": [
       {
         "file": "main.ts",
+        "reason": "The main process's entry, which runs only inside Electron; tests/main.test.ts runs its command-line path in Electron and the desktop UI workflows run the app's."
+      },
+      {
+        "file": "app-main.ts",
         "reason": "Composes the main process from Electron's own modules, which load only inside Electron; the desktop UI workflows run it."
       },
       {

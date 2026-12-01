@@ -37,6 +37,7 @@ export class OpenWindow implements IQuitPrompt {
   private isReady: boolean = false;
   private settleTimer: NodeJS.Timeout | undefined;
   private paintTimer: NodeJS.Timeout | undefined;
+  private openPath: string | null = null;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -101,6 +102,16 @@ export class OpenWindow implements IQuitPrompt {
 
   public whenPaintedAsync(): Promise<boolean> {
     return this.painted.promise;
+  }
+
+  public giveOpenPath(path: string): void {
+    this.openPath = path;
+  }
+
+  public takeOpenPath(): string | null {
+    const path = this.openPath;
+    this.openPath = null;
+    return path;
   }
 
   public whenPagePaintedAsync(): Promise<boolean> {

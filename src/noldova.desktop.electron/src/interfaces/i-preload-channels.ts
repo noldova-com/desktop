@@ -54,6 +54,7 @@ export interface IPreloadChannels {
   readonly spelling: string;
   readonly startupAction: string;
   readonly startupState: string;
+  readonly takeOpenPath: string;
   readonly trayAvailable: string;
   readonly updateAction: string;
   readonly updateSaveAnswer: string;
