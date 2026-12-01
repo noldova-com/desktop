@@ -4,6 +4,24 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.27
+
+Modules and apps must act on two points:
+- A class of a module's or app's own that implements `IRuntimePartContext`, such as a test fake, adds its new member `onWindowKeys`, or it no longer compiles; a module that uses `FakeRuntimePartContext` needs nothing.
+- A class of an app's own that implements `IApplicationHost` adds its new member `setUserTasks`, and one that implements `IDockHost` adds `setMenu`, or it no longer compiles; an app that gives Desktop Electron's own `app` and `app.dock` needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A runtime part that keeps state under a window's key can drop what a window forgotten while the runtime wasn't running left: each time the main process connects, it sends the runtime, with the new shell method `desktop.windowKeys` and its payload `WindowKeyList`, the key of every window it will bring back, and a part hears that set through `onWindowKeys`, at once if it listens after the set arrived, and drops what it kept under any other key.
+  The set is live, so a window that opens while it is on its way is never dropped; until the main process has connected, as in a runtime the command line started alone, no part hears anything.
+  `FakeRuntimePartContext.raiseWindowKeysAsync` raises it in a module's tests.
+- An app whose product sets `manyWindows` to `true` offers New window from the Windows jump list, the macOS Dock menu, the Linux desktop entry's actions, of both the Debian package and the AppImage, and its tray, with the new built-in tray item `newWindow`, which the build refuses unless `manyWindows` is `true`; a later launch with `--new-window` opens a new window, and an app with one window has its jump list cleared.
+  `package:smoke --deb` checks the installed desktop entry's action.
+- While a tab is dragged, the drop guides stay above every tab group's content, so a positioned layer a view raises with its own `z-index`, such as a terminal's link layer, no longer takes the drop from them: each tab group is its own stacking context.
+- An update response whose status is outside 200 to 599 is answered as a refused feed as soon as it starts, and its fetch is aborted, rather than once the fetch settles or its caller aborts it.
+- The command line's own quick calls, `status`'s and `commands`' and its module lookups, wait 30 seconds for the runtime rather than 600, so a runtime that accepts a call and never answers fails `status` as `Unavailable` after about 35 seconds; `run`, `quit` and a module command's own calls keep 600 seconds and `--timeout`.
+- Changes with no effect on the packages: the repository's workflows and toolchain move to Node 26.14.0 with npm 11.21.3, and a failed update handoff's test says what the window and the runtime saw when it reads no reason.
+
 ## 0.0.26
 
 Nothing needs a module or app to act: every change to the packages' API is additive.
