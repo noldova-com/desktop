@@ -30,8 +30,8 @@ export class FeedSession {
     const stop = new AbortController();
     const refusal = new Promise<IFeedResponse>(resolve => {
       this.refuse = response => {
-        stop.abort();
         resolve(response);
+        stop.abort();
       };
     });
     try {

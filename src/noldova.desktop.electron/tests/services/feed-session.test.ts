@@ -88,7 +88,7 @@ export class FeedSessionTests {
   }
 
   @TestMethod
-  public answersARefusedResponseAtOnceAndAbortsTheFetchWhenAStatusOutOfRangeStartsOnAFetchThatNeverSettles(): Promise<void> {
+  public answersARefusedResponseAtOnceAndAbortsTheFetchWhenAStatusOutOfRangeStartsOnAFetchThatEndsOnlyWhenAborted(): Promise<void> {
     return FeedSessionTests.withGuardAsync(async guard => {
       const feed = "https://updates.example.test/latest-linux-x64.yml";
       const asset = "https://release-assets.githubusercontent.com/github-production-release-asset/1/2";
@@ -105,7 +105,9 @@ export class FeedSessionTests {
         },
         fetch: (_, init) => {
           signals.push(init.signal);
-          return new Promise<IFeedResponse>(() => undefined);
+          return new Promise<IFeedResponse>((_resolve, reject) => {
+            init.signal.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));
+          });
         }
       }), guard);
       const caller = new AbortController();
