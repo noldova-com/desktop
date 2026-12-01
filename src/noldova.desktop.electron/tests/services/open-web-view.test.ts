@@ -1038,6 +1038,43 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async asksTheWindowToRefocusTheViewOnlyWhenThePressItSentLeftTheKeyboardOnTheWindowsOwnPage(): Promise<void> {
+    const routed = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const caught = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const barriers: (() => void)[] = [];
+    for (const harness of [routed, caught]) {
+      harness.contents.onIsolated = () => new Promise(resolve => barriers.push(() => resolve(0)));
+      harness.contents.isKeyboardOnHostValue = harness === caught;
+      harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+      harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
+    }
+
+    const beforeRenderer = [barriers.length, caught.inputs.filter(t => t === "Refocus").length];
+    barriers.splice(0).forEach(t => t());
+    await Condition.waitAsync(() => caught.inputs.includes("Refocus"));
+
+    Assert.areEqual("2,0|0|1", [beforeRenderer.join(","), routed.inputs.filter(t => t === "Refocus").length, caught.inputs.filter(t => t === "Refocus").length].join("|"));
+  }
+
+  @TestMethod
+  public async asksNoRefocusForAPressWhoseViewWasLeftBeforeItsRendererAnswered(): Promise<void> {
+    const left = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const kept = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const barriers: (() => void)[] = [];
+    for (const harness of [left, kept]) {
+      harness.contents.onIsolated = () => new Promise(resolve => barriers.push(() => resolve(0)));
+      harness.contents.isKeyboardOnHostValue = true;
+      harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+    }
+
+    left.open.close();
+    barriers.splice(0).forEach(t => t());
+    await Condition.waitAsync(() => kept.inputs.includes("Refocus"));
+
+    Assert.areEqual(0, left.inputs.filter(t => t === "Refocus").length);
+  }
+
+  @TestMethod
   public async marksARefusedPageNavigationAsFromPressOnlyWhenThePageRecordsThePersonsClickOnThatLinkAfterTheirOwnPress(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);

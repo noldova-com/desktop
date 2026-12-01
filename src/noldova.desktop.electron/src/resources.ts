@@ -335,6 +335,7 @@ export class Resources {
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
   public static readonly buttonField: string = "button";
   public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
+  public static readonly mouseDownType: IWebViewMouseEvent["type"] = "mouseDown";
   public static readonly mouseButtons: readonly NonNullable<MouseInputEvent["button"]>[] = ["left", "middle", "right"];
   public static readonly mouseModifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][] = ["shift", "control", "alt", "meta"];
   public static readonly nonActivatingKeys: readonly string[] = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock"];
@@ -345,6 +346,7 @@ export class Resources {
   public static readonly inputStartKind: string = "Start";
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
+  public static readonly inputRefocusKind: string = "Refocus";
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";

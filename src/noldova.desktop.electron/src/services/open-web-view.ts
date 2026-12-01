@@ -382,7 +382,15 @@ export class OpenWebView {
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
-    this.guest?.sendMouseEvent(event);
+    const guest = this.guest;
+    if (Object.isNull(guest))
+      return;
+    guest.sendMouseEvent(event);
+    if (event.type === Resources.mouseDownType)
+      void OpenWebView.afterRendererAsync(guest, Promise.resolve()).then(() => {
+        if (this.guest === guest && guest.isKeyboardOnHost())
+          this.input(Resources.inputRefocusKind);
+      });
   }
 
   public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {

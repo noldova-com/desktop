@@ -398,10 +398,12 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
   });
 
-  it("focuses a view's element afresh on the frame after the person's own press the window caught on it, so the engine moves the keys' focus into the view, but not after a synthetic press or once focus is elsewhere", async () => {
+  it("focuses a view's element afresh when the main process says a press it sent on left the keys' focus on the window, but not on a press alone or once focus is elsewhere", async () => {
     const handle = await openAsync();
     handle.mount(host);
     handle.show();
+    handle.guest.tabIndex = 0;
+    await userEvent.click(handle.guest);
     const calls: string[] = [];
     const blur = handle.guest.blur.bind(handle.guest);
     const focus = handle.guest.focus.bind(handle.guest);
@@ -414,19 +416,18 @@ describe("WebViewService", () => {
       focus(options);
     });
 
-    await userEvent.click(handle.guest);
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const unfocusable = calls.splice(0);
-    handle.guest.tabIndex = 0;
-    handle.guest.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const synthetic = calls.splice(0);
-    await userEvent.click(handle.guest);
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const afterPress = calls.splice(0);
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+    const refocused = calls.splice(0);
+    const active = document.activeElement;
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
 
-    expect([unfocusable, synthetic]).toEqual([[], []]);
-    expect(calls).toEqual(["blur", "focus"]);
-    expect(document.activeElement).toBe(handle.guest);
+    expect([afterPress, refocused, active === handle.guest]).toEqual([[], ["blur", "focus"], true]);
+    expect([calls, document.activeElement]).toEqual([[], outside]);
   });
 
   it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {

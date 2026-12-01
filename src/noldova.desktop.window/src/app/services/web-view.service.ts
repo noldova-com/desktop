@@ -236,6 +236,10 @@ export class WebViewService {
     const handle = this.handles.get(input.view);
     if (Object.isUndefined(handle) || handle.moduleId !== input.module)
       return;
+    if (input.kind === WebViewInputKind.Refocus) {
+      this.refocus(handle);
+      return;
+    }
     if (input.kind === WebViewInputKind.Start) {
       if (handle.agentInputs === 0)
         handle.keptFocus = this.readPersonFocus(handle);
@@ -264,7 +268,6 @@ export class WebViewService {
       return;
     this.pressing.set(event.button, handle);
     this.deliverPress(handle, event, Resources.pressDownKind);
-    this.document.defaultView?.requestAnimationFrame(() => this.refocus(handle));
   }
 
   private refocus(handle: WebViewHandle): void {
