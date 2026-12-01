@@ -42,9 +42,8 @@ class CommandLineCall {
   }
 
   public static async runAsync(main: string, folders: CallFolders, commandLine: readonly string[]): Promise<CommandLineCall> {
-    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--command-line", ...commandLine],
-      { ...process.env, HOME: folders.home, XDG_CONFIG_HOME: folders.home, XDG_CACHE_HOME: folders.cache, APPDATA: folders.home, LOCALAPPDATA: folders.home,
-        DBUS_SESSION_BUS_ADDRESS: "unknown:" });
+    const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--enable-logging=stderr", "--v=1", "--command-line", ...commandLine],
+      { ...process.env, HOME: folders.home, XDG_CONFIG_HOME: folders.home, XDG_CACHE_HOME: folders.cache, APPDATA: folders.home, LOCALAPPDATA: folders.home });
     let isExited = false;
     let isEnded = false;
     const deadline = Promise.withResolvers<boolean>();
