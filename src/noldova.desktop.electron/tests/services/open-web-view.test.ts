@@ -1066,6 +1066,7 @@ export class OpenWebViewTests {
       harness.contents.onIsolated = () => new Promise(resolve => barriers.push(() => resolve(0)));
       harness.contents.isKeyboardOnHostValue = true;
       harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
+      harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
     }
 
     await Condition.waitAsync(() => barriers.length === 2);
@@ -1077,14 +1078,14 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async asksTheWindowToRefocusTheViewWhenAPressThePageGotLeftTheKeyboardOnTheWindowsOwnPage(): Promise<void> {
+  public async asksTheWindowToRefocusTheViewWhenThePressThePageGotEndsWithTheKeyboardOnTheWindowsOwnPage(): Promise<void> {
     const moved = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     const kept = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     kept.contents.isKeyboardOnHostValue = true;
 
     for (const harness of [moved, kept]) {
-      harness.contents.emit("input-event", {}, { type: "mouseUp" });
       harness.contents.emit("input-event", {}, { type: "mouseDown" });
+      harness.contents.emit("input-event", {}, { type: "mouseUp" });
     }
     await Condition.waitAsync(() => kept.inputs.includes("Refocus"));
     await OpenWebViewTests.drainAsync();
@@ -1094,15 +1095,15 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async asksOneRefocusForAPressItSentThatThePageAlsoReports(): Promise<void> {
+  public async asksOneRefocusForAReleaseItSentThatThePageAlsoReports(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     harness.contents.isKeyboardOnHostValue = true;
 
-    harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
+    harness.contents.emit("input-event", {}, { type: "mouseUp" });
     await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
     await OpenWebViewTests.drainAsync();
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.emit("input-event", {}, { type: "mouseUp" });
     await Condition.waitAsync(() => harness.inputs.filter(t => t === "Refocus").length === 2);
 
     Assert.areEqual(2, harness.contents.isolated.filter(t => t === "1999 0").length);
@@ -2592,8 +2593,6 @@ export class OpenWebViewTests {
     });
 
     harness.contents.emit("input-event", {}, { type: "mouseDown" });
-    await Condition.waitAsync(() => roundTrips.length === 1);
-    roundTrips.splice(0).forEach(t => t(0));
     const answering = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
     await Condition.waitAsync(() => roundTrips.length >= 1);
     for (const type of ["mouseDown", "mouseUp", "touchStart", "rawKeyDown"])

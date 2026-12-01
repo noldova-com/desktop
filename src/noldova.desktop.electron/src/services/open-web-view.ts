@@ -387,7 +387,7 @@ export class OpenWebView {
     if (Object.isNull(guest))
       return;
     guest.sendMouseEvent(event);
-    if (event.type === Resources.mouseDownType)
+    if (event.type === Resources.mouseUpType)
       this.askRefocus(guest);
   }
 
@@ -1150,7 +1150,7 @@ export class OpenWebView {
 
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
     this.noteInput(input);
-    if (input.type === Resources.mouseDownType)
+    if (input.type === Resources.mouseUpType)
       this.askRefocus(guest);
   }
 
