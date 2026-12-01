@@ -39,7 +39,7 @@ export class CliFixture {
   public static async runThroughAppAsync(...commandLine: string[]): Promise<CliRun> {
     const environment = { ...process.env };
     delete environment["ELECTRON_RUN_AS_NODE"];
-    return await CliFixture.runToCloseAsync([CliFixture.APP, "--command-line", ...commandLine], environment);
+    return await CliFixture.runToCloseAsync([CliFixture.APP, "--no-sandbox", "--command-line", ...commandLine], environment);
   }
 
   public static async runToEndAsync(...commandLine: string[]): Promise<CliRun> {
