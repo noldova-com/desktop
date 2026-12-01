@@ -72,7 +72,10 @@ export class HeldTerminal {
   }
 
   public attach(connection: number): HeldTerminalAttachment {
+    const previous = this.attached;
     this.attached = connection;
+    if (!Object.isNull(previous) && previous !== connection)
+      this.send(new Event(HeldTerminalMethods.detached, this.name.toJson()), previous);
     return new HeldTerminalAttachment(this.toRecord(), this.ring.read(), this.sequence);
   }
 

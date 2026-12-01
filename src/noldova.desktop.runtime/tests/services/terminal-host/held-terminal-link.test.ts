@@ -82,6 +82,30 @@ export class HeldTerminalLinkTests {
   }
 
   @TestMethod
+  public async letsGoOfItsHandleWhenAnotherRuntimeTakesTheTerminalOver(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const earlier = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const later = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    const started = await earlier.startAsync(fixture.createStart(name));
+    const { handle } = await later.attachAsync(name);
+    await started.detached;
+    const isStartedOpen = started.isOpen;
+    const isTakenOpen = handle.isOpen;
+    const { handle: again } = await earlier.attachAsync(name);
+    await handle.detached;
+    await earlier.forgetAsync(name);
+    await HeldTerminalLinkTests.waitForExitAsync(again);
+    await earlier.closeAsync();
+    await later.closeAsync();
+
+    Assert.isFalse(isStartedOpen);
+    Assert.isTrue(isTakenOpen);
+    Assert.isFalse(handle.isOpen);
+  }
+
+  @TestMethod
   public async refusesATakenKeyAndNamesAKeyItDoesNotHold(): Promise<void> {
     await using fixture = await HeldTerminalLinkFixture.createAsync();
     const link = new HeldTerminalLink(fixture.connector, new PassThrough());

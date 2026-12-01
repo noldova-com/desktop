@@ -1242,6 +1242,7 @@ export class Resources {
   public static readonly endMember: string = "end";
   public static readonly outputMember: string = "output";
   public static readonly exitedMember: string = "exited";
+  public static readonly detachedMember: string = "detached";
   public static readonly cursorPositionQuery: string = "\u001b[6n";
   public static readonly cursorPositionAnswer: string = "\u001b[1;1R";
   public static readonly deviceAttributesQueries: readonly string[] = ["\u001b[c", "\u001b[0c"];

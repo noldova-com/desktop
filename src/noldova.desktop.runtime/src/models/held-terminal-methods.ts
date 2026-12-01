@@ -25,4 +25,5 @@ export class HeldTerminalMethods {
   public static readonly end: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.endMember);
   public static readonly output: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.outputMember);
   public static readonly exited: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.exitedMember);
+  public static readonly detached: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.detachedMember);
 }

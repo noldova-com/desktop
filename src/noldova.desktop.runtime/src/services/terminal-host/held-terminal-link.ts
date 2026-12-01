@@ -123,6 +123,12 @@ export class HeldTerminalLink implements IRuntimeClientListener {
       const output = HeldTerminalOutput.fromJson(event.payload);
       this.handles.get(HeldTerminalLink.formatKey(output.name))?.receive(output);
     }
+    else if (event.name.text === HeldTerminalMethods.detached.text) {
+      const handle = this.handles.get(HeldTerminalLink.formatKey(HeldTerminalName.fromJson(event.payload)));
+      handle?.detach();
+      if (!Object.isUndefined(handle))
+        this.release(handle);
+    }
     else if (event.name.text === HeldTerminalMethods.exited.text) {
       const exit = HeldTerminalExit.fromJson(event.payload);
       const handle = this.handles.get(HeldTerminalLink.formatKey(exit.name));

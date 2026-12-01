@@ -230,6 +230,25 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
+  public async tellsTheConnectionThatHadATerminalWhenAnotherTakesItOver(): Promise<void> {
+    const copies = new FakeCopies();
+    const sent: string[] = [];
+    const terminals = new HeldTerminals(copies, "linux", (t, u) => sent.push(`${u} ${t.name.text} ${JSON.stringify(t.payload)}`) > 0, () => undefined);
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+
+    terminals.attach(HeldTerminalsTests.NAME, 1);
+    const kept = sent.length;
+    terminals.attach(HeldTerminalsTests.NAME, 2);
+    terminals.attach(HeldTerminalsTests.NAME, 2);
+    copies.handle.emit("one\n");
+
+    Assert.areEqual(0, kept);
+    Assert.areEqual(`1 terminals.detached ${JSON.stringify({ module: "notes", key: "shell-1" })}`, sent[0]);
+    Assert.areEqual(`2 terminals.output ${JSON.stringify({ module: "notes", key: "shell-1", data: "one\n", sequence: 1 })}`, sent[1]);
+    Assert.areEqual(2, sent.length);
+  }
+
+  @TestMethod
   public async forwardsOutputToTheAttachedConnectionAndReplaysItOnAttach(): Promise<void> {
     const copies = new FakeCopies();
     const sent: string[] = [];
