@@ -20,7 +20,6 @@ class Preload {
   private static readonly REPLY_NOT_BOOLEAN: string = "The main process answered with something other than true or false on ";
   private static readonly FILE_REFUSED: string = "A file could not be offered, because its path could not be read: ";
   private static readonly PAGE_BYTES: number = 16;
-  private static readonly MAIN_WINDOW_KEY: string = "main";
   private static readonly HEX_RADIX: number = 16;
   private static readonly HEX_WIDTH: number = 2;
   private static readonly HEX_PAD: string = "0";
@@ -150,7 +149,9 @@ class Preload {
 
   private static readKey(values: ReadonlyMap<string, unknown>): string {
     const value = values.get("windowKey" satisfies keyof IPreloadSettings);
-    return typeof value === "string" && value.length > 0 ? value : Preload.MAIN_WINDOW_KEY;
+    if (typeof value !== "string" || value.length === 0)
+      throw new TypeError(`${Preload.SETTING_MISSING}windowKey`);
+    return value;
   }
 
   private static readCount(values: ReadonlyMap<string, unknown>, name: keyof IPreloadSettings): number {

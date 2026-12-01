@@ -9239,6 +9239,9 @@ export declare class RequestContext {
    * The key of the window the request came from, which stays the same across restarts: `main` for the app's first
    * window and `window-` with a UUID for the others; `null` when no window sent it. A part keys by it what a window
    * keeps after a restart, such as the folder it works in, and by `window` what lasts only while the window is open.
+   * The runtime aborts `signal` before it reports the window's closure, and a handler may still be running then, so a
+   * handler that awaits before it writes under the key checks `signal.aborted` in the same synchronous step as the
+   * write; otherwise its write can bring back what a part dropped for a forgotten window.
    */
   public readonly windowKey: string | null;
 

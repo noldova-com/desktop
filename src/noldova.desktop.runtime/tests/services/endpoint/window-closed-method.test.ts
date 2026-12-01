@@ -67,6 +67,47 @@ export class WindowClosedMethodTests {
     String.empty
   ].join("\n");
 
+  private static readonly WRITER_PART: string = [
+    "export class RuntimePart {",
+    "  async activateAsync(context) {",
+    "    const signals = new Map();",
+    "    const heard = [];",
+    "    context.onClientClosed(t => {",
+    "      heard.push(`${t.windowKey}:${signals.get(t.windowKey)?.aborted}`);",
+    "    });",
+    "    context.registerMethod(`${context.moduleId}.echo`, { handleAsync: async request => {",
+    "      if (request.windowKey === null)",
+    "        return { heard: [...heard] };",
+    "      signals.set(request.windowKey, request.signal);",
+    "      await new Promise(resolve => request.signal.addEventListener(\"abort\", resolve));",
+    "      return null;",
+    "    } });",
+    "  }",
+    String.empty,
+    "  async deactivateAsync() {",
+    "  }",
+    "}",
+    String.empty
+  ].join("\n");
+
+  @TestMethod
+  public abortsTheSignalOfAWindowsRunningRequestBeforeItsPartsHearTheWindowClose(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("watch", WindowClosedMethodTests.WRITER_PART)]));
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+
+      mainProcess.sendMessages(
+        new Request("main:1", WindowClosedMethodTests.ECHO, null, undefined, 4, 1, "window-5d1f0c2e"),
+        new Request("main:2", ShellMethods.windowClosed, new WindowClosed(4, "window-5d1f0c2e", true).toJson()));
+      const answers = await RuntimeHostFixture.readResponsesAsync(mainProcess, 2);
+      const fromCli = await RuntimeHostFixture.callAsync(cli, "cli:1", WindowClosedMethodTests.ECHO, null);
+
+      Assert.areEqual(FailureCode.Cancelled, answers.get("main:1")?.failure?.code);
+      Assert.areEqual("{\"heard\":[\"window-5d1f0c2e:true\"]}", WindowClosedMethodTests.describe(fromCli));
+    });
+  }
+
   @TestMethod
   public givesPartsTheWindowsKeyAndWhetherItsClosedWindowWasForgotten(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {

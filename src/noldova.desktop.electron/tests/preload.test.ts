@@ -40,7 +40,7 @@ export class PreloadTests {
 
   @TestMethod
   public keepsOneWindowWhenItsSettingsSayNothingOfManyWindows(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, channels: new PreloadSettings(null).channels })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main").channels })}`);
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
     Assert.areEqual("main", electron.api("desktop")["windowKey"]);
@@ -48,7 +48,7 @@ export class PreloadTests {
 
   @TestMethod
   public exposesItsBridgeUnderTheNameAndChannelsItsSettingsGive(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, channels: { page: "other:page", ready: "other:ready" } })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: { page: "other:page", ready: "other:ready" } })}`);
 
     PreloadTests.invoke(electron.api("other")["notifyReady"], "ready");
 
@@ -66,6 +66,18 @@ export class PreloadTests {
   @TestData("--desktop-preload={\"bridge\":\"desktop\",\"pastedByteLimit\":1,\"channels\":null}", TypeError)
   public refusesToStartWithoutValidSettings(argument: string | null, failure: typeof Error): void {
     Assert.throws(() => FakePreloadElectron.load(argument), failure);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("")
+  @TestData(3)
+  public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main").channels };
+
+    const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
+
+    Assert.areEqual("The window's preload settings have no valid windowKey", failure.message);
   }
 
   @TestMethod

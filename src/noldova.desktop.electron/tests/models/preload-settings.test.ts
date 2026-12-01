@@ -14,7 +14,7 @@ import { PreloadSettings } from "../../src/models/preload-settings.js";
 export class PreloadSettingsTests {
   @TestMethod
   public carriesTheBridgeThePasteLimitAndTheChannelsTheMainProcessListensOn(): void {
-    const settings = new PreloadSettings(null);
+    const settings = new PreloadSettings(null, false, "main");
 
     Assert.areEqual("desktop", settings.bridge);
     Assert.areEqual(64 * 1024 * 1024, settings.pastedByteLimit);
@@ -36,6 +36,6 @@ export class PreloadSettingsTests {
 
   @TestMethod
   public writesAMissingAppearanceAsNull(): void {
-    Assert.isTrue(new PreloadSettings(null).toArgument().includes("\"appearance\":null"), "the appearance is written as null");
+    Assert.isTrue(new PreloadSettings(null, false, "main").toArgument().includes("\"appearance\":null"), "the appearance is written as null");
   }
 }

@@ -39,7 +39,7 @@ export class WindowFactory {
     this.log = log;
   }
 
-  public create(state: WindowState, appearance: JsonObject | null, key: string = Resources.mainWindow): IMainProcessWindow {
+  public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
     const options: BrowserWindowConstructorOptions = {
       width: state.width,
       height: state.height,

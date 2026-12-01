@@ -20,7 +20,7 @@ export class PreloadSettings implements IPreloadSettings {
   public readonly windowKey: string;
   public readonly channels: IPreloadChannels = Resources.preloadChannels;
 
-  public constructor(appearance: JsonObject | null, isManyWindows: boolean = false, windowKey: string = Resources.mainWindow) {
+  public constructor(appearance: JsonObject | null, isManyWindows: boolean, windowKey: string) {
     this.appearance = appearance;
     this.isManyWindows = isManyWindows;
     this.windowKey = windowKey;
