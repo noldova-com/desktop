@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.23
+
+Modules and apps must act on one point:
+- `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.48 or later, below 0.1.0.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A document's marker, as a window part gives it to `openDocument` or `updateDocument`, takes an optional tone, `DocumentMarkerTone.Accent`, `Neutral`, `Warning` or `Danger`, and an optional placement, `DocumentMarkerPlacement.Start`, before the title, or `Close`, in the close button's place, where the close button shows under the pointer; a marker whose `glyph` is `null` draws a filled dot, so a module can mark unsaved changes with a dot where the close button is. A marker without them keeps the accent tone, before the title.
+- Build changes with no effect on the packages: the build's first `npm ci`, and `package-app.yml`'s install step, run `npm ci` again up to three more times after a read the registry stalled or reset, 5, 30 then 60 seconds apart, and stop once the next run would start more than 10 minutes after the first.
+
 ## 0.0.22
 
 Modules and apps must act on two points:
