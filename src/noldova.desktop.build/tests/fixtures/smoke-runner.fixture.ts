@@ -93,6 +93,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
       return SmokeRunnerFixture.succeed(`${path.posix.join(this.debianFolder, "resources", "bin", SmokeRunnerFixture.SLUG)}\n`);
     if (name === "stat")
       return SmokeRunnerFixture.succeed("0:755\n");
+    if (name === "grep" && commandArguments.at(-1)?.endsWith(".desktop") === true)
+      return new ProcessResult(1, String.empty, String.empty);
     if (name === "sudo" && commandArguments.includes("apt-get") && commandArguments.includes("install")) {
       const program = path.posix.join(this.debianFolder, SmokeRunnerFixture.SLUG);
       await this.writeAppAsync(program, path.posix.join(this.debianFolder, "resources"), program);

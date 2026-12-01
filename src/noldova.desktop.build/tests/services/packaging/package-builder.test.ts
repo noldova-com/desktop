@@ -51,6 +51,18 @@ export class PackageBuilderTests {
   }
 
   @TestMethod
+  public movesEveryExecLineOfTheEntryIntoTheFolder(): Promise<void> {
+    return PackageBuilderTests.runAsync(async desktopFile => {
+      const action = "\n[Desktop Action new-window]\nName=New Window\nExec=\"/opt/Sample App/sample-app\" --new-window\n";
+      await writeFile(desktopFile, `${PackageBuilderTests.ENTRY}${action}`);
+
+      await new PackageBuilder("Sample Makers").computeAsync([["/app/out/linux-unpacked/=/opt/Sample App"], desktopFile]);
+
+      Assert.areEqual(`${PackageBuilderTests.ENTRY}${action}`.replaceAll("Exec=\"/opt/", "Exec=\"/opt/Sample Makers/"), await readFile(desktopFile, "utf8"));
+    });
+  }
+
+  @TestMethod
   public movesAnUnquotedExecLineToo(): Promise<void> {
     return PackageBuilderTests.runAsync(async desktopFile => {
       await writeFile(desktopFile, "[Desktop Entry]\nExec=/opt/SampleApp/sample-app %U\n");

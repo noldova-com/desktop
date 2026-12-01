@@ -148,6 +148,9 @@ export class ProductIdentity {
     const about = ProductIdentity.readRecord(product, Resources.productAboutField);
     ProductIdentity.require(!product.hasField(Resources.productAboutField) || !Object.isNull(about), Resources.productAboutField, Resources.productAboutExpected);
     const permissionsModule = product.hasField(Resources.productPermissionsModuleField) ? product.readValue(Resources.productPermissionsModuleField) : null;
+    const tray = ProductIdentity.readTray(product);
+    const isManyWindows = ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected);
+    ProductIdentity.requireNewWindowItem(tray, isManyWindows);
     return new ProductIdentity(
       ProductIdentity.readText(product, Resources.productNameField),
       ProductIdentity.readText(product, Resources.productPublisherField),
@@ -170,8 +173,8 @@ export class ProductIdentity {
       ProductIdentity.readOptionalText(product, Resources.productInstallFolderField),
       new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
         ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
-      ProductIdentity.readTray(product),
-      ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected));
+      tray,
+      isManyWindows);
   }
 
   public get updateFeed(): string {
@@ -216,6 +219,11 @@ export class ProductIdentity {
       throw new BuildException(Resources.formatProductFieldInvalid(Resources.productTrayField, Resources.productTrayExpected));
     entries.forEach((t, index) => ProductIdentity.require(Object.isPlainObject(t), Resources.formatTrayFieldPath(index), Resources.productTrayEntryExpected));
     return product.readObjectArray(Resources.productTrayField).map((t, index) => ProductIdentity.readTrayItem(t, index));
+  }
+
+  private static requireNewWindowItem(tray: readonly ProductTrayItem[] | null, isManyWindows: boolean): void {
+    const index = tray?.findIndex(t => t.item === Resources.productTrayNewWindowItem) ?? -1;
+    ProductIdentity.require(index < 0 || isManyWindows, Resources.formatTrayFieldPath(index, Resources.productTrayItemField), Resources.productTrayNewWindowExpected);
   }
 
   private static readTrayItem(entry: JsonReader, index: number): ProductTrayItem {

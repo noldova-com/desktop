@@ -61,6 +61,8 @@ export class TrayMenuTemplate {
             click: () => this.actions.stopAgents() }];
       case Resources.trayOpenItem:
         return [{ label: TrayMenuTemplate.labelOf(entry.text ?? Resources.openApplicationLabel), click: () => this.actions.open() }];
+      case Resources.trayNewWindowItem:
+        return [{ label: TrayMenuTemplate.labelOf(entry.text ?? Resources.newWindowTrayLabel), click: () => this.actions.openNewWindow() }];
       case Resources.trayDoNotDisturbItem:
         return [{ label: TrayMenuTemplate.labelOf(isDoNotDisturb ? entry.toggledText ?? Resources.turnOffDoNotDisturbLabel : entry.text ?? Resources.turnOnDoNotDisturbLabel),
           click: () => this.actions.setDoNotDisturb(!isDoNotDisturb) }];
