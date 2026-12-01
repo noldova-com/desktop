@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -38,13 +39,16 @@ export class ProbeBuildFixture implements AsyncDisposable {
   private static readonly HELD_MARKER: string = "held";
   private static readonly WAIT_LIMIT: number = 15_000;
   private static readonly MARK: string = "yes";
+  private static readonly RENAME_ATTEMPTS: number = 40;
+  private static readonly RENAME_PAUSE: number = 50;
+  private static readonly LOCKED_CODES: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   private static readonly RENAME_WHOLE: string = [
     "const renameWhole = (from, to) => {",
     "  const pause = new Int32Array(new SharedArrayBuffer(4));",
     "  for (let attempt = 1; ; attempt++) {",
     "    try { renameSync(from, to); return; }",
-    "    catch (error) { if (attempt >= 40 || ![\"EPERM\", \"EACCES\", \"EBUSY\"].includes(error.code)) throw error; }",
-    "    Atomics.wait(pause, 0, 0, 50);",
+    `    catch (error) { if (attempt >= ${ProbeBuildFixture.RENAME_ATTEMPTS} || !${JSON.stringify(ProbeBuildFixture.LOCKED_CODES)}.includes(error.code)) throw error; }`,
+    `    Atomics.wait(pause, 0, 0, ${ProbeBuildFixture.RENAME_PAUSE});`,
     "  }",
     "};"
   ].join("\n");
@@ -350,8 +354,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
 
   public static async deafenAsync(dataDirectory: string, method: string): Promise<void> {
     const file = path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.DEAF_MARKER);
-    await writeFile(`${file}.part`, method);
-    await rename(`${file}.part`, file);
+    await ProbeBuildFixture.writeWholeAsync(file, method);
   }
 
   public static heldPath(dataDirectory: string): string {
@@ -363,8 +366,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
   }
 
   public static async markAsync(file: string): Promise<void> {
-    await writeFile(`${file}.part`, ProbeBuildFixture.MARK);
-    await rename(`${file}.part`, file);
+    await ProbeBuildFixture.writeWholeAsync(file, ProbeBuildFixture.MARK);
   }
 
   public static async waitUntilWaitingAsync(marker: string): Promise<void> {
@@ -435,6 +437,26 @@ export class ProbeBuildFixture implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await rm(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
+  }
+
+  private static async writeWholeAsync(file: string, text: string): Promise<void> {
+    const part = `${file}.part`;
+    await writeFile(part, text);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rename(part, file);
+        return;
+      }
+      catch (error) {
+        if (attempt >= ProbeBuildFixture.RENAME_ATTEMPTS || !ProbeBuildFixture.isLocked(error))
+          throw error;
+      }
+      await delay(ProbeBuildFixture.RENAME_PAUSE);
+    }
+  }
+
+  private static isLocked(error: unknown): boolean {
+    return error instanceof Error && "code" in error && ProbeBuildFixture.LOCKED_CODES.includes(String(error.code));
   }
 
   private static async linkAsync(from: string, to: string): Promise<void> {
