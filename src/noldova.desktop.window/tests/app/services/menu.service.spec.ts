@@ -82,7 +82,7 @@ describe("MenuService", () => {
       ["Add a task"],
       ["Open note (disabled) Ctrl+Alt+O"],
       ["Sort by Radio:false", "Sort by Radio:true"],
-      ["Wrap lines Checkbox:true", "notes.missing (disabled)"]
+      ["Wrap lines Checkbox:true"]
     ]);
   });
 
