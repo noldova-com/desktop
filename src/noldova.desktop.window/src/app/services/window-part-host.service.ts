@@ -15,6 +15,7 @@ import {
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewPane
 } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
@@ -410,8 +411,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.growth.grow(new ViewTab(name, instance ?? undefined), minimum);
   }
 
-  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[]): () => void {
-    return this.accents.show(new ViewTab(name, instance ?? undefined), sides);
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new ViewTab(name, instance ?? undefined), sides, reach);
   }
 
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {

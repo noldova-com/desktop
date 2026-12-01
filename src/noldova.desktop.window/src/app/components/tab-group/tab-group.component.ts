@@ -8,7 +8,7 @@
 
 import { NgTemplateOutlet } from "@angular/common";
 import {
-  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, computed, effect, inject, input, untracked, viewChild
+  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -19,6 +19,7 @@ import {
 
 import { Resources } from "../../../resources.js";
 import { TabScrollerDirective } from "../../directives/tab-scroller.directive.js";
+import { AccentEdgeReach } from "../../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../../enums/accent-edge-side.js";
 import { DockSide } from "../../enums/dock-side.js";
 import type { CommandRow } from "../../models/command-row.js";
@@ -70,6 +71,7 @@ export class TabGroupComponent {
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly barTemplate: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("bar");
   private readonly barElement: Signal<ElementRef<HTMLElement>> = viewChild.required("barElement", { read: ElementRef });
+  private readonly bodyElement: Signal<ElementRef<HTMLElement>> = viewChild.required("bodyElement", { read: ElementRef });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly below: OverlaySide = OverlaySide.below;
@@ -83,6 +85,8 @@ export class TabGroupComponent {
   protected readonly group: Signal<TabGroup> = computed(() => this.frame().group);
   protected readonly rowActions: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.tabRows.rowsOf(this.group()));
   protected readonly accentSides: Signal<readonly AccentEdgeSide[]> = computed(() => this.accents.sidesOf(this.group()));
+  protected readonly isAccentOnContent: Signal<boolean> = computed(() => this.accents.reachOf(this.group()) === AccentEdgeReach.Content);
+  protected readonly contentTop: WritableSignal<number> = signal(0);
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);
@@ -129,6 +133,14 @@ export class TabGroupComponent {
         this.windowRowTabs.show(bar);
       else
         this.windowRowTabs.withdraw(bar);
+    });
+    effect(onCleanup => {
+      if (!this.isAccentOnContent())
+        return;
+      const body = this.bodyElement().nativeElement;
+      const observer = new ResizeObserver(() => this.contentTop.set(body.getBoundingClientRect().top - this.host.getBoundingClientRect().top));
+      observer.observe(body);
+      onCleanup(() => observer.disconnect());
     });
     inject(DestroyRef).onDestroy(() => {
       strips.setOverflowing(this.group().id, false);

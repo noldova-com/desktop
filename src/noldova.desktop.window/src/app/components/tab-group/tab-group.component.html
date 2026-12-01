@@ -97,10 +97,11 @@ LICENSE file in the root directory of this source tree.
         [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="layout.toggleDock(side)"></button>
     }
   </ng-template>
-  <div class="nol-tab-group-body" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
+  <div #bodyElement class="nol-tab-group-body" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
     <ng-content />
   </div>
 </nol-panel-card>
 @if (accentSides().length > 0) {
-  <span class="nol-tab-group-accent" aria-hidden="true" [attr.data-accent-sides]="accentSides().join(' ')"></span>
+  <span class="nol-tab-group-accent" aria-hidden="true" [attr.data-accent-sides]="accentSides().join(' ')" [attr.data-accent-reach]="isAccentOnContent() ? 'Content' : null"
+    [style.inset-block-start.px]="isAccentOnContent() ? contentTop() : null"></span>
 }

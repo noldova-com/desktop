@@ -10,6 +10,7 @@ import { Injectable, type WritableSignal, effect, inject, signal, untracked } fr
 
 import "@noldova/context.core";
 
+import { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { AccentEdge } from "../models/layout/accent-edge.js";
 import type { Layout } from "../models/layout/layout.js";
@@ -30,19 +31,27 @@ export class AccentEdgeService {
     });
   }
 
-  public show(tab: Tab, sides: readonly AccentEdgeSide[]): () => void {
+  public show(tab: Tab, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
     const group = this.layout.layout().groupOf(tab);
     if (Object.isNull(group))
       return () => undefined;
-    const edge = new AccentEdge(this.nextId++, tab, group.id, sides);
+    const edge = new AccentEdge(this.nextId++, tab, group.id, sides, reach);
     this.asked.update(t => new Map(t).set(tab.key, edge));
     return () => this.release(tab, edge.id);
   }
 
   public sidesOf(group: TabGroup): readonly AccentEdgeSide[] {
+    return this.shownOn(group)?.sides ?? [];
+  }
+
+  public reachOf(group: TabGroup): AccentEdgeReach {
+    return this.shownOn(group)?.reach ?? AccentEdgeReach.Card;
+  }
+
+  private shownOn(group: TabGroup): AccentEdge | undefined {
     const active = group.active;
     const edge = Object.isNull(active) ? undefined : this.asked().get(active.key);
-    return Object.isUndefined(edge) || edge.groupId !== group.id ? [] : edge.sides;
+    return Object.isUndefined(edge) || edge.groupId !== group.id ? undefined : edge;
   }
 
   private dropMoved(layout: Layout): void {

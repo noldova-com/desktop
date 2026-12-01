@@ -37,6 +37,11 @@
   }
 }
 
+.nol-tab-group-accent[data-accent-reach="Content"] {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 .nol-tab-group-accent[data-accent-sides~="Top"] {
   border-block-start-color: var(--nol-tab-group-accent);
 }

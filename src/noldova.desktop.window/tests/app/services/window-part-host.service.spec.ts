@@ -18,6 +18,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
 import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
@@ -1183,9 +1184,9 @@ describe("WindowPartHostService", () => {
     });
     const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
     const accents = TestBed.inject(AccentEdgeService);
-    const sidesOf = (tab: Tab): readonly AccentEdgeSide[] | null => {
+    const edgeOf = (tab: Tab): readonly [readonly AccentEdgeSide[], AccentEdgeReach] | null => {
       const group = layout.layout().groupOf(tab);
-      return Object.isNull(group) ? null : accents.sidesOf(group);
+      return Object.isNull(group) ? null : [accents.sidesOf(group), accents.reachOf(group)];
     };
     layout.setMetrics(LayoutMetricsFixture.standard);
     layout.setViewport(120, 60);
@@ -1193,13 +1194,16 @@ describe("WindowPartHostService", () => {
     host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
 
-    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top]);
-    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End]);
-    const asked = [sidesOf(panel), sidesOf(shell)];
+    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    const asked = [edgeOf(panel), edgeOf(shell)];
     endPanel();
     endShell();
 
-    expect([asked, sidesOf(panel), sidesOf(shell), errors]).toEqual([[[AccentEdgeSide.Top], [AccentEdgeSide.Start, AccentEdgeSide.End]], [], [], []]);
+    expect([asked, edgeOf(panel), edgeOf(shell), errors]).toEqual([
+      [[[AccentEdgeSide.Top], AccentEdgeReach.Card], [[AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content]],
+      [[], AccentEdgeReach.Card], [[], AccentEdgeReach.Card], []
+    ]);
   });
 
   it("drops the instance changes of a part whose activation fails", async () => {

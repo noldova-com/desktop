@@ -16,6 +16,7 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
+import { AccentEdgeReach } from "../../../../src/app/enums/accent-edge-reach";
 import { AccentEdgeSide } from "../../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
@@ -1459,9 +1460,9 @@ describe("TabGroupComponent", () => {
       return layout.layout().groupOf(LayoutFixture.todo)?.id ?? Number.NaN;
     }
 
-    function showEdge(tab: Tab, sides: readonly AccentEdgeSide[]): () => void {
+    function showEdge(tab: Tab, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
       layout.activate(LayoutFixture.todo);
-      const release = TestBed.inject(AccentEdgeService).show(tab, sides);
+      const release = TestBed.inject(AccentEdgeService).show(tab, sides, reach);
       update();
       return release;
     }
@@ -1505,6 +1506,47 @@ describe("TabGroupComponent", () => {
             AppearanceFixture.reset();
           }
         });
+
+    function contentEdgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const body = find(card, ".nol-tab-group-body");
+      const [box, cardBox, bodyBox, style, cardStyle] = [edge.getBoundingClientRect(), card.getBoundingClientRect(), body.getBoundingClientRect(), getComputedStyle(edge), getComputedStyle(card)];
+      return [box.left - cardBox.left, box.top - bodyBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius, style.borderTopRightRadius,
+        style.borderBottomLeftRadius === cardStyle.borderBottomLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderBottomLeftRadius,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`starts the sides at the content's top below the tab row, with square top corners, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+            const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
+
+            expect(tabRow).toBeGreaterThan(1);
+            await vi.waitFor(() => expect(contentEdgeLook()).toEqual([0, 0, 0, 0, "0px", "0px", "card corners", accent, accent, accent, accent]));
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    it("goes back to the card's top and its rounded corners when a later ask for the tab names the card's reach", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start], AccentEdgeReach.Content);
+      await vi.waitFor(() => expect(contentEdgeLook()[1]).toBe(0));
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+
+      expect(edgeLook().slice(0, 5)).toEqual([0, 0, 0, 0, "card corners"]);
+      expect(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent").hasAttribute("data-accent-reach")).toBe(false);
+    });
 
     for (const theme of AppearanceFixture.themes)
       it(`draws the edge in the system's highlight colour under forced colors, with the ${theme.id} theme`, async () => {

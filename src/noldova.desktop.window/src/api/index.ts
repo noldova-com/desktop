@@ -11,6 +11,7 @@ export { LinkGesture } from "@noldova/ui.components.angular";
 export { ViewToolbarBandComponent } from "../app/components/view-toolbar-band/view-toolbar-band.component.js";
 export { KeepsCtrlKeysDirective } from "../app/directives/keeps-ctrl-keys.directive.js";
 export { ContentPadding } from "../app/enums/content-padding.js";
+export { AccentEdgeReach } from "../app/enums/accent-edge-reach.js";
 export { AccentEdgeSide } from "../app/enums/accent-edge-side.js";
 export { DockSide } from "../app/enums/dock-side.js";
 export { DocumentMarkerPlacement } from "../app/enums/document-marker-placement.js";

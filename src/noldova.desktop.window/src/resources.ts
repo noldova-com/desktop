@@ -590,7 +590,9 @@ export class Resources {
   public static readonly minimumParameter: string = "minimum";
   public static readonly dockGrowthMinimumInvalid: string = "A dock growth's minimum is a finite number of rem above 0.";
   public static readonly sidesParameter: string = "sides";
+  public static readonly reachParameter: string = "reach";
   public static readonly accentEdgeSidesInvalid: string = "An accent edge names one or more sides, each Top, End, Bottom or Start, each once.";
+  public static readonly accentEdgeReachInvalid: string = "An accent edge reaches the Card or the Content.";
   public static readonly filesParameter: string = "files";
   public static readonly maximumOfferedFiles: number = 256;
   public static readonly fileGrantLifetimeInvalid: string = "A file grant's lifetime is a whole number of milliseconds from 1 to 600 000.";

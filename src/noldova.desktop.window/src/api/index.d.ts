@@ -43,6 +43,25 @@ export declare enum ContentPadding {
 }
 
 /**
+ * How far up an accent edge's sides reach on the card around a view's tab
+ * group, as {@link IWindowPartContext.showViewAccentEdge} takes it.
+ */
+export declare enum AccentEdgeReach {
+  /**
+   * The whole card: the sides run up beside the tab row to the card's
+   * rounded top corners, and `Top` marks the card's top edge.
+   */
+  Card = "Card",
+
+  /**
+   * The content below the tab row: the sides start at the content's top with
+   * square corners, and `Top` marks the line between the tab row and the
+   * content, so the four sides frame the content alone.
+   */
+  Content = "Content"
+}
+
+/**
  * A side of the card around a view's tab group, as
  * {@link IWindowPartContext.showViewAccentEdge} names it; start and end follow
  * the window's writing direction.
@@ -3060,13 +3079,17 @@ export interface IWindowPartContext {
    * @param name The view's name.
    * @param sides The sides to mark, one or more, each once.
    * @param instance Which instance's tab, for a view with instances; left
-   * out for a view without instances.
+   * out, or `undefined`, for a view without instances.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
    * @returns A function that ends the ask; it does nothing once the ask ended
    * otherwise, or the second time.
    * @throws Error synchronously when the view belongs to another module or
    * is not a registered view, the instance is left out for a view with
    * instances or given for one without, the instance is blank, or the sides
-   * are empty, repeat one or name one that isn't an {@link AccentEdgeSide}.
+   * are empty, repeat one or name one that isn't an {@link AccentEdgeSide}, or
+   * the reach isn't an {@link AccentEdgeReach}.
    * @example
    * ```ts
    * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
@@ -3076,7 +3099,7 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string): () => void;
+  showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
 
   /**
    * Reads which dock holds one of the part's view tabs, such as to know

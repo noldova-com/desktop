@@ -8,6 +8,7 @@
 
 import { TestBed } from "@angular/core/testing";
 
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
 import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -60,6 +61,17 @@ describe("AccentEdgeService", () => {
     layout.activate(terminal);
     TestBed.tick();
     expect(sidesAt(terminal)).toEqual([AccentEdgeSide.Top, AccentEdgeSide.End]);
+  });
+
+  it("keeps the reach each ask names, the card's by default, and gives the card's for a group with no ask", () => {
+    accents.show(terminal, [AccentEdgeSide.End]);
+    const plainGroup = layout.layout().groupOf(terminal);
+    const planGroup = layout.layout().groupOf(plan);
+    const card = [plainGroup, planGroup].map(t => Object.isNull(t) ? null : accents.reachOf(t));
+    accents.show(terminal, [AccentEdgeSide.End], AccentEdgeReach.Content);
+    const content = layout.layout().groupOf(terminal);
+
+    expect([...card, Object.isNull(content) ? null : accents.reachOf(content)]).toEqual([AccentEdgeReach.Card, AccentEdgeReach.Card, AccentEdgeReach.Content]);
   });
 
   it("ends the ask when its function runs, once, and leaves a later ask for the same tab to the later function", () => {

@@ -11,6 +11,7 @@ import type { Signal, Type } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
@@ -77,7 +78,7 @@ export interface IWindowPartHost {
   hideViewDock(moduleId: string, name: string, instance: string | null): void;
 
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
-  showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[]): () => void;
+  showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
 
   viewDockOf(name: string, instance: string | null): Signal<DockSide | null>;
 
