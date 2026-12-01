@@ -226,6 +226,21 @@ A runtime part starts a program only through its context, and the runtime, not t
   An exit without a code counts as a failed one, so what the program's group still holds is ended at once.
   A program the runtime can't record is killed and watched in the same way, so its output reader closes even when node-pty reports no exit.
   A process found running proves nothing, since its id may already be another's, so only a process found gone counts.
+- **Lasting pseudo-terminals:** a start whose options give `lasting`, a `LastingPseudoTerminalOptions` with a key and the file URL of the module's node-pty entry, makes a pseudo-terminal that outlives the runtime.
+  The terminal host holds it: a process of Desktop's own, the installed program run as Node, which the runtime starts detached on the first lasting start and which ends 30 seconds after it has neither a client nor a terminal.
+  It listens as the runtime does, on loopback TCP on Windows and on `terminal-host.sock` in the discovery folder on macOS and Linux, and publishes its endpoint and a token of its own in `terminal-host.json` beside the runtime's, in the same folder that only the person's account can read; its log is `logs/terminal-host.log`.
+  It takes a client only when the peer runs as the same account, and is a runtime of the same installed program, checked as the runtime checks a main process; another account is refused even with the token.
+  A module's lasting pseudo-terminals are keyed by the module and the key, 1 to 256 characters, so a second start with a key the module holds is refused with `PseudoTerminalKeyTakenException`.
+  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts.
+  The program, its environment, size and command line are as for any pseudo-terminal; the start's `signal` doesn't apply, and `stopAsync` ends a lasting one.
+  The terminal host keeps the latest 2 MiB of each terminal's output; once it has dropped earlier output, what it keeps starts at the next escape sequence or the next line, whichever comes first, so a replay never begins inside a character, a sequence or a line.
+  `listLastingPseudoTerminalsAsync` lists the module's lasting pseudo-terminals, ended ones included until the module forgets them; `attachPseudoTerminalAsync` attaches to one by its key, as after a restart, and gives the kept output to write first, with `isTruncated` when earlier output was dropped, and the terminal's output then continues from right after it, each piece numbered so none is lost or repeated.
+  A later attach takes the terminal over, and the earlier one's `detached` resolves.
+  While nothing is attached, the program keeps running and its output is kept; on Windows the terminal host then answers the pseudo console's cursor-position and device-attribute queries, as a terminal would, so the program isn't held.
+  `forgetPseudoTerminalAsync`, and `stopAsync` on a lasting pseudo-terminal, end its program, when it still runs, and drop it; a key the module doesn't hold rejects with `PseudoTerminalNotFoundException`.
+  Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
+  When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that a quit through `desktop.quit`, which quits every window, ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, since the terminal host runs the installed program.
+  The runtime also ends a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
 
 ## State
 
