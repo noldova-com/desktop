@@ -17,6 +17,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 import { ElectronMainFixture } from "./fixtures/electron-main.fixture.js";
 
 class CommandLineCall {
+  public static readonly HOME: string = "home";
   private static readonly LIMIT: number = 60_000;
 
   public readonly code: unknown;
@@ -29,7 +30,7 @@ class CommandLineCall {
 
   public static async runAsync(main: string, profile: string, commandLine: readonly string[]): Promise<CommandLineCall> {
     const started = ElectronMainFixture.startFile(main, ["--no-sandbox", "--command-line", ...commandLine],
-      { ...process.env, HOME: profile, XDG_CONFIG_HOME: profile, APPDATA: profile, LOCALAPPDATA: profile });
+      { ...process.env, HOME: path.join(path.dirname(profile), CommandLineCall.HOME), XDG_CONFIG_HOME: profile, APPDATA: profile, LOCALAPPDATA: profile });
     const timer = setTimeout(() => started.process.kill("SIGKILL"), CommandLineCall.LIMIT);
     const code = await started.exited;
     clearTimeout(timer);
@@ -74,6 +75,7 @@ export class MainTests {
     try {
       const profile = path.join(folder, "profile");
       await mkdir(profile);
+      await mkdir(path.join(folder, CommandLineCall.HOME));
       await run(folder, profile);
     }
     finally {
