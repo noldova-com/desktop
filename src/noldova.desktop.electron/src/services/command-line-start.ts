@@ -8,7 +8,7 @@
 
 import type { Writable } from "node:stream";
 
-import { CommandLineResources } from "../command-line-resources.js";
+import { CommandLineResources } from "../command-line.resources.js";
 
 export class CommandLineStart {
   public static isCommandLine(argv: readonly string[]): boolean {

@@ -11,7 +11,7 @@ import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
-import { CommandLineResources } from "./command-line-resources.js";
+import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
