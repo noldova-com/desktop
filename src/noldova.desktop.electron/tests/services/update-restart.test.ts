@@ -235,7 +235,8 @@ export class UpdateRestartTests {
         await Condition.waitAsync(() => JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:startupState").at(-1)?.[1]) === JSON.stringify({ kind: "Ready", details: [] }));
 
         Assert.isTrue(window.webContents.sent.some(t => t[0] === "desktop:startupState" && JsonReader.fromValue(t[1]).readString("kind") === "Updating"));
-        Assert.areEqual("The update's installer couldn't be held unchanged for its start (Windows error 32).", JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason"));
+        Assert.areEqual("The update's installer couldn't be held unchanged for its start (Windows error 32).", JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason"),
+          JSON.stringify({ sent: window.webContents.sent.filter(t => !String(t[0]).includes("theme")).map(t => [t[0], t[1]]), calls: target.calls, launcher: launcher.calls, update: electron.ipcMain.invoke("desktop:readUpdate", trusted), log: mainProcess.errors }));
         Assert.areEqual(JSON.stringify(["The update failed: The update's installer couldn't be held unchanged for its start (Windows error 32)."]), JSON.stringify(MainProcessStartFixture.readErrors(mainProcess, "The update failed")));
         Assert.isFalse(electron.app.calls.includes("exit 0"));
       }, target, true, runtime.pid);
