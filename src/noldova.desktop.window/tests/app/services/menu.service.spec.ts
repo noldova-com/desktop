@@ -42,9 +42,10 @@ describe("MenuService", () => {
     groups: [{ name: "tasks.share", place: "notes.listItem", exclusive: false, items: [{ command: "tasks.add", arguments: {} }] }]
   });
   let sortBy: string;
+  let bridge: PreloadBridgeFixture;
 
   function start(...declarations: readonly MenuDeclarations[]): MenuService {
-    PreloadBridgeFixture.install();
+    bridge = PreloadBridgeFixture.install();
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.menus, useValue: declarations }] });
     const reader = (value: JsonValue): JsonReader => JsonReader.fromValue(value);
     TestBed.inject(CommandService).setCommands([
@@ -96,6 +97,30 @@ describe("MenuService", () => {
     expect(opening?.commandArguments).toEqual({ week: 0, title: "Week 3", pinned: true });
     expect(opening?.isEnabled).toBe(false);
     expect(closed?.commandArguments).toEqual({ title: "Week 3", pinned: true, week: 0 });
+  });
+
+  it("shows a submenu with its place's icon, none for a place without one or with a name the kit doesn't have, and logs that name once", () => {
+    const menus = start(MenuDeclarations.fromJson("notes", {
+      places: [
+        { name: "notes.listItem", title: "Note", shows: "menu" },
+        { name: "notes.recent", title: "Recent", shows: "menu", icon: "history" },
+        { name: "notes.templates", title: "New from template", shows: "menu" },
+        { name: "notes.archive", title: "Archive", shows: "menu", icon: "not_an_icon" }
+      ],
+      groups: [
+        { name: "notes.open", place: "notes.listItem", exclusive: false, items: [{ submenu: "notes.recent" }, { submenu: "notes.templates" }, { submenu: "notes.archive" }] },
+        { name: "notes.recentItems", place: "notes.recent", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "notes.templateItems", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "notes.archiveItems", place: "notes.archive", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    menus.setActiveModules(["notes"]);
+    menus.setActiveModules(["notes"]);
+
+    const rows = menus.resolve("notes.listItem").flatMap(t => t.rows);
+
+    expect(rows.map(t => [t.title, t.icon])).toEqual([["Recent", "history"], ["New from template", null], ["Archive", null]]);
+    expect(bridge.logged).toEqual(["notes: The icon not_an_icon isn't one of the kit's icon names, so it shows as if no icon were given."]);
   });
 
   it("offers a submenu with rows by its place's title, and leaves out one whose place has no rows or is not active", () => {

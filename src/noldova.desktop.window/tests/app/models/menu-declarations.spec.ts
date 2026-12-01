@@ -15,12 +15,12 @@ import { ToolbarPlacement } from "../../../src/app/models/toolbar-placement";
 describe("MenuDeclarations", () => {
   it("reads a module's places, groups and items from the build's description", () => {
     const menus = MenuDeclarations.fromJson("notes", {
-      places: [{ name: "notes.tools", title: "Notes", shows: "menuBar" }, { name: "notes.templates", title: "Templates", shows: "menu" }, { name: "notes.context", title: "Context" }],
+      places: [{ name: "notes.tools", title: "Notes", shows: "menuBar" }, { name: "notes.templates", title: "Templates", shows: "menu", icon: "history" }, { name: "notes.context", title: "Context" }],
       groups: [{ name: "notes.sorting", place: "notes.tools", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "title" }, label: "By title" }, { submenu: "notes.templates" }] }]
     });
 
     expect(menus.moduleId).toBe("notes");
-    expect(menus.places).toEqual([new MenuPlace("notes.tools", "Notes", true), new MenuPlace("notes.templates", "Templates", false), new MenuPlace("notes.context", "Context", false)]);
+    expect(menus.places).toEqual([new MenuPlace("notes.tools", "Notes", true), new MenuPlace("notes.templates", "Templates", false, "history"), new MenuPlace("notes.context", "Context", false)]);
     expect(menus.groups).toEqual([new MenuGroup("notes.sorting", "notes.tools", true, [MenuItem.ofCommand("notes.sortBy", { by: "title" }, "By title"), MenuItem.ofSubmenu("notes.templates")])]);
     expect([menus.groups[0]?.items[1]?.command, menus.groups[0]?.items[1]?.submenu, menus.groups[0]?.items[0]?.submenu]).toEqual([null, "notes.templates", null]);
   });

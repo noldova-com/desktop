@@ -858,6 +858,7 @@ export class Resources {
   public static readonly itemsField: string = "items";
   public static readonly commandField: string = "command";
   public static readonly labelField: string = "label";
+  public static readonly iconField: string = "icon";
   public static readonly submenuField: string = "submenu";
   public static readonly choiceField: string = "choice";
   public static readonly pagesField: string = "pages";
@@ -973,7 +974,7 @@ export class Resources {
   public static readonly menusFields: readonly string[] = [Resources.placesField, Resources.groupsField];
   public static readonly menuToolbarFields: readonly string[] = [Resources.shownField, Resources.afterField, Resources.beforeField, Resources.newRowField, Resources.bandField];
   public static readonly menuAnchorFields: readonly string[] = [Resources.afterField, Resources.beforeField];
-  public static readonly menuPlaceFields: readonly string[] = [Resources.nameField, Resources.titleField, Resources.showsField, ...Resources.menuToolbarFields];
+  public static readonly menuPlaceFields: readonly string[] = [Resources.nameField, Resources.titleField, Resources.showsField, Resources.iconField, ...Resources.menuToolbarFields];
   public static readonly menuGroupFields: readonly string[] = [Resources.nameField, Resources.placeField, Resources.exclusiveField, Resources.dynamicField, Resources.itemsField];
   public static readonly menuCommandFields: readonly string[] = [Resources.commandField, Resources.argumentsField, Resources.labelField];
   public static readonly menuSubmenuFields: readonly string[] = [Resources.submenuField];
@@ -3297,6 +3298,10 @@ export class Resources {
 
   public static formatMenusPlaceTitleMissing(name: string): string {
     return `must give the place ${name} a title`;
+  }
+
+  public static formatMenusPlaceIconInvalid(name: string): string {
+    return `must give the icon of the place ${name} as text that is not blank`;
   }
 
   public static formatMenusPlaceShowsInvalid(name: string): string {
