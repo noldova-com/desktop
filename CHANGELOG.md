@@ -9,11 +9,12 @@ Each version's section is written by the pull request that changes the version, 
 Modules and apps must act on one point:
 - A class of an app's own that implements `IFeedWebRequest`, such as a test fake of the session it gives `FeedSession`, passes its `onResponseStarted` listener the response's `statusCode` and `url` with its `id`, or it no longer compiles; an app that gives `FeedSession` Electron's own session needs nothing.
 
-Nothing else needs a module or app to act: every other change to the packages' API is additive.
+Nothing else needs a module or app to act: every other change to the packages' API is additive, but for one change of behaviour, in `FeedSession.fetchAsync`, below.
 
 - A dock's tab row has a button, between Panel actions and the hide button, that maximizes the dock: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge; the button then restores the dock's size, the saved layout keeps the maximize across a reload, and hiding the dock or showing another dock ends it.
   While the row's tabs don't fit, the button moves into "Show all tabs".
 - An update response whose HTTP status is outside 200 to 599, which Electron's fetch rejects without its status, makes the check a refused feed, as any other status that isn't a success does, and the log names the status and the host, the feed's or a redirect's; `FeedRequestGuard.takeRefused` gives that response once.
+  `FeedSession.fetchAsync` changes behaviour for such a response: it resolves with a response that is not ok, with that status, where it rejected before, so code of an app's own that calls it and took the rejection for an unreachable feed now reads the status, as for any other status that isn't a success; it still rejects when the fetch fails with no such status.
 - On Linux and macOS, ending a program's process groups forcefully counts a group whose processes are all zombies as ended, so a zombie its parent doesn't reap no longer holds the stop to its end time or gets reported as still running.
 - The foreground program of a terminal that is left a zombie reads as none, rather than failing the read.
 - Test changes with no effect on the packages: the Windows API fixture counts a real program it ended as exited at once, before Node has reaped it.
