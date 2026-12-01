@@ -124,11 +124,71 @@ export class LastingPseudoTerminalsTests {
     const listed = await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
     const unattached = await Assert.throwsAsync(() => processes.attachPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1"), PseudoTerminalNotFoundException);
     const unforgotten = await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1"), PseudoTerminalNotFoundException);
-    await processes.stopAllAsync();
+    await processes.endLastingOfAsync(ProcessSupervisorFixture.MODULE);
+    await processes.endLastingExceptAsync(new Set());
+    await processes.stopAllAsync(true);
 
     Assert.areEqual(0, listed.length);
     Assert.areEqual("shell-1", unattached.key);
     Assert.areEqual("shell-1", unforgotten.key);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async endsTheLastingPseudoTerminalsOfAModuleAndOfModulesNotKept(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-2"));
+    await processes.startPseudoTerminalAsync("tasks", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.startPseudoTerminalAsync("mail", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.endLastingOfAsync("notes");
+    const afterModule = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.endLastingExceptAsync(new Set(["tasks"]));
+    const afterOthers = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.stopAllAsync();
+
+    Assert.areEqual("notes 0, tasks 1, mail 1", afterModule);
+    Assert.areEqual("notes 0, tasks 1, mail 0", afterOthers);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async endsEveryLastingPseudoTerminalAndTheTerminalHostWhenItStopsToEndThem(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.stopAllAsync(true);
+    const exit = await started.exited;
+    await host.host.waitForStopAsync();
+
+    Assert.areEqual(0, exit.code);
+  }
+
+  @TestMethod
+  public async writesWhyItCouldNotEndLastingPseudoTerminals(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const unreadable = new Error("The terminal host could not be read.");
+    const processes = new ProcessSupervisor(settings.database, process.platform, process.env, PosixProcessApi.create(process.platform), settings.diagnostics,
+      WindowsProcessApi.create(), ProcessSupervisorFixture.LIMITS, ProcessClock.create(process.platform),
+      { connectAsync: () => Promise.reject(unreadable), findAsync: () => Promise.reject(unreadable) });
+
+    await processes.endLastingOfAsync("notes");
+    await processes.endLastingExceptAsync(new Set());
+    await processes.stopAllAsync(true);
+
+    Assert.areEqual(3, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended: Error: The terminal host could not be read.").length - 1);
+  }
+
+  private static async countAsync(processes: ProcessSupervisor): Promise<string> {
+    const counts: string[] = [];
+    for (const moduleId of ["notes", "tasks", "mail"])
+      counts.push(`${moduleId} ${(await processes.listLastingPseudoTerminalsAsync(moduleId)).length}`);
+    return counts.join(", ");
   }
 
   private static create(settings: SettingsFixture, host: HeldTerminalLinkFixture): ProcessSupervisor {

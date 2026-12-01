@@ -17,6 +17,7 @@ import type { BuildIdentity } from "@noldova/desktop.protocol";
 import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
 import { CapabilityToken } from "../../models/capability-token.js";
+import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
 import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
@@ -54,6 +55,7 @@ export class TerminalHost implements IIdleParticipant {
     this.copies = new LibraryCopies(path.join(options.dataDirectory.terminalHostFolder, Resources.libraryFolderName), diagnostics);
     this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check());
     this.terminals.register(this.methods);
+    this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => this.end() });
   }
 
   public get isIdle(): boolean {
@@ -93,6 +95,12 @@ export class TerminalHost implements IIdleParticipant {
 
   public waitForStopAsync(): Promise<void> {
     return this.stopped.promise;
+  }
+
+  private end(): null {
+    this.terminals.endAll();
+    setImmediate(() => this.requestStop());
+    return null;
   }
 
   private listenAsync(): Promise<Endpoint> {

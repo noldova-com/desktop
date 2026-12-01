@@ -199,6 +199,32 @@ export class ProcessSupervisor {
     }
   }
 
+  public async endLastingOfAsync(moduleId: string): Promise<void> {
+    const link = this.lasting;
+    if (Object.isNull(link))
+      return;
+    try {
+      await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
+  public async endLastingExceptAsync(moduleIds: ReadonlySet<string>): Promise<void> {
+    const link = this.lasting;
+    if (Object.isNull(link))
+      return;
+    try {
+      for (const moduleId of await link.listModulesAsync())
+        if (!moduleIds.has(moduleId))
+          await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
   public async stopOwnedByAsync(moduleId: string): Promise<void> {
     this.stopping.add(moduleId);
     await Promise.all([...this.pending].filter(([, t]) => t === moduleId).map(([t]) => t));
@@ -211,11 +237,13 @@ export class ProcessSupervisor {
     return this.currentEnvironment.readAsync();
   }
 
-  public async stopAllAsync(): Promise<void> {
+  public async stopAllAsync(endsLasting: boolean = false): Promise<void> {
     this.isStopping = true;
     this.currentEnvironment.end();
     await Promise.all(this.pending.keys());
     await this.endAsync([...this.running.values()], [...this.kept.keys()]);
+    if (endsLasting)
+      await this.endAllLastingAsync();
     await this.lasting?.closeAsync();
   }
 
@@ -366,10 +394,24 @@ export class ProcessSupervisor {
       (t, u) => this.foregroundGroups.readProcessAsync(t, u), name.key, handle.detached);
   }
 
+  private async endAllLastingAsync(): Promise<void> {
+    try {
+      await this.lasting?.endAllAsync();
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
   private requireLink(key: string): HeldTerminalLink {
     if (Object.isNull(this.lasting))
       throw new PseudoTerminalNotFoundException(key);
     return this.lasting;
+  }
+
+  private static async endLastingOfAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
+    for (const record of await link.listAsync(moduleId))
+      await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
   }
 
   private static async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {

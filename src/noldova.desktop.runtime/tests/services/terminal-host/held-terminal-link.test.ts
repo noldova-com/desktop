@@ -118,7 +118,7 @@ export class HeldTerminalLinkTests {
   }
 
   @TestMethod
-  public async endsItsHandlesAndWritesTheFailureWhenTheTerminalHostIsLost(): Promise<void> {
+  public async endsItsHandlesWhenTheTerminalHostIsLost(): Promise<void> {
     await using fixture = await HeldTerminalLinkFixture.createAsync();
     const link = new HeldTerminalLink(fixture.connector, new PassThrough());
     const name = new HeldTerminalName("notes", "shell-1");
@@ -133,6 +133,59 @@ export class HeldTerminalLinkTests {
 
     Assert.isUndefined(exit.exitCode);
     Assert.isFalse(isOpen);
+  }
+
+  @TestMethod
+  public async endsEveryTerminalItHoldsAndStopsTheTerminalHost(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const link = new HeldTerminalLink(fixture.connector, new PassThrough());
+
+    const notes = await link.startAsync(fixture.createStart(new HeldTerminalName("notes", "shell-1")));
+    const tasks = await link.startAsync(fixture.createStart(new HeldTerminalName("tasks", "shell-1")));
+    const modules = await link.listModulesAsync();
+    const exits = Promise.all([HeldTerminalLinkTests.waitForExitAsync(notes), HeldTerminalLinkTests.waitForExitAsync(tasks)]);
+    await link.endAllAsync();
+    await fixture.host.waitForStopAsync();
+    await exits;
+    const left = await link.listModulesAsync();
+    await link.closeAsync();
+
+    Assert.areEqual("notes,tasks", [...modules].sort().join(","));
+    Assert.areEqual(0, left.length);
+  }
+
+  @TestMethod
+  public async startsNoTerminalHostToListAttachForgetOrEndAndAnswersThatItHoldsNone(): Promise<void> {
+    let starts = 0;
+    let finds = 0;
+    const link = new HeldTerminalLink({
+      connectAsync: () => {
+        starts++;
+        return Promise.reject(new Error("The terminal host was started."));
+      },
+      findAsync: () => {
+        finds++;
+        return finds === 1 ? Promise.reject(new Error("The terminal host could not be read.")) : Promise.resolve(null);
+      }
+    }, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    await Assert.throwsAsync(() => link.listAsync("notes"), Error);
+    const listed = await link.listAsync("notes");
+    const modules = await link.listModulesAsync();
+    const unattached = await Assert.throwsAsync(() => link.attachAsync(name), PseudoTerminalNotFoundException);
+    const unforgotten = await Assert.throwsAsync(() => link.forgetAsync(name), PseudoTerminalNotFoundException);
+    await link.endAllAsync();
+    const startsBefore = starts;
+    await Assert.throwsAsync(() => link.startAsync(new HeldTerminalStart(name, "file:///pty/index.js", "/bin/sh", [], null, 80, 24, "/", {}, false)), Error);
+    await link.closeAsync();
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual(0, modules.length);
+    Assert.areEqual("shell-1", unattached.key);
+    Assert.areEqual("shell-1", unforgotten.key);
+    Assert.areEqual(0, startsBefore);
+    Assert.areEqual(1, starts);
   }
 
   private static collect(handle: RemoteTerminalHandle): { readonly text: string; waitForAsync(text: string): Promise<void> } {

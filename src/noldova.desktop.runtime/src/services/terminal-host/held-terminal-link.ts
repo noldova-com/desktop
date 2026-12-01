@@ -33,7 +33,8 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   private readonly connector: ITerminalHostConnector;
   private readonly diagnostics: Writable;
   private readonly handles: Map<string, RemoteTerminalHandle> = new Map();
-  private client: Promise<RuntimeClient> | null = null;
+  private client: Promise<RuntimeClient | null> | null = null;
+  private disconnected: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public constructor(connector: ITerminalHostConnector, diagnostics: Writable) {
     this.connector = connector;
@@ -47,7 +48,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     const handle = new RemoteTerminalHandle(name, (t, u) => this.post(t, u));
     this.handles.set(HeldTerminalLink.formatKey(name), handle);
     try {
-      const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name);
+      const processId = await this.callAsync(HeldTerminalMethods.start, start.toJson(), name, true);
       handle.open(typeof processId === "number" ? processId : 0, 0);
       return handle;
     }
@@ -58,8 +59,13 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   }
 
   public async listAsync(moduleId: string): Promise<HeldTerminalRecord[]> {
-    const records = await this.callAsync(HeldTerminalMethods.list, { [Resources.moduleField]: moduleId }, null);
+    const records = await this.callAsync(HeldTerminalMethods.list, { [Resources.moduleField]: moduleId }, null, false);
     return Array.isArray(records) ? records.map(t => HeldTerminalRecord.fromJson(t)) : [];
+  }
+
+  public async listModulesAsync(): Promise<string[]> {
+    const modules = await this.callAsync(HeldTerminalMethods.modules, null, null, false);
+    return Array.isArray(modules) ? modules.filter(t => Object.isString(t)) : [];
   }
 
   public async attachAsync(name: HeldTerminalName): Promise<{ handle: RemoteTerminalHandle; attachment: HeldTerminalAttachment }> {
@@ -69,7 +75,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     this.handles.set(key, handle);
     let attachment: HeldTerminalAttachment;
     try {
-      attachment = HeldTerminalAttachment.fromJson(await this.callAsync(HeldTerminalMethods.attach, name.toJson(), name));
+      attachment = HeldTerminalAttachment.fromJson(await this.callAsync(HeldTerminalMethods.attach, name.toJson(), name, false));
     }
     catch (error) {
       if (Object.isUndefined(previous))
@@ -86,7 +92,16 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   }
 
   public async forgetAsync(name: HeldTerminalName): Promise<void> {
-    await this.callAsync(HeldTerminalMethods.forget, name.toJson(), name);
+    await this.callAsync(HeldTerminalMethods.forget, name.toJson(), name, false);
+  }
+
+  public async endAllAsync(): Promise<void> {
+    const client = await this.findClientAsync(false);
+    if (Object.isNull(client))
+      return;
+    const disconnected = this.disconnected.promise;
+    await client.callAsync(HeldTerminalMethods.end, null).catch(() => null);
+    await disconnected;
   }
 
   public async closeAsync(): Promise<void> {
@@ -115,6 +130,8 @@ export class HeldTerminalLink implements IRuntimeClientListener {
 
   public onDisconnected(failure: Failure | null): void {
     this.client = null;
+    this.disconnected.resolve();
+    this.disconnected = Promise.withResolvers<void>();
     if (!Object.isNull(failure))
       this.diagnostics.write(Resources.formatTerminalHostLost(failure.message));
     for (const handle of [...this.handles.values()])
@@ -129,22 +146,36 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   }
 
   private post(method: QualifiedName, payload: JsonValue): void {
-    void this.callAsync(method, payload, null).catch((error: unknown) => {
+    void this.callAsync(method, payload, null, false).catch((error: unknown) => {
       this.diagnostics.write(Resources.formatTerminalHostCallFailed(method.text, inspect(error)));
     });
   }
 
-  private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null): Promise<JsonValue> {
-    this.client ??= this.connector.connectAsync(this);
-    const connecting = this.client;
-    let client: RuntimeClient;
-    try {
-      client = await connecting;
-    }
-    catch (error) {
+  private async findClientAsync(starts: boolean): Promise<RuntimeClient | null> {
+    const pending = this.client ?? this.connect(starts ? this.connector.connectAsync(this) : this.connector.findAsync(this));
+    const client = await pending;
+    return Object.isNull(client) && starts ? this.findClientAsync(true) : client;
+  }
+
+  private connect(connecting: Promise<RuntimeClient | null>): Promise<RuntimeClient | null> {
+    this.client = connecting;
+    const forget = (): void => {
       if (this.client === connecting)
         this.client = null;
-      throw error;
+    };
+    void connecting.then(t => {
+      if (Object.isNull(t))
+        forget();
+    }, forget);
+    return connecting;
+  }
+
+  private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean): Promise<JsonValue> {
+    const client = await this.findClientAsync(starts);
+    if (Object.isNull(client)) {
+      if (Object.isNull(name))
+        return null;
+      throw new PseudoTerminalNotFoundException(name.key);
     }
     const response = await client.callAsync(method, payload);
     const failure = response.failure;

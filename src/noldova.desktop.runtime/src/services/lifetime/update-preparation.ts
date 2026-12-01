@@ -59,6 +59,10 @@ export class UpdatePreparation implements Disposable {
     this.installationFolder = installationFolder;
   }
 
+  public get isUpdating(): boolean {
+    return !Object.isNull(this.answers);
+  }
+
   public async prepareAsync(connection: number, request: UpdateRequest): Promise<UpdateReady> {
     const failure = new Failure(FailureCode.Updating, Resources.formatUpdating(ProductInfo.current.name));
     const installationFolder = this.installationFolder;

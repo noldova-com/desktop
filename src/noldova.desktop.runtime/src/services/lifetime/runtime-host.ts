@@ -13,7 +13,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, ShellClients, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
+import {
+  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods
+} from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
@@ -326,6 +328,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.learnDevice();
   }
 
+  private get keepsTerminalsOnQuit(): boolean {
+    const settings = this.settings;
+    return !Object.isNull(settings) && settings.read(new SettingKey(ShellSettings.keepTerminalsOnQuit, null, settings.device)) === true;
+  }
+
   private learnDevice(): void {
     const settings = this.settings;
     if (!this.server.clients.some(t => t.client === ShellClients.mainProcess) || Object.isNull(settings) || !Object.isNull(settings.device) || this.isAskingDevice)
@@ -440,6 +447,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes);
+    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
@@ -499,12 +507,13 @@ export class RuntimeHost implements IIdleParticipant {
     this.work.cancelAll();
     try {
       await this.quit.endAsync();
+      const endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
       await this.server.closeAsync();
       try {
         await this.modules.deactivateAsync();
       }
       finally {
-        await this.processes?.stopAllAsync();
+        await this.processes?.stopAllAsync(endsLasting);
         if (!Object.isNull(this.discovery))
           await this.publisher.withdrawAsync(this.discovery);
       }

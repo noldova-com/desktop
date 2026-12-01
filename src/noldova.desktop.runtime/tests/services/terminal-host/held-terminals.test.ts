@@ -140,6 +140,28 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
+  public async namesTheModulesHoldingTerminalsAndEndsThemAll(): Promise<void> {
+    const copies = new FakeCopies();
+    let changes = 0;
+    const terminals = new HeldTerminals(copies, "linux", () => true, () => changes++);
+    const methods = new MethodRegistry();
+    terminals.register(methods);
+    const first = copies.handle;
+
+    await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const modules = await HeldTerminalsTests.callAsync(methods, HeldTerminalMethods.modules, null, 1);
+    const changesBefore = changes;
+    terminals.endAll();
+    const left = await HeldTerminalsTests.callAsync(methods, HeldTerminalMethods.modules, null, 1);
+
+    Assert.areEqual("[\"notes\"]", JSON.stringify(modules));
+    Assert.areEqual("kill default", first.calls.at(-1));
+    Assert.areEqual("[]", JSON.stringify(left));
+    Assert.areEqual(0, terminals.count);
+    Assert.areEqual(changesBefore + 1, changes);
+  }
+
+  @TestMethod
   public async refusesASecondStartOfAKeyWhileTheFirstIsStillStarting(): Promise<void> {
     const terminals = new HeldTerminals(new FakeCopies(), "linux", () => true, () => undefined);
 

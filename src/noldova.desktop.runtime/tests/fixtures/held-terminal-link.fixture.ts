@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 
+import { TerminalHostUnreachedException } from "../../src/exceptions/terminal-host-unreached.exception.js";
 import type { IRuntimeClientListener } from "../../src/interfaces/i-runtime-client-listener.js";
 import type { IRuntimePeerCheck } from "../../src/interfaces/i-runtime-peer-check.js";
 import type { ITerminalHostConnector } from "../../src/interfaces/i-terminal-host-connector.js";
@@ -30,7 +31,7 @@ import { SocketFolderFixture } from "./socket-folder.fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
 export class HeldTerminalLinkFixture implements AsyncDisposable {
-  private static readonly ANY_RUNTIME: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
+  public static readonly ANY_RUNTIME: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
   private static readonly ECHO_LIBRARY: string = [
     "exports.spawn = () => {",
     "  const data = new Set();",
@@ -58,7 +59,7 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
     this.host = host;
     this.dataDirectory = dataDirectory;
     this.libraryUrl = libraryUrl;
-    this.connector = { connectAsync: t => this.connectAsync(t) };
+    this.connector = { connectAsync: t => this.connectAsync(t), findAsync: t => this.findAsync(t) };
   }
 
   public static async createAsync(): Promise<HeldTerminalLinkFixture> {
@@ -66,12 +67,17 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
     const dataDirectory = new DataDirectory(path.join(folder.path, "data"));
     await mkdir(dataDirectory.discoveryFolder, { recursive: true });
     await mkdir(dataDirectory.logsFolder, { recursive: true });
-    const library = path.join(folder.path, "pty");
+    const libraryUrl = await HeldTerminalLinkFixture.writeLibraryAsync(folder.path);
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture());
+    return new HeldTerminalLinkFixture(folder, host, dataDirectory, libraryUrl);
+  }
+
+  public static async writeLibraryAsync(folder: string): Promise<string> {
+    const library = path.join(folder, "pty");
     await mkdir(library, { recursive: true });
     await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "echo-pty", main: "index.js" }));
     await writeFile(path.join(library, "index.js"), HeldTerminalLinkFixture.ECHO_LIBRARY);
-    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture());
-    return new HeldTerminalLinkFixture(folder, host, dataDirectory, pathToFileURL(path.join(library, "index.js")).href);
+    return pathToFileURL(path.join(library, "index.js")).href;
   }
 
   public get folder(): string {
@@ -89,8 +95,16 @@ export class HeldTerminalLinkFixture implements AsyncDisposable {
   }
 
   private async connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    const client = await this.findAsync(listener);
+    if (Object.isNull(client))
+      throw new TerminalHostUnreachedException();
+    return client;
+  }
+
+  private async findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     const discovery = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile);
-    return RuntimeClient.connectAsync(Endpoint.parse(discovery?.endpoint ?? String.empty), discovery?.token ?? String.empty, RuntimeBuild.identity, "runtime",
-      listener, new ClientSettings());
+    return Object.isNull(discovery)
+      ? null
+      : RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime", listener, new ClientSettings());
   }
 }

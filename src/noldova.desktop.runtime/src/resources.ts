@@ -416,6 +416,7 @@ export class Resources {
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
+  public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
   public static readonly spellCheckSetting: string = "spellCheck";
@@ -438,6 +439,9 @@ export class Resources {
   public static readonly shortcutsGroup: string = "Keys";
   public static readonly updatesGroup: string = "Updates";
   public static readonly dateTimeGroup: string = "Date and time";
+  public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
+  public static readonly keepTerminalsOnQuitDescription: string =
+    "Keeps the terminals that modules hold running after you quit, so they are still there when you open the app again. An update ends them either way.";
   public static readonly timeFormatTitle: string = "Time format";
   public static readonly timeFormatDescription: string =
     "Shown beside every message. Tokens: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
@@ -1233,6 +1237,8 @@ export class Resources {
   public static readonly resumeMember: string = "resume";
   public static readonly killMember: string = "kill";
   public static readonly forgetMember: string = "forget";
+  public static readonly modulesMember: string = "modules";
+  public static readonly endMember: string = "end";
   public static readonly outputMember: string = "output";
   public static readonly exitedMember: string = "exited";
   public static readonly cursorPositionQuery: string = "\u001b[6n";
@@ -1473,6 +1479,10 @@ export class Resources {
 
   public static formatPseudoTerminalNotFound(key: string): string {
     return `The module holds no lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatLastingEndFailed(detail: string): string {
+    return `The lasting pseudo-terminals could not be ended: ${detail}${Resources.lineEnd}`;
   }
 
   public static formatTerminalHostLost(reason: string): string {

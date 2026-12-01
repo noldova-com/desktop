@@ -11,4 +11,6 @@ import type { IRuntimeClientListener } from "./i-runtime-client-listener.js";
 
 export interface ITerminalHostConnector {
   connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient>;
+
+  findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null>;
 }

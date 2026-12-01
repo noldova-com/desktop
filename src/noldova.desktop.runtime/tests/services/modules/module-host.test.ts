@@ -690,6 +690,27 @@ export class ModuleSwitchTests {
   }
 
   @TestMethod
+  public async endsTheLastingPseudoTerminalsOfTheModulesItTurnsOffButNotOfThoseItDeactivatesToStop(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], [], new MethodRegistry(), new EventSinkFixture());
+    await host.activateAsync(settings.service, settings.processes);
+    const ended: string[] = [];
+    settings.processes.endLastingOfAsync = async (moduleId: string): Promise<void> => {
+      ended.push(moduleId);
+    };
+
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+    const offEnded = [...ended].sort().join(",");
+    const active = [...host.activeModuleIds].sort().join(",");
+    await host.deactivateAsync();
+
+    Assert.areEqual("clock,tasks", offEnded);
+    Assert.areEqual("notes,theme", active);
+    Assert.areEqual("clock,tasks", [...ended].sort().join(","));
+  }
+
+  @TestMethod
   public async leavesTheModulesAsTheyAreForAWriteOrResetThatKeepsItsState(): Promise<void> {
     await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
     const log: string[] = [];

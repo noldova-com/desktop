@@ -23,7 +23,7 @@ export class ShellSettingsTests {
 
       const snapshot = SettingsSnapshot.fromJson((await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.settings, new SettingsQuery("d1").toJson())).payload);
 
-      Assert.areEqual("desktop.timeFormat,desktop.dateTimeFormat,desktop.theme,desktop.mode,desktop.interfaceFont,desktop.codeFont,desktop.panelSize,desktop.messageSize,desktop.codeSize,desktop.leftDockStyle,desktop.rightDockStyle,desktop.menuBar,desktop.previewTabs,desktop.recentCommandCount,desktop.spellCheck,desktop.spellCheckLanguages,desktop.doNotDisturb,desktop.mutedModules,desktop.trayIcon,desktop.keyBindings,desktop.updateChecks",
+      Assert.areEqual("desktop.timeFormat,desktop.dateTimeFormat,desktop.theme,desktop.mode,desktop.interfaceFont,desktop.codeFont,desktop.panelSize,desktop.messageSize,desktop.codeSize,desktop.leftDockStyle,desktop.rightDockStyle,desktop.menuBar,desktop.previewTabs,desktop.recentCommandCount,desktop.spellCheck,desktop.spellCheckLanguages,desktop.doNotDisturb,desktop.mutedModules,desktop.trayIcon,desktop.keepTerminalsOnQuit,desktop.keyBindings,desktop.updateChecks",
         snapshot.definitions.map(t => t.name.text).join(","));
       Assert.areEqual(
         `"h:mm a" Shared,"MMM d, yyyy, h:mm a" Shared,"desktop.default" Shared,"System" Shared,"Noldova" Device,"Noldova" Device,13 Device,13 Device,12 Device,"Tabs" Shared,"Tabs" Shared,"Inline" Shared,true Shared,5 Shared,true Shared,[] Device,false Device,[] Shared,${process.platform !== "darwin"} Device,{} Shared,"Automatic" Device`,

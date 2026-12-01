@@ -24,10 +24,15 @@ export class QuitRelay {
   private readonly waits: Map<RequestContext, PromiseWithResolvers<QuitReport>> = new Map();
   private readonly quittingMainProcesses: Set<number> = new Set();
   private mainProcesses: ReadonlySet<number> = new Set();
+  private hasQuitValue: boolean = false;
 
   public constructor(server: RuntimeServer, quitting: EventChannel) {
     this.server = server;
     this.quitting = quitting;
+  }
+
+  public get hasQuit(): boolean {
+    return this.hasQuitValue;
   }
 
   public countWaiting(context: RequestContext): number {
@@ -91,6 +96,7 @@ export class QuitRelay {
       this.fail(new Failure(FailureCode.Unavailable, unanswered));
       return;
     }
+    this.hasQuitValue = true;
     for (const wait of this.takeWaits())
       wait.resolve(new QuitReport(QuitResult.Quit));
   }

@@ -64,6 +64,7 @@ export class HeldTerminals {
     handle(HeldTerminalMethods.resume, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.resume()));
     handle(HeldTerminalMethods.kill, t => this.kill(HeldTerminalSignal.fromJson(t.payload)));
     handle(HeldTerminalMethods.forget, t => this.forget(HeldTerminalName.fromJson(t.payload)));
+    handle(HeldTerminalMethods.modules, () => [...this.terminals.keys()]);
   }
 
   public async startAsync(start: HeldTerminalStart, connection: number): Promise<number> {
@@ -99,6 +100,14 @@ export class HeldTerminals {
       this.starting.delete(reserved);
       this.changed();
     }
+  }
+
+  public endAll(): void {
+    for (const module of this.terminals.values())
+      for (const terminal of module.values())
+        terminal.kill(null);
+    this.terminals.clear();
+    this.changed();
   }
 
   public list(moduleId: string): HeldTerminalRecord[] {

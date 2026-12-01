@@ -6590,6 +6590,26 @@ export interface ITerminalHostConnector {
    * ```
    */
   connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient>;
+
+  /**
+   * Connects to the terminal host when one runs, and starts none.
+   *
+   * @param listener Receives the terminal host's events and the end of the
+   * connection.
+   * @returns A promise of the connection, or `null` when no terminal host
+   * runs.
+   * @throws {ConnectionException} Rejected when a running terminal host
+   * refuses the connection.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener, ITerminalHostConnector, RuntimeClient } from "@noldova/desktop.runtime";
+   *
+   * export function findAsync(connector: ITerminalHostConnector, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+   *   return connector.findAsync(listener);
+   * }
+   * ```
+   */
+  findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null>;
 }
 
 /**
@@ -8223,8 +8243,8 @@ export interface IRuntimePartContext {
    * those whose program has exited and that the module has not forgotten
    * included.
    *
-   * @returns A promise of the records, empty while the terminal host isn't
-   * running.
+   * @returns A promise of the records, empty while no terminal host runs;
+   * it starts none.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -12806,6 +12826,12 @@ export declare class ShellSettings {
   public static readonly trayIcon: QualifiedName;
 
   /**
+   * Whether a quit leaves the lasting pseudo-terminals running, a device
+   * setting, `desktop.keepTerminalsOnQuit`; `false` by default.
+   */
+  public static readonly keepTerminalsOnQuit: QualifiedName;
+
+  /**
    * The keys chosen for commands, `desktop.keyBindings`.
    */
   public static readonly keyBindings: QualifiedName;
@@ -13306,6 +13332,11 @@ export declare class ModuleHost {
    * no switch setting. Causes are safe to show and hold no error text.
    */
   public get report(): ModuleStatusList;
+
+  /**
+   * The ids of the modules that are active.
+   */
+  public get activeModuleIds(): ReadonlySet<string>;
 
   /**
    * Resolves once every change of a switch setting heard so far has turned
@@ -14577,6 +14608,44 @@ export declare class ProcessSupervisor {
   public forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void>;
 
   /**
+   * Ends every lasting pseudo-terminal the terminal host holds for a module,
+   * such as once the module is switched off. It starts no terminal host, and
+   * the runtime's log says when the terminal host can't be reached.
+   *
+   * @param moduleId The module.
+   * @returns A promise that resolves once the terminal host has let them go.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function endShellsAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.endLastingOfAsync("terminal");
+   * }
+   * ```
+   */
+  public endLastingOfAsync(moduleId: string): Promise<void>;
+
+  /**
+   * Ends the lasting pseudo-terminals of every module the set does not name,
+   * such as modules that are off or no longer installed when the runtime
+   * starts. It starts no terminal host, and the runtime's log says when the
+   * terminal host can't be reached.
+   *
+   * @param moduleIds The modules whose lasting pseudo-terminals stay.
+   * @returns A promise that resolves once the terminal host has let the
+   * others go.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function keepOnlyAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.endLastingExceptAsync(new Set(["terminal"]));
+   * }
+   * ```
+   */
+  public endLastingExceptAsync(moduleIds: ReadonlySet<string>): Promise<void>;
+
+  /**
    * Refuses the module's further starts, then ends every program it runs and
    * what they left running, giving them the settings' grace period to exit
    * before killing them. A process group whose program has exited is ended
@@ -14617,8 +14686,12 @@ export declare class ProcessSupervisor {
   /**
    * Refuses every further start, ends the reading of the current environment,
    * then ends every program still running, as {@link stopOwnedByAsync} does
-   * for one module.
+   * for one module. It then lets go of the lasting pseudo-terminals, which
+   * the terminal host keeps running, or, when asked to end them, ends them
+   * all and stops the terminal host.
    *
+   * @param endsLasting Whether to end the lasting pseudo-terminals, as on an
+   * update or a quit that doesn't keep them; `false` by default.
    * @returns A promise that resolves once they have ended or the runtime's
    * log says which could not be.
    * @example
@@ -14626,11 +14699,11 @@ export declare class ProcessSupervisor {
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
    *
    * export function stopEverythingAsync(processes: ProcessSupervisor): Promise<void> {
-   *   return processes.stopAllAsync();
+   *   return processes.stopAllAsync(true);
    * }
    * ```
    */
-  public stopAllAsync(): Promise<void>;
+  public stopAllAsync(endsLasting?: boolean): Promise<void>;
 
   /**
    * Kills what the recorded programs of an earlier runtime left running and
