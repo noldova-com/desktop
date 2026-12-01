@@ -301,6 +301,7 @@ export class UpdateRestartTests {
       Assert.isNull(UpdateRestartTests.quitQuestions(window)[1]);
       Assert.areEqual(0, handoff.handedOff.length);
       Assert.isFalse(electron.app.calls.includes("exit 0"));
+      Assert.areEqual("Ready null", ["kind", "reason"].map(t => String(JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", MainProcessStartFixture.trustedEvent("linux"))).readNullableString(t))).join(" "));
     }, target);
   }
 
