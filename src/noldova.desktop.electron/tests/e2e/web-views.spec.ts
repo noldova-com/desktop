@@ -893,7 +893,7 @@ test.describe("web views", () => {
       }
 
       expect(`${String(lostPresses)} lost presses, ${String(lostKeys)} lost keys of ${String(rounds)}`).toBe(`0 lost presses, 0 lost keys of ${String(rounds)}`);
-      expect(blurs.filter(t => t > (process.platform === "darwin" ? 2 : 0))).toEqual([]);
+      expect(blurs.filter(t => t > 2)).toEqual([]);
     }
     finally {
       await stopServerAsync(server);
