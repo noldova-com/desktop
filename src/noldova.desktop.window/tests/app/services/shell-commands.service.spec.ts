@@ -144,7 +144,7 @@ describe("ShellCommandsService", () => {
       "desktop.closeTab", "desktop.keepTab", "desktop.renameTab", "desktop.closeOtherTabs", "desktop.closeTabsToTheRight", "desktop.closeAllTabs", "desktop.moveTabLeft", "desktop.moveTabRight",
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
-      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.undo", "desktop.redo", "desktop.cut",
+      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
@@ -966,6 +966,30 @@ describe("ShellCommandsService", () => {
 
     expect([tall, short, checked("desktop.toggleBottomDock", null)]).toEqual([true, false, true]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.geometry().dock(DockSide.Bottom).height]).toEqual([true, 7]);
+  });
+
+  it("maximizes and restores the dock its arguments name, the dock of a tab or of the current group, enabled only while that dock shows and checked while it is maximized", async () => {
+    layout.setViewport(120, 60);
+    const dock = (side: string): JsonValue => ({ dock: side });
+    const invalid = [null, {}, dock(String.empty), dock("left"), dock("Middle"), tab(plan.key), tab("document/notes.note/gone")].map(t => enabled("desktop.maximizeDock", t));
+    const bottom = enabled("desktop.maximizeDock", dock(DockSide.Bottom));
+
+    await runAsync("desktop.maximizeDock", dock(DockSide.Right));
+    const right = [layout.layout().maximizedSide, checked("desktop.maximizeDock", dock(DockSide.Right)), checked("desktop.maximizeDock", dock(DockSide.Left)),
+      enabled("desktop.maximizeDock", dock(DockSide.Left))];
+    await runAsync("desktop.maximizeDock", tab(changes.key));
+    const restored = [layout.layout().maximizedSide, checked("desktop.maximizeDock", tab(changes.key))];
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    await runAsync("desktop.maximizeDock");
+    const current = [layout.layout().maximizedSide, checked("desktop.maximizeDock", null)];
+    await runAsync("desktop.maximizeDock");
+    layout.setViewport(40, 40);
+    const narrow = enabled("desktop.maximizeDock", dock(DockSide.Left));
+    await runAsync("desktop.maximizeDock", dock(DockSide.Left));
+
+    expect([invalid, bottom]).toEqual([[false, false, false, false, false, false, false], false]);
+    expect([right, restored, current]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
+    expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
   });
 
   it("goes back and forward over the documents shown, enabled only while there is a document that way", async () => {

@@ -73,7 +73,7 @@ import { Resources } from "../../resources.js";
 export class WindowPartContext implements IWindowPartContext {
   private static readonly ignore: () => void = () => undefined;
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
-  private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand];
+  private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand];
 
   private readonly host: IWindowPartHost;
   private readonly owners: readonly string[];

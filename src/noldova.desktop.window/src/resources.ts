@@ -442,6 +442,7 @@ export class Resources {
     [DockSide.Bottom]: "Show or hide the bottom dock"
   };
   public static readonly tabArgument: string = "tab";
+  public static readonly dockArgument: string = "dock";
   public static readonly tabGroupArgument: string = "tabGroup";
   public static readonly documentArgument: string = "document";
   public static readonly instanceArgument: string = "instance";
@@ -525,6 +526,8 @@ export class Resources {
   };
   public static readonly maximizeDockGlyph: IconName = "crop_square";
   public static readonly restoreDockGlyph: IconName = "filter_none";
+  public static readonly maximizeDockCommand: string = "desktop.maximizeDock";
+  public static readonly maximizeDockTitle: string = "Maximize or restore the dock";
   public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
     [DockSide.Left]: "Maximize the left dock",
     [DockSide.Right]: "Maximize the right dock",

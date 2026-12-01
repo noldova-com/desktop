@@ -119,6 +119,17 @@ export class ShellCommandsService {
       () => this.regions.hasStops()),
     ...Object.values(DockSide).map(side => new CommandContribution(Resources.toggleDockCommands[side], Resources.toggleDockTitles[side], Resources.hideDockGlyphs[side], null,
       () => this.done(() => this.layout.toggleDock(side)), () => true, () => this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side))),
+    new CommandContribution(Resources.maximizeDockCommand, Resources.maximizeDockTitle, Resources.maximizeDockGlyph, null,
+      commandArguments => this.done(() => {
+        const side = this.maximizableDockOf(commandArguments);
+        if (!Object.isNull(side))
+          this.layout.toggleMaximized(side);
+      }),
+      commandArguments => !Object.isNull(this.maximizableDockOf(commandArguments)),
+      commandArguments => {
+        const side = this.dockOf(commandArguments);
+        return !Object.isNull(side) && this.layout.layout().maximizedSide === side;
+      }),
     ...Object.values(EditAction).map(action => new CommandContribution(Resources.editCommands[action], Resources.editTitles[action], Resources.editGlyphs[action], null,
       () => this.editAsync(action), () => this.canEdit(action))),
     new CommandContribution(Resources.replaceMisspellingCommand, Resources.replaceMisspellingTitle, null, null,
@@ -349,6 +360,19 @@ export class ShellCommandsService {
 
   private groupOf(commandArguments: JsonValue): number | null {
     return Object.isUndefined(this.tabKeyOf(commandArguments)) ? this.layout.currentGroup().id : this.targetOf(commandArguments)?.group.id ?? null;
+  }
+
+  private dockOf(commandArguments: JsonValue): DockSide | null {
+    const named = ShellCommandsService.textOf(commandArguments, Resources.dockArgument);
+    if (!Object.isNull(named))
+      return Object.values(DockSide).find(t => t === named) ?? null;
+    const group = this.groupOf(commandArguments);
+    return Object.isNull(group) ? null : this.layout.layout().sideOf(group);
+  }
+
+  private maximizableDockOf(commandArguments: JsonValue): DockSide | null {
+    const side = this.dockOf(commandArguments);
+    return !Object.isNull(side) && this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side) ? side : null;
   }
 
   private tabKeyOf(commandArguments: JsonValue): string | undefined {

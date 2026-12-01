@@ -2498,16 +2498,18 @@ export interface IWindowPartContext {
   /**
    * Runs a command of the module or a dependency, in the window or in the
    * runtime, or Noldova Desktop's `desktop.search`, which opens search under the
-   * filter of the source its `source` argument names, or `desktop.openSettings`,
-   * which opens Settings on the page its `page` argument names.
+   * filter of the source its `source` argument names, `desktop.openSettings`,
+   * which opens Settings on the page its `page` argument names, or
+   * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
+   * argument names, or the dock of the current group.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
    * @returns A promise of the command's result; it rejects when the command
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
-   * module nor a dependency, and is neither `desktop.search` nor
-   * `desktop.openSettings`.
+   * module nor a dependency, and is none of `desktop.search`,
+   * `desktop.openSettings` and `desktop.maximizeDock`.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
