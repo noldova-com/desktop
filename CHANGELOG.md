@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.23
+
+Modules and apps must act on three points:
+- `@noldova/desktop.window` needs `@noldova/ui.components.angular` 0.0.48 or later, below 0.1.0.
+- A class of a module's or app's own that implements one of these interfaces, such as a test fake, adds its new member, or it no longer compiles: `IWindowPartContext` adds `registerPathOpener`, and `IApplicationHost` adds an `open-file` overload of `on` and passes the other instance's arguments, folder and data to its `second-instance` listener; a module that uses `FakeWindowPartContext` needs nothing.
+- `IDocumentMarker.glyph` is `string | null`, `null` drawing a filled dot, so code that reads a marker's glyph as a `string`, such as a helper that returns it or a test that calls `startsWith` on a recorded marker's glyph, handles `null`; a module or app that only builds markers needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- An app that allows many windows follows the platform when it is launched again: on Windows and Linux a second launch opens a new window, cascaded from the window focused last, and on macOS it brings the app forward, as before.
+- A launch path opens in a window: on Windows and Linux the first positional argument of a launch, resolved against the folder it ran in, and on macOS the paths macOS asks the app to open, such as a file dropped on its Dock icon.
+  A window part takes it with `context.registerPathOpener(open)`, one opener per window; a second is refused with `PathOpenerTakenException`, and with no opener the window opens without the path and the main process logs it.
+- A command-line call, `--command-line`, ends with its exit code whatever state the app's packages are in: when they cannot load it prints why and exits with 1, and it neither opens the app's profile nor takes its single-instance lock.
+  `CommandLineStart` is new in `@noldova/desktop.electron`.
+- A menu item whose command no module registered is left out of its menu, in the menu bar, toolbars, context menus and tab rows, instead of showing as a disabled row titled with the command's name; a group whose rows are all left out goes with its separator, and an item shows once its command registers.
+- A view's or document's own toolbar band, `<nol-view-toolbar-band />`, shows on its tab page's background, the panel colour in a covering tab and the window colour in a docked one, instead of a darker strip across the top of a covering tab; the window's own band keeps the window colour.
+- A document's marker, as a window part gives it to `openDocument` or `updateDocument`, takes an optional tone, `DocumentMarkerTone.Accent`, `Neutral`, `Warning` or `Danger`, and an optional placement, `DocumentMarkerPlacement.Start`, before the title, or `Close`, in the close button's place, where the close button shows under the pointer; a marker whose `glyph` is `null` draws a filled dot, so a module can mark unsaved changes with a dot where the close button is.
+  A marker without them keeps the accent tone, before the title.
+- Build changes with no effect on the packages: the build's first `npm ci`, and `package-app.yml`'s install step, run `npm ci` again up to three more times after a read the registry stalled or reset, 5, 30 then 60 seconds apart, and stop once the next run would start more than 10 minutes after the first.
+
 ## 0.0.22
 
 Modules and apps must act on two points:
