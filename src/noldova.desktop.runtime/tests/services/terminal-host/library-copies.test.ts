@@ -137,7 +137,7 @@ export class LibraryCopiesTests {
 
     Assert.areEqual(first.folder, second.folder);
     Assert.isTrue(whole);
-    Assert.areEqual([], (await readdir(path.dirname(first.folder))).filter(t => t !== path.basename(first.folder)));
+    Assert.areEqual(String.empty, (await readdir(path.dirname(first.folder))).filter(t => t !== path.basename(first.folder)).join(","));
     Assert.areEqual(0, copies.count);
   }
 
