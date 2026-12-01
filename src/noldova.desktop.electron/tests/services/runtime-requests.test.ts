@@ -163,7 +163,7 @@ export class RuntimeRequestsTests {
   }
 
   @TestMethod
-  public async sendsEachRequestWithItsWindowThroughReloadsAndTellsTheRuntimeOnceTheWindowCloses(): Promise<void> {
+  public async sendsEachRequestWithItsWindowAndItsKeyThroughReloadsAndTellsTheRuntimeOnceTheWindowCloses(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.answers.set("terminal.open", Response.success("r", null));
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
@@ -180,9 +180,9 @@ export class RuntimeRequestsTests {
     const late = await RuntimeRequestsTests.requestAsync(electron, event, "terminal.open", null);
 
     const sent = connection.calls.flatMap((t, index) => index >= start && (t === "terminal.open" || t === "desktop.windowClosed")
-      ? [`${t} ${JSON.stringify(connection.payloads[index])} ${connection.windows[index]}`] : []);
+      ? [`${t} ${JSON.stringify(connection.payloads[index])} ${connection.windows[index]} ${connection.windowKeys[index]}`] : []);
     const id = window.webContents.id;
-    Assert.areEqual(`terminal.open null ${id}|terminal.open null ${id}|desktop.windowClosed {"window":${id}} undefined`, sent.join("|"));
+    Assert.areEqual(`terminal.open null ${id} main|terminal.open null ${id} main|desktop.windowClosed {"window":${id},"windowKey":"main"} undefined undefined`, sent.join("|"));
     Assert.areEqual(FailureCode.Unauthorized, late.failure?.code);
   }
 

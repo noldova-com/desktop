@@ -1891,6 +1891,25 @@ export interface IWindowPartContext {
   readonly productName: string;
 
   /**
+   * The key of the window the part runs in, which stays the same across
+   * restarts: `main` for the app's first window, and `window-` with a UUID
+   * for each other window of an app that allows many. The runtime part reads
+   * the same key as `RequestContext.windowKey` on each request the window
+   * sends, so a module keys by it what belongs to one window and comes back
+   * with it after a restart, such as the folder the window works in.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function isFirstWindow(context: IWindowPartContext): boolean {
+   *   return context.windowKey === "main";
+   * }
+   * ```
+   */
+  readonly windowKey: string;
+
+  /**
    * Registers one of the module's views.
    *
    * @param view The view, which the module declares in

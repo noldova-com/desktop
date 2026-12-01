@@ -10,6 +10,7 @@ export class Resources {
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
   public static readonly defaultMaximumFrameLength: number = 16 * 1024 * 1024;
   public static readonly maximumIdLength: number = 256;
+  public static readonly maximumWindowKeyLength: number = 64;
   public static readonly linkLimit: number = 32768;
   public static readonly linkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly frameDelimiter: string = "\n";
@@ -315,6 +316,8 @@ export class Resources {
   public static readonly localityField: string = "locality";
   public static readonly scopesField: string = "scopes";
   public static readonly pageField: string = "page";
+  public static readonly windowKeyField: string = "windowKey";
+  public static readonly isForgottenField: string = "isForgotten";
   public static readonly grantField: string = "grant";
   public static readonly grantsField: string = "grants";
   public static readonly pathField: string = "path";
@@ -422,6 +425,7 @@ export class Resources {
   public static readonly timeoutInvalid: string = "The time limit must be a positive integer of milliseconds.";
   public static readonly windowInvalid: string = "A window must be a positive integer, the id its main process gives it.";
   public static readonly pageInvalid: string = "A page must be a positive integer, the number its main process gives the page its window loaded.";
+  public static readonly windowKeyInvalid: string = "A window key must be text that isn't blank, of at most 64 characters, sent with its window.";
   public static readonly grantInvalid: string = "A file grant must be 32 lowercase hexadecimal digits.";
   public static readonly grantPathInvalid: string = "A file grant's path, name, media type and identity must not be blank.";
   public static readonly grantSizeInvalid: string = "A file grant's size must be a whole number of bytes, zero or more.";

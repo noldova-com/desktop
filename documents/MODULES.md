@@ -245,8 +245,8 @@ The runtime decides which modules are active, and the window and the command lin
 - A runtime part's constructor only sets fields, since the runtime builds the part before it migrates the database.
 - Its migrations are a fixed list it declares, never computed from data.
 - A part reaches its database only through its context.
-- A part's method handler gets the request's connection, the window it came from and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
-  A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) says; it stops hearing closures when it deactivates.
+- A part's method handler gets the request's connection, the window it came from and that window's key, and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
+  A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
 
 ## Optional dependencies
@@ -326,6 +326,23 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile doesn't ask again.
 - The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
 - Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
+
+## Several windows
+
+- An app that allows many windows, as [WINDOW.md](WINDOW.md#several-windows) says, runs one runtime for all of them, while each window loads its own page with its own copy of every window part.
+  A window part's fields, services and signals belong to its window alone.
+- Each window has a key that stays the same across restarts: `main` for the app's first window, and `window-` with a UUID for each other one.
+  A window part reads it as its context's `windowKey`; an app that keeps one window has only `main`.
+- A runtime part's handler reads the window a request came from as `RequestContext.window`, an id that lasts while the window is open, through its reloads, and the window's key as `RequestContext.windowKey`.
+  A command's handler reads both too, and the command line's requests carry neither.
+- A runtime part keeps what lasts only while a window is open, such as a terminal, by connection and `window`, and sends that window its events alone with `EventChannel.publishTo`.
+- It keeps what belongs to one window and comes back with it after a restart, such as the folder the window works in, in its database under `windowKey`.
+- Its `onClientClosed` listener hears a window close with the window's id, its key and `isForgotten`, which is true when the app forgot the window, since it closed while others stayed open.
+  The part then ends what it kept for the window's id, and drops what it kept under the key only when the window was forgotten.
+  The last window closed while the app keeps running, and each window a quit closes, aren't forgotten: they come back after a restart with their keys, so their state stays.
+- The runtime reports a window's closure once each of the window's earlier requests has reached its handler, not once the handlers have finished, and it aborts their signals before it reports it.
+  So a handler that awaits before it writes under `windowKey` checks that its request's signal hasn't aborted in the same synchronous step as the write; otherwise a write that ends after a forgotten window's closure brings back what the part dropped.
+- A window part keeps per-window state in its window's layout, as its documents' and views' instances and places, or keys it by `windowKey`: what it keeps in the page's own storage, such as `localStorage` or IndexedDB, is shared by every window of the app.
 
 ## Contributions
 

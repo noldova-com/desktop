@@ -25,8 +25,9 @@ export class Request extends WireMessage {
   public readonly timeoutMilliseconds: number | undefined;
   public readonly window: number | undefined;
   public readonly page: number | undefined;
+  public readonly windowKey: string | undefined;
 
-  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number) {
+  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number, windowKey?: string) {
     super();
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     if (id.length > Resources.maximumIdLength)
@@ -37,6 +38,8 @@ export class Request extends WireMessage {
       throw new ArgumentOutOfRangeException(Resources.windowField, window, Resources.windowInvalid);
     if (!Object.isUndefined(page) && (Object.isUndefined(window) || !Number.isInteger(page) || page <= 0))
       throw new ArgumentOutOfRangeException(Resources.pageField, page, Resources.pageInvalid);
+    if (!Object.isUndefined(windowKey) && (Object.isUndefined(window) || windowKey.trim().length === 0 || windowKey.length > Resources.maximumWindowKeyLength))
+      throw new ArgumentOutOfRangeException(Resources.windowKeyField, windowKey, Resources.windowKeyInvalid);
 
     this.id = id;
     this.method = method;
@@ -44,6 +47,7 @@ export class Request extends WireMessage {
     this.timeoutMilliseconds = timeoutMilliseconds;
     this.window = window;
     this.page = page;
+    this.windowKey = windowKey;
   }
 
   public static fromJson(value: unknown, path?: string): Request {
@@ -54,7 +58,8 @@ export class Request extends WireMessage {
       reader.readValue(Resources.payloadField),
       reader.hasField(Resources.timeoutField) ? reader.readInteger(Resources.timeoutField) : undefined,
       reader.hasField(Resources.windowField) ? reader.readInteger(Resources.windowField) : undefined,
-      reader.hasField(Resources.pageField) ? reader.readInteger(Resources.pageField) : undefined));
+      reader.hasField(Resources.pageField) ? reader.readInteger(Resources.pageField) : undefined,
+      reader.hasField(Resources.windowKeyField) ? reader.readString(Resources.windowKeyField) : undefined));
   }
 
   protected override toJsonFields(): JsonObject {
@@ -64,7 +69,8 @@ export class Request extends WireMessage {
       [Resources.payloadField]: this.payload,
       ...Object.isUndefined(this.timeoutMilliseconds) ? {} : { [Resources.timeoutField]: this.timeoutMilliseconds },
       ...Object.isUndefined(this.window) ? {} : { [Resources.windowField]: this.window },
-      ...Object.isUndefined(this.page) ? {} : { [Resources.pageField]: this.page }
+      ...Object.isUndefined(this.page) ? {} : { [Resources.pageField]: this.page },
+      ...Object.isUndefined(this.windowKey) ? {} : { [Resources.windowKeyField]: this.windowKey }
     };
   }
 }

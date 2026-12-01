@@ -114,7 +114,7 @@ export class WindowFactoryTests {
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
       new AppIcons(resolve("icons"), platform, electron.theme, new Set()), t => line.resolve(t));
 
-    const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null);
+    const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 
     Assert.areEqual(`The window's page ${settings.windowIndexPath} didn't load: Error: ${FailingLoadWindow.message}`, await line.promise);
     Assert.areEqual(1, electron.windows.length);

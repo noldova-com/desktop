@@ -23,6 +23,7 @@ import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
 
 class SentCloseRequest {
   public readonly window: number;
@@ -140,6 +141,58 @@ export class WindowListTests {
     Assert.isFalse(connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:${key}`));
     Assert.areEqual(1, files.windowStates.get(`window-state-${key}.json`)?.deletes);
     Assert.areEqual(1, connection.calls.filter(t => t === "desktop.forgetWindowState").length);
+  }
+
+  @TestMethod
+  public async sendsEachWindowsKeyWithItsRequestsAndSaysWhichClosedWindowItForgot(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("notes.list", Response.success("r", null));
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin"), files);
+    const key = await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const [first, second] = electron.windows;
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+
+    await WindowListTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("darwin", 2), "notes.list");
+    await WindowListTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("darwin", 1), "notes.list");
+    await WindowListTests.closeAsync(electron, "darwin", second);
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    await Condition.waitAsync(() => connection.calls.filter(t => t === "desktop.windowClosed").length === 2);
+
+    Assert.areEqual(`2 ${key}|1 main`, WindowListTests.sentFor(connection, "notes.list").join("|"));
+    Assert.areEqual(JSON.stringify([{ window: 2, windowKey: key, isForgotten: true }, { window: 1, windowKey: "main" }]),
+      JSON.stringify(connection.calls.flatMap((t, index) => t === "desktop.windowClosed" ? [connection.payloads[index]] : [])));
+  }
+
+  @TestMethod
+  public async givesEachWindowTheSameKeyAgainAfterARestart(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("notes.list", Response.success("r", null));
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    const key = await WindowListTests.openSecondAsync(electron, files);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", WindowListTests.event(2), { version: 2 });
+    await WindowListTests.requestAsync(electron, WindowListTests.event(1), "notes.list");
+    await WindowListTests.requestAsync(electron, WindowListTests.event(2), "notes.list");
+    const before = WindowListTests.sentFor(connection, "notes.list");
+
+    const restarted = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    await Condition.waitAsync(() => restarted.windows.length === 2);
+    const start = connection.calls.length;
+    const sent: string[] = [];
+    for (const window of restarted.windows) {
+      const event = WindowListTests.event(window.webContents.id);
+      const layout = await WindowListTests.invokeAsync(restarted, "desktop:readLayout", event);
+      await WindowListTests.requestAsync(restarted, event, "notes.list");
+      const page = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments).readString("windowKey");
+      sent.push(`${JSON.stringify(layout)} ${String(connection.windowKeys.at(-1))} ${page}`);
+    }
+
+    Assert.areEqual(`1 main|2 ${key}`, before.join("|"));
+    Assert.areEqual(JSON.stringify([`{"payload":{"version":2}} ${key} ${key}`, "{\"payload\":null} main main"].toSorted()), JSON.stringify(sent.toSorted()));
+    Assert.areEqual(2, connection.calls.slice(start).filter(t => t === "notes.list").length);
   }
 
   @TestMethod
@@ -314,6 +367,14 @@ export class WindowListTests {
   private static boundsOf(window: FakeMainProcessWindow): string {
     const { x, y, width, height } = window.bounds;
     return [x, y, width, height].join(",");
+  }
+
+  private static async requestAsync(electron: FakeElectron, event: IIpcEvent, method: string): Promise<Response> {
+    return Response.fromJson(await electron.ipcMain.invoke("desktop:request", event, method, null));
+  }
+
+  private static sentFor(connection: FakeRuntimeConnection, method: string): string[] {
+    return connection.calls.flatMap((t, index) => t === method ? [`${String(connection.windows[index])} ${String(connection.windowKeys[index])}`] : []);
   }
 
   private static async invokeAsync(electron: FakeElectron, channel: string, event: IIpcEvent, ...values: unknown[]): Promise<JsonObject> {

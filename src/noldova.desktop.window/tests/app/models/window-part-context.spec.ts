@@ -192,6 +192,13 @@ describe("WindowPartContext", () => {
     await expect(context.resetSettingAsync("desktop.mode")).rejects.toThrowError(WindowPartAccessException);
   });
 
+  it("names its window by the key the window keeps across restarts", () => {
+    host.windowKey = "window-5d1f0c2e";
+
+    expect(new WindowPartContext(new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused"))), host).windowKey)
+      .toBe("window-5d1f0c2e");
+  });
+
   it("names the app by the name it started the window with", () => {
     const started = ProductName.current;
     ProductName.use("Example Product");

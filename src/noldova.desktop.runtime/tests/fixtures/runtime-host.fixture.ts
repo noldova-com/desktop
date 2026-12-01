@@ -188,7 +188,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
       String.empty,
       "export class RuntimePart {",
       "  async activateAsync(context) {",
-      "    const tick = new RuntimeCommand(\"clock.tick\", \"Tick\", \"timer\", \"Mod+Alt+T\", { handleAsync: async request => ({ client: request.client, window: request.window, arguments: request.payload }) });",
+      "    const tick = new RuntimeCommand(\"clock.tick\", \"Tick\", \"timer\", \"Mod+Alt+T\", { handleAsync: async request => ({ client: request.client, window: request.window, windowKey: request.windowKey, arguments: request.payload }) });",
       "    const pause = new RuntimeCommand(\"clock.pause\", \"Pause\", null, null, { handleAsync: async () => {",
       "      tick.setEnabled(false);",
       "      return null;",

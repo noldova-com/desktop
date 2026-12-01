@@ -374,6 +374,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
+- A module sees which window a request comes from and keeps each window's state under the window's key, as [MODULES.md](MODULES.md#several-windows) says.
 - Whatever acts on one window, such as the tray's Open, a notification the person clicks and the question asked before quitting, uses the window focused last.
 - Launching the app again on Windows or Linux opens a new window, 32 pixels down and right of the window focused last, or at the default place while none is open.
   On macOS, launching it again, or clicking its Dock icon, brings the window focused last forward, or opens the listed windows while none is open, as before.

@@ -23,7 +23,7 @@ export class RequestContextTests {
     Assert.areEqual("{\"path\":\"notes.md\"}", JSON.stringify(context.payload));
     Assert.areEqual(controller.signal, context.signal);
     Assert.areEqual(3, context.connection);
-    Assert.areEqual("null|null", `${context.window}|${context.page}`);
+    Assert.areEqual("null|null|null", `${context.window}|${context.page}|${context.windowKey}`);
   }
 
   @TestMethod
@@ -31,6 +31,13 @@ export class RequestContextTests {
     const context = new RequestContext("main", null, new AbortController().signal, 3, 4, 2);
 
     Assert.areEqual("4|2", `${context.window}|${context.page}`);
+  }
+
+  @TestMethod
+  public carriesTheWindowsKey(): void {
+    const context = new RequestContext("main", null, new AbortController().signal, 3, 4, 2, "window-5d1f0c2e");
+
+    Assert.areEqual("4|2|window-5d1f0c2e", `${context.window}|${context.page}|${context.windowKey}`);
   }
 
   @TestMethod

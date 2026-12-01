@@ -198,7 +198,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return;
     this.registrations.push(this.methods.register(qualified, {
-      handleAsync: t => handler.handleAsync(new RequestContext(t.client, t.payload, AbortSignal.any([t.signal, this.stopping.signal]), t.connection, t.window, t.page))
+      handleAsync: t => handler.handleAsync(new RequestContext(t.client, t.payload, AbortSignal.any([t.signal, this.stopping.signal]), t.connection, t.window, t.page,
+        t.windowKey))
     }));
   }
 

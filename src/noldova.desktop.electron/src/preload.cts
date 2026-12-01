@@ -28,6 +28,7 @@ class Preload {
   private readonly pastedByteLimit: number;
   private readonly appearance: unknown;
   private readonly isManyWindows: boolean;
+  private readonly windowKey: string;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
 
@@ -37,6 +38,7 @@ class Preload {
     this.pastedByteLimit = Preload.readCount(settings, "pastedByteLimit");
     this.appearance = settings.get("appearance" satisfies keyof IPreloadSettings) ?? null;
     this.isManyWindows = settings.get("isManyWindows" satisfies keyof IPreloadSettings) === true;
+    this.windowKey = Preload.readKey(settings);
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join("");
@@ -49,6 +51,7 @@ class Preload {
       processor: process.arch,
       appearance: this.appearance,
       isManyWindows: this.isManyWindows,
+      windowKey: this.windowKey,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),
       onCloseRequest: (listener: (requestId: string, kind: string) => void): (() => void) => this.listen("closeRequest", listener),
@@ -141,6 +144,13 @@ class Preload {
     const value = values.get(name);
     if (typeof value !== "string" || value.length === 0)
       throw new TypeError(`${Preload.SETTING_MISSING}${name}`);
+    return value;
+  }
+
+  private static readKey(values: ReadonlyMap<string, unknown>): string {
+    const value = values.get("windowKey" satisfies keyof IPreloadSettings);
+    if (typeof value !== "string" || value.length === 0)
+      throw new TypeError(`${Preload.SETTING_MISSING}windowKey`);
     return value;
   }
 

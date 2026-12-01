@@ -182,10 +182,10 @@ export class RuntimeServer implements IEventSink {
       session.write(frame);
   }
 
-  public closeWindow(context: RequestContext, window: number): void {
+  public closeWindow(context: RequestContext, window: number, windowKey: string | null = null, isForgotten: boolean = false): void {
     const session = this.askers.get(context);
     if (!Object.isUndefined(session) && this.admitted.has(session) && session.closeWindow(window))
-      this.closures.report(new ClientClosure(session.connection, window));
+      this.closures.report(new ClientClosure(session.connection, window, windowKey, isForgotten));
   }
 
   public async closeAsync(): Promise<void> {
@@ -427,7 +427,8 @@ export class RuntimeServer implements IEventSink {
       settle(Response.failure(request.id, new Failure(code, code === FailureCode.DeadlineExceeded ? Resources.deadlineExceeded : Resources.cancelled)));
     }, { once: true });
     session.trackRequest(request.id, controller, request.window ?? null);
-    const context = new RequestContext(session.client, request.payload, controller.signal, session.connection, request.window ?? null, request.page ?? null);
+    const context = new RequestContext(session.client, request.payload, controller.signal, session.connection, request.window ?? null, request.page ?? null,
+      request.windowKey ?? null);
     this.askers.set(context, session);
     Promise.try(() => handler.handleAsync(context)).then(
       (result: JsonValue) => settle(Response.success(request.id, result)),

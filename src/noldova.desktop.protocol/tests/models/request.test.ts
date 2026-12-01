@@ -56,6 +56,26 @@ export class RequestTests {
   }
 
   @TestMethod
+  public roundTripsTheKeyOfTheWindowItWasSentFor(): void {
+    const request = Request.fromJson(new Request("r1", QualifiedName.parse("terminal.open"), null, undefined, 3, 2, "window-5d1f0c2e").toJson());
+
+    Assert.areEqual("window-5d1f0c2e", request.windowKey);
+    Assert.areEqual("{\"kind\":\"Request\",\"id\":\"r1\",\"method\":\"terminal.open\",\"payload\":null,\"window\":3,\"page\":2,\"windowKey\":\"window-5d1f0c2e\"}", request.toText());
+    Assert.isUndefined(Request.fromJson({ id: "r2", method: "terminal.open", payload: null, window: 3 }).windowKey);
+  }
+
+  @TestMethod
+  @TestData(3, "")
+  @TestData(3, " ")
+  @TestData(3, "k".repeat(65))
+  @TestData(undefined, "main")
+  public rejectsAnInvalidWindowKeyOrOneWithoutAWindow(window: number | undefined, windowKey: string): void {
+    Assert.throws(() => new Request("r1", QualifiedName.parse("desktop.ping"), null, undefined, window, undefined, windowKey), ArgumentOutOfRangeException);
+    Assert.areEqual("main", new Request("r1", QualifiedName.parse("desktop.ping"), null, undefined, 3, undefined, "main").windowKey);
+    Assert.areEqual(64, new Request("r1", QualifiedName.parse("desktop.ping"), null, undefined, 3, undefined, "k".repeat(64)).windowKey?.length);
+  }
+
+  @TestMethod
   @TestData(3, 0)
   @TestData(3, -1)
   @TestData(3, 1.5)
@@ -101,6 +121,8 @@ export class RequestTests {
   @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\",\"payload\":null,\"window\":3,\"page\":0}", "$.page")
   @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\",\"payload\":null,\"window\":3,\"page\":\"2\"}", "$.page")
   @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\",\"payload\":null,\"page\":2}", "$.page")
+  @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\",\"payload\":null,\"windowKey\":\"main\"}", "$.windowKey")
+  @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\",\"payload\":null,\"window\":3,\"windowKey\":1}", "$.windowKey")
   @TestData("{\"id\":\"\",\"method\":\"desktop.ping\",\"payload\":null}", "$.id")
   @TestData("{\"id\":\"r1\",\"method\":\"desktop.ping\"}", "$.payload")
   public namesTheInvalidFieldOnTheWire(text: string, path: string): void {

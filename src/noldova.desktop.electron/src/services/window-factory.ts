@@ -39,7 +39,7 @@ export class WindowFactory {
     this.log = log;
   }
 
-  public create(state: WindowState, appearance: JsonObject | null): IMainProcessWindow {
+  public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
     const options: BrowserWindowConstructorOptions = {
       width: state.width,
       height: state.height,
@@ -57,7 +57,7 @@ export class WindowFactory {
         webviewTag: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key).toArgument()]
       }
     };
     if (this.settings.isMac)

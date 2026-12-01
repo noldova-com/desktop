@@ -9,9 +9,13 @@
 export class ClientClosure {
   public readonly connection: number;
   public readonly window: number | null;
+  public readonly windowKey: string | null;
+  public readonly isForgotten: boolean;
 
-  public constructor(connection: number, window: number | null) {
+  public constructor(connection: number, window: number | null, windowKey: string | null = null, isForgotten: boolean = false) {
     this.connection = connection;
     this.window = window;
+    this.windowKey = windowKey;
+    this.isForgotten = isForgotten;
   }
 }

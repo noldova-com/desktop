@@ -2027,20 +2027,38 @@ export declare class WindowClosed {
   public readonly window: number;
 
   /**
+   * The window's key, which stays the same across restarts, such as `main`;
+   * `null` when the main process didn't name it.
+   */
+  public readonly windowKey: string | null;
+
+  /**
+   * Whether the main process forgot the window, since it closed while
+   * others stayed open, so it won't come back after a restart; `false` when
+   * it closed but stays listed, such as the last window closed while the
+   * app keeps running.
+   */
+  public readonly isForgotten: boolean;
+
+  /**
    * Creates the payload.
    *
    * @param window The window's id, a positive integer.
+   * @param windowKey The window's key, not blank and at most 64 characters;
+   * `null` by default.
+   * @param isForgotten Whether the main process forgot the window; `false`
+   * by default.
    * @throws ArgumentOutOfRangeException synchronously when the id is not a
-   * positive integer.
+   * positive integer, or the key is blank or longer than 64 characters.
    *
    * @example
    * ```ts
    * import { WindowClosed } from "@noldova/desktop.protocol";
    *
-   * export const closed: WindowClosed = new WindowClosed(3);
+   * export const closed: WindowClosed = new WindowClosed(3, "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934", true);
    * ```
    */
-  public constructor(window: number);
+  public constructor(window: number, windowKey?: string | null, isForgotten?: boolean);
 
   /**
    * Reads a payload from its wire form.
@@ -2049,7 +2067,9 @@ export declare class WindowClosed {
    * @param path The path a failure reports; `$` by default.
    * @returns The payload.
    * @throws JsonException synchronously when `window` is missing or not a
-   * positive integer, or another field is present; its path names the field.
+   * positive integer, `windowKey` isn't a key the constructor takes,
+   * `isForgotten` isn't a boolean, or another field is present; its path
+   * names the field.
    *
    * @example
    * ```ts
@@ -2063,7 +2083,8 @@ export declare class WindowClosed {
   /**
    * Returns the wire form.
    *
-   * @returns The `window` field.
+   * @returns The `window` field, `windowKey` when the key is known, and
+   * `isForgotten` when it is `true`.
    *
    * @example
    * ```ts
@@ -8021,6 +8042,12 @@ export declare class Request extends WireMessage {
   public readonly page: number | undefined;
 
   /**
+   * The key of the window the request was sent for, which stays the same
+   * across restarts, such as `main`; absent when no window sent the request.
+   */
+  public readonly windowKey: string | undefined;
+
+  /**
    * Creates the request.
    *
    * @param id The correlation id; not whitespace only, and at most 256
@@ -8033,11 +8060,15 @@ export declare class Request extends WireMessage {
    * omit it when no window sends it.
    * @param page The page of that window that sent it, a positive integer;
    * omit it when no window sends it.
+   * @param windowKey The key of that window, which stays the same across
+   * restarts, not blank and at most 64 characters; omit it when no window
+   * sends it.
    * @throws ArgumentException synchronously when the id is empty or
    * whitespace only.
    * @throws ArgumentOutOfRangeException synchronously when the id is longer
    * than 256 characters, the time limit, the window or the page is not a
-   * positive integer, or a page is given without a window.
+   * positive integer, the window key is blank or longer than 64 characters,
+   * or a page or a window key is given without a window.
    *
    * @example
    * ```ts
@@ -8046,7 +8077,7 @@ export declare class Request extends WireMessage {
    * export const capture: Request = new Request("r7", QualifiedName.parse("notes.capture"), { folder: "f1" }, 30_000);
    * ```
    */
-  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number);
+  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number, windowKey?: string);
 
   /**
    * Reads a request from its wire form.

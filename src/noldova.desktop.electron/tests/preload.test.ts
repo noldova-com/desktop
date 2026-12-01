@@ -16,10 +16,10 @@ import { FakePreloadElectron } from "./fixtures/fake-preload-electron.fixture.js
 export class PreloadTests {
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e").toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "windowKey", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "attachWebView",
@@ -30,6 +30,7 @@ export class PreloadTests {
     Assert.areEqual(process.arch, api["processor"]);
     Assert.areEqual("{\"background\":\"#181818\"}", JSON.stringify(api["appearance"]));
     Assert.areEqual(true, api["isManyWindows"]);
+    Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
   }
 
   @TestMethod
@@ -39,14 +40,15 @@ export class PreloadTests {
 
   @TestMethod
   public keepsOneWindowWhenItsSettingsSayNothingOfManyWindows(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, channels: new PreloadSettings(null).channels })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main").channels })}`);
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
+    Assert.areEqual("main", electron.api("desktop")["windowKey"]);
   }
 
   @TestMethod
   public exposesItsBridgeUnderTheNameAndChannelsItsSettingsGive(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, channels: { page: "other:page", ready: "other:ready" } })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: { page: "other:page", ready: "other:ready" } })}`);
 
     PreloadTests.invoke(electron.api("other")["notifyReady"], "ready");
 
@@ -64,6 +66,18 @@ export class PreloadTests {
   @TestData("--desktop-preload={\"bridge\":\"desktop\",\"pastedByteLimit\":1,\"channels\":null}", TypeError)
   public refusesToStartWithoutValidSettings(argument: string | null, failure: typeof Error): void {
     Assert.throws(() => FakePreloadElectron.load(argument), failure);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("")
+  @TestData(3)
+  public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main").channels };
+
+    const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
+
+    Assert.areEqual("The window's preload settings have no valid windowKey", failure.message);
   }
 
   @TestMethod

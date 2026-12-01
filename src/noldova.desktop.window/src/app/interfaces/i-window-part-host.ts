@@ -37,6 +37,7 @@ export interface IWindowPartHost {
   readonly agentControl: Signal<AgentControlState | null>;
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
+  readonly windowKey: string;
 
   requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
 

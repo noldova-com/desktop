@@ -15,5 +15,6 @@ export interface IPreloadSettings {
   readonly pastedByteLimit: number;
   readonly appearance: JsonObject | null;
   readonly isManyWindows: boolean;
+  readonly windowKey: string;
   readonly channels: IPreloadChannels;
 }

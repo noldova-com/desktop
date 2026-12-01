@@ -2221,6 +2221,9 @@ export interface IRuntimeConnection {
    * id, which a reload keeps; omit it when no window sends it.
    * @param page The serial of the window's page the request is sent for; the
    * runtime ends the page's file grants by it. Give it only with a window.
+   * @param windowKey The window's key, which stays the same across restarts,
+   * such as `main`; a part reads it as `RequestContext.windowKey`. Give it
+   * only with a window.
    * @returns A promise of the response, successful or failed.
    * @throws {ConnectionException} Rejected when no response arrives in time
    * or the connection ends.
@@ -2234,7 +2237,8 @@ export interface IRuntimeConnection {
    * }
    * ```
    */
-  callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response>;
+  callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number,
+    windowKey?: string): Promise<Response>;
 
   /**
    * Closes the connection.

@@ -21,7 +21,8 @@ export class WindowClosedMethod implements IMethodHandler {
   }
 
   public handleAsync(context: RequestContext): Promise<JsonValue> {
-    this.server.closeWindow(context, WindowClosed.fromJson(context.payload).window);
+    const closed = WindowClosed.fromJson(context.payload);
+    this.server.closeWindow(context, closed.window, closed.windowKey, closed.isForgotten);
     return Promise.resolve(null);
   }
 }

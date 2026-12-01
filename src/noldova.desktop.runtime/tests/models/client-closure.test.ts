@@ -26,5 +26,13 @@ export class ClientClosureTests {
 
     Assert.areEqual(4, closure.connection);
     Assert.isNull(closure.window);
+    Assert.areEqual("null|false", `${closure.windowKey}|${closure.isForgotten}`);
+  }
+
+  @TestMethod
+  public keepsTheWindowsKeyAndWhetherTheAppForgotIt(): void {
+    const closure = new ClientClosure(3, 7, "window-5d1f0c2e", true);
+
+    Assert.areEqual("window-5d1f0c2e|true", `${closure.windowKey}|${closure.isForgotten}`);
   }
 }

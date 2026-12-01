@@ -107,6 +107,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
   public readonly productName: string;
+  public readonly windowKey: string;
 
   public constructor(source: WindowPartSource, host: IWindowPartHost) {
     this.moduleId = source.moduleId;
@@ -118,6 +119,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
     this.productName = ProductName.current;
+    this.windowKey = host.windowKey;
   }
 
   public get views(): readonly ViewContribution[] {
