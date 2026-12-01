@@ -144,13 +144,13 @@ export class HeldTerminals {
 
   private async forgetAsync(name: HeldTerminalName): Promise<null> {
     const terminal = this.find(name);
+    terminal.kill(null);
     const module = this.terminals.get(name.moduleId);
     module?.delete(name.key);
     if (module?.size === 0)
       this.terminals.delete(name.moduleId);
     this.ending.add(terminal);
     try {
-      terminal.kill(null);
       if (Object.isUndefined(await ProcessSignals.waitForAsync(terminal.exited.then(() => true), this.endGraceMilliseconds)))
         terminal.kill(this.platform === Resources.windowsPlatform ? null : Resources.killSignal);
       await terminal.exited;

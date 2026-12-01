@@ -122,8 +122,8 @@ export class LastingTerminalsStopTests {
       first.connection[Symbol.dispose]();
       await first.connection.waitForCloseAsync();
       const { connection: reopened } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      await LastingTerminalsStopTests.askAsync(reopened, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle).toJson());
       cli[Symbol.dispose]();
-      await LastingTerminalsStopTests.askAsync(reopened, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true).toJson());
       await host.waitForStopAsync();
       const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
       terminals.requestStop();
