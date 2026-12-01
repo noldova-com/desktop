@@ -1042,6 +1042,7 @@ export class Resources {
   public static readonly foregroundGroupStatusPattern: RegExp = /^([A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}) +(-?\d+)$/;
   public static readonly foregroundProgramArguments: readonly string[] = ["-o", "pid=,comm=", "-p"];
   public static readonly foregroundCommandLineArguments: readonly string[] = ["-o", "pid=,args=", "-p"];
+  public static readonly processStateArguments: readonly string[] = ["-o", "stat=", "-p"];
   public static readonly foregroundRowPattern: RegExp = /^ *(\d+) (.*)$/u;
   public static readonly secondMilliseconds: number = 1_000;
   public static readonly processReadBatch: number = 64;
@@ -1049,6 +1050,7 @@ export class Resources {
   public static readonly processRowLength: number = 6;
   public static readonly processZombieState: string = "Z";
   public static readonly processDeadState: string = "X";
+  public static readonly endedProcessStates: readonly string[] = [Resources.processZombieState, Resources.processDeadState];
   public static readonly processEndingGroupId: number = -1;
   public static readonly windowsQueryAccess: number = 0x1000;
   public static readonly windowsEndAccess: number = 0x1000 | 0x0001 | 0x100000;

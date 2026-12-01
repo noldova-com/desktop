@@ -223,8 +223,11 @@ export class PosixProcessEnder implements IProcessEnder {
     const failures = PosixProcessEnder.signal(targets.filter(t => t.forced.length > 0).map(t => [t.record, Resources.killSignal] as const), ungrouped);
     const killed = targets.filter(t => t.forced.length > 0 && !failures.some(u => u.record === t.record));
     await ProcessSignals.waitAsync(() => killed.every(t => PosixProcessEnder.isEnded(t.record, ungrouped)), this.settings.endMilliseconds);
+    const answering = targets.flatMap(t => t.forced).filter(t => ProcessSignals.isRunning(t));
+    const [after] = answering.length === 0 ? [table] : await this.tryReadAsync();
+    const isLive = (processId: number): boolean => answering.includes(processId) && after.find(processId)?.isZombie !== true;
     return [
-      ...targets.filter(t => !failures.some(u => u.record === t.record)).map(t => new ProcessEnding(t.record, t.forced, t.forced.filter(u => ProcessSignals.isRunning(u)))),
+      ...targets.filter(t => !failures.some(u => u.record === t.record)).map(t => new ProcessEnding(t.record, t.forced, t.forced.filter(isLive))),
       ...failures
     ];
   }
