@@ -76,8 +76,12 @@ describe("AccentEdgeService", () => {
   });
 
   it("ends the ask when the tab moves to another group, and shows nothing when it comes back", () => {
+    layout.openView(secondTerminal);
+    layout.activate(terminal);
+    TestBed.tick();
     accents.show(terminal, [AccentEdgeSide.Start]);
     const before = layout.layout().groupOf(terminal)?.id;
+    expect(layout.layout().groupOf(secondTerminal)?.id).toBe(before);
 
     layout.place(terminal, new SideDropTarget(DockSide.Right, null));
     TestBed.tick();
@@ -86,6 +90,16 @@ describe("AccentEdgeService", () => {
     layout.place(terminal, new SideDropTarget(DockSide.Bottom, null));
     TestBed.tick();
     expect(sidesAt(terminal)).toEqual([]);
+  });
+
+  it("keeps the ask when the tab's group moves whole to another side, since the tab stays in its group", () => {
+    accents.show(terminal, [AccentEdgeSide.Start]);
+    const before = layout.layout().groupOf(terminal)?.id;
+
+    layout.place(terminal, new SideDropTarget(DockSide.Right, null));
+    TestBed.tick();
+    expect(layout.layout().groupOf(terminal)?.id).toBe(before);
+    expect(sidesAt(terminal)).toEqual([AccentEdgeSide.Start]);
   });
 
   it("ends the ask when the tab closes, so the tab opened again shows nothing", () => {
