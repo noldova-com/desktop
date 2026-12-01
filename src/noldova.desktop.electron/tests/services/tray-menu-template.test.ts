@@ -183,6 +183,20 @@ export class TrayMenuTemplateTests {
     Assert.areEqual(JSON.stringify(["Stop agents|Mute", "Go on|Turn off Do not disturb"]), JSON.stringify(labels));
   }
 
+  @TestMethod
+  public async opensAnotherWindowFromItsNewWindowItemNamedByTheAppOrByDefault(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync(undefined, TrayMenuTemplateTests.items([{ item: "newWindow" }, { item: "newWindow", text: "Another notebook" }]), true);
+
+    fixture.click("New window");
+    await Condition.waitAsync(() => fixture.electron.windows.length === 2);
+    fixture.click("Another notebook");
+    await Condition.waitAsync(() => fixture.electron.windows.length === 3);
+
+    Assert.areEqual(JSON.stringify(["New window", "Another notebook"]), JSON.stringify(fixture.rows));
+    Assert.areEqual(3, fixture.electron.windows.length);
+  }
+
   private static items(entries: readonly object[]): readonly ProductTrayItem[] {
     return entries.map(t => ProductTrayItem.fromJson(t));
   }

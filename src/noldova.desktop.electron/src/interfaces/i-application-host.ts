@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Task } from "electron";
+
 import type { JsonObject } from "@noldova/context.json";
 
 import type { ICommandLineHost } from "./i-command-line-host.js";
@@ -21,6 +23,7 @@ export interface IApplicationHost {
   setName(name: string): void;
   setAppUserModelId(id: string): void;
   setDesktopName(name: string): void;
+  setUserTasks(tasks: Task[]): boolean;
   setPath(name: "userData", path: string): void;
   getPath(name: "downloads"): string;
   requestSingleInstanceLock(additionalData?: JsonObject): boolean;

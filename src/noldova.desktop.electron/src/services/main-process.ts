@@ -67,6 +67,7 @@ import { DeviceState } from "./device-state.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { LaunchPath } from "./launch-path.js";
+import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
@@ -179,6 +180,7 @@ export class MainProcess {
       device: this.device,
       notifier: this.notifier,
       open: () => this.reopen(),
+      openNewWindow: () => this.openPath(null),
       openNotification: t => this.openNotification(t),
       stopAgents: () => void this.agents.runCommandAsync(ShellCommands.stopAgentControl),
       resumeAgents: () => void this.agents.runCommandAsync(ShellCommands.resumeAgentControl),
@@ -435,6 +437,7 @@ export class MainProcess {
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);
     electron.app.dock?.setIcon(this.options.icons.dock);
+    LauncherEntries.install(electron.app, electron.menu, this.options.settings.platform, this.options.settings.isManyWindows, this.options.taskbar, () => this.openPath(null));
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);

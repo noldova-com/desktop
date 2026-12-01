@@ -232,14 +232,16 @@ export class PackageConfiguration {
             : { pkg: { installLocation: Resources.formatMacInstallLocation(product.installFolder), isRelocatable: false, overwriteAction: Resources.macInstallerOverwriteAction,
               allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true, scripts: new PackageLayout(this.root).macInstallerScripts } }
         };
-      default:
+      default: {
+        const debian = {
+          maintainer: product.publisher,
+          ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
+        };
+        const entry = { Name: product.name, StartupWMClass: product.applicationId };
         return {
           toolsets: { appimage: Resources.appImageToolset },
           extraMetadata: { homepage: product.about.website ?? Resources.formatRepositoryPage(product.releaseRepository) },
-          deb: {
-            maintainer: product.publisher,
-            ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
-          },
+          deb: product.isManyWindows ? { ...debian, desktop: PackageConfiguration.newWindowDesktop(entry, Resources.formatDebianProgram(product.name, product.slug)) } : debian,
           linux: {
             target,
             icon: path.join(icons, Resources.linuxIconFile),
@@ -249,10 +251,19 @@ export class PackageConfiguration {
             syncDesktopName: true,
             category: product.linuxCategory,
             artifactName,
-            desktop: { entry: { Name: product.name, StartupWMClass: product.applicationId } }
-          }
+            ...product.isManyWindows ? {} : { desktop: { entry } }
+          },
+          ...product.isManyWindows ? { appImage: { desktop: PackageConfiguration.newWindowDesktop(entry, Resources.appImageProgram) } } : {}
         };
+      }
     }
+  }
+
+  private static newWindowDesktop(entry: Readonly<Record<string, string>>, program: string): Record<string, unknown> {
+    return {
+      entry: { ...entry, Actions: Resources.formatLinuxActions(Resources.linuxNewWindowAction) },
+      desktopActions: { [Resources.linuxNewWindowAction]: { Name: Resources.linuxNewWindowName, Exec: Resources.formatDesktopExec(program, Resources.linuxNewWindowSwitch) } }
+    };
   }
 
   private describeWindowsCommand(): string {
