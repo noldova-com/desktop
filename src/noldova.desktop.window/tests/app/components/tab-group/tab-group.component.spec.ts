@@ -17,6 +17,7 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
 import { DockSide } from "../../../../src/app/enums/dock-side";
+import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
 import { DocumentTone } from "../../../../src/app/enums/document-tone";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { DocumentLook } from "../../../../src/app/models/document-look";
@@ -859,6 +860,27 @@ describe("TabGroupComponent", () => {
     update();
     const afterRefused = layout.layout().documents.tabs;
     tab(0, 0).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
+
+    expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);
+  });
+
+  it("asks a document's close check before the close button that takes a close-place marker's place closes it", async () => {
+    await renderAsync();
+    const asked: string[] = [];
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+    const unsaved = DocumentLook.none.updated({ marker: { glyph: null, label: "Unsaved changes", placement: DocumentMarkerPlacement.Close } });
+    TestBed.inject(TabLabelService).setLook(LayoutFixture.todo, unsaved);
+    TestBed.inject(TabLabelService).setLook(LayoutFixture.plan, unsaved);
+    update();
+
+    await userEvent.hover(tab(0, 1));
+    find(tab(0, 1), ".nol-tab-close").click();
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    update();
+    const afterRefused = layout.layout().documents.tabs;
+    await userEvent.hover(tab(0, 0));
+    find(tab(0, 0), ".nol-tab-close").click();
     await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
 
     expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);

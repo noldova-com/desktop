@@ -471,6 +471,49 @@ export interface IDocumentOptions {
 }
 
 /**
+ * The tone of a document's marker, which colours its glyph or dot with the
+ * kit's colour tokens.
+ */
+export declare enum DocumentMarkerTone {
+  /**
+   * The accent colour, as a marker has by default.
+   */
+  Accent = "Accent",
+
+  /**
+   * The colour of the tab's icons.
+   */
+  Neutral = "Neutral",
+
+  /**
+   * The status colour of a warning.
+   */
+  Warning = "Warning",
+
+  /**
+   * The status colour of an error.
+   */
+  Danger = "Danger"
+}
+
+/**
+ * Where a document's marker sits on its tab.
+ */
+export declare enum DocumentMarkerPlacement {
+  /**
+   * Before the title, as a marker sits by default.
+   */
+  Start = "Start",
+
+  /**
+   * In the close button's place, which the close button takes back while the
+   * pointer is over the tab or the tab has the keyboard focus; closing it
+   * runs the document's close checks as the close button always does.
+   */
+  Close = "Close"
+}
+
+/**
  * The tone of a document's status glyph, which colours it.
  */
 export declare enum DocumentTone {
@@ -514,14 +557,24 @@ export interface IDocumentStatus {
 }
 
 /**
- * A marker a document's tab shows first, in the accent colour.
+ * A marker a document's tab shows, first in the accent colour unless its
+ * tone and placement say otherwise.
+ *
+ * @example
+ * An editor marks unsaved changes with an accent dot in the close button's
+ * place:
+ * ```ts
+ * context.updateDocument("notes.note", id, {
+ *   marker: { glyph: null, label: "Unsaved changes", placement: DocumentMarkerPlacement.Close }
+ * });
+ * ```
  */
 export interface IDocumentMarker {
   /**
-   * The marker's glyph, such as `subdirectory_arrow_right`. It must not be
-   * blank.
+   * The marker's glyph, such as `subdirectory_arrow_right`, or `null` for a
+   * filled dot. A glyph must not be blank.
    */
-  readonly glyph: string;
+  readonly glyph: string | null;
 
   /**
    * The marker's tooltip, such as "Opened from Plans and pricing", which
@@ -529,6 +582,18 @@ export interface IDocumentMarker {
    * not be blank.
    */
   readonly label: string;
+
+  /**
+   * The marker's tone, {@link DocumentMarkerTone.Accent} when left out;
+   * under forced colours the glyph or dot takes the tab's text colour.
+   */
+  readonly tone?: DocumentMarkerTone;
+
+  /**
+   * Where the marker sits, {@link DocumentMarkerPlacement.Start} when left
+   * out.
+   */
+  readonly placement?: DocumentMarkerPlacement;
 }
 
 /**
