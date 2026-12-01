@@ -9828,7 +9828,7 @@ export interface IFeedWebRequest {
   /**
    * Tells when the first byte of a request's response arrives.
    *
-   * @param listener Gets the request's identifier.
+   * @param listener Gets the request's identifier, its response's HTTP status and its URL, a redirect's target for a redirected request.
    * @example
    * ```ts
    * import type { IFeedWebRequest } from "@noldova/desktop.electron";
@@ -9838,7 +9838,7 @@ export interface IFeedWebRequest {
    * }
    * ```
    */
-  onResponseStarted(listener: (details: { readonly id: number }) => void): void;
+  onResponseStarted(listener: (details: { readonly id: number; readonly statusCode: number; readonly url: string }) => void): void;
 
   /**
    * Tells when a request fails before or while its response arrives.
@@ -10051,6 +10051,22 @@ export declare class FeedRequestGuard {
    * ```
    */
   public install(webRequest: IFeedWebRequest): void;
+
+  /**
+   * Gives, once, a refused response for the last response the guard saw with an HTTP status outside 200 to 599, which Electron's
+   * fetch rejects without its status; the guard logs that status and the response's host when it sees it.
+   *
+   * @returns The refused response, with that status and the response's URL, or `undefined` when there was none since the last call.
+   * @example
+   * ```ts
+   * import type { FeedRequestGuard, IFeedResponse } from "@noldova/desktop.electron";
+   *
+   * export function refusedOf(guard: FeedRequestGuard): IFeedResponse | undefined {
+   *   return guard.takeRefused();
+   * }
+   * ```
+   */
+  public takeRefused(): IFeedResponse | undefined;
 }
 
 /**
@@ -10079,7 +10095,8 @@ export declare class FeedSession {
    *
    * @param url The URL.
    * @param signal Aborts the request.
-   * @returns A promise of the response.
+   * @returns A promise of the response; when the fetch fails because a response had an HTTP status outside 200 to 599, a
+   * response that is not ok, with that status.
    * @example
    * ```ts
    * import type { FeedSession, IFeedResponse } from "@noldova/desktop.electron";

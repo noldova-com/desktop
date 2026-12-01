@@ -9,9 +9,12 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DailyCheckMark, FeedRequestGuard, FeedSession, type IFeedNetSession } from "@noldova/desktop.electron";
+import { DailyCheckMark, FeedRequestGuard, FeedSession, type IFeedNetSession, type IFeedResponse, type IFeedWebRequest } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
+
+import { ElectronMainFixture } from "../fixtures/electron-main.fixture.js";
 
 @TestClass
 export class FeedSessionTests {
@@ -42,6 +45,61 @@ export class FeedSessionTests {
       Assert.areEqual("https://updates.example.test/latest-linux-x64.yml https://updates.example.test/sample-app.AppImage",
         [await first.text(), await second.text()].join(" "));
     });
+  }
+
+  @TestMethod
+  public answersARefusedResponseWhenAStatusOutOfRangeFailsTheFetchAndFetchesAfreshOnTheNextCall(): Promise<void> {
+    return FeedSessionTests.withGuardAsync(async guard => {
+      const asset = "https://release-assets.githubusercontent.com/github-production-release-asset/1/2";
+      let started: Parameters<IFeedWebRequest["onResponseStarted"]>[0] = () => undefined;
+      const answers: (() => Promise<IFeedResponse>)[] = [
+        () => {
+          started({ id: 1, statusCode: 999, url: asset });
+          return Promise.reject(new RangeError("init[\"status\"] must be in the range of 200 to 599, inclusive."));
+        },
+        () => Promise.resolve(new Response("version: 1.2.4")),
+        () => Promise.reject(new TypeError("fetch failed"))
+      ];
+      const session = new FeedSession(() => ({
+        webRequest: {
+          onBeforeRequest: () => undefined,
+          onBeforeSendHeaders: () => undefined,
+          onResponseStarted: t => {
+            started = t;
+          },
+          onErrorOccurred: () => undefined
+        },
+        fetch: () => answers.shift()?.() ?? Promise.reject(new Error("No answer is left."))
+      }), guard);
+      const signal = new AbortController().signal;
+
+      const refused = await session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", signal);
+      const next = await session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", signal);
+      started({ id: 2, statusCode: 103, url: asset });
+      const failure = await Assert.throwsAsync(() => session.fetchAsync("https://updates.example.test/latest-linux-x64.yml", signal), TypeError);
+
+      Assert.areEqual(["false", "999", asset, String.empty, "true", "version: 1.2.4", "fetch failed"].join("\n"),
+        [String(refused.ok), String(refused.status), refused.url, await refused.text(), String(next.ok), await next.text(), failure.message].join("\n"));
+    });
+  }
+
+  @TestMethod
+  public async answersARefusedResponseForEachOutOfRangeStatusARealSessionFetchesAfterARedirectAsync(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
+    const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", folder]);
+    try {
+      await started.ended;
+      Assert.areEqual(0, await started.exited, started.text.errors);
+
+      Assert.areEqual(JSON.stringify({
+        answers: Array.from({ length: 20 }, () => "false 600 /answer"),
+        lines: Array.from({ length: 20 }, () => "An update response from <host> had HTTP status 600, outside 200 to 599.")
+      }), started.text.output.trim(), started.text.errors);
+    }
+    finally {
+      started.process.kill("SIGKILL");
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 
   private static createFake(events: string[], signal: AbortSignal): IFeedNetSession {

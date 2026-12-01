@@ -10,6 +10,6 @@ export interface IFeedWebRequest {
   onBeforeRequest(listener: (details: { readonly url: string }, callback: (response: { readonly cancel: boolean }) => void) => void): void;
   onBeforeSendHeaders(listener: (details: { readonly id: number; readonly requestHeaders: Readonly<Record<string, string>> },
     callback: (response: { readonly requestHeaders: Record<string, string> }) => void) => void): void;
-  onResponseStarted(listener: (details: { readonly id: number }) => void): void;
+  onResponseStarted(listener: (details: { readonly id: number; readonly statusCode: number; readonly url: string }) => void): void;
   onErrorOccurred(listener: (details: { readonly id: number }) => void): void;
 }

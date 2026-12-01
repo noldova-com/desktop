@@ -9,6 +9,7 @@
 import { access, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DailyCheckMark, FeedRequestGuard, type IFeedWebRequest } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
@@ -18,6 +19,8 @@ export class FeedRequestGuardTests {
   private static readonly PRODUCT: readonly [string, string, string, string] = ["sample-app", "1.2.3", "linux", "x64"];
   private static readonly USER_AGENT: string = "sample-app/1.2.3 (linux; x64)";
   private static readonly DAILY_USER_AGENT: string = "sample-app/1.2.3 (linux; x64; daily)";
+  private static readonly FILE: string = "https://updates.example.test/latest-linux-x64.yml";
+  private static readonly ASSET: string = "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sp=r";
 
   @TestMethod
   public namesTheAppItsVersionPlatformAndArchitectureAndTheDaysFirstCheckInTheUserAgent(): void {
@@ -156,10 +159,10 @@ export class FeedRequestGuardTests {
       failed({ id: 1 });
       const afterFailure = await isWritten();
       const retried = await userAgentOf(3);
-      started({ id: 4 });
+      started({ id: 4, statusCode: 200, url: FeedRequestGuardTests.FILE });
       const beforeAnswer = await userAgentOf(5);
       const unanswered = await isWritten();
-      started({ id: 3 });
+      started({ id: 3, statusCode: 206, url: FeedRequestGuardTests.FILE });
       failed({ id: 3 });
       const later = await userAgentOf(6);
 
@@ -167,6 +170,46 @@ export class FeedRequestGuardTests {
         FeedRequestGuardTests.USER_AGENT].join("\n"), [offline, afterFailure, retried, beforeAnswer, unanswered, later].join("\n"));
       Assert.areEqual("2026-11-08", await readFile(file, "utf8"));
     });
+  }
+
+  @TestMethod
+  public takesAResponseWhoseStatusAFetchRejectsAsRefusedOnceAndLogsItsStatusAndHost(): Promise<void> {
+    const lines: string[] = [];
+    return FeedRequestGuardTests.withGuardAsync("https://updates.example.test/", async guard => {
+      let started: Parameters<IFeedWebRequest["onResponseStarted"]>[0] = () => undefined;
+      guard.install({
+        onBeforeRequest: () => undefined,
+        onBeforeSendHeaders: () => undefined,
+        onResponseStarted: t => {
+          started = t;
+        },
+        onErrorOccurred: () => undefined
+      });
+      const take = (): string => {
+        const refused = guard.takeRefused();
+        return Object.isUndefined(refused) ? "none" : `${String(refused.ok)} ${String(refused.status)} ${refused.url}`;
+      };
+
+      const before = take();
+      const statuses = [200, 302, 599].map(statusCode => {
+        started({ id: statusCode, statusCode, url: FeedRequestGuardTests.FILE });
+        return take();
+      });
+      started({ id: 1, statusCode: 199, url: FeedRequestGuardTests.FILE });
+      started({ id: 2, statusCode: 600, url: FeedRequestGuardTests.ASSET });
+      const last = take();
+      const again = take();
+      started({ id: 3, statusCode: 0, url: "not a url" });
+      const invalid = await guard.takeRefused()?.text();
+
+      Assert.areEqual(["none", "none", "none", "none", `false 600 ${FeedRequestGuardTests.ASSET}`, "none", String.empty].join("\n"),
+        [before, ...statuses, last, again, invalid].join("\n"));
+      Assert.areEqual([
+        "An update response from updates.example.test had HTTP status 199, outside 200 to 599.",
+        "An update response from release-assets.githubusercontent.com had HTTP status 600, outside 200 to 599.",
+        "An update response from an invalid address had HTTP status 0, outside 200 to 599."
+      ].join("\n"), lines.join("\n"));
+    }, t => lines.push(t));
   }
 
   private static async withGuardAsync(feed: string, test: (guard: FeedRequestGuard, file: string) => Promise<void>, log: (text: string) => void = () => undefined): Promise<void> {

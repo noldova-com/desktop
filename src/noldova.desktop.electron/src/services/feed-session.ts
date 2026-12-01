@@ -23,8 +23,18 @@ export class FeedSession {
     this.session = undefined;
   }
 
-  public fetchAsync(url: string, signal: AbortSignal): Promise<IFeedResponse> {
-    return this.open().fetch(url, { signal });
+  public async fetchAsync(url: string, signal: AbortSignal): Promise<IFeedResponse> {
+    const session = this.open();
+    this.guard.takeRefused();
+    try {
+      return await session.fetch(url, { signal });
+    }
+    catch (error) {
+      const refused = this.guard.takeRefused();
+      if (Object.isUndefined(refused))
+        throw error;
+      return refused;
+    }
   }
 
   private open(): IFeedNetSession {

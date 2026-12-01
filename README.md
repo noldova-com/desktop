@@ -379,6 +379,12 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/models/runtime-build.test.ts` | 1.1 s | Copies the runtime package and imports it in a new Node process. |
 | `tests/services/client/app-image-copy-launch.test.ts` | 1.1 s | Real programs stand in for the mounter and the runtime, started and ended. |
 
+This Electron test file, under `src/noldova.desktop.electron`, takes over a second on Linux for the reason given, and the maintainers accept it; its time is the latest Linux x64 CI run's.
+
+| File | Time | Why |
+|---|---|---|
+| `tests/services/feed-session.test.ts` | 4.6 s | One test starts a real Electron main process, which fetches a local feed 20 times through a real session, so it shows the guard sees each response's status before Electron's fetch rejects it. |
+
 ### Fixed pauses
 
 Package tests and the window's end-to-end tests poll through a `WaitFixture` in their own `fixtures` folder, which checks a condition every 25 ms, or at the interval a test gives, until the test's limit; context's testing package has no wait of its own.
