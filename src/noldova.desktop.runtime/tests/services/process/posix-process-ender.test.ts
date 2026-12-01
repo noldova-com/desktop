@@ -631,6 +631,34 @@ export class PosixProcessEnderTests {
   }
 
   @TestMethod
+  public async countsAZombieReapedBeforeTheCheckAfterTheKillAsEndedOnPosix(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    simulated.add(900_631, 900_631, true);
+    let afterKill = 0;
+    const rows = (): Promise<string> => {
+      afterKill += simulated.signals.some(t => t.endsWith("SIGKILL")) ? 1 : 0;
+      if (afterKill > 1)
+        simulated.remove(900_631);
+      return Promise.resolve(afterKill === 0 ? "900631 1 900631 00:00" : afterKill === 1 ? "900631 1 900631 00:00 0 Z" : String.empty);
+    };
+    const table = new ProcessTableFixture(Array.from({ length: 20 }, () => rows));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table);
+    const shell = new PseudoTerminalHandleFixture(900_631);
+    const terminal = await PosixProcessEnderTests.startShellAsync(processes, shell, folder.path);
+
+    const stopping = terminal.stopAsync();
+    await ProcessSupervisorFixture.waitForAsync(() => simulated.signals.includes("-900631 SIGKILL"), () => simulated.signals.join(","), 10_000);
+    shell.exit({ exitCode: undefined, signal: 9 });
+    await stopping;
+    await terminal.exited;
+
+    Assert.isTrue(settings.diagnostics.text.includes("processes 900631 were ended forcefully"), settings.diagnostics.text);
+    Assert.isFalse(settings.diagnostics.text.includes("still running"), settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async killsALeftoverWhoseProgramStillRunsOutsideAGroupOfItsOwnOnPosix(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
