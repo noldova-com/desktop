@@ -14,6 +14,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { AppearanceService, DefaultTheme, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
 import { WorkspaceComponent } from "../../../../src/app/components/workspace/workspace.component";
+import { AccentEdgeReach } from "../../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
@@ -25,6 +27,7 @@ import type { Tab } from "../../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
+import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ShellCommandsService } from "../../../../src/app/services/shell-commands.service";
@@ -1052,4 +1055,35 @@ describe("WorkspaceComponent", () => {
       raised.remove();
     }
   });
+
+  for (const reach of [AccentEdgeReach.Card, AccentEdgeReach.Content])
+    it(`keeps every drop guide on top of a group's accent edge drawn around its ${reach === AccentEdgeReach.Card ? "card" : "content"}`, async () => {
+      const registry = LayoutFixture.createRegistry();
+      const fixture = await renderAsync(registry, Layout.createDefault(registry).openView(LayoutFixture.search, registry).openDocument(LayoutFixture.plan));
+      const host = DomFixture.host(fixture);
+      const group = DomFixture.closest(DomFixture.one(host, `[data-tab-key="${LayoutFixture.plan.key}"]`), "nol-tab-group");
+      const release = TestBed.inject(AccentEdgeService).show(LayoutFixture.plan, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], reach);
+      await settleAsync(fixture);
+      const accent = DomFixture.one(group, ":scope > .nol-tab-group-accent");
+      const edge = accent.getBoundingClientRect();
+      const box = group.getBoundingClientRect();
+      try {
+        TestBed.inject(TabDragService).begin(LayoutFixture.files, new PointerEvent("pointerdown", { pointerId: 1, button: 0, clientX: 0, clientY: 0 }));
+        document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
+        await settleAsync(fixture);
+        const guides = [...host.querySelectorAll<HTMLElement>("nol-docking-guide")];
+        accent.style.pointerEvents = "auto";
+        const centres = guides.map(t => t.getBoundingClientRect()).map(t => new DOMPoint(t.x + t.width / 2, t.y + t.height / 2));
+        const hits = centres.map((t, i) => document.elementFromPoint(t.x, t.y)?.closest("nol-docking-guide") === guides[i]);
+        const covered = centres.filter(t => t.x > edge.left && t.x < edge.right && t.y > edge.top && t.y < edge.bottom);
+
+        expect(covered.length).toBeGreaterThan(0);
+        expect(guides.length).toBeGreaterThan(4);
+        expect(hits).toEqual(guides.map(() => true));
+      }
+      finally {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        release();
+      }
+    });
 });

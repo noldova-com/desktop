@@ -13,6 +13,8 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
+import type { AccentEdgeSide } from "../../src/app/enums/accent-edge-side";
 import type { DockSide } from "../../src/app/enums/dock-side";
 import { FileSaveOutcome } from "../../src/app/enums/file-save-outcome";
 import type { ISelectionSource } from "../../src/app/interfaces/i-selection-source";
@@ -167,6 +169,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public growViewDock(name: string, instance: string | null, minimum: number): () => void {
     this.calls.push(`growViewDock ${name} ${instance ?? "-"} ${minimum}`);
     return () => this.calls.push(`releaseViewDock ${name} ${instance ?? "-"}`);
+  }
+
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showViewAccentEdge ${name} ${instance ?? "-"} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseViewAccentEdge ${name} ${instance ?? "-"}`);
   }
 
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {

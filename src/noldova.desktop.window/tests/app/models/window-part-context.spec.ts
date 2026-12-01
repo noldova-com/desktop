@@ -14,6 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
@@ -626,6 +628,54 @@ describe("WindowPartContext", () => {
     expect(() => context.growViewDock("notes.list", 20)).toThrowError("The module notes does not declare the view without instances notes.list.");
     expect(() => context.growViewDock("notes.list", 20, " ")).toThrowError("An instance is a string that is not blank.");
     expect(host.calls).toEqual(["refresh", "growViewDock notes.list 1 20", "releaseViewDock notes.list 1"]);
+  });
+
+  it("shows an accent edge on its own view's tab without instances through the host until it ends it, refusing an instance for it", () => {
+    context.registerView(view("notes.list"));
+
+    const release = context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top, AccentEdgeSide.Start]);
+    release();
+
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")).toThrowError("The module notes does not declare the view with instances notes.list.");
+    expect(host.calls).toEqual(["refresh", "showViewAccentEdge notes.list - Top,Start Card", "releaseViewAccentEdge notes.list -"]);
+  });
+
+  it("shows an accent edge on its own view's instance through the host until it ends it, refusing no instance or a blank one for it", () => {
+    context.registerView(instanceView());
+
+    const release = context.showViewAccentEdge("notes.list", [AccentEdgeSide.End, AccentEdgeSide.Bottom], "1");
+    release();
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1", AccentEdgeReach.Content);
+
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])).toThrowError("The module notes does not declare the view without instances notes.list.");
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], " ")).toThrowError("An instance is a string that is not blank.");
+    expect(host.calls).toEqual(["refresh", "showViewAccentEdge notes.list 1 End,Bottom Card", "releaseViewAccentEdge notes.list 1",
+      "showViewAccentEdge notes.list 1 Top Content"]);
+  });
+
+  it("ends the accent edges it still shows when withdrawn, and shows none once withdrawn", () => {
+    context.registerView(instanceView());
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1");
+
+    context.withdraw();
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "2")();
+
+    expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showViewAccentEdge notes.list 1 Top Card", "releaseViewAccentEdge notes.list 1"]);
+  });
+
+  it.each<[string, (context: WindowPartContext) => unknown, string]>([
+    ["another module's view", t => t.showViewAccentEdge("clock.face", [AccentEdgeSide.Top]), "The module notes may contribute only names of its own, not clock.face."],
+    ["no sides", t => t.showViewAccentEdge("notes.list", [], "1"), "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a side named twice", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top, AccentEdgeSide.Top], "1"),
+      "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a side that isn't one", t => Reflect.apply(t.showViewAccentEdge, t, ["notes.list", ["Left"], "1"]),
+      "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a reach that isn't one", t => Reflect.apply(t.showViewAccentEdge, t, ["notes.list", [AccentEdgeSide.Top], "1", "Tabs"]), "An accent edge reaches the Card or the Content."]
+  ])("shows no accent edge for %s", (_, call, message) => {
+    context.registerView(instanceView());
+
+    expect(() => call(context)).toThrowError(message);
+    expect(host.calls).toEqual(["refresh"]);
   });
 
   it("reads the dock of its own view's tab without instances through the host, refusing an instance for it", () => {
@@ -1403,6 +1453,7 @@ describe("WindowPartContext", () => {
       ["hideViewDock", t => t.hideViewDock("notes.panel")],
       ["hideViewDock with an instance", t => t.hideViewDock("notes.list", "1")],
       ["growViewDock and its release", t => t.growViewDock("notes.list", 20, "1")()],
+      ["showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")()],
       ["showInDialogAsync", t => t.showInDialogAsync("tasks.board", { title: "Board" })],
       ["openLinkAsync", t => t.openLinkAsync("https://example.com/help")],
       ["showLinkMenu", t => t.showLinkMenu("https://example.com/help", new MouseEvent("contextmenu"))],
