@@ -25,13 +25,41 @@ export class StartedMainProcess {
   public readonly process: ChildProcess;
   public readonly text: MainProcessText;
   public readonly ended: Promise<unknown>;
+  public readonly errorsEnded: Promise<unknown>;
   public readonly exited: Promise<unknown>;
 
-  public constructor(child: ChildProcess, text: MainProcessText, ended: Promise<unknown>, exited: Promise<unknown>) {
+  public constructor(child: ChildProcess, text: MainProcessText, ended: Promise<unknown>, errorsEnded: Promise<unknown>, exited: Promise<unknown>) {
     this.process = child;
     this.text = text;
     this.ended = ended;
+    this.errorsEnded = errorsEnded;
     this.exited = exited;
+  }
+
+  public async endAsync(limit: number, name: string): Promise<unknown> {
+    let isExited = false;
+    let isEnded = false;
+    let isErrorsEnded = false;
+    const deadline = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => deadline.resolve(false), limit);
+    try {
+      const exited = this.exited.then(t => {
+        isExited = true;
+        return t;
+      });
+      const ended = this.ended.then(() => {
+        isEnded = true;
+      });
+      void this.errorsEnded.then(() => {
+        isErrorsEnded = true;
+      });
+      if (!await Promise.race([Promise.all([exited, ended]).then(() => true), deadline.promise]))
+        Assert.fail(`${name} did not end within ${String(limit / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}, its output pipe was ${isEnded ? "closed" : "still open"}, and its error pipe was ${isErrorsEnded ? "closed" : "still open"}. ${this.text.errors}`);
+      return await exited;
+    }
+    finally {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -50,7 +78,7 @@ export class ElectronMainFixture {
     const text = new MainProcessText();
     mainProcess.stdout.setEncoding("utf8").on("data", (chunk: string) => text.output += chunk);
     mainProcess.stderr.setEncoding("utf8").on("data", (chunk: string) => text.errors += chunk);
-    return new StartedMainProcess(mainProcess, text, once(mainProcess.stdout, "end"), once(mainProcess, "exit").then(([code]: unknown[]) => code));
+    return new StartedMainProcess(mainProcess, text, once(mainProcess.stdout, "end"), once(mainProcess.stderr, "end"), once(mainProcess, "exit").then(([code]: unknown[]) => code));
   }
 
   private static findElectron(): string {

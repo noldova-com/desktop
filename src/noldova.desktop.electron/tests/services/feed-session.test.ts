@@ -127,22 +127,8 @@ export class FeedSessionTests {
   public async answersARefusedResponseForEachOutOfRangeStatusARealSessionFetchesAfterARedirectAsync(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
     const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", "--enable-logging=stderr", folder]);
-    const limit = 35_000;
-    let isExited = false;
-    let isEnded = false;
-    const deadline = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => deadline.resolve(false), limit);
     try {
-      const exited = started.exited.then(t => {
-        isExited = true;
-        return t;
-      });
-      const ended = started.ended.then(() => {
-        isEnded = true;
-      });
-      if (!await Promise.race([Promise.all([exited, ended]).then(() => true), deadline.promise]))
-        Assert.fail(`The fetches did not end within ${String(limit / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}, and its output pipe was ${isEnded ? "closed" : "still open"}. ${started.text.errors}`);
-      Assert.areEqual(0, await exited, started.text.errors);
+      Assert.areEqual(0, await started.endAsync(35_000, "The fetches"), started.text.errors);
 
       Assert.areEqual(JSON.stringify({
         answers: Array.from({ length: 20 }, () => "false 600 /answer"),
@@ -150,7 +136,6 @@ export class FeedSessionTests {
       }), started.text.output.trim(), started.text.errors);
     }
     finally {
-      clearTimeout(timer);
       started.process.kill("SIGKILL");
       await rm(folder, { recursive: true, force: true });
     }
