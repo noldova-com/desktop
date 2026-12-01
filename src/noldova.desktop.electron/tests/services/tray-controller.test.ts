@@ -489,7 +489,7 @@ export class TrayControllerTests {
 
   private static async createAsync(electron: FakeElectron, icons: string, platform: string, restart: () => void): Promise<TrayController> {
     const tray = new TrayController(electron.tray, electron.menu, await AppIcons.locateAsync(icons, platform, electron.theme), platform,
-      { open: () => undefined, openNotification: () => undefined, setDoNotDisturb: () => undefined, stopAgents: () => undefined, resumeAgents: () => undefined, restartToUpdate: restart,
+      { open: () => undefined, openNewWindow: () => undefined, openNotification: () => undefined, setDoNotDisturb: () => undefined, stopAgents: () => undefined, resumeAgents: () => undefined, restartToUpdate: restart,
         quit: () => undefined, runCommand: () => undefined }, Resources.defaultTrayItems, () => undefined, () => undefined);
     tray.setEnabled(true);
     tray.setHostAvailable(true);

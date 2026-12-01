@@ -14,7 +14,7 @@ import type { Writable } from "node:stream";
 
 import type {
   AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, MouseInputEvent, NativeImage, NavigationEntry, NotificationConstructorOptions,
-  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, TitleBarOverlayOptions, WindowOpenHandlerResponse
+  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, Task, TitleBarOverlayOptions, WindowOpenHandlerResponse
 } from "electron";
 import { type CancellationToken, type Logger, type ProgressInfo, Provider, type ResolvedUpdateFileInfo, type UpdateInfo } from "electron-updater";
 
@@ -2583,6 +2583,22 @@ export interface IApplicationHost {
   setDesktopName(name: string): void;
 
   /**
+   * Sets the tasks of the application's jump list on Windows, replacing any it had; an empty list clears them.
+   *
+   * @param tasks The tasks, in their order.
+   * @returns Whether Windows took the tasks.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, identity: TaskbarIdentity): boolean {
+   *   return app.setUserTasks([identity.toNewWindowTask()]);
+   * }
+   * ```
+   */
+  setUserTasks(tasks: Task[]): boolean;
+
+  /**
    * Sets where Electron keeps the application's own data, its caches and Chromium storage.
    *
    * @param name The path's name; the main process sets only `userData`.
@@ -2912,6 +2928,21 @@ export interface IDockHost {
    * ```
    */
   setIcon(iconPath: string): void;
+
+  /**
+   * Shows a menu above the Dock's own items when the person right-clicks the application's Dock icon.
+   *
+   * @param menu The menu, as `IMenuHost.buildFromTemplate` builds it.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, IMenuHost } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, menu: IMenuHost, open: () => void): void {
+   *   app.dock?.setMenu(menu.buildFromTemplate([{ label: "New Window", click: () => open() }]));
+   * }
+   * ```
+   */
+  setMenu(menu: unknown): void;
 }
 
 /**
@@ -12213,6 +12244,22 @@ export declare class TaskbarIdentity {
    * ```
    */
   public toAppDetails(): AppDetailsOptions;
+
+  /**
+   * The jump list task that opens a new window: the relaunch command's program, with its arguments and `--new-window`.
+   *
+   * @returns The task, titled New window, with the taskbar's icon.
+   * @example
+   * ```ts
+   * import type { Task } from "electron";
+   * import type { TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function newWindowTaskOf(identity: TaskbarIdentity): Task {
+   *   return identity.toNewWindowTask();
+   * }
+   * ```
+   */
+  public toNewWindowTask(): Task;
 }
 
 /**

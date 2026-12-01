@@ -680,6 +680,8 @@ export class Resources {
   public static readonly trayNotificationsItem: string = "notifications";
   public static readonly trayAgentsItem: string = "agents";
   public static readonly trayOpenItem: string = "open";
+  public static readonly trayNewWindowItem: string = "newWindow";
+  public static readonly newWindowTrayLabel: string = "New window";
   public static readonly trayDoNotDisturbItem: string = "doNotDisturb";
   public static readonly trayQuitItem: string = "quit";
   public static readonly defaultTrayItems: readonly ProductTrayItem[] = [
@@ -800,6 +802,11 @@ export class Resources {
   public static readonly errorEvent: "error" = "error";
   public static readonly abortEvent: "abort" = "abort";
   public static readonly secondInstanceEvent: "second-instance" = "second-instance";
+  public static readonly newWindowSwitch: string = "--new-window";
+  public static readonly newWindowTaskTitle: string = "New window";
+  public static readonly newWindowTaskDescription: string = "Open a new window";
+  public static readonly newWindowDockLabel: string = "New Window";
+  public static readonly argumentQuote: string = "\"";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
   public static readonly openFileEvent: "open-file" = "open-file";

@@ -8,4 +8,5 @@
 
 export interface IDockHost {
   setIcon(iconPath: string): void;
+  setMenu(menu: unknown): void;
 }

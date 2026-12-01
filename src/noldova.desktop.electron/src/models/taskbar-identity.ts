@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 
-import type { AppDetailsOptions } from "electron";
+import type { AppDetailsOptions, Task } from "electron";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 
@@ -50,6 +50,20 @@ export class TaskbarIdentity {
       appIconIndex: 0,
       relaunchCommand: this.relaunchCommand,
       relaunchDisplayName: Resources.applicationName
+    };
+  }
+
+  public toNewWindowTask(): Task {
+    const end: number = this.relaunchCommand.startsWith(Resources.argumentQuote) ? this.relaunchCommand.indexOf(Resources.argumentQuote, 1) : -1;
+    const program: string = end < 0 ? this.relaunchCommand : this.relaunchCommand.slice(1, end);
+    const rest: string = end < 0 ? String.empty : this.relaunchCommand.slice(end + 1).trim();
+    return {
+      program,
+      arguments: [rest, Resources.newWindowSwitch].filter(t => t.length > 0).join(Resources.argumentSeparator),
+      title: Resources.newWindowTaskTitle,
+      description: Resources.newWindowTaskDescription,
+      iconPath: this.iconPath,
+      iconIndex: 0
     };
   }
 

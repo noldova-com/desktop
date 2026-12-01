@@ -310,6 +310,7 @@ export class PackageConfigurationTests {
     Assert.areEqual("1.0.3", json.readObject("toolsets").readString("appimage"));
     Assert.areEqual("sample-app|Sample App-1.2.3-linux-arm64.${ext}", `${linux.readString("executableName")}|${linux.readString("artifactName")}`);
     Assert.areEqual(JSON.stringify({ entry: { Name: "Sample App", StartupWMClass: "com.example.sample" } }), JSON.stringify(linux.readValue("desktop")));
+    Assert.isFalse(json.hasField("appImage"));
     Assert.areEqual("Copyright (c) Sample|com.example.sample|Sample App", [json.readString("copyright"), json.readString("appId"), json.readString("productName")].join("|"));
   }
 
@@ -326,6 +327,29 @@ export class PackageConfigurationTests {
       { from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "linux-update-install"), to: "linux-update-install" }]),
       JSON.stringify(json.readObject("linux").readValue("extraResources")));
     Assert.areEqual(JSON.stringify({ homepage: "https://github.com/example/sample-app" }), JSON.stringify(json.readValue("extraMetadata")));
+  }
+
+  @TestMethod
+  public givesAManyWindowsAppsLinuxEntriesANewWindowActionForTheDebianPackageAndTheAppImage(): void {
+    const product = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, manyWindows: true } } }));
+
+    const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false, PackageConfigurationTests.ROOT, product));
+
+    Assert.areEqual(JSON.stringify({ entry: { Name: "Sample App", StartupWMClass: "com.example.sample", Actions: "new-window;" } }),
+      JSON.stringify(json.readObject("linux").readValue("desktop")));
+    Assert.areEqual(JSON.stringify({ desktopActions: { "new-window": { Name: "New Window", Exec: "\"/opt/Sample App/sample-app\" --new-window" } } }),
+      JSON.stringify(json.readObject("deb").readValue("desktop")));
+    Assert.areEqual("Sample", json.readObject("deb").readString("maintainer"));
+    Assert.areEqual(JSON.stringify({ desktop: { desktopActions: { "new-window": { Name: "New Window", Exec: "AppRun --new-window" } } } }), JSON.stringify(json.readValue("appImage")));
+  }
+
+  @TestMethod
+  public leavesTheQuotesOffANewWindowActionsProgramWithNoSpace(): void {
+    const product = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, name: "SampleApp", manyWindows: true } } }));
+
+    const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false, PackageConfigurationTests.ROOT, product));
+
+    Assert.areEqual("/opt/SampleApp/sample-app --new-window", json.readObject("deb").readObject("desktop").readObject("desktopActions").readObject("new-window").readString("Exec"));
   }
 
   @TestMethod

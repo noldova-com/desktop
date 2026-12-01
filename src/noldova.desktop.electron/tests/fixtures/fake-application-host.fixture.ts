@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Task } from "electron";
+
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { IApplicationHost, ICommandLineHost } from "@noldova/desktop.electron";
@@ -26,6 +28,7 @@ export class FakeApplicationHost implements IApplicationHost {
   public systemLanguages: string[] = ["en-US"];
   public isInApplications: boolean = true;
   public dock: FakeDockHost | undefined = undefined;
+  public readonly userTasks: Task[][] = [];
   public pathFailure: Error | null = null;
   public downloads: string | null = "Downloads";
   public isReady: boolean = false;
@@ -50,6 +53,11 @@ export class FakeApplicationHost implements IApplicationHost {
 
   public setAppUserModelId(id: string): void {
     this.calls.push(`setAppUserModelId ${id}`);
+  }
+
+  public setUserTasks(tasks: Task[]): boolean {
+    this.userTasks.push(tasks);
+    return true;
   }
 
   public setDesktopName(name: string): void {
