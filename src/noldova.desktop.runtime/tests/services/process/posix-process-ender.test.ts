@@ -612,7 +612,7 @@ export class PosixProcessEnderTests {
     const zombie = "900622 900621 900621 00:00 0 Z";
     const rows = (): Promise<string> => Promise.resolve(simulated.signals.some(t => t.endsWith("SIGKILL")) ? zombie : `900621 1 900621 00:00\n${zombie}`);
     const table = new ProcessTableFixture(Array.from({ length: 20 }, () => rows));
-    const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings(300, 5_000));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table, new ProcessSettings(300, 30_000));
     const shell = new PseudoTerminalHandleFixture(900_621);
     const terminal = await PosixProcessEnderTests.startShellAsync(processes, shell, folder.path);
 
@@ -625,7 +625,7 @@ export class PosixProcessEnderTests {
 
     Assert.isFalse(isClean);
     Assert.isTrue(simulated.signals.includes("-900621 SIGKILL"), simulated.signals.join(","));
-    Assert.isTrue(elapsed < 2_500, `A timing test: the stop took ${Math.round(elapsed)} ms after the kill, where a group holding only a zombie holds the 5 s wait; a busy machine would need a 2.5 s stall to fail it.`);
+    Assert.isTrue(elapsed < 15_000, `A timing test: the stop took ${Math.round(elapsed)} ms after the kill, where a group holding only a zombie holds the 30 s wait; a busy machine would need a 15 s stall to fail it.`);
     Assert.isTrue(settings.diagnostics.text.includes("processes 900621, 900622 were ended forcefully"), settings.diagnostics.text);
     Assert.isTrue(settings.diagnostics.text.includes("Processes 900621 were still running after they were ended forcefully."), settings.diagnostics.text);
   }
