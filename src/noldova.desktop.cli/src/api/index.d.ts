@@ -212,8 +212,10 @@ export declare class CliContext {
   /**
    * How long the command line waits for the runtime to answer each of its own
    * quick calls, the ones `status` and `commands` make and the module lookup
-   * of a module command, in milliseconds; `run`, `quit` and a module command's
-   * own calls wait the runtime client's default, or their `--timeout`.
+   * before a module command or after `run` names an absent command, in
+   * milliseconds, and no longer than a `run`'s `--timeout`; `run`, `quit` and
+   * a module command's own calls wait the runtime client's default, or their
+   * `--timeout`.
    */
   public readonly quickCallMilliseconds: number;
 

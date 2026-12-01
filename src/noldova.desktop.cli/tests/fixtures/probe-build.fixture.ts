@@ -35,6 +35,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
   private static readonly WAITING_MARKER: string = "waiting";
   private static readonly RELEASE_MARKER: string = "released";
   private static readonly DEAF_MARKER: string = "deaf";
+  private static readonly HELD_MARKER: string = "held";
   private static readonly WAIT_LIMIT: number = 15_000;
   private static readonly MARK: string = "yes";
   private static readonly RENAME_WHOLE: string = [
@@ -59,9 +60,14 @@ export class ProbeBuildFixture implements AsyncDisposable {
     "  migrations = [];",
     "  async activateAsync(context) {",
     `    const deaf = path.join(context.moduleFolder, "${ProbeBuildFixture.DEAF_MARKER}");`,
+    `    const held = path.join(context.moduleFolder, "${ProbeBuildFixture.HELD_MARKER}");`,
     "    const emit = Socket.prototype.emit;",
+    "    let kept = null;",
     "    Socket.prototype.emit = function (name, ...rest) {",
-    "      return name === \"data\" && String(rest[0]).includes('\"desktop.modules\"') && isMarked(deaf) ? true : emit.call(this, name, ...rest);",
+    "      const text = name === \"data\" ? String(rest[0]) : \"\";",
+    "      if (text.length > 0 && existsSync(deaf) && text.includes(`\"${readFileSync(deaf, \"utf8\")}\"`)) { kept = { socket: this, rest }; mark(held); return true; }",
+    "      if (kept?.socket === this && text.includes('\"Cancel\"')) { emit.call(this, name, ...kept.rest); kept = null; }",
+    "      return emit.call(this, name, ...rest);",
     "    };",
     "    context.registerCommand(new RuntimeCommand(\"probe.block\", \"Block\", null, null, {",
     `      handleAsync: async () => { mark(path.join(context.moduleFolder, "${ProbeBuildFixture.WAITING_MARKER}"));`,
@@ -342,8 +348,14 @@ export class ProbeBuildFixture implements AsyncDisposable {
     return path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.WAITING_MARKER);
   }
 
-  public static deafPath(dataDirectory: string): string {
-    return path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.DEAF_MARKER);
+  public static async deafenAsync(dataDirectory: string, method: string): Promise<void> {
+    const file = path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.DEAF_MARKER);
+    await writeFile(`${file}.part`, method);
+    await rename(`${file}.part`, file);
+  }
+
+  public static heldPath(dataDirectory: string): string {
+    return path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.HELD_MARKER);
   }
 
   public static releasePath(dataDirectory: string): string {

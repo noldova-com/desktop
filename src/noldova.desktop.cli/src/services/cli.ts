@@ -337,7 +337,8 @@ export class Cli {
     }
     catch (error) {
       if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound) {
-        const status = await Cli.findModuleAsync(client, run.name.owner, this.context.quickCallMilliseconds);
+        const lookup = Math.min(this.context.quickCallMilliseconds, commandLine.timeoutMilliseconds ?? Number.POSITIVE_INFINITY);
+        const status = await Cli.findModuleAsync(client, run.name.owner, lookup, controller.signal);
         if (!Object.isUndefined(status))
           Cli.requireActive(status);
       }
