@@ -3107,7 +3107,7 @@ export interface ISchemeRegistry {
    * import type { ISchemeRegistry } from "@noldova/desktop.electron";
    *
    * export function register(registry: ISchemeRegistry): void {
-   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
    * }
    * ```
    */
@@ -9631,14 +9631,16 @@ export declare class IssuedFiles {
  * checks that the share's page is still the one its window shows, opens the file without waiting and, off Windows,
  * without following a link, compares the open file's identity with the share's, and streams the file. A raster image the
  * allow-list names, PNG, JPEG, GIF or WebP, is served with its media type, and any other file as
- * `application/octet-stream`; every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a
- * sandboxing content security policy. Anything refused is a plain 404 with a log line that names the reason, never the
- * path or the grant.
+ * `application/octet-stream`; every answer carries `Access-Control-Allow-Origin: desktop-window://app`,
+ * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy, so the window's
+ * page may read it with `fetch` and no other origin may. A request with any other `Origin`, `null` included, is refused
+ * before the runtime is asked. Anything refused is a plain 404 with a log line that names the reason, never the path or
+ * the grant.
  */
 export declare class SharedFileServer {
   /**
-   * The scheme with its privileges: standard and secure, and nothing more, so it can't fetch, bypass the page's content
-   * security policy, or be read across origins.
+   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page may fetch it
+   * across origins as its answers allow; it never bypasses the page's content security policy.
    */
   public static readonly scheme: CustomScheme;
 

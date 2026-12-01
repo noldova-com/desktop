@@ -20,7 +20,7 @@ import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
 
 export class SharedFileServer {
-  public static readonly scheme: CustomScheme = { scheme: Resources.sharedFileScheme, privileges: { standard: true, secure: true, supportFetchAPI: true } };
+  public static readonly scheme: CustomScheme = { scheme: Resources.sharedFileScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } };
 
   private static readonly OPEN_FLAGS: number = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
 
@@ -40,6 +40,9 @@ export class SharedFileServer {
   }
 
   public async serveAsync(request: Request): Promise<Response> {
+    const origin = request.headers.get(Resources.originHeader);
+    if (!Object.isNull(origin) && origin !== Resources.windowPageOrigin)
+      return this.refuse(Resources.sharedFileOriginRefused);
     const grant = new URL(request.url).host;
     if (request.method !== Resources.getMethod || !Resources.sharedFileHostPattern.test(grant) || request.url !== Resources.formatSharedFileAddress(grant))
       return this.refuse(Resources.sharedFileAddressRefused);

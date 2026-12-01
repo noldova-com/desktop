@@ -145,7 +145,10 @@ export class Resources {
   public static readonly sharedFileScheme: string = "desktop-file";
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  public static readonly windowPageOrigin: string = "desktop-window://app";
+  public static readonly originHeader: string = "Origin";
   public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
+    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; sandbox"
@@ -155,6 +158,7 @@ export class Resources {
   public static readonly getMethod: string = "GET";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
+  public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";
@@ -1380,7 +1384,7 @@ export class Resources {
   }
 
   public static formatWindowPageAddress(file: string): string {
-    return `${Resources.windowPageScheme}://${Resources.windowPageHost}/${encodeURIComponent(file)}`;
+    return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
   public static formatWindowPageRefused(reason: string): string {

@@ -45,7 +45,7 @@ export class SharedFileServerTests {
     server.serveOn(session);
     server.serveOn(session);
 
-    Assert.areEqual("{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true}}", JSON.stringify(SharedFileServer.scheme));
+    Assert.areEqual("{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"corsEnabled\":true}}", JSON.stringify(SharedFileServer.scheme));
     Assert.areEqual("desktop-file", session.protocol.handled.join(","));
   }
 
@@ -59,7 +59,7 @@ export class SharedFileServerTests {
 
       Assert.areEqual("200,200", answers.map(u => u.status).join(","));
       Assert.areEqual([...SharedFileServerTests.BYTES].join(","), [...new Set(bodies)].join("|"));
-      Assert.areEqual("image/png|11|nosniff|no-store|default-src 'none'; sandbox", SharedFileServerTests.headers(answers[0]));
+      Assert.areEqual("image/png|11|nosniff|no-store|default-src 'none'; sandbox|desktop-window://app", SharedFileServerTests.headers(answers[0]));
       Assert.areEqual(`${SharedFileServerTests.GRANT},${SharedFileServerTests.GRANT}`, t.asked.join(","));
       Assert.areEqual(0, t.logs.length);
     });
@@ -94,7 +94,7 @@ export class SharedFileServerTests {
       const bytes = (await answer.arrayBuffer()).byteLength;
 
       Assert.areEqual("200|11", `${answer.status}|${bytes}`);
-      Assert.areEqual("application/octet-stream|11|nosniff|no-store|default-src 'none'; sandbox", SharedFileServerTests.headers(answer));
+      Assert.areEqual("application/octet-stream|11|nosniff|no-store|default-src 'none'; sandbox|desktop-window://app", SharedFileServerTests.headers(answer));
     });
   }
 
@@ -114,6 +114,36 @@ export class SharedFileServerTests {
       const answer = await t.serveAsync(new Request(address, { method }));
 
       await SharedFileServerTests.expectRefusedAsync(t, answer, "not a GET of a share's address");
+      Assert.areEqual(0, t.asked.length);
+    });
+  }
+
+  @TestMethod
+  public servesAFetchFromTheWindowsPage(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+
+      const answer = await t.serveAsync(new Request(SharedFileServerTests.ADDRESS, { headers: { Origin: "desktop-window://app" } }));
+
+      Assert.areEqual(200, answer.status);
+      Assert.areEqual([...SharedFileServerTests.BYTES].join(","), [...new Uint8Array(await answer.arrayBuffer())].join(","));
+      Assert.areEqual(0, t.logs.length);
+    });
+  }
+
+  @TestMethod
+  @TestData("null")
+  @TestData("file://")
+  @TestData("https://example.com")
+  @TestData("desktop-window://other")
+  @TestData("desktop-window://app/")
+  public refusesARequestFromAnyOtherOriginBeforeAskingTheRuntime(origin: string): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+
+      const answer = await t.serveAsync(new Request(SharedFileServerTests.ADDRESS, { headers: { Origin: origin } }));
+
+      await SharedFileServerTests.expectRefusedAsync(t, answer, "the request came from a page other than the window's");
       Assert.areEqual(0, t.asked.length);
     });
   }
@@ -227,11 +257,11 @@ export class SharedFileServerTests {
   }
 
   private static headers(answer: Response | undefined): string {
-    return ["Content-Type", "Content-Length", "X-Content-Type-Options", "Cache-Control", "Content-Security-Policy"].map(t => answer?.headers.get(t)).join("|");
+    return ["Content-Type", "Content-Length", "X-Content-Type-Options", "Cache-Control", "Content-Security-Policy", "Access-Control-Allow-Origin"].map(t => answer?.headers.get(t)).join("|");
   }
 
   private static async expectRefusedAsync(serving: IServing, answer: Response, reason: string, refusals: number = 1): Promise<void> {
-    Assert.areEqual("404|0|||nosniff|no-store|default-src 'none'; sandbox", `${answer.status}|${(await answer.arrayBuffer()).byteLength}|${SharedFileServerTests.headers(answer)}`);
+    Assert.areEqual("404|0|||nosniff|no-store|default-src 'none'; sandbox|desktop-window://app", `${answer.status}|${(await answer.arrayBuffer()).byteLength}|${SharedFileServerTests.headers(answer)}`);
     Assert.areEqual(refusals, serving.logs.length);
     Assert.isTrue(serving.logs.includes(`A shared file was not served: ${reason}.`), serving.logs.join("\n"));
     Assert.isFalse(serving.logs.some(t => t.includes(SharedFileServerTests.GRANT) || t.includes(serving.folder)), serving.logs.join("\n"));
