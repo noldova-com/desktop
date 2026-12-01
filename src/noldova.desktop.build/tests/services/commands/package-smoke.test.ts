@@ -668,7 +668,8 @@ export class PackageSmokeTests {
         Resources.formatDebianUpdateInstallerChecked(`${runner.debianFolder}/resources/linux-update-install`, "0:755"),
         Resources.formatDebianUpdatePolicyChecked("/usr/share/polkit-1/actions/com.example.sample.update.policy", `${runner.debianFolder}/resources/linux-update-install`),
         Resources.formatDebianProfileInstalled(profile),
-        Resources.formatDebianPackageTypeChecked(`${runner.debianFolder}/resources/package-type`)
+        Resources.formatDebianPackageTypeChecked(`${runner.debianFolder}/resources/package-type`),
+        Resources.formatDebianDesktopEntryChecked("/usr/share/applications/com.example.sample.desktop", false)
       ].join("\n")),
       Resources.formatSmokeCookieEncryption(false),
       Resources.formatOutputLine(Resources.publisherNoneVerified),

@@ -23,15 +23,17 @@ export class DebianInstall implements ISystemInstall {
   private readonly folder: string;
   private readonly slug: string;
   private readonly applicationId: string;
+  private readonly isManyWindows: boolean;
 
   public readonly packageName: string;
   public readonly installed: InstalledPackage;
 
-  private constructor(runner: ProcessRunner, folder: string, slug: string, applicationId: string, packageName: string, program: string) {
+  private constructor(runner: ProcessRunner, folder: string, slug: string, applicationId: string, isManyWindows: boolean, packageName: string, program: string) {
     this.runner = runner;
     this.folder = folder;
     this.slug = slug;
     this.applicationId = applicationId;
+    this.isManyWindows = isManyWindows;
     this.packageName = packageName;
     this.installed = new InstalledPackage(program, program, path.posix.join(path.posix.dirname(program), Resources.packagedResourcesFolder), null);
   }
@@ -44,7 +46,8 @@ export class DebianInstall implements ISystemInstall {
     return path.posix.join(Resources.apparmorProfilesFolder, this.slug);
   }
 
-  public static async installAsync(runner: ProcessRunner, file: string, slug: string, installFolder: string | null, folder: string, applicationId: string): Promise<DebianInstall> {
+  public static async installAsync(runner: ProcessRunner, file: string, slug: string, installFolder: string | null, folder: string, applicationId: string,
+    isManyWindows: boolean): Promise<DebianInstall> {
     const field = await runner.captureAsync(Resources.dpkgDebCommand, [Resources.dpkgDebFieldOption, file, Resources.debianPackageField], folder, Resources.smokeCommandLimit);
     const packageName = field.output.trim();
     if (!field.isSuccessful || packageName.length === 0)
@@ -72,7 +75,7 @@ export class DebianInstall implements ISystemInstall {
     const expected = Object.isNull(installFolder) ? Resources.debianInstallPrefix : Resources.formatDebianInstallFolder(installFolder);
     if (!path.posix.dirname(path.posix.dirname(program)).endsWith(expected))
       throw await DebianInstall.removeAfterAsync(runner, packageName, folder, new BuildException(Resources.formatDebianInstalledElsewhere(program, expected)));
-    return new DebianInstall(runner, folder, slug, applicationId, packageName, program);
+    return new DebianInstall(runner, folder, slug, applicationId, isManyWindows, packageName, program);
   }
 
   private static async removeAfterAsync(runner: ProcessRunner, packageName: string, folder: string, failure: unknown): Promise<unknown> {
@@ -101,7 +104,7 @@ export class DebianInstall implements ISystemInstall {
 
   public async verifyAsync(): Promise<string> {
     return [await this.verifySandboxHelperAsync(), await this.verifyUpdateInstallerAsync(), await this.verifyUpdatePolicyAsync(), await this.verifyProfileAsync(),
-      await this.verifyPackageTypeAsync()]
+      await this.verifyPackageTypeAsync(), await this.verifyDesktopEntryAsync()]
       .join(Resources.lineSeparator);
   }
 
@@ -171,6 +174,16 @@ export class DebianInstall implements ISystemInstall {
     if (!(await this.runAsync(Resources.grepCommand, [...Resources.grepWholeLineOptions, Resources.debianPackageTarget, file])).isSuccessful)
       throw new BuildException(Resources.formatDebianPackageTypeMissing(file));
     return Resources.formatDebianPackageTypeChecked(file);
+  }
+
+  private async verifyDesktopEntryAsync(): Promise<string> {
+    const file = path.posix.join(Resources.linuxApplicationsFolder, `${this.applicationId}${Resources.desktopFileExtension}`);
+    const lines = [Resources.formatDesktopActionsLine(Resources.linuxNewWindowAction),
+      Resources.formatDesktopExecLine(Resources.formatDesktopExec(Resources.formatDesktopProgram(this.installed.program), Resources.linuxNewWindowSwitch))];
+    for (const line of lines)
+      if ((await this.runAsync(Resources.grepCommand, [...Resources.grepWholeLineOptions, line, file])).isSuccessful !== this.isManyWindows)
+        throw new BuildException(Resources.formatDebianDesktopEntryWrong(file, line, this.isManyWindows));
+    return Resources.formatDebianDesktopEntryChecked(file, this.isManyWindows);
   }
 
   private runAsRootAsync(command: string, commandArguments: readonly string[]): Promise<ProcessResult> {

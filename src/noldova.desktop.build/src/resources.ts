@@ -1366,6 +1366,7 @@ export class Resources {
   public static readonly linuxNewWindowName: string = "New Window";
   public static readonly linuxNewWindowSwitch: string = "--new-window";
   public static readonly appImageProgram: string = "AppRun";
+  public static readonly linuxApplicationsFolder: string = "/usr/share/applications";
   public static readonly desktopExecPlainPattern: RegExp = /^[/0-9A-Za-z._-]+$/;
   public static readonly fpmPackageOption: string = "--package";
   public static readonly fpmAppMappingSeparator: string = "/=";
@@ -4547,8 +4548,29 @@ export class Resources {
   }
 
   public static formatDebianProgram(productName: string, slug: string): string {
-    const program = `${Resources.debianInstallPrefix}/${productName}/${slug}`;
+    return Resources.formatDesktopProgram(`${Resources.debianInstallPrefix}/${productName}/${slug}`);
+  }
+
+  public static formatDesktopProgram(program: string): string {
     return Resources.desktopExecPlainPattern.test(program) ? program : `"${program}"`;
+  }
+
+  public static formatDesktopActionsLine(action: string): string {
+    return `Actions=${Resources.formatLinuxActions(action)}`;
+  }
+
+  public static formatDesktopExecLine(command: string): string {
+    return `Exec=${command}`;
+  }
+
+  public static formatDebianDesktopEntryChecked(file: string, isManyWindows: boolean): string {
+    return isManyWindows ? `${file} offers New Window, which runs the installed program with ${Resources.linuxNewWindowSwitch}.`
+      : `${file} offers no New Window, since the app keeps one window.`;
+  }
+
+  public static formatDebianDesktopEntryWrong(file: string, line: string, isManyWindows: boolean): string {
+    return isManyWindows ? `${file} lacks the line ${line}, so its launcher offers no New Window that runs the installed program.`
+      : `${file} has the line ${line}, though the app keeps one window.`;
   }
 
   public static formatDesktopExec(program: string, switchName: string): string {

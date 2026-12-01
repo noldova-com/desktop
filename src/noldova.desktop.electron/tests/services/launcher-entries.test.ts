@@ -37,7 +37,7 @@ export class LauncherEntriesTests {
   @TestData("win32")
   @TestData("linux")
   public async opensANewWindowWithNoPathWhenTheTaskOrActionLaunchesTheAppAgain(platform: string): Promise<void> {
-    const electron = new FakeElectron();
+    const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment(platform);
     await MainProcessStartFixture.startReadyAsync(platform, new FakeRuntimeLauncher(), electron, undefined, process, undefined, undefined, null, true);
 

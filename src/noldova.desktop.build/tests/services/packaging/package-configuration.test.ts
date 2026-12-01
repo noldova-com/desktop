@@ -335,12 +335,13 @@ export class PackageConfigurationTests {
 
     const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false, PackageConfigurationTests.ROOT, product));
 
-    Assert.areEqual(JSON.stringify({ entry: { Name: "Sample App", StartupWMClass: "com.example.sample", Actions: "new-window;" } }),
-      JSON.stringify(json.readObject("linux").readValue("desktop")));
-    Assert.areEqual(JSON.stringify({ desktopActions: { "new-window": { Name: "New Window", Exec: "\"/opt/Sample App/sample-app\" --new-window" } } }),
+    const entry = { Name: "Sample App", StartupWMClass: "com.example.sample", Actions: "new-window;" };
+
+    Assert.isFalse(json.readObject("linux").hasField("desktop"));
+    Assert.areEqual(JSON.stringify({ entry, desktopActions: { "new-window": { Name: "New Window", Exec: "\"/opt/Sample App/sample-app\" --new-window" } } }),
       JSON.stringify(json.readObject("deb").readValue("desktop")));
     Assert.areEqual("Sample", json.readObject("deb").readString("maintainer"));
-    Assert.areEqual(JSON.stringify({ desktop: { desktopActions: { "new-window": { Name: "New Window", Exec: "AppRun --new-window" } } } }), JSON.stringify(json.readValue("appImage")));
+    Assert.areEqual(JSON.stringify({ desktop: { entry, desktopActions: { "new-window": { Name: "New Window", Exec: "AppRun --new-window" } } } }), JSON.stringify(json.readValue("appImage")));
   }
 
   @TestMethod
