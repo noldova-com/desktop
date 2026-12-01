@@ -11,7 +11,7 @@ import { setImmediate } from "node:timers/promises";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Response } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -164,6 +164,50 @@ export class WindowListTests {
     Assert.areEqual(`2 ${key}|1 main`, WindowListTests.sentFor(connection, "notes.list").join("|"));
     Assert.areEqual(JSON.stringify([{ window: 2, windowKey: key, isForgotten: true }, { window: 1, windowKey: "main" }]),
       JSON.stringify(connection.calls.flatMap((t, index) => t === "desktop.windowClosed" ? [connection.payloads[index]] : [])));
+  }
+
+  @TestMethod
+  public async tellsEachRuntimeItConnectsToTheKeysOfTheWindowsItBringsBackWithoutOneForgottenWhileDisconnected(): Promise<void> {
+    const first = new FakeRuntimeConnection();
+    const second = new FakeRuntimeConnection();
+    const reconnection = Promise.withResolvers<FakeRuntimeConnection>();
+    const launcher = new FakeRuntimeLauncher(first, reconnection.promise);
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const key = await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const third = await WindowListTests.openThirdAsync(electron, files, "darwin");
+    const closing = electron.windows[1];
+    Assert.isDefined(closing);
+
+    launcher.listener?.onDisconnected(null);
+    await WindowListTests.closeAsync(electron, "darwin", closing);
+    reconnection.resolve(second);
+    await Condition.waitAsync(() => second.calls.includes("desktop.windowKeys"));
+
+    Assert.areEqual(JSON.stringify([{ keys: ["main"] }]), JSON.stringify(WindowListTests.payloadsOf(first, "desktop.windowKeys")));
+    Assert.areEqual(JSON.stringify([["main", third]]), JSON.stringify(WindowListTests.payloadsOf(second, "desktop.windowKeys").map(t => JsonReader.fromValue(t).readStringArray("keys").toSorted())));
+    Assert.isFalse(WindowListTests.keys(files).includes(key));
+  }
+
+  @TestMethod
+  public async logsKeysTheRuntimeRefusedButNotKeysLostWithTheConnection(): Promise<void> {
+    const refused = new FakeRuntimeConnection();
+    refused.answers.set("desktop.windowKeys", Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
+    const lost = new FakeRuntimeConnection();
+    lost.answers.set("desktop.windowKeys", Response.failure("r", new Failure(FailureCode.Disconnected, "The runtime is gone.")));
+    const refusing = new FakeMainProcessEnvironment("linux");
+    const losing = new FakeMainProcessEnvironment("linux");
+
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(refused), new FakeElectron(), new FakeDeviceIdentity(), refusing);
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(lost), new FakeElectron(), new FakeDeviceIdentity(), losing);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(refusing, "The runtime was not told the window keys").length === 1);
+    await setImmediate();
+
+    Assert.areEqual(
+      "The runtime was not told the window keys, so they are sent again when it next connects: The database is busy.",
+      MainProcessStartFixture.readErrors(refusing, "The runtime was not told the window keys").join("|"));
+    Assert.isTrue(lost.calls.includes("desktop.windowKeys"));
+    Assert.areEqual(0, MainProcessStartFixture.readErrors(losing, "The runtime was not told the window keys").length);
   }
 
   @TestMethod
@@ -347,6 +391,16 @@ export class WindowListTests {
     Assert.areEqual(true, electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform, 1), "NewWindow"));
     await Condition.waitAsync(() => WindowListTests.keys(files).length === 2 && electron.windows.length === 2);
     return WindowListTests.keys(files)[1] ?? String.empty;
+  }
+
+  private static async openThirdAsync(electron: FakeElectron, files: FakeDeviceFiles, platform: string): Promise<string> {
+    Assert.areEqual(true, electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform, 1), "NewWindow"));
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 3 && electron.windows.length === 3);
+    return WindowListTests.keys(files)[2] ?? String.empty;
+  }
+
+  private static payloadsOf(connection: FakeRuntimeConnection, method: string): unknown[] {
+    return connection.calls.flatMap((t, index) => t === method ? [connection.payloads[index]] : []);
   }
 
   private static async closeAsync(electron: FakeElectron, platform: string, window: FakeMainProcessWindow): Promise<void> {

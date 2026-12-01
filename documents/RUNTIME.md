@@ -61,6 +61,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A request the main process forwards for a window carries that window's id, which a reload keeps, and its key, which a restart keeps, and `desktop.runCommand` passes both on to the command's handler.
   A part's handler reads it with the request's connection and its client, `ShellClients.mainProcess` for the app and `ShellClients.commandLine` for the command line.
   The command line's requests carry none, and neither do the settings, recent-command and notification requests the main process makes for the device, which the runtime answers itself.
+- The main process sends `desktop.windowKeys` each time it connects, with the key of every window it will bring back, open or kept for a restart; the runtime adds the key each of its requests names, drops a forgotten window's key, and gives the set to each part's `onWindowKeys`, as [MODULES.md](MODULES.md#several-windows) says.
+  It refuses the method from any other client, or from a window.
 - The main process sends `desktop.windowClosed` when a window closes for good, its web contents destroyed, with the window's key and whether it forgot the window, since it closed while others stayed open; a reload, including one after a page crash, sends nothing.
   The runtime then cancels that window's requests still running, tells each active part `{ connection, window, windowKey, isForgotten }`, after every request the window sent before it has reached its handler, answers any later request from that window with `NotFound` and sends it no more events.
 - Each page a window loads names itself to the main process with an id of its own before any of its requests, and its requests carry that id.

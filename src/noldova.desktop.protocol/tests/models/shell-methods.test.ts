@@ -82,6 +82,12 @@ export class ShellMethodsTests {
   }
 
   @TestMethod
+  public namesTheWindowKeysMethod(): void {
+    Assert.areEqual("desktop.windowKeys", ShellMethods.windowKeys.text);
+    Assert.isTrue(ShellMethods.windowKeys.isShell);
+  }
+
+  @TestMethod
   public namesTheFileGrantMethods(): void {
     const methods = [ShellMethods.grantFile, ShellMethods.discardFileGrants, ShellMethods.endFileGrants, ShellMethods.resolveFileShare];
 

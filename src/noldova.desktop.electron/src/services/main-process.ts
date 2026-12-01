@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed } from "@noldova/desktop.protocol";
+import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   type DataDirectory,
@@ -656,6 +656,7 @@ export class MainProcess {
       void this.agents.refreshAsync();
       this.surface.connect();
       void this.webViews.connectAsync();
+      void this.sendWindowKeysAsync();
     }
     else if (!isReady) {
       this.webViews.disconnect();
@@ -667,6 +668,12 @@ export class MainProcess {
     this.phase.isReady = isReady;
     if (isReady)
       this.webViews.host.flush();
+  }
+
+  private async sendWindowKeysAsync(): Promise<void> {
+    const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
+    if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)
+      this.options.log.write(Resources.formatWindowKeysNotSent(failure.message));
   }
 
   private beforeQuit(event: IPreventableEvent): void {

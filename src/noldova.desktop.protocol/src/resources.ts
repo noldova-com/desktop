@@ -288,6 +288,7 @@ export class Resources {
   public static readonly recentCommandsMember: string = "recentCommands";
   public static readonly recordCommandMember: string = "recordCommand";
   public static readonly windowClosedMember: string = "windowClosed";
+  public static readonly windowKeysMember: string = "windowKeys";
   public static readonly grantFileMember: string = "grantFile";
   public static readonly discardFileGrantsMember: string = "discardFileGrants";
   public static readonly endFileGrantsMember: string = "endFileGrants";

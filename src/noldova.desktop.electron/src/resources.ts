@@ -1688,6 +1688,10 @@ export class Resources {
     return `The window's shortcuts could not be read, so the runtime keeps the last ones: ${reason}`;
   }
 
+  public static formatWindowKeysNotSent(reason: string): string {
+    return `The runtime was not told the window keys, so they are sent again when it next connects: ${reason}`;
+  }
+
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
     return `The runtime was not told ${method}, so it is sent again at the next change: ${reason}`;
   }

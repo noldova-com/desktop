@@ -54,6 +54,7 @@ import {
   ToolRegistry,
   ToolRisk,
   WebViewCenter,
+  WindowKeys,
   WorkTracker
 } from "@noldova/desktop.runtime";
 
@@ -349,6 +350,32 @@ export class ModuleContextTests {
     closures.report(new ClientClosure(1, null));
 
     Assert.areEqual("1:3", heard.join("|"));
+  }
+
+  @TestMethod
+  public async hearsTheWindowKeysUntilDisposedAndNoneWhenListeningOnceDisposed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const closures = new ClientClosures(new TextOutputFixture());
+    const keys = new WindowKeys(closures, new TextOutputFixture());
+    const create = (): ModuleContext => ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined,
+      closures, undefined, undefined, undefined, undefined, keys);
+    const context = create();
+    const late = create();
+    late[Symbol.dispose]();
+    const heard: string[] = [];
+    context.onWindowKeys(t => {
+      heard.push([...t].join(","));
+    });
+    late.onWindowKeys(() => {
+      heard.push("late");
+    });
+
+    keys.receive(1, ["main"]);
+    context[Symbol.dispose]();
+    keys.receive(1, ["main", "window-a"]);
+
+    Assert.areEqual("main", heard.join("|"));
   }
 
   @TestMethod

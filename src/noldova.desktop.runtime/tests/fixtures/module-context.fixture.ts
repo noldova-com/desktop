@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { QualifiedName, SettingDefinition, SettingLocality, SettingType, WebViewDeclaration } from "@noldova/desktop.protocol";
 import {
   type AppSurface, ClientClosures, CommandRegistry, DataDirectory, type DependencyStates, DiagnosticRedactor, type EventRegistry, type MethodRegistry, ModuleContext, ModuleDeclaration, NotificationCenter, NotificationPolicy, type ServiceRegistry,
-  ToolRegistry, type WebViewCenter, WorkTracker
+  ToolRegistry, type WebViewCenter, type WindowKeys, WorkTracker
 } from "@noldova/desktop.runtime";
 
 import type { SettingsFixture } from "./settings.fixture.js";
@@ -51,10 +51,11 @@ export class ModuleContextFixture {
     webViews?: WebViewCenter,
     declaration: ModuleDeclaration = ModuleContextFixture.NOTES,
     dependencyStates?: DependencyStates,
-    appSurface?: AppSurface): ModuleContext {
+    appSurface?: AppSurface,
+    windowKeys?: WindowKeys): ModuleContext {
     return new ModuleContext(
       declaration, new DataDirectory(root), methods, events, commands,
       notifications, new NotificationPolicy([declaration], () => true), services, tools,
-      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface);
+      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface, windowKeys);
   }
 }
