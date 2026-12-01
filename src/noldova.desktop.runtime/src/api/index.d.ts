@@ -8259,7 +8259,11 @@ export interface IRuntimePartContext {
    * found or cannot start, when it is a batch file that would run through
    * cmd.exe's own parsing, when the request's command line is given on macOS
    * or Linux, beside arguments or for a batch file, or once the part is
-   * deactivating.
+   * deactivating; for a lasting start, also when the runtime has no terminal
+   * host, or the terminal host can't be reached or can't start the program,
+   * with that reason as its cause.
+   * @throws {PseudoTerminalKeyTakenException} Rejected for a lasting start
+   * whose key the module already holds, and nothing starts.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example

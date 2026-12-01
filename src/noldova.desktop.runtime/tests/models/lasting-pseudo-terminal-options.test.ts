@@ -32,4 +32,13 @@ export class LastingPseudoTerminalOptionsTests {
     Assert.areEqual("key", error.parameterName);
     Assert.areEqual("A lasting pseudo-terminal's key must be 1 to 256 characters long. (Parameter 'key')", error.message);
   }
+
+  @TestMethod
+  @TestData("")
+  @TestData("  ")
+  public refusesAnEmptyOrWhitespaceLibraryUrl(libraryUrl: string): void {
+    const error = Assert.throws(() => new LastingPseudoTerminalOptions("shell-1", libraryUrl), ArgumentException);
+
+    Assert.areEqual("libraryUrl", error.parameterName);
+  }
 }
