@@ -76,6 +76,10 @@ export class TerminalHostServer {
     return [...this.sessions].filter(t => t.state === SessionState.Authenticated).length;
   }
 
+  public get sessionCount(): number {
+    return this.sessions.size;
+  }
+
   public async listenTcpAsync(): Promise<Endpoint> {
     const server = this.createListener();
     await TerminalHostServer.listenAsync(server, () => server.listen(0, Resources.loopbackHost));
@@ -159,6 +163,7 @@ export class TerminalHostServer {
         session.close();
     }), this.settings.handshakeTimeout);
     socket.once(Resources.closeEvent, () => clearTimeout(timer));
+    this.changed();
   }
 
   private handleMessage(session: ClientSession, message: WireMessage): void {

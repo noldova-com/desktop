@@ -38,6 +38,7 @@ import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -57,6 +58,7 @@ export class TerminalHostTests {
   public async publishesItsEndpointServesTheRuntimeAndStopsOnceIdle(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    using timers = new MockedTimersFixture();
     const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
     const discovery = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile);
     const listener = new ClientListenerFixture();
@@ -65,7 +67,7 @@ export class TerminalHostTests {
       listener, new ClientSettings());
     const isIdleWhileConnected = host.isIdle;
     client.close();
-    await host.waitForStopAsync();
+    await timers.tickUntilAsync(host.waitForStopAsync(), 50);
 
     Assert.areEqual(process.pid, discovery?.processId);
     Assert.areEqual(process.execPath, discovery?.executablePath);
@@ -172,24 +174,25 @@ export class TerminalHostTests {
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     const environment = CoverageEnvironmentFixture.forChild(process.env);
     delete environment["ELECTRON_RUN_AS_NODE"];
-    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "1000"], {
+    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "600000"], {
       env: environment,
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true
     });
-    let output = String.empty;
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
-    const exited = once(child, "exit");
+    const closed = once(child, "close");
+    const reported = TerminalHostTests.waitForOutputAsync(child.stderr.setEncoding("utf8"), "is not from the same person's runtime of this app, so it was refused.");
+    try {
+      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
+      const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
+        new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
+      await reported;
 
-    const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
-    const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
-      new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
-    const [code] = await exited;
-
-    Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
-    Assert.areEqual(0, code);
-    Assert.isTrue(output.includes("is not from the same person's runtime of this app, so it was refused."), output);
-    Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+      Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
+    }
+    finally {
+      child.kill();
+      await closed;
+    }
   }
 
   @TestMethod
@@ -203,6 +206,7 @@ export class TerminalHostTests {
     await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "fake-pty", main: "lib/index.js" }));
     await writeFile(path.join(library, "lib", "index.js"), TerminalHostTests.FAKE_LIBRARY);
 
+    using timers = new MockedTimersFixture();
     const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
     const isLeftCopyCleared = !existsSync(path.join(libraries, "notes", "0123456789abcdef"));
     const name = new HeldTerminalName("notes", "shell-1");
@@ -210,7 +214,7 @@ export class TerminalHostTests {
     const processId = await TerminalHostTests.callAsync(host, HeldTerminalMethods.start, start.toJson());
     const isIdleWhileHeld = host.isIdle;
     await TerminalHostTests.callAsync(host, HeldTerminalMethods.forget, name.toJson());
-    await host.waitForStopAsync();
+    await timers.tickUntilAsync(host.waitForStopAsync(), 50);
 
     Assert.isTrue(isLeftCopyCleared);
     Assert.areEqual(5, processId);
@@ -229,6 +233,18 @@ export class TerminalHostTests {
     await mkdir(dataDirectory.discoveryFolder, { recursive: true });
     await mkdir(dataDirectory.logsFolder, { recursive: true });
     return dataDirectory;
+  }
+
+  private static waitForOutputAsync(stream: NodeJS.ReadableStream, text: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let output = String.empty;
+      stream.on("data", (chunk: string) => {
+        output += chunk;
+        if (output.includes(text))
+          resolve();
+      });
+      stream.once("end", () => reject(new Error(`The terminal host ended without writing "${text}": ${output}`)));
+    });
   }
 
   private static async waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {

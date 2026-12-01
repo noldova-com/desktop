@@ -30,6 +30,7 @@ import { ServerSettings } from "../../../src/models/server-settings.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -277,17 +278,26 @@ export class TerminalHostServerTests {
   public async closesAConnectionStillBeingCheckedAtTheHandshakeTimeAndKeepsAnAdmittedOne(): Promise<void> {
     await using fixture = await HostServerFixture.listenAsync(new ServerSettings(undefined, 500));
     fixture.methods.register(TerminalHostServerTests.ECHO, { handleAsync: (t: RequestContext) => Promise.resolve(t.payload) });
+    using timers = new MockedTimersFixture();
     using admitted = await fixture.connectRawAsync();
-    fixture.peers.answer = () => Promise.withResolvers<boolean>().promise;
+    const asked = Promise.withResolvers<void>();
+    fixture.peers.answer = () => {
+      asked.resolve();
+      return Promise.withResolvers<boolean>().promise;
+    };
     using checking = await fixture.connectBareAsync();
     checking.sendMessages(new Handshake("runtime:0", RuntimeBuild.identity, fixture.token.value, "runtime"));
     using silent = await fixture.connectBareAsync();
 
-    await checking.waitForCloseAsync();
-    await silent.waitForCloseAsync();
+    await asked.promise;
+    const sessionsWhileChecking = fixture.server.sessionCount;
+    const clientsWhileChecking = fixture.server.clientCount;
+    await timers.tickUntilAsync(Promise.all([checking.waitForCloseAsync(), silent.waitForCloseAsync()]), 500);
     admitted.sendMessages(new Request("runtime:1", TerminalHostServerTests.ECHO, 7));
     const answer = await admitted.readResponseAsync();
 
+    Assert.isTrue(sessionsWhileChecking >= 2, String(sessionsWhileChecking));
+    Assert.areEqual(1, clientsWhileChecking);
     Assert.areEqual("7", JSON.stringify(answer.payload));
     Assert.areEqual(1, fixture.server.clientCount);
   }

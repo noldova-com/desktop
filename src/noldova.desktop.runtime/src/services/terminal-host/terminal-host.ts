@@ -59,7 +59,7 @@ export class TerminalHost implements IIdleParticipant {
   }
 
   public get isIdle(): boolean {
-    return !this.isStopping && this.server.clientCount === 0 && this.terminals.count === 0;
+    return !this.isStopping && this.server.sessionCount === 0 && this.terminals.count === 0;
   }
 
   public get discoveryFile(): string {
