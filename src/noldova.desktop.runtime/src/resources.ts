@@ -71,6 +71,10 @@ export class Resources {
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
+  public static readonly terminalHostFileName: string = "terminal-host.json";
+  public static readonly terminalHostSocketName: string = "terminal-host.sock";
+  public static readonly terminalHostFolderName: string = "terminal-host";
+  public static readonly terminalHostLogFileName: string = "terminal-host.log";
   public static readonly previousRuntimeLogFileName: string = "runtime.previous.log";
   public static readonly runtimeErrorsLogFileName: string = "runtime.errors.log";
   public static readonly previousRuntimeErrorsLogFileName: string = "runtime.previous.errors.log";
@@ -95,7 +99,8 @@ export class Resources {
     Resources.modulesFolderName,
     Resources.workFolderName,
     Resources.logsFolderName,
-    Resources.stagedFolderName
+    Resources.stagedFolderName,
+    Resources.terminalHostFolderName
   ];
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly migrationIdPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -717,6 +722,8 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly terminalHostUnreached: string = "The terminal host did not start in time.";
+  public static readonly terminalHostClientName: string = "runtime";
   public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
   public static readonly terminalHostUnauthorized: string = "The capability token is not valid for this terminal host.";
   public static readonly terminalHostBuildMismatch: string = "The terminal host belongs to another build of the app.";
@@ -826,6 +833,7 @@ export class Resources {
   public static readonly launchShellUnavailable: string = "Starting a program on Linux requires executable Bash at /bin/bash. Install Bash or restore its execute permissions.";
   public static readonly launchDescriptorsUnavailable: string = "Starting a program on Linux requires access to /proc/self/fd. Ensure procfs is mounted at /proc and this process can read and traverse its descriptor directory.";
   public static readonly dataDirectoryRequired: string = "The --data-dir argument is required.";
+  public static readonly terminalHostUsage: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
   public static readonly usage: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =
@@ -1404,6 +1412,10 @@ export class Resources {
 
   public static formatModuleOrigin(moduleId: string): string {
     return `${moduleId}:`;
+  }
+
+  public static formatTerminalHostUsageFailure(failure: string): string {
+    return `${failure}${Resources.lineEnd}${Resources.terminalHostUsage}${Resources.lineEnd}`;
   }
 
   public static formatUsageFailure(failure: string): string {

@@ -1,0 +1,142 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdir, writeFile } from "node:fs/promises";
+import type { Socket } from "node:net";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import {
+  ClientSettings,
+  ConnectionRefusedException,
+  DataDirectory,
+  type IProcessStarter,
+  RuntimeBuild,
+  RuntimeDiscovery
+} from "@noldova/desktop.runtime";
+
+import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
+import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
+import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
+import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
+import { TerminalHostConnector } from "../../../src/services/terminal-host/terminal-host-connector.js";
+import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
+import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
+import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+
+class InProcessStarter implements IProcessStarter {
+  public readonly starts: (readonly [string, readonly string[], string])[] = [];
+  public readonly hosts: TerminalHost[] = [];
+  public peers: IRuntimePeerCheck = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(true) };
+  public isPublishing: boolean = true;
+
+  public async startAsync(executable: string, launchArguments: readonly string[], _environment: NodeJS.ProcessEnv, errorFile: string): Promise<number> {
+    this.starts.push([executable, launchArguments, errorFile]);
+    if (this.isPublishing)
+      this.hosts.push(await TerminalHost.startAsync(TerminalHostOptions.parse(launchArguments.slice(1)), "win32", this.peers, new TextOutputFixture()));
+    return process.pid;
+  }
+
+  public async stopAsync(): Promise<void> {
+    for (const host of this.hosts) {
+      host.requestStop();
+      await host.waitForStopAsync();
+    }
+  }
+}
+
+@TestClass
+export class TerminalHostConnectorTests {
+  @TestMethod
+  public async startsAHostWhenNoneRunsAndReachesTheRunningOneLater(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const connector = new TerminalHostConnector(dataDirectory, "win32", {}, starter, RuntimeBuild.identity, new ClientSettings(), () => undefined);
+    try {
+      const first = await connector.connectAsync(new ClientListenerFixture());
+      const second = await connector.connectAsync(new ClientListenerFixture());
+      first.close();
+      second.close();
+
+      Assert.areEqual(1, starter.starts.length);
+      Assert.areEqual(process.execPath, starter.starts[0]?.[0]);
+      Assert.areEqual(JSON.stringify([TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "30000"]), JSON.stringify(starter.starts[0]?.[1]));
+      Assert.areEqual(dataDirectory.terminalHostLog, starter.starts[0]?.[2]);
+      Assert.areEqual("runtime", first.clientName);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async startsAnotherHostWhenThePublishedOneIsGone(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const gone = new RuntimeDiscovery("127.0.0.1:1", "gone-token", 1, process.execPath, RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion,
+      RuntimeBuild.identity.fingerprint);
+    await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(gone.toJson())}\n`);
+    const starter = new InProcessStarter();
+    const connector = TerminalHostConnectorTests.create(dataDirectory, starter, 1_000);
+    try {
+      const client = await connector.connectAsync(new ClientListenerFixture());
+      client.close();
+
+      Assert.areEqual(1, starter.starts.length);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async passesOnARefusalFromTheRunningHost(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    starter.peers = { accept: (_socket: Socket) => undefined, isRuntimeAsync: () => Promise.resolve(false) };
+    const connector = TerminalHostConnectorTests.create(dataDirectory, starter, 1_000);
+    try {
+      await Assert.throwsAsync(() => connector.connectAsync(new ClientListenerFixture()), ConnectionRefusedException);
+      await Assert.throwsAsync(() => connector.connectAsync(new ClientListenerFixture()), ConnectionRefusedException);
+
+      Assert.areEqual(1, starter.starts.length);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async givesUpOnAHostThatDoesNotPublishInTime(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    starter.isPublishing = false;
+
+    const exception = await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 100).connectAsync(new ClientListenerFixture()),
+      TerminalHostUnreachedException);
+
+    Assert.areEqual("The terminal host did not start in time.", exception.message);
+  }
+
+  private static create(dataDirectory: DataDirectory, starter: IProcessStarter, launchTimeout: number): TerminalHostConnector {
+    return new TerminalHostConnector(dataDirectory, "win32", {}, starter, RuntimeBuild.identity, new ClientSettings(), () => undefined, "node", "entry.js", 60_000,
+      launchTimeout);
+  }
+
+  private static async createDataDirectoryAsync(folder: string): Promise<DataDirectory> {
+    const dataDirectory = new DataDirectory(path.join(folder, "data"));
+    await mkdir(dataDirectory.discoveryFolder, { recursive: true });
+    await mkdir(dataDirectory.logsFolder, { recursive: true });
+    return dataDirectory;
+  }
+}

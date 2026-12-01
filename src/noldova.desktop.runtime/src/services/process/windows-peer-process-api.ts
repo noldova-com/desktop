@@ -86,10 +86,15 @@ export class WindowsPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
       (t): t is bigint | number => Object.isBigInt(t) || Object.isNumber(t));
     if (!Object.isBigInt(handle))
       return null;
-    const started = this.addon.expect(this.addon.load().readCreationTime(handle), (t): t is bigint | null => Object.isBigInt(t) || Object.isNull(t));
-    if (!Object.isNull(started) && started <= connected)
-      return handle;
-    this.addon.load().closeHandle(handle);
-    return null;
+    let isKept = false;
+    try {
+      const started = this.addon.expect(this.addon.load().readCreationTime(handle), (t): t is bigint | null => Object.isBigInt(t) || Object.isNull(t));
+      isKept = !Object.isNull(started) && started <= connected;
+      return isKept ? handle : null;
+    }
+    finally {
+      if (!isKept)
+        this.addon.load().closeHandle(handle);
+    }
   }
 }

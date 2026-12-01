@@ -58,6 +58,22 @@ export class MainProcessCheckTests {
   }
 
   @TestMethod
+  @TestData("darwin")
+  @TestData("win32")
+  public async acceptsOnlyAPeerInNodeModeWhenItChecksForTheRuntime(platform: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = await MainProcessCheckTests.writeAsync(folder.path, "program", "app");
+    const runtime = MainProcessCheckTests.peers(program, ["HOME=/home/person", "ELECTRON_RUN_AS_NODE=1"]);
+    const window = MainProcessCheckTests.peers(program, ["HOME=/home/person"]);
+
+    const isRuntime = await new MainProcessCheck(runtime, platform, program, new LinuxProgramIdentity(program), true).isMainProcessAsync(MainProcessCheckTests.SOCKET);
+    const isWindow = await new MainProcessCheck(window, platform, program, new LinuxProgramIdentity(program), true).isMainProcessAsync(MainProcessCheckTests.SOCKET);
+
+    Assert.isTrue(isRuntime);
+    Assert.isFalse(isWindow);
+  }
+
+  @TestMethod
   public async refusesAConnectionWhosePeerIsNotReadAndRejectsOneThatFailsToRead(): Promise<void> {
     const unread: IPeerProcessApi = { readAsync: () => Promise.resolve(null), readSender: () => null, readStart: () => null };
     const failing: IPeerProcessApi = { readAsync: () => Promise.reject(new Error("Not read.")), readSender: () => null, readStart: () => null };

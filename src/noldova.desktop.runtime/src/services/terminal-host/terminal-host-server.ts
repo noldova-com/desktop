@@ -52,6 +52,7 @@ export class TerminalHostServer {
   private readonly listener: ISessionListener;
   private readonly sessions: Set<ClientSession> = new Set();
   private server: Server | null = null;
+  private socketPath: string | null = null;
   private nextConnection: number = 1;
 
   public constructor(identity: BuildIdentity, token: CapabilityToken, methods: MethodRegistry, settings: ServerSettings, peers: IRuntimePeerCheck,
@@ -88,6 +89,7 @@ export class TerminalHostServer {
     await rm(socketPath, { force: true });
     const server = this.createListener();
     await TerminalHostServer.listenAsync(server, () => server.listen(socketPath));
+    this.socketPath = socketPath;
     return Endpoint.socket(socketPath);
   }
 
@@ -107,12 +109,15 @@ export class TerminalHostServer {
 
   public async closeAsync(): Promise<void> {
     const server = this.server;
-    this.server = null;
-    for (const session of this.sessions)
-      session.close();
     if (Object.isNull(server))
       return;
-    await new Promise<void>(resolve => server.close(() => resolve()));
+    this.server = null;
+    const closed = new Promise<void>(resolve => server.close(() => resolve()));
+    for (const session of this.sessions)
+      session.end();
+    await closed;
+    if (!Object.isNull(this.socketPath))
+      await rm(this.socketPath, { force: true });
   }
 
   private static listenAsync(server: Server, listen: () => void): Promise<void> {
