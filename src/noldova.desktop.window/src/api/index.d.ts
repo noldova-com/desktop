@@ -3073,8 +3073,9 @@ export interface IWindowPartContext {
    * accent color, or Highlight in forced colors; where two chosen sides meet,
    * the edge turns the corner. The group shows it while the tab is its shown
    * tab. The ask ends when the returned function runs, when the tab moves to
-   * another group or closes, or when a later call for the same tab takes its
-   * place. Nothing shows when the tab isn't open at the call.
+   * another group or closes, when a later call for the same tab takes its
+   * place, or when the part is deactivated. Nothing shows when the tab isn't
+   * open at the call.
    *
    * @param name The view's name.
    * @param sides The sides to mark, one or more, each once.

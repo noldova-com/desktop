@@ -138,7 +138,9 @@ export class TabGroupComponent {
       if (!this.isAccentOnContent())
         return;
       const body = this.bodyElement().nativeElement;
-      const observer = new ResizeObserver(() => this.contentTop.set(body.getBoundingClientRect().top - this.host.getBoundingClientRect().top));
+      const measure = (): void => this.contentTop.set(body.getBoundingClientRect().top - this.host.getBoundingClientRect().top);
+      measure();
+      const observer = new ResizeObserver(measure);
       observer.observe(body);
       onCleanup(() => observer.disconnect());
     });

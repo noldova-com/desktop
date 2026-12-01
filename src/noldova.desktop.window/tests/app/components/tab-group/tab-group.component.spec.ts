@@ -63,6 +63,18 @@ class TabGroupHostComponent {
   public readonly frames: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames);
 }
 
+class SideCase {
+  public readonly name: string;
+  public readonly sides: readonly AccentEdgeSide[];
+  public readonly drawn: readonly boolean[];
+
+  public constructor(name: string, sides: readonly AccentEdgeSide[], drawn: readonly boolean[]) {
+    this.name = name;
+    this.sides = sides;
+    this.drawn = drawn;
+  }
+}
+
 describe("TabGroupComponent", () => {
   let bridge: PreloadBridgeFixture;
 
@@ -1480,7 +1492,10 @@ describe("TabGroupComponent", () => {
     function edgeLook(): readonly (number | string)[] {
       const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
       const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
-      const [box, cardBox, style, cardStyle] = [edge.getBoundingClientRect(), card.getBoundingClientRect(), getComputedStyle(edge), getComputedStyle(card)];
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
       return [box.left - cardBox.left, box.top - cardBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
         style.borderTopLeftRadius === cardStyle.borderTopLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderTopLeftRadius,
         style.borderTopWidth === cardStyle.borderTopWidth && style.borderLeftWidth === cardStyle.borderLeftWidth ? "card width" : style.borderTopWidth,
@@ -1511,7 +1526,11 @@ describe("TabGroupComponent", () => {
       const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
       const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
       const body = find(card, ".nol-tab-group-body");
-      const [box, cardBox, bodyBox, style, cardStyle] = [edge.getBoundingClientRect(), card.getBoundingClientRect(), body.getBoundingClientRect(), getComputedStyle(edge), getComputedStyle(card)];
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const bodyBox = body.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
       return [box.left - cardBox.left, box.top - bodyBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
         style.borderTopLeftRadius, style.borderTopRightRadius,
         style.borderBottomLeftRadius === cardStyle.borderBottomLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderBottomLeftRadius,
@@ -1531,7 +1550,7 @@ describe("TabGroupComponent", () => {
             const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
 
             expect(tabRow).toBeGreaterThan(1);
-            await vi.waitFor(() => expect(contentEdgeLook()).toEqual([0, 0, 0, 0, "0px", "0px", "card corners", accent, accent, accent, accent]));
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, "0px", "0px", "card corners", accent, accent, accent, accent]);
           }
           finally {
             AppearanceFixture.reset();
@@ -1541,7 +1560,7 @@ describe("TabGroupComponent", () => {
     it("goes back to the card's top and its rounded corners when a later ask for the tab names the card's reach", async () => {
       await renderAsync();
       showEdge(LayoutFixture.todo, [AccentEdgeSide.Start], AccentEdgeReach.Content);
-      await vi.waitFor(() => expect(contentEdgeLook()[1]).toBe(0));
+      expect(contentEdgeLook()[1]).toBe(0);
       showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
 
       expect(edgeLook().slice(0, 5)).toEqual([0, 0, 0, 0, "card corners"]);
@@ -1565,21 +1584,21 @@ describe("TabGroupComponent", () => {
         }
       });
 
-    const sideCases: readonly (readonly [string, readonly AccentEdgeSide[], readonly boolean[]])[] = [
-      ["the top side", [AccentEdgeSide.Top], [true, false, false, false]],
-      ["the end side", [AccentEdgeSide.End], [false, true, false, false]],
-      ["the bottom side", [AccentEdgeSide.Bottom], [false, false, true, false]],
-      ["the start side", [AccentEdgeSide.Start], [false, false, false, true]],
-      ["all four sides", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], [true, true, true, true]]
+    const sideCases: readonly SideCase[] = [
+      new SideCase("the top side", [AccentEdgeSide.Top], [true, false, false, false]),
+      new SideCase("the end side", [AccentEdgeSide.End], [false, true, false, false]),
+      new SideCase("the bottom side", [AccentEdgeSide.Bottom], [false, false, true, false]),
+      new SideCase("the start side", [AccentEdgeSide.Start], [false, false, false, true]),
+      new SideCase("all four sides", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], [true, true, true, true])
     ];
 
-    for (const [name, sides, drawn] of sideCases)
-      it(`draws ${name} alone in the accent colour, over the card's border in a layer above the card's content`, async () => {
+    for (const sideCase of sideCases)
+      it(`draws ${sideCase.name} alone in the accent colour, over the card's border in a layer above the card's content`, async () => {
         await renderAsync();
-        showEdge(LayoutFixture.todo, sides);
+        showEdge(LayoutFixture.todo, sideCase.sides);
         const accent = colorOf("var(--nol-accent)");
 
-        expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", ...drawn.map(t => t ? accent : transparent), "none", "1", "isolate"]);
+        expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", ...sideCase.drawn.map(t => t ? accent : transparent), "none", "1", "isolate"]);
       });
 
     it("puts the Start side at the right and the End side at the left in a right-to-left window", async () => {
