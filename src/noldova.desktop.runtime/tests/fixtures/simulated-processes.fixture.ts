@@ -21,6 +21,7 @@ export class SimulatedProcessesFixture implements Disposable {
   private readonly refusals: Map<string, unknown> = new Map();
   private readonly late: Map<number, number> = new Map();
   private readonly ended: Set<number> = new Set();
+  private readonly killed: Set<number> = new Set();
   private readonly timers: Set<NodeJS.Timeout> = new Set();
 
   public constructor() {
@@ -90,7 +91,9 @@ export class SimulatedProcessesFixture implements Disposable {
     const late = this.late.get(target);
     if (!Object.isUndefined(late))
       return this.endLater(target, signal, late);
-    const real = this.owned.has(target) && this.kill.real(processId, signal);
+    const real = this.owned.has(target) && !this.killed.has(target) && this.kill.real(processId, signal);
+    if (real && signal === SimulatedProcessesFixture.KILL_SIGNAL)
+      this.killed.add(target);
     const members = [...this.groups].filter(([id, group]) => processId < 0 ? group === target : id === processId).map(([id]) => id);
     if (signal !== 0)
       for (const member of members.filter(t => !this.resistant.has(t)))
