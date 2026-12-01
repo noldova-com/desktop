@@ -16,17 +16,15 @@ import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import {
-  ClientSettings,
-  ConnectionRefusedException,
-  DataDirectory,
-  DiscoveryReader,
-  Endpoint,
-  RuntimeBuild,
-  RuntimeClient,
-  type RuntimeDiscovery
-} from "@noldova/desktop.runtime";
 
+import { ClientSettings } from "../../../src/models/client-settings.js";
+import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
+import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
+import { Endpoint } from "../../../src/models/endpoint.js";
+import { RuntimeBuild } from "../../../src/models/runtime-build.js";
+import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
+import type { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";

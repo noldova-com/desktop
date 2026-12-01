@@ -1199,6 +1199,27 @@ export declare class DataDirectory {
   public get discoveryFile(): string;
 
   /**
+   * The path of the terminal host's discovery file, `discovery/terminal-host.json`.
+   */
+  public get terminalHostFile(): string;
+
+  /**
+   * The path of the terminal host's local socket on macOS and Linux,
+   * `discovery/terminal-host.sock`.
+   */
+  public get terminalHostSocket(): string;
+
+  /**
+   * The path of the terminal host's folder, `terminal-host`.
+   */
+  public get terminalHostFolder(): string;
+
+  /**
+   * The path of the terminal host's log, `logs/terminal-host.log`.
+   */
+  public get terminalHostLog(): string;
+
+  /**
    * The path of the main process's Electron profile folder, `mainProcess`.
    */
   public get profileFolder(): string;
@@ -2271,6 +2292,20 @@ export declare class DiscoveryReader {
    * ```
    */
   public static readAsync(dataDirectory: DataDirectory, platform?: string): Promise<RuntimeDiscovery | null>;
+
+  /**
+   * Reads a discovery file by its path, with the same retries, results and
+   * failures as {@link DiscoveryReader.readAsync}; the runtime reads the
+   * terminal host's file, `discovery/terminal-host.json`, with it.
+   *
+   * @param file The discovery file's path.
+   * @param platform The operating system, as `process.platform` names it, and
+   * by default the one this process runs on.
+   * @returns A promise of the metadata, or of `null` when there is no such file.
+   * @throws {DiscoveryFormatException} The promise rejects when the file is not
+   * valid JSON or not valid metadata.
+   */
+  public static readFileAsync(file: string, platform?: string): Promise<RuntimeDiscovery | null>;
 }
 
 /**

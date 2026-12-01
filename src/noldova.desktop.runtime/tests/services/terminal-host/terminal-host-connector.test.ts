@@ -12,16 +12,14 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import {
-  ClientSettings,
-  ConnectionRefusedException,
-  DataDirectory,
-  type IProcessStarter,
-  RuntimeBuild,
-  RuntimeDiscovery
-} from "@noldova/desktop.runtime";
 
 import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
+import { ClientSettings } from "../../../src/models/client-settings.js";
+import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
+import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
+import { RuntimeBuild } from "../../../src/models/runtime-build.js";
+import { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
@@ -81,7 +79,7 @@ export class TerminalHostConnectorTests {
   public async startsAnotherHostWhenThePublishedOneIsGone(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
-    const gone = new RuntimeDiscovery("127.0.0.1:1", "gone-token", 1, process.execPath, RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion,
+    const gone = new RuntimeDiscovery("tcp://127.0.0.1:1", "gone-token", 1, process.execPath, RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion,
       RuntimeBuild.identity.fingerprint);
     await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(gone.toJson())}\n`);
     const starter = new InProcessStarter();

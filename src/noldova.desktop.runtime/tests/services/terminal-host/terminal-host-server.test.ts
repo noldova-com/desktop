@@ -14,20 +14,19 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity, Cancel, Event, Failure, FailureCode, Handshake, QualifiedName, Request, Response } from "@noldova/desktop.protocol";
-import {
-  CapabilityToken,
-  ClientSettings,
-  ConnectionRefusedException,
-  type Endpoint,
-  EndpointUnavailableException,
-  MethodFailureException,
-  MethodRegistry,
-  type RequestContext,
-  RuntimeBuild,
-  RuntimeClient,
-  ServerSettings
-} from "@noldova/desktop.runtime";
+import { Endpoint as PublicEndpoint } from "@noldova/desktop.runtime";
 
+import { CapabilityToken } from "../../../src/models/capability-token.js";
+import { ClientSettings } from "../../../src/models/client-settings.js";
+import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
+import type { Endpoint } from "../../../src/models/endpoint.js";
+import { EndpointUnavailableException } from "../../../src/exceptions/endpoint-unavailable.exception.js";
+import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
+import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
+import type { RequestContext } from "../../../src/models/request-context.js";
+import { RuntimeBuild } from "../../../src/models/runtime-build.js";
+import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
+import { ServerSettings } from "../../../src/models/server-settings.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
@@ -75,7 +74,7 @@ class HostServerFixture implements AsyncDisposable {
   }
 
   public connectBareAsync(): Promise<RawConnectionFixture> {
-    return RawConnectionFixture.connectAsync(this.requireEndpoint());
+    return RawConnectionFixture.connectAsync(PublicEndpoint.parse(this.requireEndpoint().toString()));
   }
 
   public async connectRawAsync(): Promise<RawConnectionFixture> {
