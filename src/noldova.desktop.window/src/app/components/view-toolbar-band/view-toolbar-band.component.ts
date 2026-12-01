@@ -17,7 +17,8 @@ import { ToolbarBandComponent } from "../toolbar-band/toolbar-band.component.js"
 @Component({
   selector: "nol-view-toolbar-band",
   imports: [ToolbarBandComponent],
-  templateUrl: "./view-toolbar-band.component.html"
+  templateUrl: "./view-toolbar-band.component.html",
+  styleUrl: "./view-toolbar-band.component.css"
 })
 export class ViewToolbarBandComponent {
   protected readonly page: ToolbarBandPage | null = inject(PageTokens.toolbarBand, { optional: true });
