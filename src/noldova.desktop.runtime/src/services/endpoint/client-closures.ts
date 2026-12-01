@@ -9,11 +9,12 @@
 import type { Writable } from "node:stream";
 
 import type { ClientClosure } from "../../models/client-closure.js";
+import { ListenerEntry } from "../../models/listener-entry.js";
 import { Registration } from "../../models/registration.js";
 import { Resources } from "../../resources.js";
 
 export class ClientClosures {
-  private readonly listeners: Set<{ readonly listener: (closure: ClientClosure) => void | Promise<void> }> = new Set();
+  private readonly listeners: Set<ListenerEntry<ClientClosure>> = new Set();
   private readonly diagnostics: Writable;
 
   public constructor(diagnostics: Writable) {
@@ -21,7 +22,7 @@ export class ClientClosures {
   }
 
   public listen(listener: (closure: ClientClosure) => void | Promise<void>): Registration {
-    const entry = { listener };
+    const entry = new ListenerEntry(listener);
     this.listeners.add(entry);
     return new Registration(() => this.listeners.delete(entry));
   }

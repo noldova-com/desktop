@@ -9,12 +9,13 @@
 import type { Writable } from "node:stream";
 
 import type { ClientClosure } from "../../models/client-closure.js";
+import { ListenerEntry } from "../../models/listener-entry.js";
 import { Registration } from "../../models/registration.js";
 import { Resources } from "../../resources.js";
 import type { ClientClosures } from "./client-closures.js";
 
 export class WindowKeys {
-  private readonly listeners: Set<{ readonly listener: (keys: ReadonlySet<string>) => void | Promise<void> }> = new Set();
+  private readonly listeners: Set<ListenerEntry<ReadonlySet<string>>> = new Set();
   private readonly heard: Map<number, Set<string>> = new Map();
   private readonly keys: Set<string> = new Set();
   private readonly diagnostics: Writable;
@@ -26,7 +27,7 @@ export class WindowKeys {
   }
 
   public listen(listener: (keys: ReadonlySet<string>) => void | Promise<void>): Registration {
-    const entry = { listener };
+    const entry = new ListenerEntry(listener);
     this.listeners.add(entry);
     if (this.isKnown)
       this.tell(entry);
@@ -51,7 +52,7 @@ export class WindowKeys {
         this.tell(entry);
   }
 
-  private tell(entry: { readonly listener: (keys: ReadonlySet<string>) => void | Promise<void> }): void {
+  private tell(entry: ListenerEntry<ReadonlySet<string>>): void {
     Promise.try(() => entry.listener(this.keys)).catch((error: unknown) => this.diagnostics.write(Resources.formatWindowKeysNotHeard(String(error))));
   }
 
