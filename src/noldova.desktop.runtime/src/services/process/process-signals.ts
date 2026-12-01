@@ -34,9 +34,9 @@ export class ProcessSignals {
     }
   }
 
-  public static async waitAsync(condition: () => boolean, milliseconds: number): Promise<boolean> {
+  public static async waitAsync(condition: () => boolean | Promise<boolean>, milliseconds: number): Promise<boolean> {
     const deadline = Date.now() + milliseconds;
-    while (!condition()) {
+    while (!await condition()) {
       if (Date.now() >= deadline)
         return false;
       await delay(Resources.processPollMilliseconds);
