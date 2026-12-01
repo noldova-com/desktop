@@ -423,11 +423,16 @@ describe("WebViewService", () => {
     const active = document.activeElement;
     const outside = document.createElement("button");
     document.body.append(outside);
-    outside.focus();
-    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+    try {
+      outside.focus();
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
 
-    expect([afterPress, refocused, active === handle.guest]).toEqual([[], ["blur", "focus"], true]);
-    expect([calls, document.activeElement]).toEqual([[], outside]);
+      expect([afterPress, refocused, active === handle.guest]).toEqual([[], ["blur", "focus"], true]);
+      expect([calls, document.activeElement]).toEqual([[], outside]);
+    }
+    finally {
+      outside.remove();
+    }
   });
 
   it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {

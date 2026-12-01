@@ -1110,6 +1110,50 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async asksNoRefocusForTheReleaseOfAClickItRelaysButOneForThePersonsReleaseAfterIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    harness.contents.isKeyboardOnHostValue = true;
+    const reported: string[] = ["mouseDown", "mouseUp"];
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
+      harness.contents.emit("input-event", {}, { type: reported.shift() });
+      return Promise.resolve({});
+    });
+
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
+    await harness.open.sendAsync(2, OpenWebViewTests.MOUSE, { type: "mouseReleased", x: 4, y: 5 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    const afterRelay = harness.inputs.filter(t => t === "Refocus").length;
+    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.emit("input-event", {}, { type: "mouseUp" });
+    await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
+
+    Assert.areEqual("0|1", [afterRelay, harness.inputs.filter(t => t === "Refocus").length].join("|"));
+  }
+
+  @TestMethod
+  public async asksARefocusForTheNewPagesReleaseWhileTheReplacedPagesCheckStillWaits(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
+    const old = harness.contents;
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    const oldBarrier = Promise.withResolvers<unknown>();
+    old.onIsolated = () => oldBarrier.promise;
+    old.isKeyboardOnHostValue = true;
+    fresh.isKeyboardOnHostValue = true;
+
+    old.emit("input-event", {}, { type: "mouseUp" });
+    await Condition.waitAsync(() => old.isolated.includes("1999 0"));
+    old.destroyed = true;
+    old.emit("destroyed");
+    await harness.open.bindAsync(fresh);
+    fresh.emit("input-event", {}, { type: "mouseUp" });
+    await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
+    oldBarrier.resolve(0);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("1|1", [fresh.isolated.filter(t => t === "1999 0").length, harness.inputs.filter(t => t === "Refocus").length].join("|"));
+  }
+
+  @TestMethod
   public async marksARefusedPageNavigationAsFromPressOnlyWhenThePageRecordsThePersonsClickOnThatLinkAfterTheirOwnPress(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
