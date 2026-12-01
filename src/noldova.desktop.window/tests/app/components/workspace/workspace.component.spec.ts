@@ -1064,19 +1064,20 @@ describe("WorkspaceComponent", () => {
       const group = DomFixture.closest(DomFixture.one(host, `[data-tab-key="${LayoutFixture.plan.key}"]`), "nol-tab-group");
       const release = TestBed.inject(AccentEdgeService).show(LayoutFixture.plan, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], reach);
       await settleAsync(fixture);
-      const edge = DomFixture.one(group, ":scope > .nol-tab-group-accent").getBoundingClientRect();
+      const accent = DomFixture.one(group, ":scope > .nol-tab-group-accent");
+      accent.style.pointerEvents = "auto";
+      const edge = accent.getBoundingClientRect();
       const box = group.getBoundingClientRect();
       try {
         TestBed.inject(TabDragService).begin(LayoutFixture.files, new PointerEvent("pointerdown", { pointerId: 1, button: 0, clientX: 0, clientY: 0 }));
         document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
         await settleAsync(fixture);
         const guides = [...host.querySelectorAll<HTMLElement>("nol-docking-guide")];
-        const hits = guides.map(t => {
-          const bounds = t.getBoundingClientRect();
-          return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest("nol-docking-guide") === t;
-        });
+        const centres = guides.map(t => t.getBoundingClientRect()).map(t => new DOMPoint(t.x + t.width / 2, t.y + t.height / 2));
+        const hits = centres.map((t, i) => document.elementFromPoint(t.x, t.y)?.closest("nol-docking-guide") === guides[i]);
+        const covered = centres.filter(t => t.x > edge.left && t.x < edge.right && t.y > edge.top && t.y < edge.bottom);
 
-        expect(edge.width * edge.height).toBeGreaterThan(0);
+        expect(covered.length).toBeGreaterThan(0);
         expect(guides.length).toBeGreaterThan(4);
         expect(hits).toEqual(guides.map(() => true));
       }
