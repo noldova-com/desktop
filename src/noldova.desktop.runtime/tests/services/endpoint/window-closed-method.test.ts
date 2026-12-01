@@ -47,10 +47,16 @@ export class WindowClosedMethodTests {
     "export class RuntimePart {",
     "  async activateAsync(context) {",
     "    const closed = [];",
+    "    const waiters = [];",
     "    context.onClientClosed(t => {",
     "      closed.push(`${t.window}:${t.windowKey}:${t.isForgotten}`);",
+    "      for (const resolve of waiters.splice(0))",
+    "        resolve();",
     "    });",
     "    context.registerMethod(`${context.moduleId}.echo`, { handleAsync: async request => {",
+    "      const closures = request.payload?.closures ?? 0;",
+    "      while (closed.length < closures)",
+    "        await new Promise(resolve => waiters.push(resolve));",
     "      return { window: request.window, windowKey: request.windowKey, closed: [...closed] };",
     "    } });",
     "  }",
@@ -70,16 +76,18 @@ export class WindowClosedMethodTests {
 
       mainProcess.sendMessages(
         new Request("main:1", WindowClosedMethodTests.ECHO, null, undefined, 3, 1, "main"),
-        new Request("main:2", WindowClosedMethodTests.ECHO, null, undefined, 4, 1, "window-5d1f0c2e"),
+        new Request("main:2", WindowClosedMethodTests.ECHO, null, undefined, 4, 1, "window-5d1f0c2e"));
+      const echoes = await RuntimeHostFixture.readResponsesAsync(mainProcess, 2);
+      mainProcess.sendMessages(
         new Request("main:3", ShellMethods.windowClosed, new WindowClosed(4, "window-5d1f0c2e", true).toJson()),
         new Request("main:4", ShellMethods.windowClosed, new WindowClosed(3, "main").toJson()),
         new Request("main:5", ShellMethods.windowClosed, new WindowClosed(5).toJson()),
         new Request("main:6", ShellMethods.windowClosed, { window: 6, windowKey: " " }));
-      const answers = await RuntimeHostFixture.readResponsesAsync(mainProcess, 6);
-      const fromCli = await RuntimeHostFixture.callAsync(cli, "cli:1", WindowClosedMethodTests.ECHO, null);
+      const answers = await RuntimeHostFixture.readResponsesAsync(mainProcess, 4);
+      const fromCli = await RuntimeHostFixture.callAsync(cli, "cli:1", WindowClosedMethodTests.ECHO, { closures: 3 });
 
-      Assert.areEqual("{\"window\":3,\"windowKey\":\"main\",\"closed\":[]}", WindowClosedMethodTests.describe(answers.get("main:1")));
-      Assert.areEqual("{\"window\":4,\"windowKey\":\"window-5d1f0c2e\",\"closed\":[]}", WindowClosedMethodTests.describe(answers.get("main:2")));
+      Assert.areEqual("{\"window\":3,\"windowKey\":\"main\",\"closed\":[]}", WindowClosedMethodTests.describe(echoes.get("main:1")));
+      Assert.areEqual("{\"window\":4,\"windowKey\":\"window-5d1f0c2e\",\"closed\":[]}", WindowClosedMethodTests.describe(echoes.get("main:2")));
       Assert.areEqual(FailureCode.InvalidParams, answers.get("main:6")?.failure?.code);
       Assert.areEqual(
         "{\"window\":null,\"windowKey\":null,\"closed\":[\"4:window-5d1f0c2e:true\",\"3:main:false\",\"5:null:false\"]}",

@@ -393,7 +393,7 @@ export class RuntimeClientTests {
           "{\"kind\":\"Request\",\"id\":\"main:2\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3,\"page\":2}",
           server.frames[2]);
         Assert.areEqual(
-          "{\"kind\":\"Request\",\"id\":\"main:3\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3,\"page\":2,\"windowKey\":\"main\"}",
+          "{\"kind\":\"Request\",\"id\":\"main:4\",\"method\":\"desktop.windowClosed\",\"payload\":{\"window\":3},\"timeoutMilliseconds\":60000,\"window\":3,\"page\":2,\"windowKey\":\"main\"}",
           server.frames[3]);
         Assert.areEqual(4, server.frames.length);
       });
