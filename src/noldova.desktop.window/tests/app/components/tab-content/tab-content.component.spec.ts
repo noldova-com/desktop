@@ -140,6 +140,7 @@ describe("TabContentComponent", () => {
     showView: () => undefined,
     hideViewDock: () => undefined,
     growViewDock: () => () => undefined,
+    showViewAccentEdge: () => () => undefined,
     viewDockOf: () => signal(null),
     onViewClosed: () => () => undefined,
     recordPlace: () => undefined,
