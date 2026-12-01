@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
+
 import type { ICommandLineHost } from "./i-command-line-host.js";
 import type { IDeviceChooserContents } from "./i-device-chooser-contents.js";
 import type { IDockHost } from "./i-dock-host.js";
@@ -21,7 +23,7 @@ export interface IApplicationHost {
   setDesktopName(name: string): void;
   setPath(name: "userData", path: string): void;
   getPath(name: "downloads"): string;
-  requestSingleInstanceLock(): boolean;
+  requestSingleInstanceLock(additionalData?: JsonObject): boolean;
   releaseSingleInstanceLock(): void;
   getPreferredSystemLanguages(): string[];
   isInApplicationsFolder(): boolean;
@@ -30,7 +32,7 @@ export interface IApplicationHost {
   relaunch(options?: { execPath: string, args: string[] }): void;
   exit(exitCode: number): void;
   whenReady(): Promise<unknown>;
-  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string) => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string, additionalData: unknown) => void): unknown;
   on(event: "window-all-closed", listener: () => void): unknown;
   on(event: "activate", listener: () => void): unknown;
   on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;

@@ -978,6 +978,7 @@ export class Resources {
   public static readonly environmentField: string = "environment";
   public static readonly environmentNotText: string = "An environment variable's value must be text.";
   public static readonly processIdField: string = "processId";
+  public static readonly startFolderField: string = "startFolder";
   public static readonly failureField: string = "failure";
   public static readonly payloadField: string = "payload";
   public static readonly replyNeedsOneOutcome: string = "A start reply carries either a process id or a failure.";

@@ -47,6 +47,7 @@ import { MainProcessFailureKind } from "../enums/main-process-failure-kind.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import { UpdateStateKind } from "../enums/update-state-kind.js";
 import { KnownDevice } from "../models/known-device.js";
+import { LaunchFolder } from "../models/launch-folder.js";
 import { MainProcessPhase } from "../models/main-process-phase.js";
 import { MainProcessSettings } from "../models/main-process-settings.js";
 import { ScreenArea } from "../models/screen-area.js";
@@ -125,6 +126,7 @@ export class MainProcess {
   private readonly events: RuntimeEvents;
   private readonly earlyEvents: Event[] = [];
   private readonly openPaths: string[] = [];
+  private readonly laterPaths: string[] = [];
   private readonly policy: SenderPolicy;
   private isReleased: boolean = false;
 
@@ -360,7 +362,7 @@ export class MainProcess {
         features.length === 0 ? Resources.globalShortcutsPortalFeature : Resources.formatFeatureList(features, Resources.globalShortcutsPortalFeature));
     }
     MainProcess.refuseBluetooth(app);
-    if (!app.requestSingleInstanceLock()) {
+    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
       log.writeShared(Resources.formatSingleInstanceLockRefused(process.processId));
       app.quit();
       return false;
@@ -391,7 +393,7 @@ export class MainProcess {
 
   private stayInTerminal(error: unknown): void {
     this.options.log.write(Resources.formatRelaunchFailed(String(error)));
-    if (this.options.electron.app.requestSingleInstanceLock())
+    if (this.options.electron.app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(this.options.process)).toJson()))
       this.listen();
     else
       this.options.electron.app.quit();
@@ -399,7 +401,8 @@ export class MainProcess {
 
   private listen(): void {
     const app = this.options.electron.app;
-    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory) => this.startAgain(argv, workingDirectory));
+    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory, additionalData) =>
+      this.startAgain(argv, LaunchFolder.read(additionalData) ?? workingDirectory));
     if (this.options.settings.isManyWindows)
       app.on(Resources.openFileEvent, (event, path) => {
         event.preventDefault();
@@ -505,11 +508,16 @@ export class MainProcess {
       ScreenArea.of(screen.getPrimaryDisplay().workArea));
   }
 
-  private startAgain(argv: readonly string[], workingDirectory: string): void {
-    if (this.options.settings.isManyWindows && this.options.settings.platform !== Resources.macPlatform)
-      this.openPath(LaunchPath.find(argv, this.options.isPackaged, workingDirectory));
-    else
+  private startAgain(argv: readonly string[], startFolder: string): void {
+    if (!this.options.settings.isManyWindows || this.options.settings.platform === Resources.macPlatform) {
       this.reopen();
+      return;
+    }
+    const path = LaunchPath.find(argv, this.options.isPackaged, startFolder);
+    if (this.phase.hasPassedBarrier)
+      this.openPath(path);
+    else if (!Object.isNull(path))
+      this.laterPaths.push(path);
   }
 
   private openPath(path: string | null): void {
@@ -526,7 +534,7 @@ export class MainProcess {
     const [first, ...rest] = this.openPaths.splice(0);
     if (!Object.isUndefined(first))
       last.giveOpenPath(first);
-    for (const path of rest)
+    for (const path of [...rest, ...this.laterPaths.splice(0)])
       this.openNew(path);
   }
 
