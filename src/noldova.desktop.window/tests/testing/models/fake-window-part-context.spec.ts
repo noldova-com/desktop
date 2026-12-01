@@ -12,7 +12,7 @@ import type { Type } from "@angular/core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import {
-  CommandContribution, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
+  AccentEdgeSide, CommandContribution, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
   SettingsPageContribution, StatusBarItemContribution, StatusBarItemState, StatusBarSide, TopBarActionContribution, TopBarActionState, ViewContribution
 } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -70,6 +70,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   showView: FakeMember.told(t => t.showView("terminal.session")),
   hideViewDock: FakeMember.told(t => t.hideViewDock("terminal.session")),
   growViewDock: FakeMember.tracked(t => t.growViewDock("terminal.session", 10)),
+  showViewAccentEdge: FakeMember.tracked(t => t.showViewAccentEdge("terminal.session", [AccentEdgeSide.Top])),
   viewDockOf: FakeMember.answered(t => t.viewDockOf("terminal.session", "1")),
   onViewClosed: FakeMember.listened(t => t.onViewClosed("terminal.session", () => undefined)),
   recordPlace: FakeMember.told(t => t.recordPlace("terminal.session", "/home", "1")),

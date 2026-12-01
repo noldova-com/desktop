@@ -13,6 +13,7 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
+import { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import { CommandAlreadyRegisteredException } from "../exceptions/command-already-registered.exception.js";
@@ -626,6 +627,23 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.growViewDock(name, instance ?? null, minimum);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      if (Object.isUndefined(instance))
+        this.requirePlainView(name);
+      else
+        this.requireInstance(name, instance);
+      const known: readonly string[] = Object.values(AccentEdgeSide);
+      if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
+        throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.showViewAccentEdge(name, instance ?? null, [...sides]);
       this.subscriptions.push(release);
       return release;
     }));

@@ -19,12 +19,14 @@ import {
 
 import { Resources } from "../../../resources.js";
 import { TabScrollerDirective } from "../../directives/tab-scroller.directive.js";
+import type { AccentEdgeSide } from "../../enums/accent-edge-side.js";
 import { DockSide } from "../../enums/dock-side.js";
 import type { CommandRow } from "../../models/command-row.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import type { Tab } from "../../models/layout/tab.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
 import type { SubmenuRow } from "../../models/submenu-row.js";
+import { AccentEdgeService } from "../../services/accent-edge.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
 import { CommandService } from "../../services/command.service.js";
 import { LayoutService } from "../../services/layout.service.js";
@@ -62,6 +64,7 @@ export class TabGroupComponent {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly commands: CommandService = inject(CommandService);
   private readonly checks: CloseCheckService = inject(CloseCheckService);
+  private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   private readonly overflowTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("overflowTrigger", { read: MenuTriggerDirective });
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
@@ -79,6 +82,7 @@ export class TabGroupComponent {
   protected readonly tabRows: TabRowService = inject(TabRowService);
   protected readonly group: Signal<TabGroup> = computed(() => this.frame().group);
   protected readonly rowActions: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.tabRows.rowsOf(this.group()));
+  protected readonly accentSides: Signal<readonly AccentEdgeSide[]> = computed(() => this.accents.sidesOf(this.group()));
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);

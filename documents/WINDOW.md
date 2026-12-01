@@ -96,6 +96,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A dock opened from its strip or its toggle, or by showing one of its views, whether the person or a window part shows it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
   The window keeps one such dock open at a time, so opening another lets it close the one before, and it stops keeping it once the window has room for it.
 - A view shows in a dock or in the middle, and a document in a tab of a document group.
+- A window part may ask for an accent edge on the group that holds one of its module's tabs, with the context's `showViewAccentEdge`, naming one or more sides, `Top`, `End`, `Bottom` or `Start`, each once; it gets a function that ends the ask.
+  The group draws the accent colour, or the system's highlight colour under forced colors, over its card's border on those sides, with the card's corners and width, while that tab is the group's shown tab; `Start` and `End` follow the writing direction.
+  The ask ends when its function runs, when the tab closes or moves to another group, or when the part is deactivated, and a later ask for the same tab replaces it.
 - Closing a group's active tab makes active the tab of that group that was active most recently and is still open, as the usual editors do, so closing a page opened from another page returns to that page; only when no tab of the group was active before, it makes the next tab active, or the last.
   Each group keeps the order its tabs were active in through a saved layout, and a layout saved without it starts that order again from its active tabs.
 - A group's tabs keep their width, and its tab row scrolls sideways when they don't all fit, as an editor's does, its buttons staying at its end; "Show all tabs" lists every tab of the group.

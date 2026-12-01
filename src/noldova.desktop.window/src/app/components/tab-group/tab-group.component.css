@@ -15,6 +15,42 @@
 
 .nol-tab-group-card {
   flex: 1;
+  isolation: isolate;
+}
+
+.nol-tab-group-accent {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  box-sizing: border-box;
+  border: var(--nol-border-width) solid transparent;
+  border-radius: var(--nol-radius-large);
+  pointer-events: none;
+  --nol-tab-group-accent: var(--nol-accent);
+}
+
+@media (forced-colors: active) {
+  .nol-tab-group-accent {
+    --nol-tab-group-accent: Highlight;
+
+    forced-color-adjust: none;
+  }
+}
+
+.nol-tab-group-accent[data-accent-sides~="Top"] {
+  border-block-start-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="End"] {
+  border-inline-end-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="Bottom"] {
+  border-block-end-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="Start"] {
+  border-inline-start-color: var(--nol-tab-group-accent);
 }
 
 .nol-tab-group-bar {

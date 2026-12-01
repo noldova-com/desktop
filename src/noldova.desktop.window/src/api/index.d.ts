@@ -43,6 +43,33 @@ export declare enum ContentPadding {
 }
 
 /**
+ * A side of the card around a view's tab group, as
+ * {@link IWindowPartContext.showViewAccentEdge} names it; start and end follow
+ * the window's writing direction.
+ */
+export declare enum AccentEdgeSide {
+  /**
+   * The card's top edge.
+   */
+  Top = "Top",
+
+  /**
+   * The card's edge at the end of a line: the right in a left-to-right window.
+   */
+  End = "End",
+
+  /**
+   * The card's bottom edge.
+   */
+  Bottom = "Bottom",
+
+  /**
+   * The card's edge at the start of a line: the left in a left-to-right window.
+   */
+  Start = "Start"
+}
+
+/**
  * The docks a view can belong to.
  */
 export declare enum DockSide {
@@ -3018,6 +3045,38 @@ export interface IWindowPartContext {
    * ```
    */
   growViewDock(name: string, minimum: number, instance?: string): () => void;
+
+  /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's view tabs, as a view does to mark a state
+   * that applies to all of it. Desktop draws the edge over the card's own
+   * border, at the same box and radius, above the card's content, in the
+   * accent color, or Highlight in forced colors; where two chosen sides meet,
+   * the edge turns the corner. The group shows it while the tab is its shown
+   * tab. The ask ends when the returned function runs, when the tab moves to
+   * another group or closes, or when a later call for the same tab takes its
+   * place. Nothing shows when the tab isn't open at the call.
+   *
+   * @param name The view's name.
+   * @param sides The sides to mark, one or more, each once.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out for a view without instances.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, the instance is blank, or the sides
+   * are empty, repeat one or name one that isn't an {@link AccentEdgeSide}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markLive(context: IWindowPartContext, id: string): () => void {
+   *   return context.showViewAccentEdge("notes.page", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], id);
+   * }
+   * ```
+   */
+  showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string): () => void;
 
   /**
    * Reads which dock holds one of the part's view tabs, such as to know

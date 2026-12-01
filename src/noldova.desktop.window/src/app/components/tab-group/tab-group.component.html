@@ -101,3 +101,6 @@ LICENSE file in the root directory of this source tree.
     <ng-content />
   </div>
 </nol-panel-card>
+@if (accentSides().length > 0) {
+  <span class="nol-tab-group-accent" aria-hidden="true" [attr.data-accent-sides]="accentSides().join(' ')"></span>
+}

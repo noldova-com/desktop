@@ -15,6 +15,7 @@ import {
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewPane
 } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
@@ -73,6 +74,7 @@ import { WindowPartContext } from "../models/window-part-context.js";
 import type { WindowPartSource } from "../models/window-part-source.js";
 import { WindowPartTokens } from "../models/window-part-tokens.js";
 import { Resources } from "../../resources.js";
+import { AccentEdgeService } from "./accent-edge.service.js";
 import { AgentControlService } from "./agent-control.service.js";
 import { BarItemsService } from "./bar-items.service.js";
 import { CloseCheckService } from "./close-check.service.js";
@@ -129,6 +131,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
+  private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -405,6 +408,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public growViewDock(name: string, instance: string | null, minimum: number): () => void {
     return this.growth.grow(new ViewTab(name, instance ?? undefined), minimum);
+  }
+
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[]): () => void {
+    return this.accents.show(new ViewTab(name, instance ?? undefined), sides);
   }
 
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {

@@ -18,6 +18,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
@@ -62,6 +63,7 @@ import { ViewContribution } from "../../../src/app/models/view-contribution";
 import type { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPartTokens } from "../../../src/app/models/window-part-tokens";
+import { AccentEdgeService } from "../../../src/app/services/accent-edge.service";
 import { BarItemsService } from "../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { DockGrowthService } from "../../../src/app/services/dock-growth.service";
@@ -171,6 +173,7 @@ class EffectCase {
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
+      EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
@@ -1168,6 +1171,35 @@ describe("WindowPartHostService", () => {
     releaseShell();
 
     expect([asked, growth.minimumOf(new ViewTab("terminal.panel")), growth.minimumOf(new ViewTab("terminal.shell", "1"))]).toEqual([[12, 20], null, null]);
+  });
+
+  it("asks the accent edge for a part's view tab, with its instance or without, until the part ends the ask", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    const accents = TestBed.inject(AccentEdgeService);
+    const sidesOf = (tab: Tab): readonly AccentEdgeSide[] | null => {
+      const group = layout.layout().groupOf(tab);
+      return Object.isNull(group) ? null : accents.sidesOf(group);
+    };
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
+
+    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top]);
+    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End]);
+    const asked = [sidesOf(panel), sidesOf(shell)];
+    endPanel();
+    endShell();
+
+    expect([asked, sidesOf(panel), sidesOf(shell), errors]).toEqual([[[AccentEdgeSide.Top], [AccentEdgeSide.Start, AccentEdgeSide.End]], [], [], []]);
   });
 
   it("drops the instance changes of a part whose activation fails", async () => {

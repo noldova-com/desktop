@@ -16,6 +16,7 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
+import { AccentEdgeSide } from "../../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
 import { DocumentTone } from "../../../../src/app/enums/document-tone";
@@ -28,6 +29,7 @@ import type { Tab } from "../../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
+import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
@@ -1448,5 +1450,96 @@ describe("TabGroupComponent", () => {
     const scroller = find(group(0), ".nol-tab-group-scroller");
     expect([tabs(0).length, scroller.scrollWidth <= scroller.clientWidth, scroller.scrollLeft]).toEqual([many.length, true, 0]);
     expect(tabs(0).filter(t => !isWhole(t))).toEqual([]);
+  });
+
+  describe("accent edge", () => {
+    const transparent = "rgba(0, 0, 0, 0)";
+
+    function groupOfTodo(): number {
+      return layout.layout().groupOf(LayoutFixture.todo)?.id ?? Number.NaN;
+    }
+
+    function showEdge(tab: Tab, sides: readonly AccentEdgeSide[]): () => void {
+      layout.activate(LayoutFixture.todo);
+      const release = TestBed.inject(AccentEdgeService).show(tab, sides);
+      update();
+      return release;
+    }
+
+    function colorOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.setProperty("forced-color-adjust", "none");
+      probe.style.color = value;
+      group(groupOfTodo()).append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }
+
+    function edgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const [box, cardBox, style, cardStyle] = [edge.getBoundingClientRect(), card.getBoundingClientRect(), getComputedStyle(edge), getComputedStyle(card)];
+      return [box.left - cardBox.left, box.top - cardBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius === cardStyle.borderTopLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderTopLeftRadius,
+        style.borderTopWidth === cardStyle.borderTopWidth && style.borderLeftWidth === cardStyle.borderLeftWidth ? "card width" : style.borderTopWidth,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor, style.pointerEvents, style.zIndex, cardStyle.isolation];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`draws the edge a tab asks for over the card's border, with its box, corners and width, in the accent colour on the asked sides only, and takes it away when released, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            const release = showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.Start]);
+            const accent = colorOf("var(--nol-accent)");
+
+            expect(accent).not.toBe(transparent);
+            expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", accent, transparent, transparent, accent, "none", "1", "isolate"]);
+            release();
+            update();
+            expect(group(groupOfTodo()).querySelector(".nol-tab-group-accent")).toBeNull();
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the edge in the system's highlight colour under forced colors, with the ${theme.id} theme`, async () => {
+        AppearanceFixture.apply(theme);
+        await emulateForcedColorsAsync("active");
+        try {
+          await renderAsync();
+          showEdge(LayoutFixture.todo, [AccentEdgeSide.End, AccentEdgeSide.Bottom]);
+          const highlight = colorOf("Highlight");
+
+          expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", transparent, highlight, highlight, transparent, "none", "1", "isolate"]);
+        }
+        finally {
+          await emulateForcedColorsAsync("none");
+          AppearanceFixture.reset();
+        }
+      });
+
+    it("puts the Start side at the right and the End side at the left in a right-to-left window", async () => {
+      document.documentElement.setAttribute("dir", "rtl");
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+      const accent = colorOf("var(--nol-accent)");
+
+      expect(edgeLook().slice(6, 10)).toEqual([transparent, accent, transparent, transparent]);
+    });
+
+    it("draws no edge on a group whose shown tab didn't ask, nor on another group", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.plan, [AccentEdgeSide.Top]);
+
+      expect(host.querySelectorAll(".nol-tab-group-accent").length).toBe(0);
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Top]);
+      expect([...host.querySelectorAll("nol-tab-group")].map(t => t.querySelectorAll(":scope > .nol-tab-group-accent").length))
+        .toEqual([...host.querySelectorAll("nol-tab-group")].map(t => t === group(groupOfTodo()) ? 1 : 0));
+    });
   });
 });

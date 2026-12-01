@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { LinkGesture as KitLinkGesture } from "@noldova/ui.components.angular";
 
 import * as api from "../../src/api/index";
 import { ViewToolbarBandComponent as SourceViewToolbarBandComponent } from "../../src/app/components/view-toolbar-band/view-toolbar-band.component";
 import { KeepsCtrlKeysDirective as SourceKeepsCtrlKeysDirective } from "../../src/app/directives/keeps-ctrl-keys.directive";
+import { AccentEdgeSide as SourceAccentEdgeSide } from "../../src/app/enums/accent-edge-side";
 import { DockSide as SourceDockSide } from "../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement as SourceDocumentMarkerPlacement } from "../../src/app/enums/document-marker-placement";
 import { DocumentMarkerTone as SourceDocumentMarkerTone } from "../../src/app/enums/document-marker-tone";
@@ -33,8 +34,8 @@ import { TimeFormatService as SourceTimeFormatService } from "../../src/app/serv
 
 describe("the window's API", () => {
   it("publishes the window-part contract", () => {
-    expect([DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens])
-      .toEqual([SourceDockSide, SourceDocumentContribution, SourceDocumentMarkerPlacement, SourceDocumentMarkerTone, SourceFileNotOpenedException, SourceFileNotShownException, SourceInAppBrowserTakenException, SourceKeepsCtrlKeysDirective, KitLinkGesture, SourceLinkPlace, SourcePlaceholderContribution, SourceRuntimeRequestException, SourceSettingsRow, SourceTimeFormatService, SourceUndoProviderTakenException, SourceViewContribution, SourceViewToolbarBandComponent, SourceWindowException, SourceWindowPartTokens]);
+    expect([AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens])
+      .toEqual([SourceAccentEdgeSide, SourceDockSide, SourceDocumentContribution, SourceDocumentMarkerPlacement, SourceDocumentMarkerTone, SourceFileNotOpenedException, SourceFileNotShownException, SourceInAppBrowserTakenException, SourceKeepsCtrlKeysDirective, KitLinkGesture, SourceLinkPlace, SourcePlaceholderContribution, SourceRuntimeRequestException, SourceSettingsRow, SourceTimeFormatService, SourceUndoProviderTakenException, SourceViewContribution, SourceViewToolbarBandComponent, SourceWindowException, SourceWindowPartTokens]);
   });
 
   it("leaves what only the build's generated source uses to the build entry", () => {

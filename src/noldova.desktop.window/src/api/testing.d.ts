@@ -962,6 +962,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly growViewDock: IWindowPartContext["growViewDock"];
 
   /**
+   * Stands in for {@link IWindowPartContext.showViewAccentEdge}. Records each
+   * ask, which {@link Fake.activeCallsOf} lists until the function it returns
+   * runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeAccentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showViewAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"];
+
+  /**
    * Stands in for {@link IWindowPartContext.viewDockOf}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
