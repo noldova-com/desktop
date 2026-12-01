@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ErrorHandler } from "@angular/core";
+import { ErrorHandler, computed } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { JsonReader, type JsonValue } from "@noldova/context.json";
@@ -82,7 +82,7 @@ describe("MenuService", () => {
       ["Add a task"],
       ["Open note (disabled) Ctrl+Alt+O"],
       ["Sort by Radio:false", "Sort by Radio:true"],
-      ["Wrap lines Checkbox:true", "notes.missing (disabled)"]
+      ["Wrap lines Checkbox:true"]
     ]);
   });
 
@@ -120,7 +120,7 @@ describe("MenuService", () => {
     expect(menus.resolve("notes.archive")).toEqual([]);
   });
 
-  it("shows an item's own label, leaves out a row whose command does not apply, and fills a dynamic group from its provider until it is withdrawn", () => {
+  it("shows an item's own label, leaves out a row whose command does not apply or is not registered, and fills a dynamic group from its provider until it is withdrawn", () => {
     const menus = start(new MenuDeclarations("notes", [new MenuPlace("notes.recent", "Recent", false)], [
       new MenuGroup("notes.labelled", "desktop.file", false, [MenuItem.ofCommand("notes.newNote", {}, "New"), MenuItem.ofCommand("notes.missing", {}, "Gone"),
         MenuItem.ofCommand("notes.archive", {}, "Archive")]),
@@ -138,22 +138,41 @@ describe("MenuService", () => {
     const provided = menus.resolve("notes.recent", { by: "Alex" });
     withdraw();
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New", "Gone (disabled)"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New"]]);
     expect([before, menus.resolve("notes.recent")]).toEqual([[], []]);
     expect(describeSections(provided)).toEqual([["Week 3 for Alex"]]);
   });
 
-  it("shows a row's own icon in place of its command's, its command's when it has none, and its own when its command is not registered", () => {
+  it("shows a row once its command registers and leaves it out again, with its group's separator, once the command is withdrawn", () => {
+    const menus = start(new MenuDeclarations("notes", [], [
+      new MenuGroup("notes.create", "desktop.file", false, [MenuItem.ofCommand("notes.newNote", {}, "New")]),
+      new MenuGroup("notes.share", "desktop.file", false, [MenuItem.ofCommand("notes.export", {}, "Export")])
+    ]));
+    const commands = TestBed.inject(CommandService);
+    const newNote = new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null));
+    commands.setCommands([newNote]);
+    menus.setActiveModules(["notes"]);
+    const file = computed(() => describeSections(menus.resolve("desktop.file")));
+    const before = file();
+
+    commands.setCommands([newNote, new CommandContribution("notes.export", "Export the note", null, null, () => Promise.resolve(null))]);
+    const registered = file();
+    commands.setCommands([newNote]);
+
+    expect([before, registered, file()]).toEqual([[["New"]], [["New"], ["Export"]], [["New"]]]);
+  });
+
+  it("shows a row's own icon in place of its command's, and its command's when it has none", () => {
     const menus = start(new MenuDeclarations("notes", [new MenuPlace("notes.recent", "Recent", false)], [MenuGroup.dynamic("notes.recentNotes", "notes.recent", false)]));
     menus.setActiveModules(["notes"]);
 
     menus.provideGroup("notes.recentNotes", () => [
       MenuItem.ofCommand("notes.openNote", { week: 1 }, "Week 1", "calendar_month"), MenuItem.ofCommand("notes.openNote", { week: 2 }, "Week 2"),
-      MenuItem.ofCommand("notes.newNote", {}, null, "note_add"), MenuItem.ofCommand("notes.missing", {}, "Gone", "block")
+      MenuItem.ofCommand("notes.newNote", {}, null, "note_add")
     ]);
     const rows = menus.resolve("notes.recent").flatMap(t => t.rows);
 
-    expect(rows.map(t => [t.title, t.icon])).toEqual([["Week 1", "calendar_month"], ["Week 2", "open_in_new"], ["New note", "note_add"], ["Gone", "block"]]);
+    expect(rows.map(t => [t.title, t.icon])).toEqual([["Week 1", "calendar_month"], ["Week 2", "open_in_new"], ["New note", "note_add"]]);
   });
 
   it("resolves a choice as a row for its place, labelled by the checked row or else by the place's title, and leaves out a choice with no rows or no place", () => {
