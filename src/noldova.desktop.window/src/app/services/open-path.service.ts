@@ -10,6 +10,7 @@ import { ErrorHandler, Injectable, inject } from "@angular/core";
 
 import { PathNotOpenedException } from "../exceptions/path-not-opened.exception.js";
 import { PathOpenerTakenException } from "../exceptions/path-opener-taken.exception.js";
+import { PathOpenerWithdrawnException } from "../exceptions/path-opener-withdrawn.exception.js";
 import { PathOpener } from "../models/path-opener.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 
@@ -35,10 +36,16 @@ export class OpenPathService {
     if (this.isTaken)
       return;
     this.isTaken = true;
-    const path = await this.bridge.takeOpenPathAsync(!Object.isNull(this.opener));
+    const asked = this.opener;
+    const path = await this.bridge.takeOpenPathAsync(!Object.isNull(asked));
     const opener = this.opener;
-    if (Object.isNull(path) || Object.isNull(opener))
+    if (Object.isNull(path))
       return;
+    if (Object.isNull(opener)) {
+      if (!Object.isNull(asked))
+        this.errors.handleError(new PathNotOpenedException(asked.moduleId, new PathOpenerWithdrawnException(path)));
+      return;
+    }
     try {
       opener.open(path);
     }

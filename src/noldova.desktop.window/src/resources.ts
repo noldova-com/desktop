@@ -1233,6 +1233,10 @@ export class Resources {
   public static readonly webpExtendedHeightOffset: number = 27;
   public static readonly uint16Range: number = 0x10000;
 
+  public static formatPathOpenerWithdrawn(path: string): string {
+    return `Its window part withdrew its opener while the window took the path the app was launched with, so ${path} didn't open.`;
+  }
+
   public static formatWeekdayTimePattern(time: string): string {
     return `${Resources.shortWeekdayToken} ${time}`;
   }

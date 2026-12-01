@@ -105,6 +105,39 @@ export class OpenPathTests {
   }
 
   @TestMethod
+  public async opensThePathOfALaterLaunchBeforeTheBarrierInANewWindowAndNoneInTheRestoredOne(): Promise<void> {
+    const electron = new FakeElectron();
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux"), undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, null, true);
+
+    electron.app.emit("second-instance", {}, [OpenPathTests.ELECTRON, OpenPathTests.APP, "notes/later.md"], OpenPathTests.FOLDER);
+    await MainProcessStartFixture.openAsync(electron);
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    const paths = [await OpenPathTests.takeAsync(electron, 1, true), await OpenPathTests.takeAsync(electron, 2, true)];
+
+    Assert.areEqual(JSON.stringify([null, resolve(OpenPathTests.FOLDER, "notes/later.md")]), JSON.stringify(paths));
+  }
+
+  @TestMethod
+  public async resolvesAnAppImagesLaunchPathsAgainstTheFolderEachLaunchRanIn(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux", [OpenPathTests.ELECTRON, OpenPathTests.APP, "first.md"], {
+      APPIMAGE: "/home/person/Applications/Noldova Desktop Sample.AppImage",
+      APPDIR: "/electron",
+      OWD: "/home/person/work"
+    });
+    const electron = await OpenPathTests.startAsync("linux", process);
+
+    electron.app.emit("second-instance", {}, [OpenPathTests.ELECTRON, OpenPathTests.APP, "later.md"], OpenPathTests.FOLDER, { startFolder: "/home/person/other" });
+    electron.app.emit("second-instance", {}, [OpenPathTests.ELECTRON, OpenPathTests.APP, "older.md"], OpenPathTests.FOLDER, null);
+    await Condition.waitAsync(() => electron.windows.length === 3);
+    const paths = [1, 2, 3].map(t => OpenPathTests.takeAsync(electron, t, true));
+
+    Assert.areEqual(JSON.stringify([{ startFolder: "/home/person/work" }]), JSON.stringify(electron.app.lockData));
+    Assert.areEqual(JSON.stringify([resolve("/home/person/work", "first.md"), resolve("/home/person/other", "later.md"), resolve(OpenPathTests.FOLDER, "older.md")]),
+      JSON.stringify(await Promise.all(paths)));
+  }
+
+  @TestMethod
   public async opensANewWindowForAPathMacOSGivesOnceStartedAndOpensNoneOnAnotherStart(): Promise<void> {
     const electron = await OpenPathTests.startAsync("darwin");
     const event = new FakePreventableEvent();

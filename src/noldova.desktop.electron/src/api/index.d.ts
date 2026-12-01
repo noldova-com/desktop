@@ -2618,6 +2618,8 @@ export interface IApplicationHost {
   /**
    * Claims the single-instance lock.
    *
+   * @param additionalData What this instance hands the running one when another instance holds the lock, which its
+   * `second-instance` listener receives; the main process sends the folder the launch ran in, as `startFolder`.
    * @returns `true` when this instance holds the lock; `false` when another instance runs.
    * @example
    * ```ts
@@ -2628,7 +2630,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  requestSingleInstanceLock(): boolean;
+  requestSingleInstanceLock(additionalData?: JsonObject): boolean;
 
   /**
    * Gives up the single-instance lock, so that the copy a main process started from a terminal starts of itself can claim
@@ -2754,7 +2756,8 @@ export interface IApplicationHost {
    * Listens for another instance starting, which hands its command line over and quits.
    *
    * @param event The event's name.
-   * @param listener Called on each start, with the other instance's arguments and the folder it started in.
+   * @param listener Called on each start, with the other instance's arguments, its process's working folder, and the
+   * additional data it claimed the lock with, which the main process reads the launch's start folder from.
    * @returns Electron's own return value, which the main process does not use.
    * @example
    * ```ts
@@ -2765,7 +2768,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string) => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string, additionalData: unknown) => void): unknown;
 
   /**
    * Listens for the last window closing.
@@ -2788,8 +2791,9 @@ export interface IApplicationHost {
   /**
    * Listens for macOS asking the application to open a file or folder, such as one dropped on its Dock icon.
    *
-   * @param event The event, whose default the main process prevents to take the path.
-   * @param listener Called for each path, also before the application is ready.
+   * @param event The event's name.
+   * @param listener Called for each path, with an event whose default the main process prevents to take it, also before
+   * the application is ready.
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;

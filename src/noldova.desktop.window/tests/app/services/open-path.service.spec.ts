@@ -54,6 +54,24 @@ describe("OpenPathService", () => {
     expect(bridge.openPathTakes).toEqual([false]);
   });
 
+  it("reports the path as not opened when the opener withdraws while the window takes it", async () => {
+    const paths = TestBed.inject(OpenPathService);
+    const opened: string[] = [];
+    const withdraw = paths.register("files", t => opened.push(t));
+    bridge.openPath = "/home/person/notes";
+
+    const taking = paths.takeAsync();
+    withdraw();
+    await taking;
+
+    const reported = errors.filter((t): t is PathNotOpenedException => t instanceof PathNotOpenedException);
+    expect(opened).toEqual([]);
+    expect(bridge.openPathTakes).toEqual([true]);
+    expect(errors).toHaveLength(1);
+    expect(reported.map(t => [t.moduleId, t.message, t.cause instanceof Error ? t.cause.message : null])).toEqual([["files", "Its window part failed to open the path the app was launched with.",
+      "Its window part withdrew its opener while the window took the path the app was launched with, so /home/person/notes didn't open."]]);
+  });
+
   it("opens nothing when the window was opened without a path", async () => {
     const paths = TestBed.inject(OpenPathService);
     const opened: string[] = [];

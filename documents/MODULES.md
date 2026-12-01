@@ -485,7 +485,7 @@ A module adds settings only through `settings.json`, whose field `settings` list
 
 - A window part opens the file or folder an app that allows many windows was launched with, as [WINDOW.md](WINDOW.md#several-windows) says, by registering an opener with `registerPathOpener(open)`, which returns a function that withdraws it.
 - One part at a time opens paths in a window, from whichever module; a second is refused with `PathOpenerTakenException`, and deactivation withdraws the opener.
-- The window calls the opener once, with the path the window was opened for, after its parts have activated and its layout has loaded; the path may not exist, and an error the opener throws reaches the log under its module.
+- The window calls the opener once, with the path the window was opened for, after its parts have activated and its layout has loaded; the path may not exist, and an error the opener throws reaches the log under its module, as does the path when the part withdraws its opener while the window takes it.
 - What a path means is the app's and the module's: Noldova Desktop names no file type, and an app chooses which of its modules registers.
 
 ### Command-line commands
