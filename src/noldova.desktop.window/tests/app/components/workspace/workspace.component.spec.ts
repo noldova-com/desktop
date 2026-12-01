@@ -1065,7 +1065,6 @@ describe("WorkspaceComponent", () => {
       const release = TestBed.inject(AccentEdgeService).show(LayoutFixture.plan, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], reach);
       await settleAsync(fixture);
       const accent = DomFixture.one(group, ":scope > .nol-tab-group-accent");
-      accent.style.pointerEvents = "auto";
       const edge = accent.getBoundingClientRect();
       const box = group.getBoundingClientRect();
       try {
@@ -1073,6 +1072,7 @@ describe("WorkspaceComponent", () => {
         document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));
         await settleAsync(fixture);
         const guides = [...host.querySelectorAll<HTMLElement>("nol-docking-guide")];
+        accent.style.pointerEvents = "auto";
         const centres = guides.map(t => t.getBoundingClientRect()).map(t => new DOMPoint(t.x + t.width / 2, t.y + t.height / 2));
         const hits = centres.map((t, i) => document.elementFromPoint(t.x, t.y)?.closest("nol-docking-guide") === guides[i]);
         const covered = centres.filter(t => t.x > edge.left && t.x < edge.right && t.y > edge.top && t.y < edge.bottom);
