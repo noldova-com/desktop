@@ -92,7 +92,7 @@ describe("TabRowService", () => {
 
   it("gives a view's place only the group's id beside another module's active document", async () => {
     const base = Layout.createDefault(registry).openView(shell, registry).openDocument(page).openDocument(note);
-    const groupId = base.groupOf(page)?.id ?? 0;
+    const groupId = base.groupOf(page)?.id ?? expect.unreachable("The page has no group.");
     layout = await LayoutServiceFixture.prepareAsync(registry, base.moveTab(shell, groupId, 2));
     layout.activate(page);
 
@@ -112,7 +112,7 @@ describe("TabRowService", () => {
     const group = TestBed.inject(ViewInstancesService).groupOf(shell);
     const before = group();
     const beforeRows = rowsOf(shell).map(t => t[1]["tabGroup"]);
-    layout.place(shell, new TabDropTarget(layout.layout().groupOf(page)?.id ?? 0, 0));
+    layout.place(shell, new TabDropTarget(layout.layout().groupOf(page)?.id ?? expect.unreachable("The page has no group."), 0));
     const after = group();
 
     expect([beforeRows, rowsOf(shell).map(t => t[1]["tabGroup"]), after === before]).toEqual([[before], [after, after], false]);

@@ -1179,7 +1179,8 @@ describe("WindowPartHostService", () => {
     host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     const opened = shellGroup();
     const shared = opened === panelGroup();
-    layout.place(shell, new SplitDropTarget(Number(opened), PanelEdge.Right));
+    const openedGroup = layout.layout().groupOf(shell)?.id ?? expect.unreachable("The shell tab has no group.");
+    layout.place(shell, new SplitDropTarget(openedGroup, PanelEdge.Right));
     const split = [shellGroup() === layout.layout().groupOf(shell)?.id.toString(), shellGroup() === opened, panelGroup() === opened];
     layout.place(shell, new TabDropTarget(documents, 0));
     const moved = shellGroup();
