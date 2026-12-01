@@ -11,6 +11,7 @@ import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
+import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
@@ -533,7 +534,6 @@ export class Resources {
   public static readonly downloadsPath: "downloads" = "downloads";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
-  public static readonly commandLineArgument: string = "--command-line";
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly inheritedStdio: "inherit" = "inherit";
   public static readonly signalExitBase: number = 128;
@@ -874,7 +874,7 @@ export class Resources {
   public static readonly bundleVersionKey: string = "CFBundleShortVersionString";
   public static readonly removeProgram: string = "/bin/rm";
   public static readonly removeRecursiveOption: string = "-rf";
-  public static readonly failureExitCode: number = 1;
+  public static readonly failureExitCode: number = CommandLineResources.failureExitCode;
   public static readonly mainWindow: string = "main";
   public static readonly newWindowPrefix: string = "window-";
   public static readonly windowKeyPattern: RegExp = /^(?:main|window-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;

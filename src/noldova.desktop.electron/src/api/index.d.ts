@@ -6759,6 +6759,54 @@ export declare class CommandLineRelay {
 }
 
 /**
+ * Starts the main process's entry, which loads no package before it: the entry finds `--command-line` with only
+ * Node's and its own package-free modules, then either loads the relay and exits with the command line's exit code,
+ * or loads the app's main process. A call whose packages are missing or half installed ends with a message and exit
+ * code 1, rather than leaving an app process behind.
+ */
+export declare class CommandLineStart {
+  /**
+   * Reads the command line's arguments from the main process's arguments.
+   *
+   * @param argv The main process's arguments.
+   * @returns The arguments after the first `--command-line`, or `null` when there is none.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * export const commandLine: readonly string[] | null = CommandLineStart.readArguments(process.argv);
+   * ```
+   */
+  public static readArguments(argv: readonly string[]): readonly string[] | null;
+
+  /**
+   * Runs the command line when the arguments hold `--command-line`, and exits with its exit code, 1 when the relay
+   * could not load or run, writing why; otherwise starts the app.
+   *
+   * @param argv The main process's arguments.
+   * @param relayAsync Loads the relay, runs the command line with the arguments after the first `--command-line`
+   * and returns its exit code.
+   * @param startAppAsync Loads and starts the app's main process, when there is no command line.
+   * @param exit Ends the main process with the command line's exit code.
+   * @param error Where the start writes that the command line could not load.
+   * @returns A promise that settles once the app has started, or once `exit` was called.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * await CommandLineStart.startAsync(process.argv, async commandArguments => {
+   *   const { relayAsync } = await import("./relay.js");
+   *   return await relayAsync(commandArguments);
+   * }, async () => {
+   *   await import("./app-main.js");
+   * }, code => process.exit(code), process.stderr);
+   * ```
+   */
+  public static startAsync(argv: readonly string[], relayAsync: (commandArguments: readonly string[]) => Promise<number>, startAppAsync: () => Promise<void>,
+    exit: (code: number) => void, error: Writable): Promise<void>;
+}
+
+/**
  * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
  * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
  * not block closing. A window that holds its request is waited for past the timeout.

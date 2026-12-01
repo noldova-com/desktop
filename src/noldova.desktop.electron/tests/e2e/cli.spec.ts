@@ -14,6 +14,7 @@ import { promisify } from "node:util";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { CliFixture } from "./fixtures/cli.fixture.ts";
 import { ErrorCodeFixture } from "./fixtures/error-code.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
@@ -79,5 +80,13 @@ test.describe("the command line", () => {
       { id: "clock", state: "Off" },
       { id: "alarm", state: "Blocked", cause: "It depends on clock, which is off." }
     ]));
+  });
+
+  test("answers a call through the app's own program while the app runs, and the call's process and its pipes end with its exit code", async ({ mainProcess }) => {
+    const status = await CliFixture.runThroughAppAsync("status", "--json", "--data-dir", mainProcess.dataDirectory);
+
+    expect(status.code, status.error).toBe(0);
+    expect(JsonReader.parse(status.output).readString("dataDirectory")).toBe(mainProcess.dataDirectory);
+    expect(await mainProcess.readRuntimeProcessIdAsync()).toBeGreaterThan(0);
   });
 });
