@@ -982,21 +982,21 @@ describe("TabGroupComponent", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 
-  it("maximizes its dock from the top-right group and gives the dock back its size, its label and tooltip saying which", async () => {
+  it("maximizes its dock from the top-right group and gives the dock back its size, its glyph, label and tooltip saying which, as a dialog's do", async () => {
     await renderAsync();
     const button = (): HTMLButtonElement => DomFixture.oneOf(group(1), ".nol-tab-group-maximize", HTMLButtonElement);
 
     expect(group(0).querySelector(".nol-tab-group-maximize")).toBeNull();
-    expect(button().getAttribute("aria-label")).toBe("Maximize the left dock");
+    expect([button().getAttribute("aria-label"), button().textContent?.trim()]).toEqual(["Maximize the left dock", "crop_square"]);
     await TooltipFixture.expectTooltipAsync(button(), "Maximize the left dock");
     button().click();
     update();
-    const maximized = [layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label"), host.querySelector("nol-tab-group[data-group=\"0\"]")];
+    const maximized = [layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label"), button().textContent?.trim(), host.querySelector("nol-tab-group[data-group=\"0\"]")];
     await TooltipFixture.expectTooltipAsync(button(), "Restore the left dock's size");
     button().click();
     update();
 
-    expect(maximized).toEqual([DockSide.Left, true, "Restore the left dock's size", null]);
+    expect(maximized).toEqual([DockSide.Left, true, "Restore the left dock's size", "filter_none", null]);
     expect([layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label")]).toEqual([null, false, "Maximize the left dock"]);
   });
 
@@ -1334,7 +1334,7 @@ describe("TabGroupComponent", () => {
     update();
     await fixture.whenStable();
     const item = document.querySelector<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-maximize");
-    expect(item?.querySelector(".nol-menu-item-label")?.textContent).toBe("Maximize the left dock");
+    expect([item?.querySelector(".nol-menu-item-label")?.textContent, item?.querySelector(".nol-menu-item-icon")?.textContent?.trim()]).toEqual(["Maximize the left dock", "crop_square"]);
 
     item?.click();
     update();

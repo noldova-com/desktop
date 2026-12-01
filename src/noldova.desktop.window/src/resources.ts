@@ -523,8 +523,8 @@ export class Resources {
     [DockSide.Right]: "right_panel_close",
     [DockSide.Bottom]: "bottom_panel_close"
   };
-  public static readonly maximizeDockGlyph: IconName = "open_in_full";
-  public static readonly restoreDockGlyph: IconName = "close_fullscreen";
+  public static readonly maximizeDockGlyph: IconName = "crop_square";
+  public static readonly restoreDockGlyph: IconName = "filter_none";
   public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
     [DockSide.Left]: "Maximize the left dock",
     [DockSide.Right]: "Maximize the right dock",
