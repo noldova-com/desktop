@@ -222,7 +222,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), t => this.quit.recordStop(t.connection), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));

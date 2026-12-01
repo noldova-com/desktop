@@ -76,6 +76,7 @@ export class Resources {
   public static readonly executablePathField: string = "executablePath";
   public static readonly policyField: string = "policy";
   public static readonly keepsWhileSharedField: string = "keepsWhileShared";
+  public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";
   public static readonly descriptionsField: string = "descriptions";
   public static readonly installationField: string = "installation";

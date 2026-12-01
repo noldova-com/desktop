@@ -12844,8 +12844,10 @@ export declare class ShellSettings {
   public static readonly trayIcon: QualifiedName;
 
   /**
-   * Whether a quit leaves the lasting pseudo-terminals running, a device
-   * setting, `desktop.keepTerminalsOnQuit`; `false` by default.
+   * Whether quitting the whole app, through its own Quit or
+   * `noldova-desktop quit`, leaves the lasting pseudo-terminals running, a
+   * device setting, `desktop.keepTerminalsOnQuit`; `false` by default. An
+   * update ends them whatever it says.
    */
   public static readonly keepTerminalsOnQuit: QualifiedName;
 

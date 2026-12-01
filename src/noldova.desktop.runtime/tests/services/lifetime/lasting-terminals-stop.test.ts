@@ -63,6 +63,78 @@ export class LastingTerminalsStopTests {
   }
 
   @TestMethod
+  public endsTheLastingPseudoTerminalsOnTheAppsOwnQuit(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const terminals = await LastingTerminalsStopTests.holdAsync(fixture);
+
+      await LastingTerminalsStopTests.quitAppAsync(fixture, false);
+      await host.waitForStopAsync();
+      await terminals.waitForStopAsync();
+      const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
+
+      Assert.areEqual(0, Array.isArray(listed) ? listed.length : -1);
+    });
+  }
+
+  @TestMethod
+  public keepsTheLastingPseudoTerminalsOnTheAppsOwnQuitWhenTheSettingKeepsThem(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const terminals = await LastingTerminalsStopTests.holdAsync(fixture);
+
+      await LastingTerminalsStopTests.quitAppAsync(fixture, true);
+      await host.waitForStopAsync();
+      const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
+      terminals.requestStop();
+      await terminals.waitForStopAsync();
+
+      Assert.areEqual(1, Array.isArray(listed) ? listed.length : -1);
+    });
+  }
+
+  @TestMethod
+  public keepsTheLastingPseudoTerminalsWhenItStopsWithoutAQuit(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const terminals = await LastingTerminalsStopTests.holdAsync(fixture);
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      await LastingTerminalsStopTests.askAsync(mainProcess, "main:0", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true).toJson());
+      await host.waitForStopAsync();
+      const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
+      terminals.requestStop();
+      await terminals.waitForStopAsync();
+
+      Assert.areEqual(1, Array.isArray(listed) ? listed.length : -1);
+    });
+  }
+
+  @TestMethod
+  public keepsTheLastingPseudoTerminalsAtALaterStopOnceTheAppOpensAgainAfterAQuit(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const terminals = await LastingTerminalsStopTests.holdAsync(fixture);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const first = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      const kept = await LastingTerminalsStopTests.askAsync(first.connection, "main:0", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson());
+      first.connection[Symbol.dispose]();
+      await first.connection.waitForCloseAsync();
+      const { connection: reopened } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      cli[Symbol.dispose]();
+      await LastingTerminalsStopTests.askAsync(reopened, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true).toJson());
+      await host.waitForStopAsync();
+      const listed = await LastingTerminalsStopTests.callAsync(terminals, HeldTerminalMethods.list, { module: "notes" });
+      terminals.requestStop();
+      await terminals.waitForStopAsync();
+
+      Assert.isFalse(kept.hasFailed);
+      Assert.areEqual(1, Array.isArray(listed) ? listed.length : -1);
+    });
+  }
+
+  @TestMethod
   public endsTheLastingPseudoTerminalsAndTheTerminalHostWhenItStopsForAnUpdateWhateverTheSetting(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       await using folder = await TemporaryFolderFixture.createAsync();
@@ -103,8 +175,16 @@ export class LastingTerminalsStopTests {
       throw new Error(`The setting was not written: ${kept.failure?.message}`);
     cli.sendMessages(new Request("cli:1", ShellMethods.quit, null));
     await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.quitting);
-    await LastingTerminalsStopTests.askAsync(mainProcess, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true).toJson());
+    await LastingTerminalsStopTests.askAsync(mainProcess, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson());
     await RuntimeHostFixture.readAnswerAsync(cli);
+  }
+
+  private static async quitAppAsync(fixture: RuntimeHostFixture, keepsTerminals: boolean): Promise<void> {
+    const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+    const kept = await LastingTerminalsStopTests.askAsync(mainProcess, "main:0", ShellMethods.setSetting, new SettingValue(LastingTerminalsStopTests.KEEP, keepsTerminals).toJson());
+    if (kept.hasFailed)
+      throw new Error(`The setting was not written: ${kept.failure?.message}`);
+    await LastingTerminalsStopTests.askAsync(mainProcess, "main:1", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle, true, true).toJson());
   }
 
   private static async askAsync(connection: RawConnectionFixture, id: string, method: QualifiedName, payload: JsonValue): Promise<Response> {

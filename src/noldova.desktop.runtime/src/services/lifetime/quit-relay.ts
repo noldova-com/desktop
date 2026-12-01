@@ -61,12 +61,17 @@ export class QuitRelay {
     this.fail(QuitRelay.failureOf(answered.answer));
   }
 
-  public recordStop(connection: number): void {
-    if (this.server.clients.some(t => t.connection === connection && t.client === ShellClients.mainProcess))
-      this.quittingMainProcesses.add(connection);
+  public recordStop(connection: number, quitsAll: boolean): void {
+    if (!this.server.clients.some(t => t.connection === connection && t.client === ShellClients.mainProcess))
+      return;
+    this.quittingMainProcesses.add(connection);
+    if (quitsAll)
+      this.hasQuitValue = true;
   }
 
   public check(): void {
+    if (this.waits.size === 0 && this.server.clients.some(t => t.client === ShellClients.mainProcess && !this.quittingMainProcesses.has(t.connection)))
+      this.hasQuitValue = false;
     if (this.waits.size > 0 && !this.server.clients.some(t => this.mainProcesses.has(t.connection)))
       this.finish(Resources.formatQuitUnanswered(ProductInfo.current.name));
     for (const connection of this.quittingMainProcesses) {

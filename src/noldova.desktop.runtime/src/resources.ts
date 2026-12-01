@@ -441,7 +441,7 @@ export class Resources {
   public static readonly dateTimeGroup: string = "Date and time";
   public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
   public static readonly keepTerminalsOnQuitDescription: string =
-    "Keeps the terminals that modules hold running after you quit, so they are still there when you open the app again. An update ends them either way.";
+    "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
   public static readonly timeFormatTitle: string = "Time format";
   public static readonly timeFormatDescription: string =
     "Shown beside every message. Tokens: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
