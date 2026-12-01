@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.24
+
+Modules and apps must act on one point:
+- A class of a module's or app's own that implements `IWindowPartContext`, such as a test fake, adds its new member `windowKey`, or it no longer compiles; a module that uses `FakeWindowPartContext` needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A module knows each window by a key that stays the same across restarts, `main` for the first window and `window-<id>` for the others, so it can keep what belongs to one window, such as the folder it works in, and get it back with that window.
+  A window part reads it as `context.windowKey`, a runtime part's handler as `RequestContext.windowKey`, and a command's handler gets it too; the command line's requests carry none.
+- `desktop.windowClosed` carries the window's key and `isForgotten`, which a part's `onClientClosed` listener reads as `ClientClosure.windowKey` and `ClientClosure.isForgotten`: a window is forgotten when it closes while others stay open, so the part drops what it kept under the key, and the last window closed, or each window a quit closes, keeps its state for the restart.
+- A module's `menus.json` place may name its `icon`, which its submenu shows in place of the chevron; the build refuses a blank one, and a name the kit doesn't have is logged against the module once and keeps the chevron.
+
 ## 0.0.23
 
 Modules and apps must act on three points:
