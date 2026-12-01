@@ -39,6 +39,7 @@ export class Resources {
   public static readonly wholeSecondsPattern: RegExp = /^\d+$/;
   public static readonly maximumTimeoutSeconds: number = 3_600;
   public static readonly cleanupGraceMilliseconds: number = 5_000;
+  public static readonly quickCallMilliseconds: number = 30_000;
   public static readonly jsonIndent: number = 2;
   public static readonly codeParameterName: string = "code";
   public static readonly errorCodeField: "code" = "code";

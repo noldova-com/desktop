@@ -21,6 +21,8 @@ import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
 
 @TestClass
 export class CliFailureTests {
+  private static readonly QUICK_CALL: number = 1_000;
+
   @TestMethod
   public async reportsThatNoRuntimeIsRunningWithoutStartingOne(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
@@ -188,6 +190,20 @@ export class CliFailureTests {
     Assert.isTrue(existsSync(ProbeBuildFixture.markerPath(fixture.dataDirectory)), "the probe's command started blocking the runtime");
     Assert.areEqual(0, answered.code);
     Assert.areEqual("1\n", answered.output);
+  }
+
+  @TestMethod
+  public async endsAStatusTheRuntimeNeverAnswersAtItsQuickCallDeadlineAsUnavailable(): Promise<void> {
+    await using fixture = await CliFixture.createAsync(undefined, CliFailureTests.QUICK_CALL);
+    await using build = await ProbeBuildFixture.createAsync("1.0.0");
+    const started = await fixture.runAsync(fixture.withDataDirectory(["run", "probe.echo", "1", "--json"]), build);
+    await ProbeBuildFixture.markAsync(ProbeBuildFixture.deafPath(fixture.dataDirectory));
+
+    const unanswered = await fixture.runAsync(fixture.withDataDirectory(["status", "--json"]), build);
+
+    Assert.areEqual(0, started.code);
+    Assert.areEqual(1, unanswered.code);
+    Assert.areEqual(JSON.stringify({ code: "Unavailable", message: "The runtime did not answer desktop.modules in time." }), JSON.stringify(JsonReader.parse(unanswered.error).toJson()));
   }
 
   @TestMethod

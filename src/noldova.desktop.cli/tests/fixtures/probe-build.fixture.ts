@@ -34,6 +34,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
   public static readonly CLEANED_UP_MARKER: string = "cleaned-up";
   private static readonly WAITING_MARKER: string = "waiting";
   private static readonly RELEASE_MARKER: string = "released";
+  private static readonly DEAF_MARKER: string = "deaf";
   private static readonly WAIT_LIMIT: number = 15_000;
   private static readonly MARK: string = "yes";
   private static readonly RENAME_WHOLE: string = [
@@ -48,6 +49,7 @@ export class ProbeBuildFixture implements AsyncDisposable {
   ].join("\n");
   private static readonly PROBE_PART: string = [
     "import { existsSync, readFileSync, renameSync, writeFileSync } from \"node:fs\";",
+    "import { Socket } from \"node:net\";",
     "import path from \"node:path\";",
     "import { RuntimeCommand } from \"@noldova/desktop.runtime\";",
     ProbeBuildFixture.RENAME_WHOLE,
@@ -56,6 +58,11 @@ export class ProbeBuildFixture implements AsyncDisposable {
     "export class RuntimePart {",
     "  migrations = [];",
     "  async activateAsync(context) {",
+    `    const deaf = path.join(context.moduleFolder, "${ProbeBuildFixture.DEAF_MARKER}");`,
+    "    const emit = Socket.prototype.emit;",
+    "    Socket.prototype.emit = function (name, ...rest) {",
+    "      return name === \"data\" && String(rest[0]).includes('\"desktop.modules\"') && isMarked(deaf) ? true : emit.call(this, name, ...rest);",
+    "    };",
     "    context.registerCommand(new RuntimeCommand(\"probe.block\", \"Block\", null, null, {",
     `      handleAsync: async () => { mark(path.join(context.moduleFolder, "${ProbeBuildFixture.WAITING_MARKER}"));`,
     `        const pause = new Int32Array(new SharedArrayBuffer(4)); const deadline = Date.now() + ${ProbeBuildFixture.WAIT_LIMIT};`,
@@ -333,6 +340,10 @@ export class ProbeBuildFixture implements AsyncDisposable {
 
   public static markerPath(dataDirectory: string): string {
     return path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.WAITING_MARKER);
+  }
+
+  public static deafPath(dataDirectory: string): string {
+    return path.join(new DataDirectory(dataDirectory).locateModuleFolder("probe"), ProbeBuildFixture.DEAF_MARKER);
   }
 
   public static releasePath(dataDirectory: string): string {
