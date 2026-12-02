@@ -102,7 +102,7 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
-    const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log);
+    const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
