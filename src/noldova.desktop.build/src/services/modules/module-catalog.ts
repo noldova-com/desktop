@@ -44,17 +44,23 @@ export class ModuleCatalog {
       results.filter(t => t.status === "rejected").map(t => String(t.reason.message)));
   }
 
-  public async hasWebViewsAsync(): Promise<boolean> {
-    return (await this.listBuildAsync(false, [])).some(t => !Object.isNull(t.webViews));
+  public async hasWebViewsAsync(fixtures: readonly string[] = []): Promise<boolean> {
+    return (await this.listBuildAsync(false, [], fixtures)).some(t => !Object.isNull(t.webViews));
   }
 
-  public async listBuildAsync(includeFixtures: boolean, excluded: readonly string[]): Promise<readonly ModuleDeclaration[]> {
+  public async listBuildAsync(includeFixtures: boolean, excluded: readonly string[], fixtures: readonly string[] = []): Promise<readonly ModuleDeclaration[]> {
     const manifest = await this.readManifestAsync();
     const listed = ModuleCatalog.readList(manifest);
     ModuleCatalog.checkPermissionsModule(manifest, listed);
     const declarations: ModuleDeclaration[] = [];
     for (const { id, packageName } of listed)
       declarations.push(await this.readListedAsync(id, packageName, Object.isNull(packageName) ? null : ModuleCatalog.readPin(manifest, id, packageName), false));
+    for (const id of fixtures) {
+      const folder = Resources.formatFolderFile(Resources.moduleFixtureFolder, id);
+      if (!ModuleDeclaration.hasDeclaration(this.root, folder))
+        throw new BuildException(Resources.formatFixtureModuleMissing(id, folder));
+      declarations.push(await ModuleDeclaration.readAsync(this.root, folder, true));
+    }
     if (includeFixtures) {
       for (const [folder] of (await this.listFoldersAsync()).filter(([, isFixture]) => isFixture))
         declarations.push(await ModuleDeclaration.readAsync(this.root, folder, true));

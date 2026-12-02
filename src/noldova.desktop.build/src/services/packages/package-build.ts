@@ -72,7 +72,7 @@ export class PackageBuild {
   }
 
   public async buildAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<readonly PackageManifest[]> {
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const packages = all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all));
     if (packages.length === 0)
       return packages;
@@ -109,8 +109,8 @@ export class PackageBuild {
     }
 
     if (!variant.isTest) {
-      const fixtures = await this.listAllAsync(true);
-      for (const fixture of fixtures.filter(t => t.isFixture && !t.isAngular)) {
+      const fixtures = await this.listAllAsync(true, []);
+      for (const fixture of fixtures.filter(t => t.isFixture && !t.isAngular && !packages.some(u => u.name === t.name))) {
         const buildsOnAngular = PackageBuild.buildsOnAngular(fixture, fixtures);
         if (!buildsOnAngular)
           await builder.typeCheckAsync(fixture);
@@ -123,7 +123,7 @@ export class PackageBuild {
   }
 
   public async listCopiesAsync(): Promise<readonly PackageCopy[]> {
-    const all = await this.listAllAsync(false);
+    const all = await this.listAllAsync(false, []);
     const builder = await this.createBuilderAsync(await this.readVersionsAsync(all));
     const copies: PackageCopy[] = [];
     for (const manifest of all)
@@ -137,11 +137,11 @@ export class PackageBuild {
   }
 
   public async buildAngularAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR): Promise<readonly PackageManifest[]> {
-    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest);
+    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest, variant.fixtures);
     if (packages.length === 0 && !this.hasWindowApp())
       return packages;
 
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const versions = await this.readVersionsAsync(all);
     const common = await this.hashAngularInputsAsync();
     const builder = await this.createBuilderAsync(versions);
@@ -172,13 +172,13 @@ export class PackageBuild {
 
   public async installAngularAsync(output: Writable, modules: readonly ModuleDeclaration[] = [], variant: BuildVariant = BuildVariant.REGULAR): Promise<void> {
     await this.windowImports.checkAsync(modules.flatMap(t => !Object.isNull(t.packageName) && !Object.isNull(t.windowEntry) ? [t.packageName] : []));
-    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest);
+    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest, variant.fixtures);
     if (packages.length === 0 && !this.hasWindowApp()) {
       await this.tree.checkAsync();
       return;
     }
 
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const versions = await this.readVersionsAsync(all);
     const builder = await this.createBuilderAsync(versions);
     const installed = new Map(packages.filter(t => existsSync(this.layout.locateArchive(t, versions.of(t.name)))).map(t => [t.name, versions.of(t.name)] as const));
@@ -197,7 +197,7 @@ export class PackageBuild {
   }
 
   public async requireCurrentAsync(variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<void> {
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const packages = all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all));
     if (packages.length === 0)
       return;
@@ -226,8 +226,8 @@ export class PackageBuild {
   }
 
   public async hashFingerprintAsync(variant: BuildVariant): Promise<string> {
-    const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded);
-    const packages = await this.catalog.listPackagesAsync(variant.isTest);
+    const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded, variant.fixtures);
+    const packages = await this.catalog.listPackagesAsync(variant.isTest, variant.fixtures);
     const builder = await this.createBuilderAsync(await this.readVersionsAsync(packages));
     const parts = [await this.hashCommonInputsAsync(), JSON.stringify(declarations.map(t => t.toJson()))];
     for (const manifest of packages)
@@ -280,8 +280,8 @@ export class PackageBuild {
     return !Object.isNull(app) && existsSync(path.join(app, Resources.angularWorkspaceFile));
   }
 
-  private async listAllAsync(includeFixtures: boolean): Promise<readonly PackageManifest[]> {
-    return [...await this.catalog.listPackagesAsync(includeFixtures), ...await this.catalog.listAngularPackagesAsync(includeFixtures)];
+  private async listAllAsync(includeFixtures: boolean, fixtures: readonly string[]): Promise<readonly PackageManifest[]> {
+    return [...await this.catalog.listPackagesAsync(includeFixtures, fixtures), ...await this.catalog.listAngularPackagesAsync(includeFixtures, fixtures)];
   }
 
   private static buildsOnAngular(manifest: PackageManifest, packages: readonly PackageManifest[]): boolean {

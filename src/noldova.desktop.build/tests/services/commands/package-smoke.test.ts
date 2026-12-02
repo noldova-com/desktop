@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -46,6 +46,57 @@ class FuseWireRunner extends SmokeRunnerFixture {
     if (path.basename(command) === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-linux-x64.AppImage`)
       await writeFile(path.join(directory, "squashfs-root", SmokeRunnerFixture.SLUG), Buffer.concat([Buffer.from("electron-program-"), Resources.electronFuseSentinel, Buffer.from(this.wire)]));
     return result;
+  }
+}
+
+class LastingSmokeRunner extends SmokeRunnerFixture {
+  public static readonly PROGRAM: number = 4545;
+  public static readonly HOST: number = 4646;
+  public static readonly REPLACEMENT: number = 4747;
+
+  public replacementChecks: number = 0;
+  public replacementRuns: boolean = true;
+
+  public attachAnswer: string = JSON.stringify({ processId: LastingSmokeRunner.PROGRAM, replay: "ready\r\ngot:before\r\n", live: "got:after\r\n" });
+
+  public constructor() {
+    super();
+    this.modules = [{ id: "clock", state: "Active", cause: String.empty }];
+  }
+
+  public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number, environment?: NodeJS.ProcessEnv):
+    Promise<ProcessResult> {
+    const data = this.data ?? String.empty;
+    if (commandArguments.includes("clock.startProgram")) {
+      this.captured.push(commandArguments.slice(1, 4).join(" "));
+      this.running.add(LastingSmokeRunner.PROGRAM);
+      this.running.add(LastingSmokeRunner.HOST);
+      await writeFile(path.join(data, "discovery", "terminal-host.json"), JSON.stringify({ processId: LastingSmokeRunner.HOST }));
+      return new ProcessResult(0, JSON.stringify({ processId: LastingSmokeRunner.PROGRAM }), String.empty);
+    }
+    if (commandArguments.includes("clock.attachProgram")) {
+      this.captured.push(commandArguments.slice(1, 3).join(" "));
+      return new ProcessResult(0, this.attachAnswer, String.empty);
+    }
+    if (commandArguments.includes("clock.stopProgram")) {
+      this.captured.push(commandArguments.slice(1, 3).join(" "));
+      this.running.delete(LastingSmokeRunner.PROGRAM);
+      return new ProcessResult(0, "null", String.empty);
+    }
+    return await super.captureAsync(command, commandArguments, directory, timeout, environment);
+  }
+
+  public override isRunning(processId: number): boolean {
+    if (processId !== LastingSmokeRunner.REPLACEMENT)
+      return super.isRunning(processId);
+    this.replacementChecks += 1;
+    return this.replacementRuns && this.replacementChecks > 1 && !(this.main?.hasExited ?? true);
+  }
+
+  public override kill(processId: number): void {
+    super.kill(processId);
+    if (processId === SmokeRunnerFixture.RUNTIME)
+      writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT }));
   }
 }
 
@@ -411,6 +462,63 @@ export class PackageSmokeTests {
     Assert.isFalse(afterFailure?.isStarted ?? true);
     Assert.areEqual(0, passed.exitCode, passed.output);
     Assert.isTrue(afterPass?.isStarted ?? false);
+  }
+
+  @TestMethod
+  public async checksALastingPseudoTerminalOutlivesItsRuntimeWhenThePackageCarriesTheClockAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatSmokeLastingHeld(LastingSmokeRunner.PROGRAM, LastingSmokeRunner.HOST,
+      SmokeRunnerFixture.RUNTIME, LastingSmokeRunner.REPLACEMENT))), result.output);
+    Assert.areEqual("run clock.startProgram \"lasting\"|run clock.attachProgram|run clock.stopProgram", runner.captured.filter(t => t.includes("clock.")).join("|"));
+    Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), runner.killed.join("|"));
+  }
+
+  @TestMethod
+  public async givesUpOnAReplacementRuntimeAfterExactlyItsPollsHoweverFastThePausedClockRunsAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.replacementRuns = false;
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeLastingNotReplaced(SmokeRunnerFixture.RUNTIME)), result.output);
+    Assert.areEqual(Resources.smokeLastingPolls, runner.replacementChecks - 1, "The lasting check's polls, without the clean-up's one check that the replacement it reads from the discovery file has ended.");
+  }
+
+  @TestMethod
+  public async runsNoLastingCheckForAPackageWithoutTheClockAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync([]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.modules = [];
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isFalse(runner.captured.some(t => t.includes("clock.")), runner.captured.join("\n"));
+    Assert.areEqual(0, runner.killed.length);
+  }
+
+  @TestMethod
+  public async reportsALastingPseudoTerminalTheNewRuntimeCannotReachAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.attachAnswer = JSON.stringify({ processId: LastingSmokeRunner.PROGRAM, replay: "ready", live: String.empty });
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeLastingNotReached(LastingSmokeRunner.PROGRAM, LastingSmokeRunner.HOST, LastingSmokeRunner.HOST,
+      runner.attachAnswer)), result.output);
   }
 
   @TestMethod
@@ -1379,6 +1487,22 @@ export class PackageSmokeTests {
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await app.writeAppFileAsync(PackageSmokeTests.APP_IMAGE, "package");
+    return app;
+  }
+
+  private static async createLastingAppAsync(fixtures: readonly string[]): Promise<InstalledAppFixture> {
+    const app = await PackageSmokeTests.createAppAsync();
+    await app.writeAppFileAsync(`${Resources.moduleFixtureFolder}/clock/module.json`, JSON.stringify({
+      id: "clock",
+      version: "0.0.1",
+      displayName: "Clock",
+      description: "A fixture module a package carries for its smoke.",
+      parts: ["runtime"],
+      dependencies: {},
+      contributes: {}
+    }));
+    await app.writeAppFileAsync(`${Resources.moduleFixtureFolder}/clock/runtime/runtime-part.ts`, String.empty);
+    await new PackageReport("macos-x64", false, false, false, [], fixtures).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageReportFile}`, String.empty));
     return app;
   }
 

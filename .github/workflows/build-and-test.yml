@@ -99,6 +99,7 @@ jobs:
     with:
       targets: ${{ needs.package-targets.outputs.targets }}
       signed: false
+      with-fixtures: clock
 
   package-without-folder:
     name: Package unsigned, without an install folder
