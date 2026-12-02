@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { KnownIcon } from "./known-icon.js";
@@ -18,6 +19,6 @@ export abstract class MenuRow {
   protected constructor(title: string, icon: string | null, count: string | null) {
     this.title = title;
     this.icon = KnownIcon.of(icon);
-    this.count = Object.isNull(count) || count.trim().length === 0 ? null : count;
+    this.count = String.isNullOrWhitespace(count) ? null : count;
   }
 }
