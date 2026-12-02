@@ -23,6 +23,8 @@ export class MainProcessSettingsTests {
     Assert.areEqual("linux", settings.platform);
     Assert.isFalse(settings.isManyWindows);
     Assert.isTrue(MainProcessSettings.fromModule(module, "linux", true).isManyWindows);
+    Assert.isFalse(settings.canBeTranslucent);
+    Assert.isTrue(MainProcessSettings.fromModule(module, "linux", false, true).canBeTranslucent);
     Assert.areEqual(resolve("repository", "_build", "window", "browser", "index.html"), settings.windowIndexPath);
     Assert.areEqual(join(module, "preload.cjs"), settings.preloadPath);
     Assert.areEqual("desktop-window://app/index.html", settings.windowUrl);

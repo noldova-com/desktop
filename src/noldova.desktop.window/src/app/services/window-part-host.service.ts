@@ -106,6 +106,7 @@ import { UnknownIconsService } from "./unknown-icons.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
+import { WindowTranslucencyService } from "./window-translucency.service.js";
 
 @Injectable({ providedIn: "root" })
 export class WindowPartHostService implements IWindowPartHost {
@@ -133,6 +134,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly injector: Injector = inject(Injector);
@@ -170,6 +172,7 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
+  public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
   public readonly placeholder: Signal<ContributionMatch | null> = this.placeholderValue.asReadonly();
   public readonly settingsPages: Signal<readonly SettingsPageEntry[]> = this.settingsPagesValue.asReadonly();
   public readonly searchSources: Signal<readonly SearchSourceContribution[]> = this.searchSourcesValue.asReadonly();
@@ -410,6 +413,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public growViewDock(name: string, instance: string | null, minimum: number): () => void {
     return this.growth.grow(new ViewTab(name, instance ?? undefined), minimum);
+  }
+
+  public requestTranslucentWindow(moduleId: string): () => void {
+    return this.translucency.request(moduleId);
   }
 
   public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {

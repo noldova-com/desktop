@@ -23,6 +23,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public readonly argv: readonly string[];
   public readonly env: NodeJS.ProcessEnv;
   public readonly platform: string;
+  public systemVersion: string = "10.0.26100";
   public execPath: string = "/electron/electron";
   public readonly homeFolder: string;
   public temporaryFolder: string = path.resolve("work", "temporary");

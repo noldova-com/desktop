@@ -36,6 +36,7 @@ describe("PreloadBridgeService", () => {
     platform: "linux",
     processor: "x64",
     isManyWindows: false,
+    canBeTranslucent: true,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
@@ -112,6 +113,7 @@ describe("PreloadBridgeService", () => {
     ["no platform", { ...complete, platform: 1 }],
     ["no processor", { ...complete, processor: null }],
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
+    ["no canBeTranslucent", { ...complete, canBeTranslucent: "true" }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
@@ -196,6 +198,7 @@ describe("PreloadBridgeService", () => {
 
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
     expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
+    expect(TestBed.inject(PreloadBridgeService).canBeTranslucent).toBe(true);
   });
 
   it("knows when it runs on macOS", () => {
@@ -209,7 +212,7 @@ describe("PreloadBridgeService", () => {
 
     TestBed.inject(PreloadBridgeService).notifyReady(new WindowAppearance("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", 35));
 
-    expect(bridge.appearances).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35 }]);
+    expect(bridge.appearances).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35, translucent: false }]);
   });
 
   it("reports a change of the appearance as JSON, apart from the first report", () => {
@@ -217,7 +220,7 @@ describe("PreloadBridgeService", () => {
 
     TestBed.inject(PreloadBridgeService).notifyAppearance(new WindowAppearance("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", 35));
 
-    expect(bridge.changes).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35 }]);
+    expect(bridge.changes).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35, translucent: false }]);
     expect(bridge.appearances).toEqual([]);
   });
 

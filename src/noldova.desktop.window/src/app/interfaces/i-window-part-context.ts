@@ -56,6 +56,7 @@ export interface IWindowPartContext {
   readonly agentControl: Signal<AgentControlState | null>;
   readonly productName: string;
   readonly windowKey: string;
+  readonly isWindowTranslucent: Signal<boolean>;
 
   registerView(view: ViewContribution): void;
   registerDocument(document: DocumentContribution): void;
@@ -100,6 +101,7 @@ export interface IWindowPartContext {
   showView(name: string): void;
   hideViewDock(name: string, instance?: string): void;
   growViewDock(name: string, minimum: number, instance?: string): () => void;
+  requestTranslucentWindow(): () => void;
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
   viewGroupOf(name: string, instance?: string): Signal<string | null>;

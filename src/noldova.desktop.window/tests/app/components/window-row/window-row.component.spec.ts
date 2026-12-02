@@ -42,6 +42,7 @@ import { SearchPaletteService } from "../../../../src/app/services/search-palett
 import { SearchService } from "../../../../src/app/services/search.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
@@ -427,8 +428,52 @@ describe("WindowRowComponent", () => {
       background: getComputedStyle(document.body).backgroundColor,
       titleBar: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar"),
       titleBarText: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar-text"),
-      titleBarHeight: AppearanceFixture.toPixels(2)
+      titleBarHeight: AppearanceFixture.toPixels(2),
+      translucent: false
     }]);
+  });
+
+  it("reports a translucent window and marks the page while any part asks for one, until the last request is withdrawn", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+    const root = document.documentElement.classList;
+
+    const first = translucency.request("notes");
+    const second = translucency.request("clock");
+    await fixture.whenStable();
+    const asked = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    const body = getComputedStyle(document.body).backgroundColor;
+    first();
+    first();
+    await fixture.whenStable();
+    const held = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    second();
+    await fixture.whenStable();
+
+    expect(bridge.appearances[0]?.["translucent"]).toBe(false);
+    expect(asked).toEqual([[true], true]);
+    expect(held).toEqual([[true], true]);
+    expect(bridge.changes.map(t => t["translucent"])).toEqual([true, false]);
+    expect(root.contains("nol-window-translucent")).toBe(false);
+    expect(body).toBe("rgba(0, 0, 0, 0)");
+    expect(document.body.style.backgroundColor).toBe("");
+    expect(bridge.changes[0]?.["background"]).toBe(bridge.appearances[0]?.["background"]);
+  });
+
+  it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    bridge.canBeTranslucent = false;
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+
+    expect(bridge.changes.length).toBe(0);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    release();
   });
 
   it("reports its colors again whenever the mode or the theme changes, and not before the first report", async () => {

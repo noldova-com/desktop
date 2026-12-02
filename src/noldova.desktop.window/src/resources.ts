@@ -1069,6 +1069,10 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
+  public static readonly translucentWindowClass: string = "nol-window-translucent";
+  public static readonly clearColor: string = "transparent";
+  public static readonly windowColor: string = "var(--nol-window)";
   public static readonly colorChannelPattern: RegExp = /none|-?[\d.]+(?:e[-+]?\d+)?/g;
   public static readonly missingColorComponent: string = "none";
   public static readonly opacityTransition: string = "opacity";

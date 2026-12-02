@@ -821,6 +821,14 @@ export class Resources {
   public static readonly windowIndexParameter: string = "windowIndexPath";
   public static readonly preloadParameter: string = "preloadPath";
   public static readonly hiddenTitleBarStyle: "hidden" = "hidden";
+  public static readonly acrylicFirstBuild: number = 22621;
+  public static readonly windowsBuildIndex: number = 2;
+  public static readonly sessionTypeVariable: string = "XDG_SESSION_TYPE";
+  public static readonly waylandSession: string = "wayland";
+  public static readonly acrylicMaterial: "acrylic" = "acrylic";
+  public static readonly noMaterial: "none" = "none";
+  public static readonly windowVibrancy: "under-window" = "under-window";
+  public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
@@ -1052,6 +1060,7 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
   public static readonly invalidAppearance: string = "The window appearance is not valid.";
   public static readonly menusField: string = "menus";
   public static readonly undoField: string = "undo";

@@ -1969,6 +1969,25 @@ export interface IWindowPartContext {
   readonly windowKey: string;
 
   /**
+   * Whether the window is translucent now: true while any part's
+   * {@link requestTranslucentWindow} holds and the system can draw it, which
+   * is Windows 11 with acrylic, macOS with its window material, and a Linux
+   * desktop that composes windows (a Wayland session). It stays false where
+   * the system can't, though a part asks, so a view keeps its opaque
+   * background there.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function backgroundAlpha(context: IWindowPartContext, opacity: number): number {
+   *   return context.isWindowTranslucent() ? opacity : 1;
+   * }
+   * ```
+   */
+  readonly isWindowTranslucent: Signal<boolean>;
+
+  /**
    * Registers one of the module's views.
    *
    * @param view The view, which the module declares in
@@ -3078,6 +3097,30 @@ export interface IWindowPartContext {
    * ```
    */
   growViewDock(name: string, minimum: number, instance?: string): () => void;
+
+  /**
+   * Asks for a translucent window. Each call is one request, and the window
+   * is translucent while any request from any part holds and the system can
+   * draw it; {@link isWindowTranslucent} says whether it is. While it is, the
+   * shell's own surfaces keep their look and Desktop leaves unpainted the
+   * area behind the content of each group whose shown tab belongs to the
+   * part's module, so a view that paints its background with alpha shows the
+   * system's material through it. A view paints that background from the
+   * `--nol-view-surface` token, the opaque color Desktop would have painted
+   * behind it. The part's requests end when the part is withdrawn.
+   *
+   * @returns A function that withdraws this request only; it does nothing the
+   * second time, or once the part is withdrawn.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function seeThrough(context: IWindowPartContext, isOn: boolean): (() => void) | null {
+   *   return isOn ? context.requestTranslucentWindow() : null;
+   * }
+   * ```
+   */
+  requestTranslucentWindow(): () => void;
 
   /**
    * Shows an accent edge on chosen sides of the card around the tab group

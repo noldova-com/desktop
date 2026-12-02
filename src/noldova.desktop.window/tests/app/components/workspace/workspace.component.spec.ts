@@ -25,6 +25,7 @@ import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import type { Tab } from "../../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
+import { SplitDropTarget } from "../../../../src/app/models/layout/split-drop-target";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { WindowPartTokens } from "../../../../src/app/models/window-part-tokens";
 import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
@@ -35,10 +36,12 @@ import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { ViewDialogService } from "../../../../src/app/services/view-dialog.service";
 import { ViewInstancesService } from "../../../../src/app/services/view-instances.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { GroundHoleFixture } from "../../../fixtures/ground-hole.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
@@ -901,6 +904,50 @@ describe("WorkspaceComponent", () => {
     expect(grown[0]).toBeGreaterThanOrEqual(before[0] + 6 - 0.05);
     expect(grown[1] - before[1]).toBeCloseTo((grown[0] - before[0]) * rem, 0);
     expect(dock()).toBeCloseTo(before[1], 0);
+  });
+
+  it("cuts the window's ground behind the card of a group showing a tab of a module that asks for a translucent window, with the card's corners, and moves the hole with the card in the same render through a dock resize, a window resize and a split drag", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { terminal } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openView(terminal, registry).openDocument(LayoutFixture.plan));
+    const layout = TestBed.inject(LayoutService);
+    const ground = new GroundHoleFixture(DomFixture.host(fixture), layout, terminal);
+    const release = TestBed.inject(WindowTranslucencyService).request("terminal");
+    await settleAsync(fixture);
+    const hole = ground.hole;
+    const opened = ground.offset;
+    const isRounded = ground.isRoundedLikeTheCard;
+    const holes = DomFixture.host(fixture).querySelectorAll(".nol-workspace-hole").length;
+    const docked = ground.card.getBoundingClientRect().height;
+
+    layout.resizeDock(DockSide.Bottom, (layout.layout().dock(DockSide.Bottom).size ?? 10) + 5);
+    fixture.detectChanges();
+    const dockResized = ground.offset;
+    const grown = ground.card.getBoundingClientRect().height - docked;
+    fixture.componentInstance.width.set(1200);
+    fixture.componentInstance.height.set(700);
+    await settleAsync(fixture);
+    const windowResized = ground.offset;
+    layout.place(terminal, new SplitDropTarget(0, PanelEdge.Right));
+    await settleAsync(fixture);
+    const placed = ground.card.getBoundingClientRect().left;
+    const handle = layout.geometry().handles[0];
+    if (Object.isUndefined(handle))
+      throw new Error("The split has no handle.");
+    layout.resizeSplit(handle, handle.leadingLength + 4);
+    fixture.detectChanges();
+    const splitDragged = ground.offset;
+    const moved = ground.card.getBoundingClientRect().left - placed;
+    release();
+    fixture.detectChanges();
+
+    expect([opened, dockResized, windowResized, splitDragged].every(t => t < 0.01)).toBe(true);
+    expect(isRounded).toBe(true);
+    expect(holes).toBe(1);
+    expect(grown).toBeGreaterThan(0);
+    expect(moved).toBeGreaterThan(0);
+    expect(hole.isConnected).toBe(false);
+    expect(DomFixture.host(fixture).querySelector(".nol-workspace-ground")).toBeNull();
   });
 
   it("shows docked groups on the shell surface and leaves the documents without the empty-window card", async () => {

@@ -74,6 +74,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly showView: IWindowPartContext["showView"] = (...args) => this.tell("showView", args, this.answers.showView);
   public readonly hideViewDock: IWindowPartContext["hideViewDock"] = (...args) => this.tell("hideViewDock", args, this.answers.hideViewDock);
   public readonly growViewDock: IWindowPartContext["growViewDock"] = (...args) => this.track("growViewDock", args);
+  public readonly requestTranslucentWindow: IWindowPartContext["requestTranslucentWindow"] = (...args) => this.track("requestTranslucentWindow", args);
   public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"] = (...args) => this.track("showViewAccentEdge", args);
   public readonly viewDockOf: IWindowPartContext["viewDockOf"] = (...args) => this.ask("viewDockOf", args, this.answers.viewDockOf);
   public readonly viewGroupOf: IWindowPartContext["viewGroupOf"] = (...args) => this.ask("viewGroupOf", args, this.answers.viewGroupOf);
@@ -115,6 +116,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public get windowKey(): string {
     return this.propertyOf("windowKey", this.answers.windowKey);
+  }
+
+  public get isWindowTranslucent(): Signal<boolean> {
+    return this.propertyOf("isWindowTranslucent", this.answers.isWindowTranslucent);
   }
 
   public openBelowWindowRowAsync<T>(load: () => Promise<Type<T>>): Promise<IWindowPalette<T> | null> {

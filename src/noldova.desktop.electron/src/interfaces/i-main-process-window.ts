@@ -18,6 +18,8 @@ export interface IMainProcessWindow {
   loadURL(url: string): Promise<void>;
   setBackgroundColor(color: string): void;
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
+  setBackgroundMaterial(material: "acrylic" | "none"): void;
+  setVibrancy(type: "under-window" | null): void;
   setAppDetails(options: AppDetailsOptions): void;
   setIcon(iconPath: string): void;
   getNormalBounds(): Rectangle;

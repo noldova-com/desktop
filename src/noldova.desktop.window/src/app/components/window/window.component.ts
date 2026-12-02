@@ -24,6 +24,7 @@ import { QuitService } from "../../services/quit.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { FieldMenuComponent } from "../field-menu/field-menu.component.js";
 import { LinkMenuComponent } from "../link-menu/link-menu.component.js";
 import { StartupComponent } from "../startup/startup.component.js";
@@ -38,7 +39,10 @@ import { Resources } from "../../../resources.js";
   selector: "nol-window",
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
   templateUrl: "./window.component.html",
-  styleUrl: "./window.component.css"
+  styleUrl: "./window.component.css",
+  host: {
+    "[class.nol-window-see-through]": "translucency.isTranslucent()"
+  }
 })
 export class WindowComponent {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
@@ -54,6 +58,7 @@ export class WindowComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly cover: DialogCoverService = inject(DialogCoverService);
+  protected readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   protected readonly coverSize: Signal<{ readonly width: number; readonly height: number }> = this.coverSizeValue.asReadonly();
 
   public constructor() {
