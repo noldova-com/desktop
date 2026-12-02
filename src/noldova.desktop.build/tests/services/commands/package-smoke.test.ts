@@ -90,7 +90,8 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public override kill(processId: number): void {
     super.kill(processId);
     if (processId === SmokeRunnerFixture.RUNTIME)
-      writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT }));
+      setTimeout(() => writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT })),
+        Resources.smokePollInterval);
   }
 }
 
