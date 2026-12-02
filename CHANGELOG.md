@@ -6,8 +6,9 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.30
 
-Apps must act on one point:
+Apps and modules must act on two points:
 - An app moves `@noldova/ui.components.angular` to 0.0.55 or later, below 0.1.0, and `@angular/cdk` to 22.3.2 or a later 22.3 patch, with this version: `@noldova/desktop.window` takes the kit from 0.0.55, which names `@angular/cdk` 22.3.2 exactly, and now peers on `@angular/cdk` at `>=22.3.2 <22.4.0` rather than at one exact version, so the kit's next patches fit it; the other Angular packages stay at 22.3.2 exactly (#441).
+- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new members `documentGroupOf` and `showDocumentAccentEdge`, or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has them already.
 
 Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
@@ -16,6 +17,7 @@ Nothing else needs a module or app to act: every other change to the packages' A
 - A window's page can read a file its runtime part shared with `fetch(context.fileAddressOf(grant))`, as well as show it in an `<img>`, so a module can stream a large file into its page in one read.
   The `desktop-file` scheme answers the window page's origin only, and the window page's content security policy allows connections to `desktop-file:` and nothing else; PERMISSIONS.md says what keeps other pages from a share.
 - An app that names an install folder and starts on macOS from `/Applications/<app name>.app` no longer moves its running copy to the Trash before it relaunches from the folder, which made the relaunch fail and the app quit for good: the copy in the folder, once started, moves the old copy to the Trash, under the rule the home folder's copy already had, and a copy of the same version, a pre-release included, counts as not newer.
+- A module's window part can read the group that holds one of its documents' instances with `IWindowPartContext.documentGroupOf(name, instance)`, a signal of the group's id or `null`, and show the accent edge on that instance's tab with `showDocumentAccentEdge(name, instance, sides, reach)`, as it can for its views with `viewGroupOf` and `showViewAccentEdge`.
 - A menu row and a submenu can show a count, such as "26 machines", at the row's end in the muted text: `MenuRowContribution` takes it as its fifth argument, and a window part fills a submenu's or a choice's count with `provideMenuCount(place, provider)` on its `IWindowPartContext`, which gets the same context as the place's rows and follows the signals it reads; null or blank text shows none.
 - On macOS, an app's main process no longer waits 9 to 33 seconds on a busy Mac before a window's parts start: the runtime launcher checks the discovery folder every 100 ms instead of watching it, since closing a macOS folder watch held the main process's event loop.
 - `@noldova/desktop.build`'s `build --packaged` and `package` take `--with-fixture <id>` to add one of Desktop's own fixture modules to a package for its smoke, and the package report gains a `fixtures` field; `package` refuses it with `--signed`, and `release-publish` refuses a report that lists a fixture, so no release ships one.
