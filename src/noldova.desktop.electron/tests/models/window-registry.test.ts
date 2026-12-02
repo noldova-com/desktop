@@ -166,6 +166,16 @@ export class WindowRegistryTests {
   }
 
   @TestMethod
+  public servesTheWindowsPageFilesOnItsOwnSessionAndLogsWhatItRefuses(): Promise<void> {
+    return WindowRegistryTests.runAsync(async t => {
+      const refused = await t.electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
+
+      Assert.areEqual(404, refused.status);
+      Assert.areEqual(1, WindowRegistryTests.count(t.process, "A window page file was not served: it is not a file inside the window app's folder."));
+    });
+  }
+
+  @TestMethod
   public servesAShareOnTheWindowsOwnSessionOnlyWhileItsPageIsCurrent(): Promise<void> {
     return WindowRegistryTests.runAsync(async t => {
       const grant = "8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21";
@@ -186,7 +196,7 @@ export class WindowRegistryTests {
       t.window.destroy();
       const closed = await protocol.serveAsync(address);
 
-      Assert.areEqual("desktop-file", protocol.handled.join(","));
+      Assert.areEqual("desktop-file,desktop-window", [...protocol.handled].sort().join(","));
       Assert.areEqual("200|png|image/png|404|404", [served.status, text, served.headers.get("Content-Type"), ended.status, closed.status].join("|"));
       Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => ({ grant }))), JSON.stringify(WindowRegistryTests.payloads(t.connection, "desktop.resolveFileShare")));
       Assert.areEqual(2, WindowRegistryTests.count(t.process, "A shared file was not served: its page ended."));

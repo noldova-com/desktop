@@ -7,7 +7,6 @@
  */
 
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -26,7 +25,8 @@ export class MainProcessSettingsTests {
     Assert.isTrue(MainProcessSettings.fromModule(module, "linux", true).isManyWindows);
     Assert.areEqual(resolve("repository", "_build", "window", "browser", "index.html"), settings.windowIndexPath);
     Assert.areEqual(join(module, "preload.cjs"), settings.preloadPath);
-    Assert.areEqual(pathToFileURL(settings.windowIndexPath).href, settings.windowUrl);
+    Assert.areEqual("desktop-window://app/index.html", settings.windowUrl);
+    Assert.areEqual(resolve("repository", "_build", "window", "browser"), settings.windowFolder);
   }
 
   @TestMethod

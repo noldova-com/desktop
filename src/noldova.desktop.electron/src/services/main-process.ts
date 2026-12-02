@@ -94,6 +94,7 @@ import { WebViewBridge } from "./web-view-bridge.js";
 import { WindowControls } from "./window-controls.js";
 import { WindowFactory } from "./window-factory.js";
 import { WindowList } from "./window-list.js";
+import { WindowPageServer } from "./window-page-server.js";
 import { WindowPlacement } from "./window-placement.js";
 import { WindowRecovery } from "./window-recovery.js";
 import { WindowTextLog } from "./window-text-log.js";
@@ -145,7 +146,8 @@ export class MainProcess {
     this.windows = new WindowRegistry(policy);
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
-    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, t => log.write(t));
+    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.write(t)),
+      t => log.write(t));
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost: IUpdateHost = {
@@ -370,7 +372,7 @@ export class MainProcess {
       return false;
     }
     app.enableSandbox();
-    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme]);
+    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
     return true;
   }
 

@@ -153,6 +153,7 @@ export class MainProcessApiTests {
         "WindowBoundsKeeper",
         "WindowErrorAdmission",
         "WindowErrorLimit",
+        "WindowPageServer",
         "WindowRecovery",
         "WindowState",
         "WindowStateException",
