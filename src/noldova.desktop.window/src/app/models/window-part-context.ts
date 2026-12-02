@@ -362,8 +362,21 @@ export class WindowPartContext implements IWindowPartContext {
       const withdraw = this.host.provideMenuGroup(group, context => provider(context).filter(t => this.isAllowed(t.command))
         .map(t => {
           this.noteIcon(t.icon);
-          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon);
+          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);
         }));
+      this.subscriptions.push(withdraw);
+      return withdraw;
+    }));
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireOwn(place);
+      if (!this.host.declaresMenuPlace(this.moduleId, place))
+        throw new ContributionNotDeclaredException(this.moduleId, place, Resources.menuPlaceKind);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const withdraw = this.host.provideMenuCount(place, provider);
       this.subscriptions.push(withdraw);
       return withdraw;
     }));
@@ -653,14 +666,22 @@ export class WindowPartContext implements IWindowPartContext {
         this.requirePlainView(name);
       else
         this.requireInstance(name, instance);
-      const known: readonly string[] = Object.values(AccentEdgeSide);
-      if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
-        throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
-      if (!Object.values(AccentEdgeReach).includes(reach))
-        throw new ArgumentException(Resources.accentEdgeReachInvalid, Resources.reachParameter);
+      WindowPartContext.requireAccentEdge(sides, reach);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.showViewAccentEdge(name, instance ?? null, [...sides], reach);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireDocumentInstance(name, instance);
+      WindowPartContext.requireAccentEdge(sides, reach);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.showDocumentAccentEdge(name, instance, [...sides], reach);
       this.subscriptions.push(release);
       return release;
     }));
@@ -683,6 +704,13 @@ export class WindowPartContext implements IWindowPartContext {
       else
         this.requireInstance(name, instance);
       return this.isWithdrawn ? WindowPartContext.noGroup : this.host.viewGroupOf(name, instance ?? null);
+    });
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    return untracked(() => {
+      this.requireDocumentInstance(name, instance);
+      return this.isWithdrawn ? WindowPartContext.noGroup : this.host.documentGroupOf(name, instance);
     });
   }
 
@@ -1125,6 +1153,20 @@ export class WindowPartContext implements IWindowPartContext {
     this.requireOwn(name);
     if (!this.source.documentNames.includes(name))
       throw new ContributionNotDeclaredException(this.moduleId, name, Resources.documentKind);
+  }
+
+  private requireDocumentInstance(name: string, instance: string): void {
+    this.requireOwnDocument(name);
+    if (String.isNullOrWhitespace(instance))
+      throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
+  }
+
+  private static requireAccentEdge(sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): void {
+    const known: readonly string[] = Object.values(AccentEdgeSide);
+    if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
+      throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
+    if (!Object.values(AccentEdgeReach).includes(reach))
+      throw new ArgumentException(Resources.accentEdgeReachInvalid, Resources.reachParameter);
   }
 
   private requireInstanceView(name: string): void {

@@ -228,6 +228,10 @@ export class WindowRowComponent {
     return this.commands.isAvailable(command, commandArguments);
   }
 
+  protected pressedOf(command: string, commandArguments: JsonValue): boolean | undefined {
+    return this.commands.pressedOf(command, commandArguments);
+  }
+
   protected withKey(command: string, label: string): string {
     return Resources.formatWithKey(label, this.commands.keyLabel(command));
   }

@@ -7,10 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { ErrorHandler, computed } from "@angular/core";
+import { ErrorHandler, computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { MenuCheck } from "../../../src/app/enums/menu-check";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
@@ -279,6 +279,71 @@ describe("MenuService", () => {
 
     expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Wrap lines Checkbox:false", "New note"]]);
     expect(reported).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a row's own count and a submenu's count from its place's provider, given the rows' context, follows the provider's signals, and shows none for null, blank or no provider", () => {
+    const menus = start(MenuDeclarations.fromJson("ssh", {
+      places: [{ name: "ssh.root", title: "Connect" }, { name: "ssh.machines", title: "SSH" }, { name: "ssh.saved", title: "Saved" }, { name: "ssh.plain", title: "Plain" }],
+      groups: [
+        { name: "ssh.open", place: "ssh.root", exclusive: false, items: [{ submenu: "ssh.machines" }, { submenu: "ssh.saved" }, { submenu: "ssh.plain" }] },
+        { name: "ssh.list", place: "ssh.machines", exclusive: false, dynamic: true },
+        { name: "ssh.savedList", place: "ssh.saved", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "ssh.plainList", place: "ssh.plain", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    menus.setActiveModules(["ssh"]);
+    const machines = signal(["build", "web", "db"]);
+    const contexts: JsonObject[] = [];
+    menus.provideGroup("ssh.list", () => machines().map(t => MenuItem.ofCommand("notes.newNote", { host: t }, t, null, t === "build" ? "3 open" : t === "web" ? " " : null)));
+    menus.provideCount("ssh.machines", t => {
+      contexts.push(t);
+      return `${machines().length} machines`;
+    });
+    menus.provideCount("ssh.saved", () => String.empty);
+    const counts = computed(() => menus.resolve("ssh.root", { tabGroup: 4 }).flatMap(t => t.rows).map(t => [t.title, t.count]));
+    const first = counts();
+
+    machines.set(["build"]);
+
+    expect(first).toEqual([["SSH", "3 machines"], ["Saved", null], ["Plain", null]]);
+    expect(counts()).toEqual([["SSH", "1 machines"], ["Saved", null], ["Plain", null]]);
+    expect(contexts[0]).toEqual({ tabGroup: 4 });
+    expect(menus.resolve("ssh.machines").flatMap(t => t.rows).map(t => [t.title, t.count])).toEqual([["build", "3 open"]]);
+    machines.set(["build", "web", "db"]);
+    expect(menus.resolve("ssh.machines").flatMap(t => t.rows).map(t => [t.title, t.count])).toEqual([["build", "3 open"], ["web", null], ["db", null]]);
+  });
+
+  it("shows a choice's count, none from a count provider that throws, reporting the failure, and drops a count only while its own provider is still the one supplying it", () => {
+    const menus = start(MenuDeclarations.fromJson("notes", {
+      places: [{ name: "notes.main", title: "Main" }, { name: "notes.sortChoice", title: "Sort" }, { name: "notes.templates", title: "Templates" }],
+      groups: [
+        { name: "notes.mainSort", place: "notes.main", exclusive: false, items: [{ choice: "notes.sortChoice" }, { submenu: "notes.templates" }] },
+        { name: "notes.sortItems", place: "notes.sortChoice", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "week" }, label: "By week" }] },
+        { name: "notes.templateItems", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    const reported = vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    menus.setActiveModules(["notes"]);
+    const counts = (): readonly (readonly (string | null)[])[] => menus.resolve("notes.main").flatMap(t => t.rows).map(t => [t.title, t.count]);
+    const old = menus.provideCount("notes.sortChoice", () => "2 ways");
+    const current = menus.provideCount("notes.sortChoice", () => "1 way");
+    menus.provideCount("notes.templates", () => {
+      throw new Error("No templates.");
+    });
+
+    old();
+    const kept = counts();
+    current();
+
+    expect(kept).toEqual([["By week", "1 way"], ["Templates", null]]);
+    expect(counts()).toEqual([["By week", null], ["Templates", null]]);
+    expect(reported).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells which places a module declares", () => {
+    const menus = start(notes, tasks);
+
+    expect([menus.declaresPlace("notes", "notes.templates"), menus.declaresPlace("tasks", "notes.templates"), menus.declaresPlace("notes", "notes.gone")]).toEqual([true, false, false]);
   });
 
   it("withdraws a dynamic group's rows only while the withdrawing function's own provider is still the one supplying them", () => {

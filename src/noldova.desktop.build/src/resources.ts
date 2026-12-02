@@ -613,6 +613,7 @@ export class Resources {
   public static readonly processEndedCodes: ReadonlySet<string> = new Set(["ENOENT", "ESRCH", "EACCES"]);
   public static readonly sandboxFilterWait: number = 5000;
   public static readonly sandboxPause: number = 250;
+  public static readonly sandboxFilterPolls: number = Resources.sandboxFilterWait / Resources.sandboxPause;
   public static readonly sandboxUntypedProcess: string = "untyped";
   public static readonly sandboxWithOption: string = "with";
   public static readonly sandboxWithoutOption: string = "without";
@@ -1512,6 +1513,9 @@ export class Resources {
   public static readonly smokeNamespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
+  public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
+  public static readonly smokeStopPolls: number = Resources.smokeStopLimit / Resources.smokePollInterval;
+  public static readonly smokeKillPolls: number = Resources.smokeKillLimit / Resources.smokePollInterval;
   public static readonly smokeFolderPrefix: string = "nol-smoke-";
   public static readonly smokeDataFolder: string = "data";
   public static readonly smokeDeviceFolder: string = "device";

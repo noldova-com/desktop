@@ -649,6 +649,7 @@ export class Resources {
   public static readonly renamableKind: string = "renamable view or document";
   public static readonly statusBarItemKind: string = "status bar item";
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
+  public static readonly menuPlaceKind: string = "menu place";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
   public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";

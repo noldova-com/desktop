@@ -20,8 +20,9 @@ export class CommandRow extends MenuRow {
   public readonly check: MenuCheck;
   public readonly isChecked: boolean;
 
-  public constructor(command: string, commandArguments: JsonObject, title: string, icon: string | null, key: string | null, isEnabled: boolean, check: MenuCheck, isChecked: boolean) {
-    super(title, icon);
+  public constructor(command: string, commandArguments: JsonObject, title: string, icon: string | null, key: string | null, isEnabled: boolean, check: MenuCheck, isChecked: boolean,
+    count: string | null = null) {
+    super(title, icon, count);
 
     this.command = command;
     this.commandArguments = commandArguments;
