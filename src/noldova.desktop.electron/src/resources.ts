@@ -145,14 +145,7 @@ export class Resources {
   public static readonly sharedFileScheme: string = "desktop-file";
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  public static readonly windowPageOrigin: string = "desktop-window://app";
   public static readonly originHeader: string = "Origin";
-  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
-    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox"
-  };
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
@@ -163,6 +156,13 @@ export class Resources {
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";
   public static readonly windowPageHost: string = "app";
+  public static readonly windowPageOrigin: string = `${Resources.windowPageScheme}://${Resources.windowPageHost}`;
+  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
+    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox"
+  };
   public static readonly windowPageEscapePattern: RegExp = /%2f|%5c|%00|\\/i;
   public static readonly windowPageBadSegments: readonly string[] = ["", ".", ".."];
   public static readonly windowPageHeaders: Readonly<Record<string, string>> = {

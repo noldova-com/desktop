@@ -122,6 +122,8 @@ Electron applies no CORS check to a scheme served with `protocol.handle`: it ans
 Every answer still allows the window page's origin, `desktop-window://app`, only, never `null`, in case Electron starts to check.
 What keeps other pages from a share is:
 
+- **The grant is the capability.**
+  A share's grant is 128 random bits, and no API carries it from one window to another, so knowing it is the access: a share is its own window's because only that window learns its grant.
 - **The windows' session.**
   The main process serves `desktop-file` only on the session the windows get, so a web view, whose partition is a session of its own, can't load or fetch a share.
 - **The window page's Content Security Policy.**
@@ -141,7 +143,7 @@ Three risks stay, and neither grants nor shares cover them:
   On Windows only a path on a drive is granted: one that names another computer or a device, such as `\\host\share\file`, `//host/share/file`, or one starting with `\\?\`, `\\.\` or `\??\`, is refused before the main process touches it, a link that leads off the drive before it is followed, and a file whose real path is off the drive, such as one on a mapped network drive, before it is granted, so a made-up path can't send the account's Windows credentials to another computer.
 
 - **A shared file's grant is the capability across the app's windows.**
-  The main process's scheme handler can't tell which window asks, so any page of the app that learns a live share's grant, another window's page included, can load the file until the share ends; within the window, a compromised page can load a file any of its runtime parts shared, since every window part runs in its one page.
+  The main process's scheme handler can't tell which window asks, so any page of the app that learns a live share's grant, another window's page included, can load the file and read it with `fetch` until the share ends; within the window, a compromised page can load and read a file any of its runtime parts shared, since every window part runs in its one page.
   The share still ends with its page, its window, its discard and its lifetime, and the main process serves only the file it was shared as, unchanged, on the windows' session and never a web view's.
   Binding each load to its window needs a session for each window or a check the scheme doesn't have yet.
 
