@@ -16,17 +16,18 @@ import type { DockSide } from "../../app/enums/dock-side.js";
 import type { IWindowPalette } from "../../app/interfaces/i-window-palette.js";
 import type { IWindowPartContext } from "../../app/interfaces/i-window-part-context.js";
 import type { TimeFormatService } from "../../app/services/time-format.service.js";
+import { NamedListener } from "./named-listener.js";
 import { FakeTimeFormats } from "./fake-time-formats.js";
 import { FakeWindowSecrets } from "./fake-window-secrets.js";
 import { FakeWindowWebViews } from "./fake-window-web-views.js";
 
 export class FakeWindowPartContext extends Fake<IWindowPartContext> implements IWindowPartContext {
-  private readonly documentClosed: Set<{ readonly name: string; readonly listener: (instance: string) => void }> = new Set<{ readonly name: string; readonly listener: (instance: string) => void }>();
-  private readonly tabRenamed: Set<{ readonly name: string; readonly listener: (instance: string, title: string) => void }> = new Set<{ readonly name: string; readonly listener: (instance: string, title: string) => void }>();
-  private readonly viewClosed: Set<{ readonly name: string; readonly listener: (instance: string) => void }> = new Set<{ readonly name: string; readonly listener: (instance: string) => void }>();
-  private readonly placeShown: Set<{ readonly name: string; readonly listener: (place: string, instance: string | null) => void }> = new Set<{ readonly name: string; readonly listener: (place: string, instance: string | null) => void }>();
-  private readonly events: Set<{ readonly name: string; readonly listener: (payload: JsonValue) => void }> = new Set<{ readonly name: string; readonly listener: (payload: JsonValue) => void }>();
-  private readonly settingChanged: Set<{ readonly name: string; readonly listener: (value: JsonValue, scope: SettingScope | null, isSet: boolean) => void }> = new Set<{ readonly name: string; readonly listener: (value: JsonValue, scope: SettingScope | null, isSet: boolean) => void }>();
+  private readonly documentClosed: Set<NamedListener<(instance: string) => void>> = new Set<NamedListener<(instance: string) => void>>();
+  private readonly tabRenamed: Set<NamedListener<(instance: string, title: string) => void>> = new Set<NamedListener<(instance: string, title: string) => void>>();
+  private readonly viewClosed: Set<NamedListener<(instance: string) => void>> = new Set<NamedListener<(instance: string) => void>>();
+  private readonly placeShown: Set<NamedListener<(place: string, instance: string | null) => void>> = new Set<NamedListener<(place: string, instance: string | null) => void>>();
+  private readonly events: Set<NamedListener<(payload: JsonValue) => void>> = new Set<NamedListener<(payload: JsonValue) => void>>();
+  private readonly settingChanged: Set<NamedListener<(value: JsonValue, scope: SettingScope | null, isSet: boolean) => void>> = new Set<NamedListener<(value: JsonValue, scope: SettingScope | null, isSet: boolean) => void>>();
   private readonly dependencyChanged: Set<(moduleId: string, isActive: boolean) => void> = new Set<(moduleId: string, isActive: boolean) => void>();
 
   public readonly webViews: FakeWindowWebViews = new FakeWindowWebViews();
@@ -64,8 +65,8 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly closeDocument: IWindowPartContext["closeDocument"] = (...args) => this.tell("closeDocument", args, this.answers.closeDocument);
   public readonly forgetDocument: IWindowPartContext["forgetDocument"] = (...args) => this.tell("forgetDocument", args, this.answers.forgetDocument);
   public readonly updateDocument: IWindowPartContext["updateDocument"] = (...args) => this.tell("updateDocument", args, this.answers.updateDocument);
-  public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"] = (name, listener) => this.listen("onDocumentClosed", [name, listener], this.documentClosed, { name, listener });
-  public readonly onTabRenamed: IWindowPartContext["onTabRenamed"] = (name, listener) => this.listen("onTabRenamed", [name, listener], this.tabRenamed, { name, listener });
+  public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"] = (name, listener) => this.listen("onDocumentClosed", [name, listener], this.documentClosed, new NamedListener(name, listener));
+  public readonly onTabRenamed: IWindowPartContext["onTabRenamed"] = (name, listener) => this.listen("onTabRenamed", [name, listener], this.tabRenamed, new NamedListener(name, listener));
   public readonly listOpenDocumentsAsync: IWindowPartContext["listOpenDocumentsAsync"] = (...args) => this.respondAsync("listOpenDocumentsAsync", args, this.answers.listOpenDocumentsAsync);
   public readonly openView: IWindowPartContext["openView"] = (...args) => this.tell("openView", args, this.answers.openView);
   public readonly updateView: IWindowPartContext["updateView"] = (...args) => this.tell("updateView", args, this.answers.updateView);
@@ -78,10 +79,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"] = (...args) => this.track("showViewAccentEdge", args);
   public readonly viewDockOf: IWindowPartContext["viewDockOf"] = (...args) => this.ask("viewDockOf", args, this.answers.viewDockOf);
   public readonly viewGroupOf: IWindowPartContext["viewGroupOf"] = (...args) => this.ask("viewGroupOf", args, this.answers.viewGroupOf);
-  public readonly onViewClosed: IWindowPartContext["onViewClosed"] = (name, listener) => this.listen("onViewClosed", [name, listener], this.viewClosed, { name, listener });
+  public readonly onViewClosed: IWindowPartContext["onViewClosed"] = (name, listener) => this.listen("onViewClosed", [name, listener], this.viewClosed, new NamedListener(name, listener));
   public readonly recordPlace: IWindowPartContext["recordPlace"] = (...args) => this.tell("recordPlace", args, this.answers.recordPlace);
   public readonly forgetPlace: IWindowPartContext["forgetPlace"] = (...args) => this.tell("forgetPlace", args, this.answers.forgetPlace);
-  public readonly onPlaceShown: IWindowPartContext["onPlaceShown"] = (name, listener) => this.listen("onPlaceShown", [name, listener], this.placeShown, { name, listener });
+  public readonly onPlaceShown: IWindowPartContext["onPlaceShown"] = (name, listener) => this.listen("onPlaceShown", [name, listener], this.placeShown, new NamedListener(name, listener));
   public readonly showInDialogAsync: IWindowPartContext["showInDialogAsync"] = (...args) => this.respondAsync("showInDialogAsync", args, this.answers.showInDialogAsync);
   public readonly log: IWindowPartContext["log"] = (...args) => this.tell("log", args, this.answers.log);
   public readonly openLinkAsync: IWindowPartContext["openLinkAsync"] = (...args) => this.respondAsync("openLinkAsync", args, this.answers.openLinkAsync);
@@ -97,12 +98,12 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly discardFileGrants: IWindowPartContext["discardFileGrants"] = (...args) => this.tell("discardFileGrants", args, this.answers.discardFileGrants);
   public readonly fileAddressOf: IWindowPartContext["fileAddressOf"] = (...args) => this.ask("fileAddressOf", args, this.answers.fileAddressOf);
   public readonly requestAsync: IWindowPartContext["requestAsync"] = (...args) => this.respondAsync("requestAsync", args, this.answers.requestAsync);
-  public readonly onEvent: IWindowPartContext["onEvent"] = (name, listener) => this.listen("onEvent", [name, listener], this.events, { name, listener });
+  public readonly onEvent: IWindowPartContext["onEvent"] = (name, listener) => this.listen("onEvent", [name, listener], this.events, new NamedListener(name, listener));
   public readonly readSetting: IWindowPartContext["readSetting"] = (...args) => this.ask("readSetting", args, this.answers.readSetting);
   public readonly readSettingAsync: IWindowPartContext["readSettingAsync"] = (...args) => this.respondAsync("readSettingAsync", args, this.answers.readSettingAsync);
   public readonly writeSettingAsync: IWindowPartContext["writeSettingAsync"] = (...args) => this.respondAsync("writeSettingAsync", args, this.answers.writeSettingAsync);
   public readonly resetSettingAsync: IWindowPartContext["resetSettingAsync"] = (...args) => this.respondAsync("resetSettingAsync", args, this.answers.resetSettingAsync);
-  public readonly onSettingChanged: IWindowPartContext["onSettingChanged"] = (name, listener) => this.listen("onSettingChanged", [name, listener], this.settingChanged, { name, listener });
+  public readonly onSettingChanged: IWindowPartContext["onSettingChanged"] = (name, listener) => this.listen("onSettingChanged", [name, listener], this.settingChanged, new NamedListener(name, listener));
   public readonly isDependencyActive: IWindowPartContext["isDependencyActive"] = (...args) => this.ask("isDependencyActive", args, this.answers.isDependencyActive);
   public readonly onDependencyChanged: IWindowPartContext["onDependencyChanged"] = listener => this.listen("onDependencyChanged", [listener], this.dependencyChanged, listener);
 

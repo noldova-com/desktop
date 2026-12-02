@@ -41,9 +41,9 @@ import type { ViewPlace } from "../../src/app/models/view-place";
 import { WindowPalette } from "../../src/app/models/window-palette";
 import type { TimeFormatService } from "../../src/app/services/time-format.service";
 import { FakeTimeFormats } from "../../src/testing/models/fake-time-formats";
+import { NamedListener } from "../../src/testing/models/named-listener";
 import { DocumentLookCall } from "../models/document-look-call";
 import { InAppBrowserRegistration } from "../models/in-app-browser-registration";
-import { NamedListener } from "../models/named-listener";
 import { WebViewHandleFixture } from "./web-view-handle.fixture";
 
 export class WindowPartContextHostFixture implements IWindowPartHost {
