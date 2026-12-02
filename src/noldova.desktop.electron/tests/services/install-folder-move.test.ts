@@ -8,10 +8,11 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { InstallFolderMove, type IMainProcessFiles, type IProgramHost, type IShownPathStatus, StartedProgram } from "@noldova/desktop.electron";
+import { InstallFolderMove, type IMainProcessEnvironment, type IProgramHost, StartedProgram } from "@noldova/desktop.electron";
 
 import { ClosingMainProcessLog } from "../fixtures/closing-main-process-log.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.js";
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeShellHost } from "../fixtures/fake-shell-host.fixture.js";
@@ -68,6 +69,18 @@ class LinkCase {
   }
 }
 
+class HomeCase {
+  public readonly name: string;
+  public readonly home: string | null;
+  public readonly reason: string;
+
+  public constructor(name: string, home: string | null, reason: string) {
+    this.name = name;
+    this.home = home;
+    this.reason = reason;
+  }
+}
+
 class MoveOptions {
   public platform: string = "darwin";
   public program: string = "/Applications/Sample.app/Contents/MacOS/Sample";
@@ -118,52 +131,73 @@ class ScriptedPrograms implements IProgramHost {
   }
 }
 
-class ExistingFiles implements IMainProcessFiles {
-  private readonly existing: ReadonlySet<string>;
+class MoveEnvironment implements Pick<IMainProcessEnvironment, "platform" | "execPath" | "argv" | "env" | "processId" | "programs" | "files" | "probeProcess"> {
+  private readonly processes: ReadonlyMap<number, Error | null>;
 
-  public readonly renames: string[] = [];
-  public readonly folders: Map<string, string[]> = new Map();
-  public readonly links: Map<string, string> = new Map();
-  public renameFailure: Error | null;
-  public readdirFailure: Error | null;
-  public realpathFailure: Error | null;
+  public readonly platform: string;
+  public readonly execPath: string;
+  public readonly argv: readonly string[];
+  public readonly env: NodeJS.ProcessEnv;
+  public readonly processId: number = 4321;
+  public readonly programs: ScriptedPrograms;
+  public readonly files: ExistingFiles;
+  public readonly probed: number[] = [];
 
-  public constructor(existing: readonly string[]) {
-    this.existing = new Set(existing);
-    this.renameFailure = null;
-    this.readdirFailure = null;
-    this.realpathFailure = null;
+  public constructor(options: MoveOptions) {
+    this.processes = options.processes;
+    this.platform = options.platform;
+    this.execPath = options.program;
+    this.argv = [options.program, "--hidden"];
+    this.env = {};
+    if (!Object.isNull(options.home))
+      this.env["HOME"] = options.home;
+    this.programs = new ScriptedPrograms(options.failures, options.bundles);
+    this.files = new ExistingFiles(options.existing);
   }
 
-  public static systemError(code: string, message: string): Error {
-    return Object.assign(new Error(message), { code });
+  public probeProcess(processId: number): void {
+    this.probed.push(processId);
+    const failure = this.processes.get(processId);
+    if (Object.isUndefined(failure))
+      throw ExistingFiles.systemError("ESRCH", "kill ESRCH");
+    if (!Object.isNull(failure))
+      throw failure;
+  }
+}
+
+class MoveFixture {
+  private readonly move: InstallFolderMove;
+  private readonly options: MoveOptions;
+  private readonly environment: MoveEnvironment;
+
+  public readonly app: FakeApplicationHost;
+  public readonly shell: FakeShellHost;
+  public readonly log: FakeMainProcessLog;
+
+  public constructor(options: MoveOptions) {
+    this.options = options;
+    this.environment = new MoveEnvironment(options);
+    this.app = new FakeApplicationHost(true, true);
+    void this.app.becomeReadyAsync();
+    this.shell = new FakeShellHost();
+    this.log = options.log;
+    this.move = new InstallFolderMove(this.app, this.shell, this.environment, this.log);
   }
 
-  public readdir(folder: string): Promise<string[]> {
-    const entries = this.folders.get(folder);
-    if (!Object.isNull(this.readdirFailure))
-      return Promise.reject(this.readdirFailure);
-    return Object.isUndefined(entries) ? Promise.reject(ExistingFiles.systemError("ENOENT", `ENOENT: no such file or directory, scandir '${folder}'`)) : Promise.resolve(entries);
+  public get programs(): ScriptedPrograms {
+    return this.environment.programs;
   }
 
-  public rename(from: string, to: string): Promise<void> {
-    this.renames.push(`${from} -> ${to}`);
-    return Object.isNull(this.renameFailure) ? Promise.resolve() : Promise.reject(this.renameFailure);
+  public get files(): ExistingFiles {
+    return this.environment.files;
   }
 
-  public lstat(file: string): Promise<IShownPathStatus> {
-    return this.existing.has(file) ? Promise.resolve({ mode: 0o40755, isFile: () => false, isDirectory: () => true, isSymbolicLink: () => false }) : Promise.reject(new Error(`ENOENT: ${file}`));
+  public get probed(): readonly number[] {
+    return this.environment.probed;
   }
 
-  public readlink(link: string): Promise<string> {
-    return Promise.reject(new Error(`EINVAL: ${link}`));
-  }
-
-  public realpath(file: string): Promise<string> {
-    if (!Object.isNull(this.realpathFailure))
-      return Promise.reject(this.realpathFailure);
-    const resolved = this.links.get(file) ?? file;
-    return this.existing.has(resolved) ? Promise.resolve(resolved) : Promise.reject(ExistingFiles.systemError("ENOENT", `ENOENT: no such file or directory, realpath '${file}'`));
+  public runAsync(): Promise<boolean> {
+    return this.move.runAsync(this.options.isPackaged, "Sample", this.options.installFolder);
   }
 }
 
@@ -488,17 +522,16 @@ export class InstallFolderMoveTests {
 
   @TestMethod
   public async logsThatItCantLookForAHomeFoldersCopyWhenHomeIsUnsetOrRelative(): Promise<void> {
-    const cases: readonly LinkCase[] = [new LinkCase("unset", String.empty, InstallFolderMoveTests.HOME_COPY, null),
-      new LinkCase("relative", "Users/sample", InstallFolderMoveTests.HOME_COPY, null)];
+    const cases: readonly HomeCase[] = [new HomeCase("unset", null, "unset"), new HomeCase("relative", "Users/sample", "not an absolute path: Users/sample")];
 
     for (const test of cases) {
-      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: test.home === String.empty ? null : test.home,
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: test.home,
         existing: [InstallFolderMoveTests.TARGET, "Users/sample/Applications/Sample Makers/Sample.app"] });
 
       Assert.isFalse(await move.runAsync(), test.name);
       Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length, test.name);
-      Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is `
-        + (test.home === String.empty ? "unset." : "not an absolute path: Users/sample."), move.log.lines.join(), test.name);
+      Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is ${test.reason}.`,
+        move.log.lines.join(), test.name);
     }
   }
 
@@ -534,36 +567,7 @@ export class InstallFolderMoveTests {
     }
   }
 
-  private static create(given: Partial<MoveOptions> = {}): {
-    runAsync: () => Promise<boolean>, app: FakeApplicationHost, shell: FakeShellHost, programs: ScriptedPrograms, files: ExistingFiles, log: FakeMainProcessLog,
-    probed: readonly number[] } {
-    const options: MoveOptions = Object.assign(new MoveOptions(), given);
-    const app = new FakeApplicationHost(true, true);
-    void app.becomeReadyAsync();
-    const shell = new FakeShellHost();
-    const programs = new ScriptedPrograms(options.failures, options.bundles);
-    const files = new ExistingFiles(options.existing);
-    const log = options.log;
-    const program = options.program;
-    const probed: number[] = [];
-    const processes = options.processes;
-    const move = new InstallFolderMove(app, shell, {
-      platform: options.platform,
-      execPath: program,
-      argv: [program, "--hidden"],
-      env: Object.isNull(options.home) ? {} : { HOME: options.home },
-      processId: 4321,
-      programs,
-      files,
-      probeProcess: processId => {
-        probed.push(processId);
-        const failure = processes.get(processId);
-        if (Object.isUndefined(failure))
-          throw ExistingFiles.systemError("ESRCH", "kill ESRCH");
-        if (!Object.isNull(failure))
-          throw failure;
-      }
-    }, log);
-    return { runAsync: () => move.runAsync(options.isPackaged, "Sample", options.installFolder), app, shell, programs, files, log, probed };
+  private static create(given: Partial<MoveOptions> = {}): MoveFixture {
+    return new MoveFixture(Object.assign(new MoveOptions(), given));
   }
 }

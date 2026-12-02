@@ -21,6 +21,7 @@ import { CallUnansweredException, ConnectionClosedException, DataDirectory, Data
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -2098,13 +2099,8 @@ export class MainProcessTests {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", [program]);
     process.execPath = program;
-    const renames: string[] = [];
-    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
-      rename: (from, to) => {
-        renames.push(`${from} -> ${to}`);
-        return Promise.resolve();
-      },
-      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const files = new ExistingFiles([]);
+    process.files = files;
     const launcher = new FakeRuntimeLauncher();
 
     const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
@@ -2118,7 +2114,7 @@ export class MainProcessTests {
     Assert.areEqual("Noldova", ProductInfo.current.installFolder);
     Assert.areEqual(0, settings.length);
     Assert.areEqual(2, process.programs.runs.length);
-    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, renames.join());
+    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, files.renames.join());
     Assert.areEqual(`relaunch /Applications/Noldova/${name}.app/Contents/MacOS/${name} []`, electron.app.calls.find(t => t.startsWith("relaunch")));
     Assert.areEqual(0, electron.shell.trashed.length);
   }
@@ -2130,9 +2126,8 @@ export class MainProcessTests {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", [program]);
     process.execPath = program;
-    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
-      rename: () => Promise.reject(new Error("No rename is expected.")),
-      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const files = new ExistingFiles([`/Applications/${name}.app`, `/Applications/Noldova/${name}.app`]);
+    process.files = files;
     const launcher = new FakeRuntimeLauncher();
 
     const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
@@ -2146,6 +2141,7 @@ export class MainProcessTests {
     Assert.areEqual(1, settings.length);
     Assert.areEqual(4, process.programs.runs.length);
     Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, files.renames.length);
     Assert.isUndefined(electron.app.calls.find(t => t.startsWith("relaunch") || t.startsWith("exit")));
   }
 
