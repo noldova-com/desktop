@@ -1203,11 +1203,7 @@ export class Resources {
   }
 
   public static formatInstallFolderMoved(bundle: string, target: string): string {
-    return `Moved ${bundle} into its install folder, as ${target}, and moved the old copy to the Trash.`;
-  }
-
-  public static formatInstallFolderOldCopyKept(bundle: string, target: string, reason: string): string {
-    return `Copied ${bundle} into its install folder, as ${target}, but the old copy could not be moved to the Trash: ${reason}`;
+    return `Copied ${bundle} into its install folder, as ${target}, and starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderNotWritable(bundle: string, target: string, reason: string): string {
@@ -1219,7 +1215,7 @@ export class Resources {
   }
 
   public static formatInstallFolderAlreadyThere(bundle: string, target: string): string {
-    return `${target} already holds the app, as new as ${bundle} or newer, so the old copy was moved to the Trash.`;
+    return `${target} already holds the app, as new as ${bundle} or newer, so it starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderTargetExists(bundle: string, target: string, identifiers: readonly string[], versions: readonly string[]): string {
@@ -1234,7 +1230,23 @@ export class Resources {
     return `${target} holds the app, as new as ${copy} or newer, so the copy in the home folder's Applications was moved to the Trash.`;
   }
 
-  public static formatInstallFolderHomeCopyLinked(copy: string, target: string, resolved: string): string {
+  public static formatInstallFolderOldCopyTrashed(copy: string, target: string): string {
+    return `${target} holds the app, as new as ${copy} or newer, so the old copy, ${copy}, was moved to the Trash.`;
+  }
+
+  public static formatInstallFolderOldCopyKept(copy: string, target: string, reason: string): string {
+    return `${target} holds the app, but the old copy, ${copy}, could not be moved to the Trash: ${reason}`;
+  }
+
+  public static formatInstallFolderHomeUnknown(target: string, home: string | null): string {
+    return `${target} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is ${Object.isNull(home) ? "unset" : `not an absolute path: ${home}`}.`;
+  }
+
+  public static formatInstallFolderCopyUnread(copy: string, target: string, reason: string): string {
+    return `${copy} stays where it is, since it couldn't be compared with ${target}: ${reason}`;
+  }
+
+  public static formatInstallFolderCopyLinked(copy: string, target: string, resolved: string): string {
     return `${copy} stays where it is, since it is not a copy of its own beside ${target}: it resolves to ${resolved}.`;
   }
 
