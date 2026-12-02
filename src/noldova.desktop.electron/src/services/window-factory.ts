@@ -99,15 +99,13 @@ export class WindowFactory {
 
   public paint(window: IMainProcessWindow, appearance: WindowAppearance): void {
     const isClear = appearance.isTranslucent && this.settings.canBeTranslucent;
+    if (this.settings.canBeTranslucent && this.isWindows)
+      window.setBackgroundMaterial(isClear ? Resources.acrylicMaterial : Resources.noMaterial);
+    else if (this.settings.canBeTranslucent && this.settings.isMac)
+      window.setVibrancy(isClear ? Resources.windowVibrancy : null);
     window.setBackgroundColor(isClear ? Resources.clearBackground : appearance.background);
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
-    if (!this.settings.canBeTranslucent)
-      return;
-    if (this.isWindows)
-      window.setBackgroundMaterial(isClear ? Resources.acrylicMaterial : Resources.noMaterial);
-    else if (this.settings.isMac)
-      window.setVibrancy(isClear ? Resources.windowVibrancy : null);
   }
 
   private get isWindows(): boolean {

@@ -75,6 +75,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
 
   public setBackgroundMaterial(material: "acrylic" | "none"): void {
     this.materials.push(material);
+    this.backgroundColor = "#FFFFFF";
   }
 
   public setVibrancy(type: "under-window" | null): void {

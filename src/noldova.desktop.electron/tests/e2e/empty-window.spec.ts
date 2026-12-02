@@ -43,7 +43,7 @@ test.describe("the empty window", () => {
     const windowKey = await PageBridgeFixture.evaluateAsync(mainProcess.window, t => t.windowKey);
 
     expect({ ...globals, bridge }).toEqual({ require: "undefined", process: "undefined", module: "undefined", buffer: "undefined", bridge: [
-      "actOnStartup", "actOnUpdate", "actOnWebView", "actOnWindow", "addToDictionary", "answerClose", "answerQuit", "answerUpdateSave", "answerWebViewShortcut", "appearance", "attachWebView", "chooseFilePath", "chooseFiles", "chooseFolder", "closeWebView", "copyDetails", "copyImage", "copyText",
+      "actOnStartup", "actOnUpdate", "actOnWebView", "actOnWindow", "addToDictionary", "answerClose", "answerQuit", "answerUpdateSave", "answerWebViewShortcut", "appearance", "attachWebView", "canBeTranslucent", "chooseFilePath", "chooseFiles", "chooseFolder", "closeWebView", "copyDetails", "copyImage", "copyText",
       "edit", "expectWebView", "findInWebView", "grantFiles", "holdClose", "installCommand", "isManyWindows", "keepAppearance", "keepSpelling", "keepWebViews", "logError", "logModule", "navigateWebView", "notifyAppearance", "notifyReady", "onCloseRequest", "onEvent", "onFieldMenu",
       "onFullScreen", "onMaximized", "onMenuCommand", "onNotificationOpened", "onQuitQuestion", "onStartup", "onTrayAvailable", "onUpdate", "onUpdateSaveRequest", "onWebViewEvent", "onWebViewInput", "onWebViewShortcut", "openFile", "openLicenses", "openLink", "openLogFolder", "openWebView",
       "platform", "pressWebView", "processor", "readBuild", "readFullScreen", "readLayout", "readMaximized", "readSpelling", "readStartup", "readTrayAvailable", "readUpdate", "releaseWebViewFocus", "replaceMisspelling", "request", "saveFile",
