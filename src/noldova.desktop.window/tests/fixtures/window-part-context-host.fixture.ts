@@ -178,6 +178,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.calls.push(`releaseViewAccentEdge ${name} ${instance ?? "-"}`);
   }
 
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showDocumentAccentEdge ${name} ${instance} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseDocumentAccentEdge ${name} ${instance}`);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     this.calls.push(`viewDockOf ${name} ${instance ?? "-"}`);
     return this.docks;

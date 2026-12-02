@@ -663,6 +663,28 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showViewAccentEdge notes.list 1 Top Card", "releaseViewAccentEdge notes.list 1"]);
   });
 
+  it("shows an accent edge on its own document's instance through the host until it ends it, and ends those it still shows when withdrawn", () => {
+    const release = context.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Start, AccentEdgeSide.End]);
+    release();
+    context.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Top], AccentEdgeReach.Content);
+
+    context.withdraw();
+    context.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Top])();
+
+    expect(host.calls).toEqual(["showDocumentAccentEdge notes.note 1 Start,End Card", "releaseDocumentAccentEdge notes.note 1",
+      "showDocumentAccentEdge notes.note 2 Top Content", "releaseDocumentAccentEdge notes.note 2"]);
+  });
+
+  it.each<[string, (context: WindowPartContext) => unknown, string]>([
+    ["another module's document", t => t.showDocumentAccentEdge("clock.alarm", "1", [AccentEdgeSide.Top]), "The module notes may contribute only names of its own, not clock.alarm."],
+    ["an undeclared document", t => t.showDocumentAccentEdge("notes.draft", "1", [AccentEdgeSide.Top]), "The module notes does not declare the document notes.draft."],
+    ["a blank document instance", t => t.showDocumentAccentEdge("notes.note", " ", [AccentEdgeSide.Top]), "An instance is a string that is not blank."],
+    ["a document with no sides", t => t.showDocumentAccentEdge("notes.note", "1", []), "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."]
+  ])("shows no accent edge for %s", (_, call, message) => {
+    expect(() => call(context)).toThrowError(message);
+    expect(host.calls).toEqual([]);
+  });
+
   it.each<[string, (context: WindowPartContext) => unknown, string]>([
     ["another module's view", t => t.showViewAccentEdge("clock.face", [AccentEdgeSide.Top]), "The module notes may contribute only names of its own, not clock.face."],
     ["no sides", t => t.showViewAccentEdge("notes.list", [], "1"), "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
@@ -1520,6 +1542,7 @@ describe("WindowPartContext", () => {
       ["hideViewDock with an instance", t => t.hideViewDock("notes.list", "1")],
       ["growViewDock and its release", t => t.growViewDock("notes.list", 20, "1")()],
       ["showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")()],
+      ["showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])()],
       ["showInDialogAsync", t => t.showInDialogAsync("tasks.board", { title: "Board" })],
       ["openLinkAsync", t => t.openLinkAsync("https://example.com/help")],
       ["showLinkMenu", t => t.showLinkMenu("https://example.com/help", new MouseEvent("contextmenu"))],

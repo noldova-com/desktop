@@ -416,6 +416,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.accents.show(new ViewTab(name, instance ?? undefined), sides, reach);
   }
 
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new DocumentTab(name, instance), sides, reach);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     return this.instances.dockOf(new ViewTab(name, instance ?? undefined));
   }

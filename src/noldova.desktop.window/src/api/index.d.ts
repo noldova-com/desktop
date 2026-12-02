@@ -3117,6 +3117,41 @@ export interface IWindowPartContext {
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
 
   /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's documents, as
+   * {@link IWindowPartContext.showViewAccentEdge} does for a view's tab: over
+   * the card's own border, at the same box and radius, above the card's
+   * content, in the accent color, or Highlight in forced colors, turning the
+   * corner where two chosen sides meet. The group shows it while the
+   * document is its shown tab. The ask ends when the returned function runs,
+   * when the document moves to another group or closes, when a later call
+   * for the same document takes its place, or when the part is deactivated.
+   * Nothing shows when the document isn't open at the call.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @param sides The sides to mark, one or more, each once.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, the instance is blank, or the sides are empty, repeat
+   * one or name one that isn't an {@link AccentEdgeSide}, or the reach isn't
+   * an {@link AccentEdgeReach}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markBroadcast(context: IWindowPartContext, session: string): () => void {
+   *   return context.showDocumentAccentEdge("terminal.session", session, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start]);
+   * }
+   * ```
+   */
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach?: AccentEdgeReach): () => void;
+
+  /**
    * Reads which dock holds one of the part's view tabs, such as to know
    * whether {@link growViewDock} grows the tab's height or its width. The
    * signal holds {@link DockSide.Bottom} while the tab is in the bottom dock,

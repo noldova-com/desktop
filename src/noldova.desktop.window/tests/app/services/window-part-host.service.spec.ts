@@ -177,6 +177,7 @@ class EffectCase {
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
       EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
+      EffectCase.swapping("showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
@@ -1220,6 +1221,37 @@ describe("WindowPartHostService", () => {
 
     expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(note("1"))?.id.toString(), errors])
       .toEqual([[documents, null], [documents, documents], [documents, true, false], true, null, true, []]);
+  });
+
+  it("asks the accent edge for each instance of a part's document while it is open, and drops the ask when the part ends it or the document moves", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openDocument("notes.note", "2", "Note 2");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const accents = TestBed.inject(AccentEdgeService);
+    const edgeOf = (tab: DocumentTab): readonly [readonly AccentEdgeSide[], AccentEdgeReach] | null => {
+      layout.activate(tab);
+      const group = layout.layout().groupOf(tab);
+      return Object.isNull(group) ? null : [accents.sidesOf(group), accents.reachOf(group)];
+    };
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(note("2"))).toBe(true));
+
+    const endFirst = host.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    host.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    host.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Bottom], AccentEdgeReach.Card);
+    const asked = [edgeOf(note("1")), edgeOf(note("2")), edgeOf(note("3"))];
+    endFirst();
+    layout.place(note("2"), new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+
+    expect([asked, edgeOf(note("1")), edgeOf(note("2")), errors]).toEqual([
+      [[[AccentEdgeSide.Top], AccentEdgeReach.Card], [[AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content], null],
+      [[], AccentEdgeReach.Card], [[], AccentEdgeReach.Card], []
+    ]);
   });
 
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {

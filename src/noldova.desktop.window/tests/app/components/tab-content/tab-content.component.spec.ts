@@ -141,6 +141,7 @@ describe("TabContentComponent", () => {
     hideViewDock: () => undefined,
     growViewDock: () => () => undefined,
     showViewAccentEdge: () => () => undefined,
+    showDocumentAccentEdge: () => () => undefined,
     viewDockOf: () => signal(null),
     viewGroupOf: () => signal(null),
     documentGroupOf: () => signal(null),

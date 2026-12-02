@@ -101,6 +101,7 @@ export interface IWindowPartContext {
   hideViewDock(name: string, instance?: string): void;
   growViewDock(name: string, minimum: number, instance?: string): () => void;
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach?: AccentEdgeReach): () => void;
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
   viewGroupOf(name: string, instance?: string): Signal<string | null>;
   documentGroupOf(name: string, instance: string): Signal<string | null>;

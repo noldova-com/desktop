@@ -641,14 +641,22 @@ export class WindowPartContext implements IWindowPartContext {
         this.requirePlainView(name);
       else
         this.requireInstance(name, instance);
-      const known: readonly string[] = Object.values(AccentEdgeSide);
-      if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
-        throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
-      if (!Object.values(AccentEdgeReach).includes(reach))
-        throw new ArgumentException(Resources.accentEdgeReachInvalid, Resources.reachParameter);
+      WindowPartContext.requireAccentEdge(sides, reach);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.showViewAccentEdge(name, instance ?? null, [...sides], reach);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireDocumentInstance(name, instance);
+      WindowPartContext.requireAccentEdge(sides, reach);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.showDocumentAccentEdge(name, instance, [...sides], reach);
       this.subscriptions.push(release);
       return release;
     }));
@@ -676,9 +684,7 @@ export class WindowPartContext implements IWindowPartContext {
 
   public documentGroupOf(name: string, instance: string): Signal<string | null> {
     return untracked(() => {
-      this.requireOwnDocument(name);
-      if (String.isNullOrWhitespace(instance))
-        throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
+      this.requireDocumentInstance(name, instance);
       return this.isWithdrawn ? WindowPartContext.noGroup : this.host.documentGroupOf(name, instance);
     });
   }
@@ -1122,6 +1128,20 @@ export class WindowPartContext implements IWindowPartContext {
     this.requireOwn(name);
     if (!this.source.documentNames.includes(name))
       throw new ContributionNotDeclaredException(this.moduleId, name, Resources.documentKind);
+  }
+
+  private requireDocumentInstance(name: string, instance: string): void {
+    this.requireOwnDocument(name);
+    if (String.isNullOrWhitespace(instance))
+      throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
+  }
+
+  private static requireAccentEdge(sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): void {
+    const known: readonly string[] = Object.values(AccentEdgeSide);
+    if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
+      throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
+    if (!Object.values(AccentEdgeReach).includes(reach))
+      throw new ArgumentException(Resources.accentEdgeReachInvalid, Resources.reachParameter);
   }
 
   private requireInstanceView(name: string): void {
