@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.30
+
+Apps must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.54 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.54, which still names Angular 22.3.2 exactly.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part's `chooseFolderAsync` takes an optional `IFolderChoiceOptions`, `{ folder }`, the absolute folder the chooser starts in; the chooser starts there when it exists and is a folder, and where the system starts it otherwise.
+  A folder that isn't absolute or holds a control character is refused with an `ArgumentException`.
+- A window's page can read a file its runtime part shared with `fetch(context.fileAddressOf(grant))`, as well as show it in an `<img>`, so a module can stream a large file into its page in one read.
+  The `desktop-file` scheme answers the window page's origin only, and the window page's content security policy allows connections to `desktop-file:` and nothing else; PERMISSIONS.md says what keeps other pages from a share.
+- An app that names an install folder and starts on macOS from `/Applications/<app name>.app` no longer moves its running copy to the Trash before it relaunches from the folder, which made the relaunch fail and the app quit for good: the copy in the folder, once started, moves the old copy to the Trash, under the rule the home folder's copy already had, and a copy of the same version, a pre-release included, counts as not newer.
+- `@noldova/desktop.build`'s `build --packaged` and `package` take `--with-fixture <id>` to add one of Desktop's own fixture modules to a package for its smoke, and the package report gains a `fixtures` field; `package` refuses it with `--signed`, and `release-publish` refuses a report that lists a fixture, so no release ships one.
+- Changes with no effect on the packages: CI's unsigned packages smoke a lasting pseudo-terminal across a runtime restart, and the root `package.json` lists `node-pty` in `dependencies` rather than `devDependencies`, which ships nothing.
+
 ## 0.0.29
 
 Modules must act on two points:
