@@ -41,6 +41,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -89,8 +90,8 @@ describe("TabGroupComponent", () => {
   const registry = LayoutFixture.createRegistry();
   const revealTolerance = 4 / 64;
   const forcedColorsFeature = "forced-colors";
-  const playwrightMedia: readonly (readonly [string, string])[] = [["prefers-color-scheme", "light"], ["prefers-reduced-motion", "no-preference"],
-    ["prefers-contrast", "no-preference"], [forcedColorsFeature, "none"]];
+  const playwrightMedia: readonly MediaFeature[] = [new MediaFeature("prefers-color-scheme", "light"), new MediaFeature("prefers-reduced-motion", "no-preference"),
+    new MediaFeature("prefers-contrast", "no-preference"), new MediaFeature(forcedColorsFeature, "none")];
   const prepared = Layout.createDefault(registry).openView(LayoutFixture.search, registry).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo);
   let fixture: ComponentFixture<TabGroupHostComponent>;
   let layout: LayoutService;
@@ -131,7 +132,7 @@ describe("TabGroupComponent", () => {
   }
 
   function emulateMediaAsync(feature: string, setting: string): Promise<void> {
-    return MediaFixture.emulateAsync(playwrightMedia.map(([name, value]) => [name, name === feature ? setting : value]));
+    return MediaFixture.emulateAsync(playwrightMedia.map(t => t.name === feature ? new MediaFeature(t.name, setting) : t));
   }
 
   function isWhole(target: HTMLElement): boolean {

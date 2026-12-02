@@ -9,18 +9,20 @@
 import type {} from "@vitest/browser-playwright";
 import { cdp } from "vitest/browser";
 
-export class MediaFixture {
-  private static readonly PINNED: readonly (readonly [string, string])[] = [["prefers-reduced-motion", "no-preference"]];
+import { MediaFeature } from "./media-feature";
 
-  public static async emulateAsync(features: readonly (readonly [string, string])[]): Promise<void> {
-    const named = new Set(features.map(([name]) => name));
-    const all = [...MediaFixture.PINNED.filter(([name]) => !named.has(name)), ...features];
-    await cdp().send("Emulation.setEmulatedMedia", { features: all.map(([name, value]) => ({ name, value })) });
+export class MediaFixture {
+  private static readonly PINNED: readonly MediaFeature[] = [new MediaFeature("prefers-reduced-motion", "no-preference")];
+
+  public static async emulateAsync(features: readonly MediaFeature[]): Promise<void> {
+    const named = new Set(features.map(t => t.name));
+    const all = [...MediaFixture.PINNED.filter(t => !named.has(t.name)), ...features];
+    await cdp().send("Emulation.setEmulatedMedia", { features: all.map(t => ({ name: t.name, value: t.value })) });
     document.body.getBoundingClientRect();
     await document.fonts.ready;
   }
 
   public static forceColorsAsync(value: string): Promise<void> {
-    return MediaFixture.emulateAsync([["forced-colors", value]]);
+    return MediaFixture.emulateAsync([new MediaFeature("forced-colors", value)]);
   }
 }
