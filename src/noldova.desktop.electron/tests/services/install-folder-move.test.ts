@@ -115,7 +115,7 @@ export class InstallFolderMoveTests {
   }
 
   @TestMethod
-  public async copiesTheAppIntoItsFolderTrashesTheOldCopyAndStartsTheCopy(): Promise<void> {
+  public async copiesTheAppIntoItsFolderAndStartsTheCopyWhileTheOldCopyStaysForItsRelaunch(): Promise<void> {
     const move = InstallFolderMoveTests.create();
 
     const isMoving = await move.runAsync();
@@ -124,15 +124,16 @@ export class InstallFolderMoveTests {
     Assert.areEqual([`/bin/rm -rf ${InstallFolderMoveTests.STAGING}`, `/usr/bin/ditto /Applications/Sample.app ${InstallFolderMoveTests.STAGING}`].join("\n"),
       move.programs.runs.join("\n"));
     Assert.areEqual(`${InstallFolderMoveTests.STAGING} -> ${InstallFolderMoveTests.TARGET}`, move.files.renames.join("\n"));
-    Assert.areEqual("/Applications/Sample.app", move.shell.trashed.join());
+    Assert.areEqual(0, move.shell.trashed.length);
     Assert.areEqual(["releaseSingleInstanceLock", `relaunch ${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample ["--hidden"]`, "exit 0"].join("|"),
       move.app.calls.join("|"));
-    Assert.areEqual(`Moved /Applications/Sample.app into its install folder, as ${InstallFolderMoveTests.TARGET}, and moved the old copy to the Trash.`, move.log.lines.join());
+    Assert.areEqual(`Copied /Applications/Sample.app into its install folder, as ${InstallFolderMoveTests.TARGET}, and starts that copy, which moves this one to the Trash.`,
+      move.log.lines.join());
     Assert.areEqual(1, move.log.flushed.length);
   }
 
   @TestMethod
-  public async trashesTheOldCopyAndStartsTheFoldersWhenItIsTheSameAppAsNewOrNewer(): Promise<void> {
+  public async startsTheFoldersCopyWhileTheOldCopyStaysWhenItIsTheSameAppAsNewOrNewer(): Promise<void> {
     for (const version of ["1.2.3", "1.3.0"]) {
       const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
         bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", version]]]) });
@@ -142,9 +143,9 @@ export class InstallFolderMoveTests {
         "CFBundleShortVersionString raw -o - /Applications/Sample.app", `CFBundleShortVersionString raw -o - ${InstallFolderMoveTests.TARGET}`]
         .map(t => `/usr/bin/plutil -extract ${t}/Contents/Info.plist`).join("\n"), move.programs.runs.join("\n"), version);
       Assert.areEqual(0, move.files.renames.length, version);
-      Assert.areEqual(InstallFolderMoveTests.OLD, move.shell.trashed.join(), version);
+      Assert.areEqual(0, move.shell.trashed.length, version);
       Assert.areEqual(`relaunch ${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample ["--hidden"]`, move.app.calls.find(t => t.startsWith("relaunch")), version);
-      Assert.areEqual(`${InstallFolderMoveTests.TARGET} already holds the app, as new as /Applications/Sample.app or newer, so the old copy was moved to the Trash.`,
+      Assert.areEqual(`${InstallFolderMoveTests.TARGET} already holds the app, as new as /Applications/Sample.app or newer, so it starts that copy, which moves this one to the Trash.`,
         move.log.lines.join("\n"), version);
     }
   }
@@ -256,26 +257,81 @@ export class InstallFolderMoveTests {
   }
 
   @TestMethod
-  public async startsTheCopyEvenWhenTheOldOneCantGoToTheTrash(): Promise<void> {
-    const move = InstallFolderMoveTests.create();
-    move.shell.trashFailure = new Error("The Trash is unavailable");
+  public async startsTheFoldersCopyWhenTheOldCopyIsTheSamePreRelease(): Promise<void> {
+    const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
+      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3-beta.1"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3-beta.1"]]]) });
 
     Assert.isTrue(await move.runAsync());
-    Assert.areEqual(`Copied /Applications/Sample.app into its install folder, as ${InstallFolderMoveTests.TARGET}, but the old copy could not be moved to the Trash: `
-      + "Error: The Trash is unavailable", move.log.lines.join());
-    Assert.areEqual("exit 0", move.app.calls.at(-1));
+    Assert.areEqual(`relaunch ${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample ["--hidden"]`, move.app.calls.find(t => t.startsWith("relaunch")));
   }
 
   @TestMethod
-  public async startsTheFoldersCopyEvenWhenTheOldOneCantGoToTheTrash(): Promise<void> {
-    const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
+  public async trashesTheOldCopyWhenTheFoldersCopyStartsAsTheSameAppAsNewOrNewer(): Promise<void> {
+    const cases: readonly (readonly [string, string])[] = [["1.2.3", "1.2.3"], ["1.2.3", "1.3.0"], ["1.2.3-beta.1", "1.2.3-beta.1"]];
+
+    for (const [old, version] of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET],
+        bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", old]], [InstallFolderMoveTests.TARGET, ["com.example.sample", version]]]) });
+
+      Assert.isFalse(await move.runAsync(), version);
+      Assert.areEqual(InstallFolderMoveTests.OLD, move.shell.trashed.join(), version);
+      Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, as new as ${InstallFolderMoveTests.OLD} or newer, so the old copy, ${InstallFolderMoveTests.OLD}, was moved to the Trash.`,
+        move.log.lines.join(), version);
+      Assert.areEqual(0, move.app.calls.length + move.files.renames.length, version);
+    }
+  }
+
+  @TestMethod
+  public async keepsTheOldCopyWhenItIsNewerAnotherAppAPreReleaseOrUnreadable(): Promise<void> {
+    const cases: readonly (readonly [string, ReadonlyMap<string, Error>, readonly [string, string]])[] = [
+      ["newer", new Map(), ["com.example.sample", "1.3.0"]],
+      ["another app", new Map(), ["com.example.other", "1.2.3"]],
+      ["a pre-release", new Map(), ["com.example.sample", "1.2.2-beta.1"]],
+      ["unreadable", new Map([["/usr/bin/plutil", new Error("plutil failed")]]), ["com.example.sample", "1.2.3"]]
+    ];
+
+    for (const [name, failures, copy] of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET], failures,
+        bundles: new Map([[InstallFolderMoveTests.OLD, copy], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+
+      Assert.isFalse(await move.runAsync(), name);
+      Assert.areEqual(0, move.shell.trashed.length + move.app.calls.length, name);
+      Assert.isTrue(move.log.lines.join().startsWith(`${InstallFolderMoveTests.OLD} stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and `), name);
+    }
+  }
+
+  @TestMethod
+  public async keepsAnOldCopyThatIsALink(): Promise<void> {
+    const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.TARGET],
+      bundles: new Map([[InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+    move.files.links.set(InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET);
+
+    Assert.isFalse(await move.runAsync());
+    Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length);
+    Assert.areEqual(`${InstallFolderMoveTests.OLD} stays where it is, since it is not a copy of its own beside ${InstallFolderMoveTests.TARGET}: it resolves to ${InstallFolderMoveTests.TARGET}.`,
+      move.log.lines.join());
+  }
+
+  @TestMethod
+  public async logsTheOldCopyWhenItCantGoToTheTrash(): Promise<void> {
+    const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET],
       bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
     move.shell.trashFailure = new Error("The Trash is unavailable");
 
-    Assert.isTrue(await move.runAsync());
-    Assert.areEqual(`Copied /Applications/Sample.app into its install folder, as ${InstallFolderMoveTests.TARGET}, but the old copy could not be moved to the Trash: `
-      + "Error: The Trash is unavailable", move.log.lines.join());
-    Assert.areEqual(`relaunch ${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample ["--hidden"]`, move.app.calls.find(t => t.startsWith("relaunch")));
+    Assert.isFalse(await move.runAsync());
+    Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, but the old copy, ${InstallFolderMoveTests.OLD}, could not be moved to the Trash: Error: The Trash is unavailable`,
+      move.log.lines.join());
+  }
+
+  @TestMethod
+  public async trashesBothTheOldAndTheHomeFoldersCopiesWhenTheFoldersCopyStarts(): Promise<void> {
+    const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample",
+      existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET],
+      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.HOME_COPY, ["com.example.sample", "1.2.3"]],
+        [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+
+    Assert.isFalse(await move.runAsync());
+    Assert.areEqual([InstallFolderMoveTests.OLD, InstallFolderMoveTests.HOME_COPY].join(), move.shell.trashed.join());
   }
 
   @TestMethod
