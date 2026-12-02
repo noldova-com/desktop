@@ -40,10 +40,10 @@ import type { ViewBadge } from "../../src/app/models/view-badge";
 import type { ViewPlace } from "../../src/app/models/view-place";
 import { WindowPalette } from "../../src/app/models/window-palette";
 import type { TimeFormatService } from "../../src/app/services/time-format.service";
+import { FakeNamedListener } from "../../src/testing/models/fake-named-listener";
 import { FakeTimeFormats } from "../../src/testing/models/fake-time-formats";
 import { DocumentLookFixture } from "./document-look.fixture";
 import { InAppBrowserEntryFixture } from "./in-app-browser-entry.fixture";
-import { NamedListenerFixture } from "./named-listener.fixture";
 import { WebViewHandleFixture } from "./web-view-handle.fixture";
 
 export class WindowPartContextHostFixture implements IWindowPartHost {
@@ -58,7 +58,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public platform: string = "linux";
   public windowKey: string = "main";
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
-  public readonly listeners: Set<NamedListenerFixture<(payload: JsonValue) => void>> = new Set();
+  public readonly listeners: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set();
   public readonly registered: Set<string> = new Set(["notes.taken"]);
   public readonly settingListeners: Set<(change: SettingChange) => void> = new Set();
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
@@ -73,10 +73,10 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
-  public readonly viewListeners: Set<NamedListenerFixture<(instance: string) => void>> = new Set();
-  public readonly placeListeners: Set<NamedListenerFixture<(place: string, instance: string | null) => void>> = new Set();
-  public readonly documentListeners: Set<NamedListenerFixture<(instance: string) => void>> = new Set();
-  public readonly renameListeners: Set<NamedListenerFixture<(instance: string, title: string) => void>> = new Set();
+  public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set();
+  public readonly documentListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly renameListeners: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set();
   public openDocuments: readonly string[] = [];
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
@@ -88,7 +88,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {
-    const entry = new NamedListenerFixture(name, listener);
+    const entry = new FakeNamedListener(name, listener);
     this.listeners.add(entry);
     return () => this.listeners.delete(entry);
   }
@@ -115,13 +115,13 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = new NamedListenerFixture(name, listener);
+    const entry = new FakeNamedListener(name, listener);
     this.documentListeners.add(entry);
     return () => this.documentListeners.delete(entry);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
-    const entry = new NamedListenerFixture(name, listener);
+    const entry = new FakeNamedListener(name, listener);
     this.renameListeners.add(entry);
     return () => this.renameListeners.delete(entry);
   }
@@ -210,13 +210,13 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    const entry = new NamedListenerFixture(view, listener);
+    const entry = new FakeNamedListener(view, listener);
     this.placeListeners.add(entry);
     return () => this.placeListeners.delete(entry);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = new NamedListenerFixture(name, listener);
+    const entry = new FakeNamedListener(name, listener);
     this.viewListeners.add(entry);
     return () => this.viewListeners.delete(entry);
   }
