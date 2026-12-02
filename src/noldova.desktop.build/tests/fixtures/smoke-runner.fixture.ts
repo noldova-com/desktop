@@ -33,6 +33,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public readonly environments: NodeJS.ProcessEnv[] = [];
   public readonly started: string[] = [];
   public readonly killed: number[] = [];
+  public readonly checked: number[] = [];
   public readonly running: Set<number> = new Set<number>();
   public answer: (name: string, commandArguments: readonly string[], environment: NodeJS.ProcessEnv | undefined) => ProcessResult | null = () => null;
   public main: SmokeProcessFixture | null = null;
@@ -135,6 +136,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   }
 
   public override isRunning(processId: number): boolean {
+    this.checked.push(processId);
     if (!Object.isNull(this.runningFailure))
       throw this.runningFailure;
     return this.running.has(processId);

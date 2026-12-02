@@ -17,17 +17,17 @@ import type { StartedProcess } from "../../../src/services/processes/started-pro
 
 class WindowWaitFixture implements IWindowWait {
   private readonly answers: readonly ProcessResult[];
-  private time: number = 0;
 
-  public readonly limit: number;
+  public readonly limit: number = 1_000;
+  public readonly polls: number;
   public hasExited: boolean = false;
   public failure: Error | null = null;
   public queries: number = 0;
   public pauses: number = 0;
 
-  public constructor(answers: readonly ProcessResult[], limit: number = 1_000) {
+  public constructor(answers: readonly ProcessResult[], polls: number = 3) {
     this.answers = answers;
-    this.limit = limit;
+    this.polls = polls;
   }
 
   public get mainProcess(): Pick<StartedProcess, "hasExited" | "ending"> {
@@ -52,12 +52,7 @@ class WindowWaitFixture implements IWindowWait {
 
   public pauseAsync(): Promise<void> {
     this.pauses++;
-    this.time += 500;
     return Promise.resolve();
-  }
-
-  public now(): number {
-    return this.time;
   }
 }
 
@@ -135,7 +130,7 @@ export class PackagedWindowTests {
       "{\"window\":{\"title\":\"Atlas\",\"isVisible\":false,\"isPainted\":false}}",
       "main.log: the window stayed hidden"
     ].join("\n"), error.message);
-    Assert.areEqual("3 2", `${wait.queries} ${wait.pauses}`);
+    Assert.areEqual("4 3", `${wait.queries} ${wait.pauses}`, "One pause for each of its 3 polls, and the last check after the last pause.");
   }
 
   @TestMethod

@@ -35,6 +35,7 @@ import { MacInstall } from "../packaging/mac-install.ts";
 import { ExtractedCopy } from "../packaging/extracted-copy.ts";
 import { MountedAppImage } from "../packaging/mounted-app-image.ts";
 import { SmokeAnswer } from "../packaging/smoke-answer.ts";
+import { SmokeCopyEnding } from "../packaging/smoke-copy-ending.ts";
 import { SandboxValidator } from "../desktop/sandbox.validator.ts";
 import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
@@ -57,6 +58,7 @@ export class PackageSmoke {
   private readonly processes: string;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
+  private readonly copyEnding: SmokeCopyEnding;
   private slug: string = String.empty;
   private folder: string | null = null;
   private runtime: number | null = null;
@@ -76,6 +78,7 @@ export class PackageSmoke {
     this.processes = processes;
     this.environment = environment;
     this.output = output;
+    this.copyEnding = new SmokeCopyEnding(output, PackageSmoke.readTailAsync);
   }
 
   public async runAsync(smokeArguments: readonly string[]): Promise<number> {
@@ -182,14 +185,14 @@ export class PackageSmoke {
       this.output.write(Resources.formatOutputLine(PackagedModules.verify(SmokeAnswer.read(answer, t => t.toJson()), declared, target.platform)));
       this.output.write(Resources.formatOutputLine(await PackagedWindow.waitAsync({
         limit: Resources.smokeStartLimit,
+        polls: Resources.smokeStartPolls,
         mainProcess,
         queryAsync: () => this.queryStatusAsync(installed, data, folder),
         readTailAsync: () => PackageSmoke.readTailAsync(logs),
-        pauseAsync: () => timers.setTimeout(Resources.smokePollInterval),
-        now: () => Date.now()
+        pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
       }, product.name)));
       if (target.platform === Resources.linuxTarget)
-        this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, { now: () => Date.now(), pauseAsync: timers.setTimeout }).verifyAsync(mainProcess.id, isSandboxed)));
+        this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
         await (Object.isNull(this.system)
           ? this.checkWindowlessCommandAsync(installed.mainProcess, [Resources.commandLineOption], Resources.smokeMomentAppImageCommandLine, manifest.productVersion, data, folder)
@@ -233,7 +236,7 @@ export class PackageSmoke {
       if (!mainProcess.hasExited)
         mainProcess.signal(Resources.killSignal);
     }
-    if (!await this.waitForExitAsync(runtime, Resources.smokeStopLimit)) {
+    if (!await this.waitForExitAsync(runtime, Resources.smokeStopPolls)) {
       this.hasRuntimeOutlived = true;
       throw new BuildException(Resources.formatSmokeRuntimeOutlived(runtime, await PackageSmoke.readTailAsync(logs)));
     }
@@ -241,7 +244,7 @@ export class PackageSmoke {
     await this.requireNoRuntimeAsync(installed, data, folder, Resources.smokeMomentAfterRuntimeStopped);
     this.output.write(Resources.smokeRuntimeStopped);
     if (!Object.isNull(copy)) {
-      await this.requireCopyEndedAsync(copy, Resources.smokeMomentStopped, path.join(data, ...Resources.smokeRuntimeLogSegments));
+      await this.copyEnding.requireAsync(copy, Resources.smokeMomentStopped, path.join(data, ...Resources.smokeRuntimeLogSegments));
       await copy.checkKilledAsync({
         installed,
         data,
@@ -251,7 +254,7 @@ export class PackageSmoke {
         readRuntimeIdAsync: PackageSmoke.readRuntimeIdAsync,
         requireCopyAsync: this.requireCopyAsync.bind(this),
         waitForExitAsync: this.waitForExitAsync.bind(this),
-        requireCopyEndedAsync: this.requireCopyEndedAsync.bind(this),
+        requireCopyEndedAsync: this.copyEnding.requireAsync.bind(this.copyEnding),
         track: this.track.bind(this)
       });
     }
@@ -304,7 +307,7 @@ export class PackageSmoke {
       const left: string[] = [];
       if (!await mainProcess.waitAsync(Resources.smokeKillLimit))
         left.push(Resources.formatSmokeLeftProcess(Resources.smokeMainProcessName, mainProcess.id));
-      if (!await this.waitForExitAsync(runtime, Resources.smokeKillLimit))
+      if (!await this.waitForExitAsync(runtime, Resources.smokeKillPolls))
         left.push(Resources.formatSmokeLeftProcess(Resources.smokeRuntimeName, runtime));
       if (!await heldProcess.waitAsync(Resources.smokeKillLimit))
         left.push(Resources.formatSmokeLeftProcess(held, heldProcess.id));
@@ -504,16 +507,6 @@ export class PackageSmoke {
     return size;
   }
 
-  private async requireCopyEndedAsync(copy: ISmokeCopy, moment: string, log: string): Promise<void> {
-    const started = Date.now();
-    while (await copy.isPresentAsync()) {
-      if (Date.now() - started >= Resources.smokeKillLimit)
-        throw new BuildException(Resources.formatSmokeCopyLingered(moment, copy.items, await PackageSmoke.readTailAsync([log])));
-      await timers.setTimeout(Resources.smokePollInterval);
-    }
-    this.output.write(Resources.formatSmokeCopyEnded(moment));
-  }
-
   private track(runtime: number | null): void {
     this.runtime = runtime;
     this.hasRuntimeStopped = Object.isNull(runtime);
@@ -553,10 +546,10 @@ export class PackageSmoke {
     try {
       if (Object.isNull(runtime) && !this.hasRuntimeStopped)
         runtime = await PackageSmoke.readRuntimeIdAsync(path.join(folder, Resources.smokeDataFolder));
-      if (Object.isNull(runtime) || (!this.hasRuntimeOutlived && await this.waitForExitAsync(runtime, Resources.smokeStopLimit)))
+      if (Object.isNull(runtime) || (!this.hasRuntimeOutlived && await this.waitForExitAsync(runtime, Resources.smokeStopPolls)))
         return null;
       this.runner.kill(runtime);
-      if (await this.waitForExitAsync(runtime, Resources.smokeKillLimit))
+      if (await this.waitForExitAsync(runtime, Resources.smokeKillPolls))
         return null;
       return Resources.formatSmokeRuntimeNotEnded(runtime);
     }
@@ -623,14 +616,13 @@ export class PackageSmoke {
   }
 
   private async waitForRuntimeAsync(installed: InstalledPackage, data: string, folder: string, mainProcess: StartedProcess, logs: readonly string[]): Promise<string> {
-    const started = Date.now();
-    for (;;) {
+    for (let poll = 1; ; poll++) {
       const status = await this.queryStatusAsync(installed, data, folder);
       if (status.isSuccessful)
         return status.output;
       if (mainProcess.hasExited)
         throw new BuildException(Resources.formatSmokeMainEndedBeforeRuntime(mainProcess.ending, await PackageSmoke.readTailAsync(logs)));
-      if (Date.now() - started >= Resources.smokeStartLimit)
+      if (poll > Resources.smokeStartPolls)
         throw new BuildException(Resources.formatSmokeRuntimeNoAnswer(this.slug, status.exitCode, status.text, await PackageSmoke.readTailAsync(logs)));
       await timers.setTimeout(Resources.smokePollInterval);
     }
@@ -701,10 +693,9 @@ export class PackageSmoke {
     this.output.write(Resources.formatSmokeStatusReported(this.slug, moment, reportedVersion, directory));
   }
 
-  private async waitForExitAsync(runtime: number, limit: number): Promise<boolean> {
-    const started = Date.now();
-    while (this.runner.isRunning(runtime)) {
-      if (Date.now() - started >= limit)
+  private async waitForExitAsync(runtime: number, polls: number): Promise<boolean> {
+    for (let poll = 1; this.runner.isRunning(runtime); poll++) {
+      if (poll > polls)
         return false;
       await timers.setTimeout(Resources.smokePollInterval);
     }
