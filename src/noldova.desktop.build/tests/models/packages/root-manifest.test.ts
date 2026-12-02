@@ -6,16 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
-import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { RootManifest } from "../../../src/models/packages/root-manifest.js";
 import { Resources } from "../../../src/resources.js";
+import { SourceTreeFixture } from "../../fixtures/source-tree.fixture.js";
 
 @TestClass
 export class RootManifestTests {
@@ -166,15 +166,7 @@ export class RootManifestTests {
         Assert.throws(() => RootManifest.parse(JSON.stringify({ version: "1.0.0", desktop: { protocolVersion } })), BuildException).message);
   }
 
-  private static async createFolderAsync(manifest?: string): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await FolderCreation.createTemporaryAsync("desktop-root-manifest-");
-    if (!Object.isUndefined(manifest))
-      await writeFile(path.join(folder, "package.json"), manifest);
-    return {
-      path: folder,
-      [Symbol.asyncDispose]: async (): Promise<void> => {
-        await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
-      }
-    };
+  private static createFolderAsync(manifest?: string): Promise<SourceTreeFixture> {
+    return SourceTreeFixture.createAsync(Object.isUndefined(manifest) ? {} : { "package.json": manifest });
   }
 }
