@@ -174,7 +174,7 @@ export class TerminalHostTests {
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     const environment = CoverageEnvironmentFixture.forChild(process.env);
     delete environment["ELECTRON_RUN_AS_NODE"];
-    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "600000"], {
+    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "5000"], {
       env: environment,
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true
@@ -186,12 +186,15 @@ export class TerminalHostTests {
       const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
         new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
       await reported;
+      const [code] = await closed;
 
       Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
+      Assert.areEqual(0, code);
+      Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
     }
     finally {
-      child.kill();
-      await closed;
+      if (Object.isNull(child.exitCode))
+        child.kill();
     }
   }
 

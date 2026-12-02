@@ -192,6 +192,22 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async goesOnEndingAModulesLastingPseudoTerminalsPastOneThatIsAlreadyGone(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-1"));
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-2"));
+    await Promise.all([processes.endLastingOfAsync("notes"), processes.endLastingOfAsync("notes")]);
+    const left = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.stopAllAsync();
+
+    Assert.areEqual("notes 0, tasks 0, mail 0", left);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsEveryLastingPseudoTerminalAndTheTerminalHostWhenItStopsToEndThem(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using host = await HeldTerminalLinkFixture.createAsync();

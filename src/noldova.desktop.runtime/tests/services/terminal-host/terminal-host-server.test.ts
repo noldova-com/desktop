@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync } from "node:fs";
-import type { Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -347,6 +348,25 @@ export class TerminalHostServerTests {
     Assert.areEqual(5, answer.payload);
     Assert.areEqual(socketPath, fixture.endpoint.path);
     Assert.isFalse(process.platform !== "win32" && existsSync(socketPath));
+  }
+
+  @TestMethod
+  public async refusesASocketAnotherServerAnswersOnAndLeavesIt(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-host-");
+    const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\desktop-taken-${path.basename(folder.path)}` : path.join(folder.path, "terminal-host.sock");
+    const other = createServer(t => t.destroy());
+    await new Promise<void>(resolve => other.listen(socketPath, resolve));
+    try {
+      await using fixture = new HostServerFixture();
+
+      await Assert.throwsAsync(() => fixture.server.listenSocketAsync(socketPath), EndpointUnavailableException);
+      const probe = connect(socketPath);
+      await once(probe, "connect");
+      probe.destroy();
+    }
+    finally {
+      await new Promise<void>(resolve => other.close(() => resolve()));
+    }
   }
 
   @TestMethod
