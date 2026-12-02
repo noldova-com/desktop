@@ -208,6 +208,24 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async writesWhyItCouldNotEndAModulesLastingPseudoTerminalTheTerminalHostFailedToEnd(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const failing = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder,
+      "if (kills === 1) throw new Error(\"The program could not be ended.\"); ended({ exitCode: 0 });", "failing-pty");
+
+    await processes.startPseudoTerminalAsync("notes", LastingPseudoTerminalsTests.request(host, "shell-1", failing));
+    await processes.endLastingOfAsync("notes");
+    const left = await LastingPseudoTerminalsTests.countAsync(processes);
+    await processes.endLastingOfAsync("notes");
+    await processes.stopAllAsync();
+
+    Assert.areEqual("notes 1, tasks 0, mail 0", left);
+    Assert.areEqual(1, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended:").length - 1);
+  }
+
+  @TestMethod
   public async endsEveryLastingPseudoTerminalAndTheTerminalHostWhenItStopsToEndThem(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using host = await HeldTerminalLinkFixture.createAsync();
