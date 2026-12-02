@@ -794,6 +794,28 @@ static napi_value read_volume(napi_env env, napi_callback_info info) {
 }
 #endif
 
+static napi_value peer_user_id(napi_env env, napi_callback_info info) {
+  napi_value result;
+  int32_t descriptor;
+#if defined(__linux__)
+  struct ucred credentials;
+  socklen_t length = sizeof(credentials);
+  if (!read_integer(env, info, &descriptor))
+    return NULL;
+  if (getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &credentials, &length) != 0)
+    return fail_system(env, "getsockopt", errno);
+  return napi_create_uint32(env, credentials.uid, &result) == napi_ok ? result : fail(env);
+#else
+  uid_t user;
+  gid_t group;
+  if (!read_integer(env, info, &descriptor))
+    return NULL;
+  if (getpeereid(descriptor, &user, &group) != 0)
+    return fail_system(env, "getpeereid", errno);
+  return napi_create_uint32(env, user, &result) == napi_ok ? result : fail(env);
+#endif
+}
+
 static bool export_function(napi_env env, napi_value exports, const char *name, napi_callback callback) {
   napi_value function;
   return napi_create_function(env, name, NAPI_AUTO_LENGTH, callback, NULL, &function) == napi_ok
@@ -801,7 +823,8 @@ static bool export_function(napi_env env, napi_value exports, const char *name, 
 }
 
 NAPI_MODULE_INIT() {
-  if (!export_function(env, exports, "startDetached", start_detached))
+  if (!export_function(env, exports, "startDetached", start_detached)
+      || !export_function(env, exports, "peerUserId", peer_user_id))
     return fail(env);
 #if defined(__linux__)
   if (!export_function(env, exports, "peerProcessId", peer_process_id)

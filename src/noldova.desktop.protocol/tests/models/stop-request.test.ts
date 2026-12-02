@@ -33,6 +33,18 @@ export class StopRequestTests {
   }
 
   @TestMethod
+  public writesQuittingAllOnlyWhenAskedAndReadsItAsFalseWhenAbsent(): void {
+    const text = "{\"policy\":\"IfIdle\",\"keepsWhileShared\":true,\"quitsAll\":true}";
+
+    Assert.areEqual(text, JSON.stringify(new StopRequest(StopPolicy.IfIdle, true, true).toJson()));
+    Assert.areEqual("{\"policy\":\"StopWork\",\"quitsAll\":true}", JSON.stringify(new StopRequest(StopPolicy.StopWork, false, true).toJson()));
+    Assert.isTrue(StopRequest.fromJson(JsonReader.parse(text).toJson()).quitsAll);
+    Assert.isFalse(StopRequest.fromJson({ policy: "IfIdle", quitsAll: false }).quitsAll);
+    Assert.isFalse(StopRequest.fromJson({ policy: "StopWork" }).quitsAll);
+    Assert.areEqual("$.quitsAll", Assert.throws(() => StopRequest.fromJson({ policy: "IfIdle", quitsAll: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public rejectsAnUnknownPolicy(): void {
     Assert.areEqual("$.policy", Assert.throws(() => StopRequest.fromJson({ policy: "Never" }), JsonException).path);
   }

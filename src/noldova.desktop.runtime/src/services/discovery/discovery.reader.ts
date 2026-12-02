@@ -19,8 +19,11 @@ import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 
 export class DiscoveryReader {
-  public static async readAsync(dataDirectory: DataDirectory, platform: string = process.platform): Promise<RuntimeDiscovery | null> {
-    const file = dataDirectory.discoveryFile;
+  public static readAsync(dataDirectory: DataDirectory, platform: string = process.platform): Promise<RuntimeDiscovery | null> {
+    return DiscoveryReader.readFileAsync(dataDirectory.discoveryFile, platform);
+  }
+
+  public static async readFileAsync(file: string, platform: string = process.platform): Promise<RuntimeDiscovery | null> {
     const text = await DiscoveryReader.readTextAsync(file, platform === Resources.windowsPlatform);
     if (Object.isNull(text))
       return null;

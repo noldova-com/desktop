@@ -1,0 +1,308 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { spawn } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import { existsSync, watch } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { pathToFileURL } from "node:url";
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Handshake, type QualifiedName, Request, Response, WireDecoder } from "@noldova/desktop.protocol";
+
+import { ClientSettings } from "../../../src/models/client-settings.js";
+import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
+import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
+import { Endpoint } from "../../../src/models/endpoint.js";
+import { RuntimeBuild } from "../../../src/models/runtime-build.js";
+import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
+import type { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
+import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
+import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.js";
+import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
+import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import { RequestContext } from "../../../src/models/request-context.js";
+import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
+import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
+import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
+import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
+import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
+import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
+import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+
+@TestClass
+export class TerminalHostTests {
+  private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
+  private static readonly END_CLIENT: string = [
+    "const socket = require(\"node:net\").connect(JSON.parse(process.argv[1]));",
+    "let isSent = false;",
+    "socket.setEncoding(\"utf8\");",
+    "socket.on(\"connect\", () => socket.write(process.argv[2]));",
+    "socket.on(\"data\", chunk => { process.stdout.write(chunk); if (!isSent) { isSent = true; socket.write(process.argv[3]); } });",
+    "socket.on(\"error\", () => undefined);"
+  ].join(" ");
+  private static readonly FAKE_LIBRARY: string = [
+    "exports.spawn = () => {",
+    "  let ended = () => undefined;",
+    "  const none = { dispose: () => undefined };",
+    "  return { pid: 5, onData: () => none, onExit: t => { ended = t; return none; }, write() {}, resize() {}, pause() {}, resume() {}, kill() { ended({ exitCode: 0 }); } };",
+    "};"
+  ].join("\n");
+  private static readonly USAGE: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
+
+  @TestMethod
+  public async publishesItsEndpointServesTheRuntimeAndStopsOnceIdle(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    using timers = new MockedTimersFixture();
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    const discovery = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile);
+    const listener = new ClientListenerFixture();
+
+    const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery?.endpoint ?? String.empty), discovery?.token ?? String.empty, RuntimeBuild.identity, "runtime",
+      listener, new ClientSettings());
+    const isIdleWhileConnected = host.isIdle;
+    client.close();
+    await timers.tickUntilAsync(host.waitForStopAsync(), 50);
+
+    Assert.areEqual(process.pid, discovery?.processId);
+    Assert.areEqual(process.execPath, discovery?.executablePath);
+    Assert.areEqual(RuntimeBuild.identity.fingerprint, discovery?.build);
+    Assert.isFalse(isIdleWhileConnected);
+    Assert.isFalse(host.isIdle);
+    Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+    Assert.areEqual(dataDirectory.terminalHostFile, host.discoveryFile);
+  }
+
+  @TestMethod
+  public async keepsADiscoveryFileThatAnotherHostReplacedAndStopsOnce(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    await writeFile(dataDirectory.terminalHostFile, "another host\n");
+
+    host.requestStop();
+    host.requestStop();
+    host.handleIdle();
+    await host.waitForStopAsync();
+
+    Assert.areEqual("another host\n", await readFile(dataDirectory.terminalHostFile, "utf8"));
+  }
+
+  @TestMethod
+  public async closesItsListenerWhenItCannotListenOrPublish(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const unpublished = new DataDirectory(path.join(folder.path, "unpublished"));
+    const otherPlatform = process.platform === "win32" ? "linux" : "win32";
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    await mkdir(dataDirectory.terminalHostFile);
+
+    await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(unpublished), otherPlatform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
+    await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory), "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
+
+    Assert.isFalse(existsSync(path.join(folder.path, "unpublished")));
+  }
+
+  @TestMethod
+  public async explainsItsUsageAndReportsAFailureToStart(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const usage = new PassThrough({ encoding: "utf8" });
+    const failure = new PassThrough({ encoding: "utf8" });
+
+    const usageCode = await TerminalHostEntry.runAsync(["--idle-grace", "5"], process.platform, process.env, new EventEmitter(), usage, TerminalHostTests.ANY_RUNTIME);
+    const failureCode = await TerminalHostEntry.runAsync(["--data-dir", path.join(folder.path, "missing")], "win32", process.env, new EventEmitter(), failure,
+      TerminalHostTests.ANY_RUNTIME);
+
+    Assert.areEqual(2, usageCode);
+    Assert.areEqual(`ArgumentException: The --data-dir argument is required. (Parameter 'arguments')\n${TerminalHostTests.USAGE}\n`, TerminalHostTests.read(usage));
+    Assert.areEqual(1, failureCode);
+    Assert.isTrue(TerminalHostTests.read(failure).startsWith("Error: "));
+  }
+
+  @TestMethod
+  public async ignoresAStandardErrorItCanNoLongerWriteAndRaisesAnyOtherFailure(): Promise<void> {
+    const error = new PassThrough({ encoding: "utf8" });
+
+    await TerminalHostEntry.runAsync([], process.platform, process.env, new EventEmitter(), error, TerminalHostTests.ANY_RUNTIME);
+
+    error.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    Assert.throws(() => error.emit("error", new TypeError("A bug in a write.")), TypeError);
+  }
+
+  @TestMethod
+  public async runsUntilASignalStopsItAndReportsAnUncaughtFailure(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const signals = new EventEmitter();
+    const error = new PassThrough({ encoding: "utf8" });
+    const published = TerminalHostTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
+
+    const running = TerminalHostEntry.runAsync(["--data-dir", dataDirectory.root, "--idle-grace", "60000"], process.platform, process.env, signals, error,
+      TerminalHostTests.ANY_RUNTIME);
+    await published;
+    signals.emit("uncaughtExceptionMonitor", new Error("A listener broke."));
+    signals.emit("SIGTERM");
+    const code = await running;
+
+    Assert.areEqual(0, code);
+    Assert.isTrue(TerminalHostTests.read(error).startsWith("Error: A listener broke."));
+    Assert.areEqual(0, signals.listenerCount("SIGTERM"));
+    Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+  }
+
+  @TestMethod
+  public async settlesTheExitCodeARunEndsWith(): Promise<void> {
+    const error = new PassThrough({ encoding: "utf8" });
+    const ended: Pick<NodeJS.Process, "exitCode"> = { exitCode: undefined };
+    const failed: Pick<NodeJS.Process, "exitCode"> = { exitCode: undefined };
+
+    await TerminalHostEntry.settleAsync(Promise.resolve(0), error, ended);
+    await TerminalHostEntry.settleAsync(Promise.reject(new Error("The host broke.")), error, failed);
+
+    Assert.areEqual(0, ended.exitCode);
+    Assert.areEqual(1, failed.exitCode);
+    Assert.isTrue(TerminalHostTests.read(error).startsWith("Error: The host broke."));
+  }
+
+  @TestMethod
+  public async runsAsAProgramThatRefusesAProcessOutsideNodeMode(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const environment = CoverageEnvironmentFixture.forChild(process.env);
+    delete environment["ELECTRON_RUN_AS_NODE"];
+    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "60000"], {
+      env: environment,
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true
+    });
+    const closed = once(child, "close");
+    const reported = TerminalHostTests.waitForOutputAsync(child.stderr.setEncoding("utf8"), "is not from the same person's runtime of this app, so it was refused.");
+    try {
+      const discovery = await TerminalHostTests.waitForDiscoveryAsync(dataDirectory, Number(child.pid));
+      const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
+        new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
+      await reported;
+      await TerminalHostTests.endInNodeModeAsync(discovery, environment);
+      const [code] = await closed;
+
+      Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
+      Assert.areEqual(0, code);
+      Assert.isFalse(existsSync(dataDirectory.terminalHostFile));
+    }
+    finally {
+      if (Object.isNull(child.exitCode))
+        child.kill();
+    }
+  }
+
+  @TestMethod
+  public async clearsLeftLibraryCopiesAndStaysUpWhileItHoldsATerminal(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const libraries = path.join(dataDirectory.terminalHostFolder, "libraries");
+    await mkdir(path.join(libraries, "notes", "0123456789abcdef"), { recursive: true });
+    const library = path.join(folder.path, "pty");
+    await mkdir(path.join(library, "lib"), { recursive: true });
+    await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "fake-pty", main: "lib/index.js" }));
+    await writeFile(path.join(library, "lib", "index.js"), TerminalHostTests.FAKE_LIBRARY);
+
+    using timers = new MockedTimersFixture();
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    const isLeftCopyCleared = !existsSync(path.join(libraries, "notes", "0123456789abcdef"));
+    const name = new HeldTerminalName("notes", "shell-1");
+    const start = new HeldTerminalStart(name, pathToFileURL(path.join(library, "lib", "index.js")).href, "/bin/sh", [], null, 80, 24, folder.path, {}, false);
+    const processId = await TerminalHostTests.callAsync(host, HeldTerminalMethods.start, start.toJson());
+    const isIdleWhileHeld = host.isIdle;
+    await TerminalHostTests.callAsync(host, HeldTerminalMethods.forget, name.toJson());
+    await timers.tickUntilAsync(host.waitForStopAsync(), 50);
+
+    Assert.isTrue(isLeftCopyCleared);
+    Assert.areEqual(5, processId);
+    Assert.isFalse(isIdleWhileHeld);
+  }
+
+  private static async callAsync(host: TerminalHost, method: QualifiedName, payload: JsonValue): Promise<JsonValue> {
+    const handler = host.methods.find(method);
+    if (Object.isUndefined(handler))
+      throw new Error(`${method.text} is not registered.`);
+    return handler.handleAsync(new RequestContext("runtime", payload, new AbortController().signal, 1));
+  }
+
+  private static async createDataDirectoryAsync(folder: string): Promise<DataDirectory> {
+    const dataDirectory = new DataDirectory(path.join(folder, "data"));
+    await mkdir(dataDirectory.discoveryFolder, { recursive: true });
+    await mkdir(dataDirectory.logsFolder, { recursive: true });
+    return dataDirectory;
+  }
+
+  private static waitForOutputAsync(stream: NodeJS.ReadableStream, text: string): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let output = String.empty;
+      stream.on("data", (chunk: string) => {
+        output += chunk;
+        if (output.includes(text))
+          resolve();
+      });
+      stream.once("end", () => reject(new Error(`The terminal host ended without writing "${text}": ${output}`)));
+    });
+  }
+
+  private static async endInNodeModeAsync(discovery: RuntimeDiscovery, environment: Record<string, string | undefined>): Promise<void> {
+    const endpoint = Endpoint.parse(discovery.endpoint);
+    const address = Object.isNull(endpoint.path) ? { port: endpoint.port, host: "127.0.0.1" } : { path: endpoint.path };
+    const handshake = `${new Handshake("runtime:0", RuntimeBuild.identity, discovery.token, "runtime").toText()}\n`;
+    const request = `${new Request("runtime:1", HeldTerminalMethods.end, null).toText()}\n`;
+    const client = spawn(process.execPath, ["-e", TerminalHostTests.END_CLIENT, JSON.stringify(address), handshake, request], {
+      env: { ...environment, ELECTRON_RUN_AS_NODE: "1" },
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true
+    });
+    let text = String.empty;
+    client.stdout.setEncoding("utf8").on("data", (t: string) => {
+      text += t;
+    });
+    await once(client, "close");
+    const answer = new WireDecoder().decode(text.split("\n")[0] ?? String.empty);
+
+    Assert.isTrue(answer instanceof Response && !answer.hasFailed, `the node-mode client is admitted: ${text}`);
+  }
+
+  private static waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {
+    const { promise, resolve } = Promise.withResolvers<RuntimeDiscovery>();
+    const check = (): void => void DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).then(t => {
+      if (!Object.isNull(t) && t.processId === processId)
+        resolve(t);
+    }, () => undefined);
+    const watcher = watch(dataDirectory.discoveryFolder, check);
+    check();
+    return promise.finally(() => watcher.close());
+  }
+
+  private static read(stream: PassThrough): string {
+    return String(stream.read(stream.readableLength) ?? String.empty);
+  }
+
+  private static waitForListenerAsync(emitter: EventEmitter, event: string): Promise<void> {
+    return new Promise<void>(resolve => {
+      const added = (name: string | symbol): void => {
+        if (name !== event)
+          return;
+        emitter.off("newListener", added);
+        resolve();
+      };
+      emitter.on("newListener", added);
+    });
+  }
+}

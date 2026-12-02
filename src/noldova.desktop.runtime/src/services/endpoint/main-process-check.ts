@@ -26,14 +26,17 @@ export class MainProcessCheck implements IMainProcessCheck {
   private readonly platform: string;
   private readonly program: string;
   private readonly identity: LinuxProgramIdentity;
+  private readonly isRuntime: boolean;
   private readonly senders: WeakMap<Socket, string | null> = new WeakMap();
   private readonly starts: WeakMap<Socket, string | Error | null> = new WeakMap();
 
-  public constructor(peers: IPeerProcessApi, platform: string = process.platform, program: string = process.execPath, identity: LinuxProgramIdentity = new LinuxProgramIdentity(program)) {
+  public constructor(peers: IPeerProcessApi, platform: string = process.platform, program: string = process.execPath, identity: LinuxProgramIdentity = new LinuxProgramIdentity(program),
+    isRuntime: boolean = false) {
     this.peers = peers;
     this.platform = platform;
     this.program = program;
     this.identity = identity;
+    this.isRuntime = isRuntime;
   }
 
   public static create(platform: string = process.platform, program: string = process.execPath, environment: NodeJS.ProcessEnv = process.env): MainProcessCheck {
@@ -64,7 +67,7 @@ export class MainProcessCheck implements IMainProcessCheck {
     if (start instanceof Error)
       throw start;
     const peer = await this.peers.readAsync(socket);
-    if (Object.isNull(peer) || peer.environment.some(t => MainProcessCheck.isRunAsNode(t)))
+    if (Object.isNull(peer) || peer.environment.some(t => MainProcessCheck.isRunAsNode(t)) !== this.isRuntime)
       return false;
     if (this.platform === Resources.linuxPlatform
       ? Object.isNullOrUndefined(start) || start !== peer.startTime || !await this.identity.isSameAsync(peer)

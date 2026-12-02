@@ -462,6 +462,7 @@ export class Resources {
   public static readonly clientName: string = ShellClients.mainProcess;
   public static readonly handoffRole: string = "handoff";
   public static readonly runtimeRole: string = "runtime";
+  public static readonly terminalHostRole: string = "terminal host";
   public static readonly updateClientName: string = "update";
   public static readonly moveAsideAction: string = "moveAside";
   public static readonly stopWorkAction: string = "stopWork";

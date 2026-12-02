@@ -6,11 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { constants } from "node:os";
-
 import "@noldova/context.core";
 
-import type { IPseudoTerminalExit } from "../interfaces/i-pseudo-terminal-exit.js";
 import type { IPseudoTerminalHandle } from "../interfaces/i-pseudo-terminal-handle.js";
 import { ProcessSignals } from "../services/process/process-signals.js";
 import type { ForegroundProcess } from "./foreground-process.js";
@@ -19,6 +16,8 @@ import { Registration } from "./registration.js";
 import { TerminalSize } from "./terminal-size.js";
 
 export class PseudoTerminal {
+  private static readonly NEVER: Promise<void> = new Promise<void>(() => undefined);
+
   private readonly handle: IPseudoTerminalHandle;
   private readonly stop: (terminal: PseudoTerminal) => Promise<boolean>;
   private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
@@ -32,20 +31,25 @@ export class PseudoTerminal {
   public readonly program: string;
   public readonly started: Date;
   public readonly exited: Promise<PseudoTerminalExit>;
+  public readonly lastingKey: string | null;
+  public readonly detached: Promise<void>;
 
   public constructor(handle: IPseudoTerminalHandle, program: string, started: Date, stop: (terminal: PseudoTerminal) => Promise<boolean>,
     readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null> = async () => null,
-    readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null> = async () => null) {
+    readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null> = async () => null, lastingKey: string | null = null,
+    detached: Promise<void> = PseudoTerminal.NEVER) {
     this.handle = handle;
     this.stop = stop;
     this.readForegroundGroupAsync = readForegroundGroupAsync;
     this.readForegroundAsync = readForegroundAsync;
     this.program = program;
     this.started = started;
+    this.lastingKey = lastingKey;
+    this.detached = detached;
     handle.onData(t => this.receive(t));
     this.exited = new Promise<PseudoTerminalExit>(resolve => handle.onExit(t => {
       this.hasExitedValue = true;
-      resolve(PseudoTerminal.toExit(t));
+      resolve(PseudoTerminalExit.from(t));
     }));
   }
 
@@ -119,16 +123,5 @@ export class PseudoTerminal {
     }
     for (const listener of [...this.listeners])
       listener(text);
-  }
-
-  private static isSignal(name: string): name is NodeJS.Signals {
-    return Object.hasOwn(constants.signals, name);
-  }
-
-  private static toExit(exit: IPseudoTerminalExit): PseudoTerminalExit {
-    const signal = Object.entries(constants.signals).find(([, number]) => number === exit.signal)?.[0];
-    if (!Object.isUndefined(signal) && PseudoTerminal.isSignal(signal))
-      return new PseudoTerminalExit(null, signal);
-    return new PseudoTerminalExit(Number.isInteger(exit.exitCode) ? Number(exit.exitCode) : null, null);
   }
 }
