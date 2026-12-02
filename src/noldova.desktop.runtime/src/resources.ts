@@ -1225,6 +1225,7 @@ export class Resources {
   public static readonly libraryDigestAlgorithm: string = "sha256";
   public static readonly hashFieldSeparator: string = "\0";
   public static readonly libraryHashLength: number = 16;
+  public static readonly nodeGypBinsSegments: readonly string[] = ["build", "node_gyp_bins"];
   public static readonly defaultExport: "default" = "default";
   public static readonly spawnMember: "spawn" = "spawn";
   public static readonly heldTerminalsOwner: string = "terminals";

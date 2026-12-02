@@ -115,7 +115,7 @@ export class LibraryCopies implements ILibraryCopies {
 
   private static async copyFolderAsync(root: string, target: string, libraryUrl: string): Promise<void> {
     await mkdir(target, { recursive: true });
-    for (const item of await LibraryCopies.listAsync(root, libraryUrl)) {
+    for (const item of await LibraryCopies.listAsync(root, root, libraryUrl)) {
       const source = path.join(item.parentPath, item.name);
       const destination = path.join(target, path.relative(root, source));
       if (item.isDirectory())
@@ -145,18 +145,19 @@ export class LibraryCopies implements ILibraryCopies {
     }
   }
 
-  private static async listAsync(folder: string, libraryUrl: string): Promise<readonly Dirent[]> {
-    const items = await readdir(folder, { withFileTypes: true });
+  private static async listAsync(root: string, folder: string, libraryUrl: string): Promise<readonly Dirent[]> {
+    const skipped = path.join(root, ...Resources.nodeGypBinsSegments);
+    const items = (await readdir(folder, { withFileTypes: true })).filter(t => path.join(folder, t.name) !== skipped);
     const link = items.find(t => t.isSymbolicLink());
     if (!Object.isUndefined(link))
       throw new PseudoTerminalLibraryException(libraryUrl, new ExceptionOptions(new RuntimeException(Resources.formatLibraryLinkRefused(path.join(folder, link.name)))));
-    const nested = await Promise.all(items.filter(t => t.isDirectory()).map(t => LibraryCopies.listAsync(path.join(folder, t.name), libraryUrl)));
+    const nested = await Promise.all(items.filter(t => t.isDirectory()).map(t => LibraryCopies.listAsync(root, path.join(folder, t.name), libraryUrl)));
     return [...items, ...nested.flat()];
   }
 
   private static async hashAsync(root: string, libraryUrl: string): Promise<string> {
     const hash = createHash(Resources.libraryDigestAlgorithm);
-    const files = (await LibraryCopies.listAsync(root, libraryUrl))
+    const files = (await LibraryCopies.listAsync(root, root, libraryUrl))
       .filter(t => t.isFile())
       .map(t => path.relative(root, path.join(t.parentPath, t.name)))
       .sort();

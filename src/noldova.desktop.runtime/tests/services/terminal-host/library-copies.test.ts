@@ -99,6 +99,29 @@ export class LibraryCopiesTests {
   }
 
   @TestMethod
+  public async leavesOutNodeGypsBinsFolderWithItsLinkFromTheCopyAndTheHash(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const root = path.join(folder.path, "source", "node_modules", "fake-pty");
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+    const plain = await copies.acquireAsync("notes", entry);
+    await copies.releaseAsync(plain.folder);
+    await mkdir(path.join(root, "build", "node_gyp_bins"), { recursive: true });
+    await writeFile(path.join(root, "build", "node_gyp_bins", "notes.txt"), "node-gyp's own");
+    await symlink(path.join(root, "lib"), path.join(root, "build", "node_gyp_bins", "python3"), "junction");
+
+    const copy = await copies.acquireAsync("notes", entry);
+    const files = (await readdir(copy.folder, { recursive: true })).map(t => t.replaceAll(path.sep, "/")).sort();
+    await copies.releaseAsync(copy.folder);
+    await mkdir(path.join(root, "lib", "build"), { recursive: true });
+    const elsewhere = await LibraryCopiesTests.refuseThroughLinkAsync(copies, entry, path.join(root, "lib", "build", "node_gyp_bins"), path.join(root, "lib"));
+
+    Assert.areEqual(plain.folder, copy.folder);
+    Assert.areEqual("build,lib,lib/index.js,package.json", files.join(","));
+    Assert.areEqual(LibraryCopiesTests.formatRefusal(path.join(root, "lib", "build", "node_gyp_bins")), elsewhere);
+  }
+
+  @TestMethod
   @PlatformFixture.posixOnly()
   public async refusesALibraryThatHoldsALinkToAFile(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-lc-");
