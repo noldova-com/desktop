@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.28
+
+Apps and modules must act on one point:
+- An app moves its own Angular packages, `@angular/common`, `@angular/compiler`, `@angular/compiler-cli`, `@angular/core`, `@angular/forms` and `@angular/platform-browser`, to exactly 22.3.2, and `@noldova/ui.components.angular` to 0.0.52 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes `@angular/common`, `@angular/core` and `@angular/platform-browser` at exactly 22.3.2 and the kit from 0.0.52, which names Angular 22.3.2 exactly; a module's window package that names Angular's packages as peers moves them to 22.3.2 too.
+  `@angular/cdk` stays at 22.3.0.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part can ask the tab group that holds one of its module's tabs to draw an accent edge on chosen sides of its card, with the new `IWindowPartContext.showViewAccentEdge(name, sides, instance?, reach?)`, the enums `AccentEdgeSide` and `AccentEdgeReach`, and the fake's new member in `FakeWindowPartContext`.
+  The group draws the edge in the accent color, or `Highlight` under forced colors, only while the asking tab is its shown tab, beside the tab row or from the content's top, and the ask ends when its function runs, the tab closes or moves to another group, or the part is deactivated.
+- A click into a view the moment its tab shows again no longer leaves the keyboard's focus on the window's own page: once the view's page has taken the press's release, the main process moves the focus into the view while the window's focused frame is still its own page, and the page then gets one `blur` and `focus`.
+- Changes with no effect on the packages: the window app builds with `@angular/build` and `@angular/cli` 22.3.0.
+
 ## 0.0.27
 
 Modules and apps must act on two points:
