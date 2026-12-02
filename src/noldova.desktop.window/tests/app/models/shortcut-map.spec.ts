@@ -101,4 +101,37 @@ describe("ShortcutMap", () => {
     expect(map.collisions.map(t => [t.keptBy, t.refused])).toEqual([["tasks.today", "clock.tick"]]);
     expect([map.holderOf(KeyChord.parse("Ctrl+Alt+T")), map.holderOf(KeyChord.parse("F5"))]).toEqual(["tasks.today", undefined]);
   });
+
+  it("gives a module's own F6 and Shift+F6 to its part, leaves them to the regions elsewhere, and keeps Ctrl+F6 and Ctrl+Shift+F6 for the regions everywhere", () => {
+    const commands = [command("desktop.focusNextRegion", null), command("desktop.focusPreviousRegion", null), command("commander.move", "F6"), command("commander.rename", "F6"),
+      command("commander.copy", "Shift+F6"), command("viewer.move", "F6")];
+    const shellKeys = [[KeyChord.parse("F6"), "desktop.focusNextRegion"], [KeyChord.parse("Shift+F6"), "desktop.focusPreviousRegion"],
+      [KeyChord.parse("Ctrl+F6"), "desktop.focusNextRegion"], [KeyChord.parse("Ctrl+Shift+F6"), "desktop.focusPreviousRegion"]] as const;
+    const f6 = new KeyboardEvent("keydown", press("F6", "F6", {}));
+    const shiftF6 = new KeyboardEvent("keydown", press("F6", "F6", { shiftKey: true }));
+    const ctrlF6 = new KeyboardEvent("keydown", press("F6", "F6", { ctrlKey: true }));
+    const ctrlShiftF6 = new KeyboardEvent("keydown", press("F6", "F6", { ctrlKey: true, shiftKey: true }));
+
+    const map = new ShortcutMap(shellKeys, commands, [], "win32", [], [KeyChord.parse("F6"), KeyChord.parse("Shift+F6")]);
+
+    expect([map.findInPart(f6, "commander"), map.findInPart(shiftF6, "commander"), map.findInPart(f6, "viewer"), map.findInPart(f6, "notes"), map.findInPart(ctrlF6, "commander")])
+      .toEqual(["commander.move", "commander.copy", "viewer.move", undefined, undefined]);
+    expect([map.find(f6), map.find(shiftF6), map.find(ctrlF6), map.find(ctrlShiftF6)])
+      .toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
+    expect([map.keysOf("desktop.focusNextRegion").map(t => t.text), map.keysOf("commander.move").map(t => t.text), map.keyOf("commander.copy")?.text])
+      .toEqual([["F6", "Ctrl+F6"], ["F6"], "Shift+F6"]);
+    expect(map.partCommandsOn(KeyChord.parse("F6"))).toEqual(["commander.move", "viewer.move"]);
+    expect(map.pairs.map(t => t[1])).toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
+    expect(map.collisions.map(t => [t.key.text, t.keptBy, t.refused])).toEqual([["F6", "commander.move", "commander.rename"]]);
+  });
+
+  it("gives a module's F6 no part of its own while the person's binding holds F6, and refuses it as a collision", () => {
+    const commands = [command("desktop.focusNextRegion", null), command("notes.open", null), command("commander.move", "F6")];
+
+    const map = new ShortcutMap([[KeyChord.parse("F6"), "desktop.focusNextRegion"]], commands, [new ShortcutBinding("notes.open", KeyChord.parse("F6"))], "linux", [], [KeyChord.parse("F6")]);
+
+    expect([map.findInPart(new KeyboardEvent("keydown", press("F6", "F6", {})), "commander"), map.keyOf("desktop.focusNextRegion"), map.partCommandsOn(KeyChord.parse("F6"))])
+      .toEqual([undefined, null, []]);
+    expect(map.collisions.map(t => [t.key.text, t.keptBy, t.refused])).toEqual([["F6", "notes.open", "desktop.focusNextRegion"], ["F6", "notes.open", "commander.move"]]);
+  });
 });

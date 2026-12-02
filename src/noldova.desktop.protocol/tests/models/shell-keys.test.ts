@@ -16,8 +16,8 @@ export class ShellKeysTests {
     const standard = ShellKeys.list("win32").map(([key, command]) => `${key.text} ${command}`);
     const mac = ShellKeys.list("darwin").map(([key, command]) => `${key.text} ${command}`);
 
-    Assert.areEqual(13, standard.length);
-    Assert.areEqual(13, mac.length);
+    Assert.areEqual(15, standard.length);
+    Assert.areEqual(15, mac.length);
     Assert.isTrue(standard.includes("Mod+K desktop.search") && standard.includes("Alt+ArrowLeft desktop.goBack") && standard.includes("Ctrl+PageDown desktop.nextTab"), standard.join());
     Assert.isTrue(mac.includes("Mod+BracketLeft desktop.goBack") && mac.includes("Mod+Alt+ArrowRight desktop.nextTab"), mac.join());
     Assert.areEqual(standard.join(), ShellKeys.list("linux").map(([key, command]) => `${key.text} ${command}`).join());
@@ -40,6 +40,15 @@ export class ShellKeysTests {
     Assert.areEqual("F6 desktop.focusNextRegion,Shift+F6 desktop.focusPreviousRegion", keys("win32"));
     Assert.areEqual(keys("win32"), keys("darwin"));
     Assert.isFalse(["F6", "Shift+F6"].some(t => ShellKeys.has(KeyChord.parse(t), "linux") || ShellKeys.has(KeyChord.parse(t), "darwin")));
+  }
+
+  @TestMethod
+  public keepsCtrlF6AndCtrlShiftF6ForTheRegionsOnEveryPlatformWhereNoPaneMayDeclareThem(): void {
+    const keys = (platform: string): string => ShellKeys.list(platform).filter(([, command]) => command.endsWith("Region")).map(([key, command]) => `${key.text} ${command}`).join();
+
+    Assert.areEqual("Ctrl+F6 desktop.focusNextRegion,Ctrl+Shift+F6 desktop.focusPreviousRegion", keys("win32"));
+    Assert.areEqual(keys("win32"), keys("darwin"));
+    Assert.isTrue(["Ctrl+F6", "Ctrl+Shift+F6"].every(t => ShellKeys.has(KeyChord.parse(t), "linux") && ShellKeys.has(KeyChord.parse(t), "darwin")));
   }
 
   @TestMethod

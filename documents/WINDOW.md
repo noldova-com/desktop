@@ -135,10 +135,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - While no document is open, the document group shows the placeholder one window part registers, such as a start page with ways to begin, padded like a document; without a placeholder, it shows the product's name and "No modules" when no view is registered either, and nothing otherwise.
   The placeholder goes when a document opens and comes back when the last one closes.
   When the last document closes and takes the focus with it, the focus moves to the placeholder's first focusable element once the placeholder shows; otherwise the placeholder leaves the focus where it is, at startup too.
-- F6, `desktop.focusNextRegion`, and Shift+F6, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
+- F6 and Ctrl+F6, `desktop.focusNextRegion`, and Shift+F6 and Ctrl+Shift+F6, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
   The focus lands on a region's first element in the tab order, a group's in its active tab's content before its tab strip, and a region with none is passed over.
   In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop.
   Pressed in a view, the keys run the commands as in the window, unless the module declares them for its pane, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
+  While a module's window part has the focus, a default key of that module's own on F6 or Shift+F6 runs its command instead, as [MODULES.md](MODULES.md#commands-and-keys) says; Ctrl+F6 and Ctrl+Shift+F6 move the focus from anywhere, such a part included.
+  The keyboard shortcuts list shows both keys of each command, and notes each module that takes F6 or Shift+F6 while it has the focus.
   Both commands can be bound like any other and are enabled while a region has an element in the tab order.
 - A window part can show its own views and documents, its dependencies' and Noldova Desktop's in a large modal dialog, and the dialog's title bar offers to open the view in the main window.
   A view already open in a tab moves into the dialog as the same live view and returns to its tab when the dialog closes.

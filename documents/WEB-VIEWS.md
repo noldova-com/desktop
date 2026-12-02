@@ -315,12 +315,13 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Ctrl+F6`, `Ctrl+Shift+F6`, `Mod+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 
 - `Mod+Slash`, Show keyboard shortcuts, is a default key a focused page keeps: a pane may declare it, a page gets it while it has the focus, and the shell takes it everywhere else, unless the person binds it to a command.
 - F6 and Shift+F6, which move the focus through the window's regions, are default keys a pane may declare: a pane that declares one takes it from the region cycle inside its own views, and the window keeps it everywhere else.
+  Ctrl+F6 and Ctrl+Shift+F6 move the focus through the regions too, from every view, and are refused.
 - So a pane declares keys of its own, such as reload and new tab, and never Back, Forward or the tab keys, which stay Noldova Desktop's.
   A pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
   Pages keep `Escape`, a typing key.

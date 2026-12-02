@@ -1052,7 +1052,9 @@ export class Resources {
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
     ["desktop.toggleBottomDock", ["Mod+J"], ["Mod+J"]],
-    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]]
+    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
+    ["desktop.focusNextRegion", ["Ctrl+F6"], ["Ctrl+F6"]],
+    ["desktop.focusPreviousRegion", ["Ctrl+Shift+F6"], ["Ctrl+Shift+F6"]]
   ];
   public static readonly webViewStopAgentControlKey: string = "Mod+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;

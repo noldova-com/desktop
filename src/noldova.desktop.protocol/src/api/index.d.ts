@@ -4747,7 +4747,7 @@ export declare class ShellKeys {
    * Noldova Desktop's default keys on a platform that a pane may declare,
    * each with its command's name: F6 and Shift+F6 move the focus through the
    * window's regions, but a pane that declares one takes it while one of its
-   * views has the focus.
+   * views has the focus; Ctrl+F6 and Ctrl+Shift+F6, in `list`, always do.
    *
    * @param platform The platform, as Node.js names it, such as `darwin`.
    * @returns Each key and its command.

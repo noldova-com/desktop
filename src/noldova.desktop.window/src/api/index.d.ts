@@ -2578,7 +2578,8 @@ export interface IWindowPartContext {
    * module's commands and every Ctrl+Shift key, and keeps other plain Ctrl
    * keys by preventing their default. The window reads the key with the
    * person's bindings and, inside an element marked with
-   * {@link KeepsCtrlKeysDirective}, by its rule, and names only an enabled
+   * {@link KeepsCtrlKeysDirective}, by its rule; in one of a module's views,
+   * that module's own default key on F6 or Shift+F6 goes first. It names only an enabled
    * command it would run now, whether or not the key repeats or a handler
    * already prevented its default.
    *

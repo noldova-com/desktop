@@ -21,6 +21,7 @@ import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtim
 import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { CommandService } from "../../../src/app/services/command.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { StartupService } from "../../../src/app/services/startup.service";
 import { UndoService } from "../../../src/app/services/undo.service";
@@ -552,6 +553,43 @@ describe("CommandService", () => {
 
     expect(answers).toEqual(["notes.find", null, "notes.toggle", "tasks.add", "tasks.add", "desktop.toggleLeftDock", null, null, null]);
     await vi.waitFor(() => expect(runs).toEqual(["notes.find null", "notes.toggle null", "tasks.add null"]));
+  });
+
+  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere", async () => {
+    const moves: number[] = [];
+    TestBed.overrideProvider(RegionFocusService, { useValue: { hasStops: () => true, move: (step: number) => moves.push(step) } });
+    const service = start("win32");
+    service.setCommands([command("commander.move", "F6"), command("commander.copy", "Shift+F6")]);
+    const part = (owner: string): HTMLInputElement => {
+      const element = document.createElement("div");
+      element.setAttribute("data-part-owner", owner);
+      const input = document.createElement("input");
+      element.append(input);
+      document.body.append(element);
+      added.push(element);
+      return input;
+    };
+    const commander = part("commander");
+    const notes = part("notes");
+    const f6 = { key: "F6", code: "F6" };
+
+    const own = [pressIn(commander, f6), pressIn(commander, { ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(runs).toEqual(["commander.move null", "commander.copy null"]));
+    const regions = [pressIn(commander, { ...f6, ctrlKey: true }), pressIn(commander, { ...f6, ctrlKey: true, shiftKey: true }), pressIn(notes, f6), press({ ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(moves).toEqual([1, -1, 1, -1]));
+
+    expect([...own, ...regions].map(t => t.defaultPrevented)).toEqual([true, true, true, true, true, true]);
+    expect(runs).toEqual(["commander.move null", "commander.copy null"]);
+    const names: (string | null)[] = [];
+    const ask = (event: KeyboardEvent): void => {
+      names.push(service.findWindowCommand(event));
+      event.preventDefault();
+    };
+    commander.addEventListener("keydown", ask);
+    pressIn(commander, f6);
+    pressIn(commander, { ...f6, ctrlKey: true });
+    commander.removeEventListener("keydown", ask);
+    expect([names, runs.length, moves.length]).toEqual([["commander.move", "desktop.focusNextRegion"], 2, 4]);
   });
 
   it("stops listening when the window closes", () => {

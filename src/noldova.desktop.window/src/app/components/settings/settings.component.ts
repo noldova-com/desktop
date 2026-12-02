@@ -117,10 +117,14 @@ export class SettingsComponent {
     const paneKeys = this.paneKeys.keys();
     return this.commands.commands().map(command => {
       const collision = map.collisions.find(t => t.refused === command.name);
-      const key = this.commands.keyLabel(command.name);
+      const chords = map.keysOf(command.name);
+      const key = chords.length === 0 ? null : chords.map(t => t.label(this.bridge.platform)).join(Resources.keyListSeparator);
       const chord = map.keyOf(command.name);
-      const notes = Object.isNull(chord) ? [] : [...new Set(paneKeys.filter(t => t[1].isSameOn(chord, this.bridge.platform)).map(t => this.statuses.nameOf(t[0])))]
+      const paneNotes = Object.isNull(chord) ? [] : [...new Set(paneKeys.filter(t => t[1].isSameOn(chord, this.bridge.platform)).map(t => this.statuses.nameOf(t[0])))]
         .map(t => Resources.formatKeyTakenInPages(chord.label(this.bridge.platform), t));
+      const partNotes = chords.filter(t => map.holderOf(t) === command.name).flatMap(t => [...new Set(map.partCommandsOn(t).map(u => this.commands.ownerOf(u)))]
+        .map(u => Resources.formatKeyTakenInPart(t.label(this.bridge.platform), u)));
+      const notes = [...paneNotes, ...partNotes];
       return new ShortcutRow(command.name, command.title, this.commands.ownerOf(command.name), key ?? Resources.noKey, !Object.isNull(key), bindings.has(command.name),
         Object.isUndefined(collision) ? null : Resources.formatKeyTaken(collision.key.label(this.bridge.platform), this.commands.titleOf(collision.keptBy)),
         notes.length === 0 ? null : notes.join(Resources.paneNoteSeparator));

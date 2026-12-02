@@ -46,4 +46,11 @@ export class WebViewKeysTests {
     Assert.isTrue(mac.includes("Mod+C") && mac.includes("Mod+Q") && mac.includes("Mod+BracketLeft") && mac.includes("Mod+Shift+Period"), mac.join(" "));
     Assert.isFalse(mac.includes("Alt+F4"));
   }
+
+  @TestMethod
+  public refusesCtrlF6AndCtrlShiftF6ButLeavesF6AndShiftF6ToBeDeclaredOnEachPlatform(): void {
+    const refused = [false, true].map(t => WebViewKeys.refusedOn(t));
+
+    Assert.areEqual("true,true,false,false|true,true,false,false", refused.map(t => ["Ctrl+F6", "Ctrl+Shift+F6", "F6", "Shift+F6"].map(u => t.includes(u)).join(",")).join("|"));
+  }
 }
