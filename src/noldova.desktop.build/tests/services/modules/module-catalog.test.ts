@@ -747,6 +747,37 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async acceptsAnAppsDefaultsForItsModulesSettingsThatTheirTypesAccept(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.restore": false, "notes.width": 60 });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("notes", listed.map(t => t.id).join());
+  }
+
+  @TestMethod
+  public async refusesAnAppsDefaultForASettingNoIncludedModuleDeclares(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.restore": false, "notes.missing": true });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual("The root package.json's desktop.settingDefaults names notes.missing, which no module in desktop.modules declares.", error.message);
+  }
+
+  @TestMethod
+  @TestData("notes.restore", "\"off\"")
+  @TestData("notes.width", "70")
+  @TestData("notes.width", "45")
+  @TestData("notes.width", "null")
+  public async refusesAnAppsDefaultThatTheSettingsTypeRefuses(name: string, value: string): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ [name]: JSON.parse(value) });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual(`The root package.json's desktop.settingDefaults.${name} is a value the setting's type in src/modules/notes/settings.json refuses.`, error.message);
+  }
+
+  @TestMethod
   public acceptsAPermissionsModuleThatDesktopModulesLists(): Promise<void> {
     return ModuleCatalogTests.permissionsRunAsync({ permissionsModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
   }
@@ -1203,6 +1234,20 @@ export class ModuleCatalogTests {
 
   private static readModules(document: JsonReader): readonly JsonObject[] {
     return document.readObjectArray("modules").map(t => t.toJson());
+  }
+
+  private static async createSettingDefaultsTreeAsync(defaults: Readonly<Record<string, unknown>>): Promise<SourceTreeFixture> {
+    const setting = { title: "Restore", description: "Used by the tests.", locality: "Shared", scopes: [], page: "General", group: "Notes" };
+    return SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { settings: ["notes.restore", "notes.width"] } }),
+      "src/modules/notes/settings.json": JSON.stringify({
+        settings: [
+          { name: "notes.restore", ...setting, type: { kind: "Boolean" }, default: true },
+          { name: "notes.width", ...setting, type: { kind: "Number", minimum: 40, maximum: 60, step: 10 }, default: 50 }
+        ]
+      })
+    });
   }
 
   private static async permissionsRunAsync(product: Readonly<Record<string, unknown>>, ending: string): Promise<void> {
