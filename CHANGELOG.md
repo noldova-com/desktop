@@ -14,8 +14,9 @@ Nothing else needs a module or app to act: every other change to the packages' A
 
 - A window part can ask the tab group that holds one of its module's tabs to draw an accent edge on chosen sides of its card, with the new `IWindowPartContext.showViewAccentEdge(name, sides, instance?, reach?)`, the enums `AccentEdgeSide` and `AccentEdgeReach`, and the fake's new member in `FakeWindowPartContext`.
   The group draws the edge in the accent color, or `Highlight` under forced colors, only while the asking tab is its shown tab, beside the tab row or from the content's top, and the ask ends when its function runs, the tab closes or moves to another group, or the part is deactivated.
+- A window part can read which tab group holds one of its views with the new `IWindowPartContext.viewGroupOf(name, instance?)`, shaped like `viewDockOf`: the group's id, as tab-row commands get it in `tabGroup`, or `null` while the tab isn't open, following the tab as it moves and as groups split, merge or restore; `FakeWindowPartContext` answers it.
 - A click into a view the moment its tab shows again no longer leaves the keyboard's focus on the window's own page: once the view's page has taken the press's release, the main process moves the focus into the view while the window's focused frame is still its own page, and the page then gets one `blur` and `focus`.
-- Changes with no effect on the packages: the window app builds with `@angular/build` and `@angular/cli` 22.3.0.
+- Changes with no effect on the packages: the window app builds with `@angular/build` and `@angular/cli` 22.3.0, and the window's overlay-limit spec keeps its closing backdrop's fade under reduced motion, so its coverage no longer misses a line.
 
 ## 0.0.27
 
