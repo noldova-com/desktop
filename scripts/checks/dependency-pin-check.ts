@@ -86,14 +86,21 @@ export class DependencyPinCheck implements ICheck {
       ...siblings.filter(t => t[1] !== BuildResources.packagePeerRangePlaceholder).map(([name, value]) => DependencyPinCheckResources.formatOwnPeer(file, name, value, BuildResources.packagePeerRangePlaceholder)), ...ranged.flatMap(([name, value]) => {
       const range = VersionRange.parse(value);
       const pin = pins.get(name);
-      if (Object.isNull(range) || !range.isFollowing())
+      if (name === DependencyPinCheckResources.cdkPackage && (Object.isNull(range) || range.below !== DependencyPinCheck.nextMinor(range.minimum)))
+        return [DependencyPinCheckResources.formatCdkPeerForm(file, name, value)];
+      if (Object.isNull(range) || (name !== DependencyPinCheckResources.cdkPackage && !range.isFollowing()))
         return [DependencyPinCheckResources.formatPeerForm(file, name, value, BuildResources.versionRangeForm)];
       return !Object.isUndefined(pin) && range.includes(pin) ? [] : [DependencyPinCheckResources.formatPeerPin(file, name, value, pin)];
     })];
   }
 
   private static isRanged(name: string): boolean {
-    return (PackageNaming.isShared(name) && !PackageNaming.isCore(name)) || name === DependencyPinCheckResources.nodeTypesPackage;
+    return (PackageNaming.isShared(name) && !PackageNaming.isCore(name)) || name === DependencyPinCheckResources.nodeTypesPackage || name === DependencyPinCheckResources.cdkPackage;
+  }
+
+  private static nextMinor(version: string): string {
+    const [major, minor] = version.split(BuildResources.versionSeparator);
+    return BuildResources.formatVersion(Number(major), Number(minor) + 1, 0);
   }
 
   private static readPins(texts: ReadonlyMap<string, string>): ReadonlyMap<string, string> {

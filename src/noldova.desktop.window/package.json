@@ -38,7 +38,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
-    "@angular/cdk": "22.3.2",
+    "@angular/cdk": ">=22.3.2 <22.4.0",
     "@angular/common": "22.3.2",
     "@angular/core": "22.3.2",
     "@angular/platform-browser": "22.3.2",

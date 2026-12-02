@@ -31,6 +31,9 @@ const RUNTIME_FILE = "src/noldova.desktop.runtime/package.json";
 const NODE_TYPES = "@types/node";
 const NODE_TYPES_PIN = "26.6.6";
 const NODE_TYPES_RANGE = ">=26.6.6 <27.0.0";
+const CDK = "@angular/cdk";
+const CDK_PIN = "22.3.2";
+const WINDOW_APP_FILE = "src/noldova.desktop.window.app/package.json";
 const RANGE_FORM = ">=<lowest version> <first version refused>, such as >=0.0.70 <0.1.0";
 
 async function checkAsync(windowPeer: string, fixturePeer: string): Promise<CheckResult> {
@@ -44,6 +47,13 @@ async function checkNodeTypesAsync(peer: string): Promise<CheckResult> {
   return await checkManifestsAsync([
     ["package.json", { name: "noldova-desktop", devDependencies: { [NODE_TYPES]: NODE_TYPES_PIN } }],
     [RUNTIME_FILE, { name: "@noldova/desktop.runtime", version: "__VERSION__", peerDependencies: { [NODE_TYPES]: peer }, peerDependenciesMeta: { [NODE_TYPES]: { optional: true } } }]
+  ]);
+}
+
+async function checkCdkAsync(peer: string): Promise<CheckResult> {
+  return await checkManifestsAsync([
+    [WINDOW_APP_FILE, { name: "noldova-desktop-window-app", dependencies: { [CDK]: CDK_PIN } }],
+    [WINDOW_FILE, { name: WINDOW, version: "__VERSION__", peerDependencies: { [CDK]: peer } }]
   ]);
 }
 
@@ -102,6 +112,27 @@ describe("DependencyPinCheck", () => {
       assert.equal(result.passed, false);
       assert.ok(result.output.includes(DependencyPinCheckResources.formatPeerForm(RUNTIME_FILE, NODE_TYPES, peer, RANGE_FORM)), result.output);
     });
+
+  it("accepts a peer on the Angular CDK up to the next minor that holds the version the window app installs", async () => {
+    const result = await checkCdkAsync(">=22.3.2 <22.4.0");
+
+    assert.equal(result.passed, true, result.output);
+  });
+
+  for (const peer of [CDK_PIN, `^${CDK_PIN}`, ">=22.3.2 <23.0.0", ">=22.3.2 <22.5.0"])
+    it(`refuses a peer on the Angular CDK at "${peer}"`, async () => {
+      const result = await checkCdkAsync(peer);
+
+      assert.equal(result.passed, false);
+      assert.ok(result.output.includes(DependencyPinCheckResources.formatCdkPeerForm(WINDOW_FILE, CDK, peer)), result.output);
+    });
+
+  it("refuses a peer on the Angular CDK whose range doesn't hold the version the window app installs", async () => {
+    const result = await checkCdkAsync(">=22.3.3 <22.4.0");
+
+    assert.equal(result.passed, false);
+    assert.ok(result.output.includes(DependencyPinCheckResources.formatPeerPin(WINDOW_FILE, CDK, ">=22.3.3 <22.4.0", CDK_PIN)), result.output);
+  });
 
   it("refuses a peer on Node's types whose range doesn't hold the version Noldova Desktop installs", async () => {
     const result = await checkNodeTypesAsync(">=26.7.0 <27.0.0");
