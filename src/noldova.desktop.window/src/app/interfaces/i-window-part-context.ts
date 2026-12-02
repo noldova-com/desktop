@@ -54,6 +54,7 @@ export interface IWindowPartContext {
   readonly secrets: IWindowSecrets;
   readonly timeFormats: TimeFormatService;
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly maximizedDock: Signal<DockSide | null>;
   readonly productName: string;
   readonly windowKey: string;
 

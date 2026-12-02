@@ -10,7 +10,7 @@ import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+import type { DockSide, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
 /**
  * The formats a module's tests give {@link TimeFormatService}, in place of the
@@ -1586,6 +1586,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public get agentControl(): Signal<AgentControlState | null>;
+
+  /**
+   * Stands in for {@link IWindowPartContext.maximizedDock}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import { DockSide } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function maximizeBottomDock(fake: FakeWindowPartContext): void {
+   *   fake.answer("maximizedDock", signal(DockSide.Bottom));
+   * }
+   * ```
+   */
+  public get maximizedDock(): Signal<DockSide | null>;
 
   /**
    * Stands in for {@link IWindowPartContext.productName}. Reads the value that

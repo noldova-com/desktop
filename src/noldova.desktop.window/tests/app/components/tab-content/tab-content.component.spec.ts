@@ -115,6 +115,7 @@ class StubWindowPartHost {
 describe("TabContentComponent", () => {
   const context = new WindowPartContext(new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject(new Error("unused"))), {
     agentControl: signal(null),
+    maximizedDock: signal(null),
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",

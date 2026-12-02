@@ -169,6 +169,7 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
+  public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
   public readonly placeholder: Signal<ContributionMatch | null> = this.placeholderValue.asReadonly();
   public readonly settingsPages: Signal<readonly SettingsPageEntry[]> = this.settingsPagesValue.asReadonly();

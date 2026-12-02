@@ -1932,6 +1932,24 @@ export interface IWindowPartContext {
   readonly agentControl: Signal<AgentControlState | null>;
 
   /**
+   * The dock the window has maximized, which then fills the workspace, or
+   * null while no dock is; `desktop.maximizeDock`, its key and Escape inside
+   * the dock change it.
+   *
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function isTerminalMaximized(context: IWindowPartContext): Signal<boolean> {
+   *   const dock = context.viewDockOf("terminal.panel");
+   *   return computed(() => context.maximizedDock() !== null && context.maximizedDock() === dock());
+   * }
+   * ```
+   */
+  readonly maximizedDock: Signal<DockSide | null>;
+
+  /**
    * The name of the app the window part runs in, the app's
    * `desktop.product.name`, which the window starts with as its inputs'
    * `productName`. A module names no app itself, so it reads this where it

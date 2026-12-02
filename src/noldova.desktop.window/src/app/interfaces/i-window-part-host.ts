@@ -38,6 +38,7 @@ import type { IWindowPartContext } from "./i-window-part-context.js";
 
 export interface IWindowPartHost {
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly maximizedDock: Signal<DockSide | null>;
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;

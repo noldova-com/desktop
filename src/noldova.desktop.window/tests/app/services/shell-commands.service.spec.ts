@@ -30,6 +30,7 @@ import { SearchPaletteService } from "../../../src/app/services/search-palette.s
 import { SettingsPageService } from "../../../src/app/services/settings-page.service";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { CommandService } from "../../../src/app/services/command.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
@@ -660,12 +661,12 @@ describe("ShellCommandsService", () => {
     expect(labels("win32")).toEqual([
       ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
-      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
+      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.maximizeDock", "Ctrl+Shift+'"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
       ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
-      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
+      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.maximizeDock", "⇧⌘'"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);
@@ -994,6 +995,31 @@ describe("ShellCommandsService", () => {
     expect([refused, current, bottom, afterRefusal]).toEqual([[false, false, false, false, false], [true, true], false, null]);
     expect([right, restored, left]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
     expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
+  });
+
+  it("maximizes and restores the current group's dock with Ctrl+Shift+', which window parts see, shows that key for the command, and takes the key an app binds instead", async () => {
+    const commands = TestBed.inject(CommandService);
+    const parts = TestBed.inject(WindowPartHostService);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      TestBed.tick();
+      return event.defaultPrevented;
+    };
+    layout.setViewport(120, 60);
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    TestBed.tick();
+    const label = commands.keyLabel("desktop.maximizeDock");
+
+    const maximized = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    const restored = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "desktop.maximizeDock": "Mod+Alt+M" }, isSet: true });
+    TestBed.tick();
+    const old = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide];
+    const bound = [commands.keyLabel("desktop.maximizeDock"), press({ key: "m", code: "KeyM", ctrlKey: true, altKey: true }), layout.layout().maximizedSide];
+
+    expect([label, maximized, restored]).toEqual(["Ctrl+Shift+'", [true, DockSide.Left, DockSide.Left], [true, null, null]]);
+    expect([old, bound]).toEqual([[false, null], ["Ctrl+Alt+M", true, DockSide.Left]]);
   });
 
   it("goes back and forward over the documents shown, enabled only while there is a document that way", async () => {
