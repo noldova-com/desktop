@@ -466,9 +466,9 @@ describe("WindowPartContext", () => {
 
     expect(() => context.openDocument("notes.note", "2", "Note 2", { image: "https://example.com/a.png" })).toThrowError(ArgumentException);
     expect(() => context.updateDocument("notes.note", "1", { imageGlyph: " " })).toThrowError(ArgumentException);
-    expect(host.looks.map(([call]) => call)).toEqual(["open notes notes.note 1", "update notes.note 1"]);
-    expect(host.looks[0]?.[1]).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public" });
-    expect(host.looks[1]?.[1]).toEqual({ status: { glyph: "error", description: "Gone" } });
+    expect(host.looks.map(t => t.call)).toEqual(["open notes notes.note 1", "update notes.note 1"]);
+    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    expect(host.looks[1]?.change).toEqual({ status: { glyph: "error", description: "Gone" } });
     expect(host.calls.filter(t => t.startsWith("open"))).toEqual(["open notes notes.note 1 Note 1"]);
   });
 
@@ -479,7 +479,7 @@ describe("WindowPartContext", () => {
       context.updateDocument("notes.note", "1", { underline: " " });
     }).not.toThrow();
 
-    expect(host.looks.map(([call]) => call)).toEqual(["open notes notes.note 1"]);
+    expect(host.looks.map(t => t.call)).toEqual(["open notes notes.note 1"]);
     expect(host.calls.filter(t => t.startsWith("open"))).toEqual(["open notes notes.note 1 Note 1"]);
   });
 
@@ -805,9 +805,9 @@ describe("WindowPartContext", () => {
   it("hears the person closing its own view's instances until it stops listening or is withdrawn", () => {
     const heard: string[] = [];
     const tell = (name: string, instance: string): void => {
-      for (const [view, listener] of [...host.viewListeners])
-        if (view === name)
-          listener(instance);
+      for (const entry of [...host.viewListeners])
+        if (entry.name === name)
+          entry.listener(instance);
     };
     context.registerView(instanceView());
     const stop = context.onViewClosed("notes.list", t => heard.push(t));
@@ -844,9 +844,9 @@ describe("WindowPartContext", () => {
     it("hears Back and Forward reach its own views' places until it stops listening or is withdrawn", () => {
       const heard: string[] = [];
       const tell = (name: string, place: string, instance: string | null): void => {
-        for (const [view, listener] of [...host.placeListeners])
-          if (view === name)
-            listener(place, instance);
+        for (const entry of [...host.placeListeners])
+          if (entry.name === name)
+            entry.listener(place, instance);
       };
       const stop = part.onPlaceShown("notes.panel", (place, instance) => heard.push(`${place} ${instance ?? "-"}`));
       part.onPlaceShown("notes.list", (place, instance) => heard.push(`list ${place} ${instance ?? "-"}`));
@@ -881,9 +881,9 @@ describe("WindowPartContext", () => {
   it("hears the person closing its own document's tabs until it stops listening or is withdrawn, and refuses another module's or an undeclared document", () => {
     const heard: string[] = [];
     const tell = (name: string, instance: string): void => {
-      for (const [document, listener] of [...host.documentListeners])
-        if (document === name)
-          listener(instance);
+      for (const entry of [...host.documentListeners])
+        if (entry.name === name)
+          entry.listener(instance);
     };
     const stop = context.onDocumentClosed("notes.note", t => heard.push(t));
     context.onDocumentClosed("notes.note", t => heard.push(`still ${t}`));
@@ -925,9 +925,9 @@ describe("WindowPartContext", () => {
   it("hears the person renaming its own renamable view's or document's tabs until it stops listening or is withdrawn", () => {
     const heard: string[] = [];
     const tell = (name: string, instance: string, title: string): void => {
-      for (const [renamed, listener] of [...host.renameListeners])
-        if (renamed === name)
-          listener(instance, title);
+      for (const entry of [...host.renameListeners])
+        if (entry.name === name)
+          entry.listener(instance, title);
     };
     context.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, false, load, undefined, { hasInstances: true, isRenamable: true }));
     context.registerDocument(new DocumentContribution("notes.note", load, undefined, { isRenamable: true }));
@@ -1043,11 +1043,11 @@ describe("WindowPartContext", () => {
   it("registers the part as the in-app browser, logging in its module's name, and unregisters it when the part is withdrawn", () => {
     const browser = { placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() };
     context.registerInAppBrowser(browser);
-    const [registered, log] = host.inAppBrowsers[0] ?? [];
-    log?.("The in-app browser failed.");
+    const registration = host.inAppBrowsers[0];
+    registration?.log("The in-app browser failed.");
     context.withdraw();
 
-    expect([registered, host.calls[0], host.calls.filter(t => t === "unregisterInAppBrowser").length]).toEqual([browser, "log notes The in-app browser failed.", 1]);
+    expect([registration?.browser, host.calls[0], host.calls.filter(t => t === "unregisterInAppBrowser").length]).toEqual([browser, "log notes The in-app browser failed.", 1]);
   });
 
   it("shows a file in its folder through the host", async () => {
