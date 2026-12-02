@@ -994,6 +994,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"];
 
   /**
+   * Stands in for {@link IWindowPartContext.showDocumentAccentEdge}. Records
+   * each ask, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeDocumentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showDocumentAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showDocumentAccentEdge: IWindowPartContext["showDocumentAccentEdge"];
+
+  /**
    * Stands in for {@link IWindowPartContext.viewDockOf}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
@@ -1033,6 +1049,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly viewGroupOf: IWindowPartContext["viewGroupOf"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.documentGroupOf}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerDocumentGroup(fake: FakeWindowPartContext): void {
+   *   fake.answer("documentGroupOf", () => signal("3"));
+   * }
+   * ```
+   */
+  public readonly documentGroupOf: IWindowPartContext["documentGroupOf"];
 
   /**
    * Stands in for {@link IWindowPartContext.onViewClosed}. Records each

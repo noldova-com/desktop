@@ -81,9 +81,13 @@ export interface IWindowPartHost {
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
   showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
 
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
+
   viewDockOf(name: string, instance: string | null): Signal<DockSide | null>;
 
   viewGroupOf(name: string, instance: string | null): Signal<string | null>;
+
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
 
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
