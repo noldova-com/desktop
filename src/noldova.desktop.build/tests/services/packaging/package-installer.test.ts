@@ -457,7 +457,7 @@ export class PackageInstallerTests {
       await installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
 
       Assert.isFalse(existsSync(copy));
-      Assert.areSequenceEqual([Resources.removeRetries * Resources.removeRetryDelay], held.removals);
+      Assert.areEqual(JSON.stringify([Resources.removeRetries * Resources.removeRetryDelay]), JSON.stringify(held.removals));
     });
   }
 
