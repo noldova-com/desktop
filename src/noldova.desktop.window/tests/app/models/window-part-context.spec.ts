@@ -1275,6 +1275,23 @@ describe("WindowPartContext", () => {
     expect(host.providers.has("notes.recent")).toBe(false);
   });
 
+  it("supplies the count of its own menu place, given the menu's context, and stops supplying it when withdrawn", () => {
+    const withdraw = context.provideMenuCount("notes.recentMenu", t => `${String(t["tabGroup"])} notes`);
+    const count = host.countProviders.get("notes.recentMenu")?.({ tabGroup: 2 });
+
+    withdraw();
+    const kept = host.countProviders.has("notes.recentMenu");
+    context.provideMenuCount("notes.recentMenu", () => null);
+    context.withdraw();
+
+    expect([count, kept, host.countProviders.has("notes.recentMenu")]).toEqual(["2 notes", false, false]);
+  });
+
+  it("refuses to supply the count of another module's place and of a place that it does not declare", () => {
+    expect(() => context.provideMenuCount("tasks.recentMenu", () => null)).toThrowError(WindowPartAccessException);
+    expect(() => context.provideMenuCount("notes.gone", () => null)).toThrowError(WindowPartAccessException);
+  });
+
   it("refuses to supply another module's group and a group that it does not declare as dynamic", () => {
     expect(() => context.provideMenuGroup("tasks.recent", () => [])).toThrowError(WindowPartAccessException);
     expect(() => context.provideMenuGroup("notes.sorting", () => [])).toThrowError(WindowPartAccessException);
@@ -1439,6 +1456,7 @@ describe("WindowPartContext", () => {
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() }), () => host.undoProviders.length],
     ["registerPathOpener", t => t.registerPathOpener(() => undefined), () => host.pathOpeners.length],
     ["provideMenuGroup", t => t.provideMenuGroup("notes.recent", () => []), () => host.providers.size],
+    ["provideMenuCount", t => t.provideMenuCount("notes.recentMenu", () => null), () => host.countProviders.size],
     ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => []), () => host.optionProviders.size],
     ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null), () => host.checks.size],
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, type Signal, type TemplateRef, viewChild } from "@angular/core";
+import { Component, ErrorHandler, type Signal, type TemplateRef, signal, viewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { MenuTriggerDirective } from "@noldova/ui.components.angular";
@@ -154,6 +154,43 @@ describe("PlaceMenuComponent", () => {
     const submenu = DomFixture.one(document, "nol-menu[data-place='notes.templates']");
 
     expect([...shown, iconOf(submenu, "Weekly"), iconOf(submenu, "Open note")]).toEqual(["calendar_month", "open_in_new", "open_in_new", "event_repeat", "open_in_new"]);
+  });
+
+  it("shows a row's count and a submenu's count after the title at the row's end in the muted text, follows a change, and keeps a row without one as it was", async () => {
+    const menus = TestBed.inject(MenuService);
+    const templates = signal(4);
+    menus.provideGroup("notes.recent", () => [MenuItem.ofCommand("notes.openNote", { week: 1 }, "Week 1", null, "3 notes"), MenuItem.ofCommand("notes.openNote", { week: 2 }, "Week 2")]);
+    menus.provideCount("notes.templates", t => `${templates()} templates in week ${String(t["week"])}`);
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    DomFixture.oneOf(DomFixture.host(fixture), ".opener", HTMLButtonElement).click();
+    fixture.detectChanges();
+    const menu = DomFixture.one(document, "nol-menu[data-place='notes.listItem']");
+    const row = (label: string): HTMLButtonElement => DomFixture.present([...menu.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")]
+      .find(t => t.querySelector(".nol-menu-item-label")?.textContent === label));
+    const countOf = (label: string): string | null => row(label).querySelector(".nol-menu-item-value")?.textContent ?? null;
+    const counted = row("Week 1");
+    const value = DomFixture.one(counted, ".nol-menu-item-value");
+    const label = DomFixture.one(counted, ".nol-menu-item-label").getBoundingClientRect();
+    const box = value.getBoundingClientRect();
+    const end = counted.getBoundingClientRect();
+    const plain = row("Week 2").getBoundingClientRect();
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.color = "var(--nol-text-muted)";
+    const muted = getComputedStyle(probe).color;
+    probe.remove();
+    const first = [countOf("Week 1"), countOf("Week 2"), countOf("New from template")];
+
+    templates.set(5);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(first).toEqual(["3 notes", null, "4 templates in week 3"]);
+    expect(countOf("New from template")).toBe("5 templates in week 3");
+    expect(box.left).toBeGreaterThanOrEqual(label.right);
+    expect(box.right).toBeLessThanOrEqual(end.right);
+    expect(getComputedStyle(value).color).toBe(muted);
+    expect([plain.height, plain.width]).toEqual([end.height, end.width]);
   });
 
   it("shows the rows it is given instead of resolving a place", () => {
