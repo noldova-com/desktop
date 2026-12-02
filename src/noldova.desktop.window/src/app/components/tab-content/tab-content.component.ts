@@ -47,6 +47,7 @@ import { ModuleFailureCardComponent } from "../module-failure-card/module-failur
     "[class.nol-tab-content-padded]": "isPadded()",
     "[class.nol-tab-content-docked]": "isDocked()",
     "[attr.data-tab-content]": "tab().key",
+    "[attr.data-part-owner]": "owner()",
     "(focusin)": "remember($event)"
   }
 })
@@ -80,6 +81,7 @@ export class TabContentComponent {
     return new TabContent(ModuleFailureCardComponent, this.injector, { failure }, ContentPadding.Default, new ContentPaddingRef());
   });
 
+  protected readonly owner: Signal<string> = computed(() => this.tab().name.slice(0, this.tab().name.indexOf(Resources.contributionSeparator)));
   protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.pageFailure() ?? this.loaded.value());
   protected readonly isPadded: Signal<boolean> = computed(() => {
     const value = this.content();

@@ -239,7 +239,11 @@ export class ShellCommandsService {
   }
 
   public keys(platform: string): readonly (readonly [KeyChord, string])[] {
-    return [...ShellKeys.list(platform), ...ShellKeys.declarable(platform), ...ShellKeys.pageFirst(platform)];
+    return [...ShellKeys.declarable(platform), ...ShellKeys.list(platform), ...ShellKeys.pageFirst(platform)];
+  }
+
+  public partFirstKeys(platform: string): readonly KeyChord[] {
+    return ShellKeys.declarable(platform).map(t => t[0]);
   }
 
   public pageFirstKeys(platform: string): readonly KeyChord[] {

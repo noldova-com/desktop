@@ -75,6 +75,7 @@ export class Resources {
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
+  public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
@@ -1755,6 +1756,12 @@ export class Resources {
   public static formatKeyTakenInPages(key: string, module: string): string {
     return `${module} takes ${key} in its pages`;
   }
+
+  public static formatKeyTakenInPart(key: string): string {
+    return `A focused part that uses ${key} itself takes it`;
+  }
+
+  public static readonly keyListSeparator: string = ", ";
 
   public static formatWithKey(label: string, key: string | null): string {
     return Object.isNull(key) ? label : `${label} (${key})`;

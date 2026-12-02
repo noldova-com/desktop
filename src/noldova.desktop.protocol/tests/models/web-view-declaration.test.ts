@@ -91,7 +91,7 @@ export class WebViewDeclarationTests {
   @TestMethod
   public refusesALoadingKeyThatRepeatsAKeysNameOrKeyAndAnEscapeAmongTheKeys(): void {
     const key = (name: string, text: string, isLoadingKey: boolean = false): WebViewKey => new WebViewKey(name, [KeyChord.parse(text)], undefined, isLoadingKey);
-    const many = Array.from({ length: 32 }, (_, index) => key(`key${index}`, index < 24 ? `F${index + 1}` : `Mod+Shift+F${index - 23}`));
+    const many = Array.from({ length: 32 }, (_, index) => key(`key${index}`, index < 24 ? `F${index + 1}` : `Mod+Alt+F${index - 23}`));
 
     Assert.areEqual("loadingKeys", Assert.throws(() => new WebViewDeclaration([], [], [key("stop", "Mod+R")], false, [key("stop", "Escape", true)]), ArgumentException).parameterName);
     Assert.areEqual("loadingKeys", Assert.throws(() => new WebViewDeclaration([], [], [key("reload", "F5")], false, [key("stop", "F5", true)]), ArgumentException).parameterName);
@@ -107,7 +107,7 @@ export class WebViewDeclarationTests {
   public refusesARepeatedKeyNameAKeyTwiceOnOnePlatformAndMoreThanThirtyTwoNames(): void {
     const key = (name: string, keys: readonly string[], macKeys: readonly string[] = keys): WebViewKey =>
       new WebViewKey(name, keys.map(t => KeyChord.parse(t)), macKeys.map(t => KeyChord.parse(t)));
-    const many = [...Array.from({ length: 24 }, (_, index) => `F${index + 1}`), ...Array.from({ length: 9 }, (_, index) => `Mod+Shift+F${index + 1}`)]
+    const many = [...Array.from({ length: 24 }, (_, index) => `F${index + 1}`), ...Array.from({ length: 9 }, (_, index) => `Mod+Alt+F${index + 1}`)]
       .map((t, index) => key(`key${index}`, [t]));
 
     Assert.areEqual("keys", Assert.throws(() => new WebViewDeclaration([], [], [key("reload", ["Mod+R"]), key("reload", ["F5"])]), ArgumentException).parameterName);

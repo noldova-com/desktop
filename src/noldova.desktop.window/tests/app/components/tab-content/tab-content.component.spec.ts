@@ -216,13 +216,13 @@ describe("TabContentComponent", () => {
     return DomFixture.host(fixture);
   }
 
-  it("shows a view with its module's context", async () => {
+  it("shows a view with its module's context, and marks itself as the module's part for the module's own F6 and Shift+F6", async () => {
     const tab = new ViewTab("notes.list");
     host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestViewComponent), context, ContentPadding.Default));
 
     const element = await renderAsync(tab);
 
-    expect(element.querySelector(".view")?.textContent).toBe("notes");
+    expect([element.querySelector(".view")?.textContent, element.getAttribute("data-part-owner")]).toEqual(["notes", "notes"]);
     expect(TestViewComponent.contexts).toEqual([context]);
   });
 
@@ -243,7 +243,7 @@ describe("TabContentComponent", () => {
 
     const element = await renderAsync(tab);
 
-    expect(element.querySelector(".document")?.textContent).toBe("2: bash");
+    expect([element.querySelector(".document")?.textContent, element.getAttribute("data-part-owner")]).toEqual(["2: bash", "terminal"]);
   });
 
   it("shows a shell document without a part's context or inputs", async () => {
