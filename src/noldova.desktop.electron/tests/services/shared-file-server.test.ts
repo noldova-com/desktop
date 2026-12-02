@@ -31,6 +31,7 @@ interface IServing {
   isCancelledAsync(contents?: number, origin?: string, address?: string): Promise<boolean>;
   answer: RuntimeAnswer | null;
   thrown: Error | null;
+  logFault: Error | null;
   isLive: boolean;
 }
 
@@ -199,6 +200,18 @@ export class SharedFileServerTests {
   }
 
   @TestMethod
+  public cancelsARequestAndRethrowsAFaultWhileItReadsTheShare(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+      t.logFault = new TypeError("A fault.");
+
+      await Assert.throwsAsync(() => t.isCancelledAsync(4, "desktop-window://app"), TypeError);
+
+      Assert.areEqual("true|0", `${t.answers.join(",")}|${t.logs.length}`);
+    });
+  }
+
+  @TestMethod
   public leavesAnUnknownGrantAndAMalformedAddressToTheAnswersRefusal(): Promise<void> {
     return SharedFileServerTests.runAsync(async t => {
       t.answer = RuntimeAnswer.failure("r", new Failure(FailureCode.NotFound, "The shared file is unknown or has ended."));
@@ -301,6 +314,7 @@ export class SharedFileServerTests {
         answers: session.webRequest.answers,
         answer: null,
         thrown: null,
+        logFault: null,
         isLive: true,
         shareAsync: async mediaType => {
           const stats = await lstat(file, { bigint: true });
@@ -317,7 +331,13 @@ export class SharedFileServerTests {
         if (!Object.isNull(serving.thrown))
           return Promise.reject(serving.thrown);
         return Promise.resolve(serving.answer ?? RuntimeAnswer.failure("r", new Failure(FailureCode.NotFound, "Not shared.")));
-      }, (window, page) => serving.isLive && window === 3 && page === 2, line => serving.logs.push(line));
+      }, (window, page) => serving.isLive && window === 3 && page === 2, line => {
+        const fault = serving.logFault;
+        serving.logFault = null;
+        if (!Object.isNull(fault))
+          throw fault;
+        serving.logs.push(line);
+      });
       server.serveOn(session);
       await test(serving);
     }
