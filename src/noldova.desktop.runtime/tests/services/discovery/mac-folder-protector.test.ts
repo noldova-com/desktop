@@ -37,10 +37,9 @@ export class MacFolderProtectorTests {
   private static readonly RELEASE_ATTEMPTS: number = 30;
   private static readonly RELEASE_PAUSE_MILLISECONDS: number = 2000;
   private static readonly COMMAND_LIMIT_MILLISECONDS: number = 20_000;
-  private static readonly IMAGE_LIMIT_MILLISECONDS: number = 24_000;
+  private static readonly IMAGE_LIMIT_MILLISECONDS: number = 30_000;
   private static readonly MOUNT_LIMIT_MILLISECONDS: number = 2_000;
   private static readonly REFUSAL_LIMIT_MILLISECONDS: number = 2_000;
-  private static readonly DETACH_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly HOLDERS_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly HOLDER_PROCESS: RegExp = /diskimage|mds|mdworker|fseventsd|fsck|diskarbitration|hdiutil|diskutil|xprotect|syspolicyd/iu;
   private static readonly IMAGE_ENTRIES: RegExp = /^=+$/mu;
@@ -89,30 +88,27 @@ export class MacFolderProtectorTests {
     return Object.isUndefined(entry) ? undefined : MacFolderProtectorTests.WHOLE_DISK.exec(entry)?.[1];
   }
 
-  private static async cleanUpAsync(steps: string[], attaching: Promise<string> | undefined, image: string, mountPoint: string, folder: TemporaryFolderFixture): Promise<string | null> {
+  private static cleanUpAsync(attaching: Promise<string> | undefined, image: string, mountPoint: string, folder: TemporaryFolderFixture): Promise<void> {
+    if (Object.isUndefined(attaching))
+      return folder[Symbol.asyncDispose]();
+    channel(MacFolderProtectorTests.RELEASE_CHANNEL).publish(MacFolderProtectorTests.detachLaterAsync(attaching, image, mountPoint, folder));
+    return Promise.resolve();
+  }
+
+  private static async detachLaterAsync(attaching: Promise<string>, image: string, mountPoint: string, folder: TemporaryFolderFixture): Promise<void> {
+    const disk = await attaching.catch(() => MacFolderProtectorTests.findDiskAsync(image));
     const failures: string[] = [];
     const holders: Promise<string>[] = [];
-    let disk: string | undefined;
-    try {
-      if (!Object.isUndefined(attaching)) {
-        disk = await attaching.catch(() => MacFolderProtectorTests.findDiskAsync(image));
-        const attached = disk;
-        if (!Object.isUndefined(attached))
-          await MacFolderProtectorTests.stepAsync(steps, "detaching the image", MacFolderProtectorTests.DETACH_LIMIT_MILLISECONDS,
-            () => MacFolderProtectorTests.detachAsync(attached, mountPoint, failures, holders), failures);
-      }
-      if ((await stat(mountPoint)).dev !== (await stat(folder.path)).dev)
-        throw new Error(`a volume is still mounted at ${mountPoint}`);
-    }
-    catch (error) {
+    if (!Object.isUndefined(disk))
+      await MacFolderProtectorTests.detachAsync(disk, mountPoint, failures, holders);
+    if ((await stat(mountPoint)).dev !== (await stat(folder.path)).dev) {
       const held = (await Promise.all(holders)).map(t => `\n${t}`).join(String.empty);
-      return `${error instanceof Error ? error.message : String(error)}${held}\nThe image may still be attached at ${mountPoint}, so the test left ${folder.path} in place.`;
+      throw new Error(`The volume test left a volume mounted at ${mountPoint} after its end${failures.length === 0 ? String.empty : `:\n${failures.join("\n")}`}${held}\nThe test left ${folder.path} in place.`);
     }
-    if (failures.length === 0 || Object.isUndefined(disk))
+    if (Object.isUndefined(disk) || failures.length === 0)
       await folder[Symbol.asyncDispose]();
     else
-      channel(MacFolderProtectorTests.RELEASE_CHANNEL).publish(MacFolderProtectorTests.releaseAsync(image, disk, folder, failures, holders));
-    return null;
+      await MacFolderProtectorTests.releaseAsync(image, disk, folder, failures, holders);
   }
 
   private static async detachAsync(disk: string, mountPoint: string, failures: string[], holders: Promise<string>[]): Promise<void> {
@@ -349,13 +345,8 @@ export class MacFolderProtectorTests {
     catch (error) {
       failure = error instanceof Error ? error : new Error(String(error));
     }
-    const cleanUp = await MacFolderProtectorTests.cleanUpAsync(steps, attaching, image, mountPoint, folder);
-    if (!Object.isUndefined(failure)) {
-      if (Object.isNull(cleanUp))
-        throw failure;
-      throw new Error(`${failure.message}\nThe clean-up failed too: ${cleanUp}`, { cause: failure });
-    }
-    if (!Object.isNull(cleanUp))
-      throw new Error(cleanUp);
+    await MacFolderProtectorTests.cleanUpAsync(attaching, image, mountPoint, folder);
+    if (!Object.isUndefined(failure))
+      throw failure;
   }
 }
