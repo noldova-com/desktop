@@ -7,7 +7,7 @@ Each version's section is written by the pull request that changes the version, 
 ## 0.0.30
 
 Apps must act on one point:
-- An app moves `@noldova/ui.components.angular` to 0.0.54 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.54, which still names Angular 22.3.2 exactly.
+- An app moves `@noldova/ui.components.angular` to 0.0.55 or later, below 0.1.0, and `@angular/cdk` to 22.3.2 or a later 22.3 patch, with this version: `@noldova/desktop.window` takes the kit from 0.0.55, which names `@angular/cdk` 22.3.2 exactly, and now peers on `@angular/cdk` at `>=22.3.2 <22.4.0` rather than at one exact version, so the kit's next patches fit it; the other Angular packages stay at 22.3.2 exactly (#441).
 
 Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
