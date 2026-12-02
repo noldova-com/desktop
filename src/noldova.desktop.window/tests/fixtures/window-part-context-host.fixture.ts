@@ -65,6 +65,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly pathOpeners: ((path: string) => void)[] = [];
   public readonly inAppBrowsers: [IInAppBrowser, (message: string) => void][] = [];
   public readonly providers: Map<string, (context: JsonObject) => readonly MenuItem[]> = new Map();
+  public readonly menuPlaces: Set<string> = new Set(["notes.recentMenu"]);
+  public readonly countProviders: Map<string, (context: JsonObject) => string | null> = new Map();
   public readonly webViews: WebViewHandleFixture[] = [];
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
@@ -312,6 +314,15 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     this.providers.set(group, provider);
     return () => this.providers.delete(group);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return moduleId === "notes" && this.menuPlaces.has(place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    this.countProviders.set(place, provider);
+    return () => this.countProviders.delete(place);
   }
 
   public declaresDynamicSetting(setting: string): boolean {

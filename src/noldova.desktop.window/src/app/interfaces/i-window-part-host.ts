@@ -132,6 +132,10 @@ export interface IWindowPartHost {
 
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void;
 
+  declaresMenuPlace(moduleId: string, place: string): boolean;
+
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
+
   declaresDynamicSetting(setting: string): boolean;
 
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;

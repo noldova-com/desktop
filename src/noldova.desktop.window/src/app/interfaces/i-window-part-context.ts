@@ -73,6 +73,7 @@ export interface IWindowPartContext {
   provideUndo(provider: IUndoProvider): () => void;
   registerPathOpener(open: (path: string) => void): () => void;
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;

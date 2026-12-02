@@ -11,14 +11,14 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { MenuRowContribution } from "../../../src/app/models/menu-row-contribution";
 
 describe("MenuRowContribution", () => {
-  it("names a command with its arguments, an optional label and an optional icon, copying the arguments", () => {
+  it("names a command with its arguments, an optional label, an optional icon and an optional count, copying the arguments", () => {
     const commandArguments = { week: 3 };
-    const row = new MenuRowContribution("notes.openNote", commandArguments, "Week 3", "calendar_month");
+    const row = new MenuRowContribution("notes.openNote", commandArguments, "Week 3", "calendar_month", "4 notes");
     commandArguments.week = 4;
 
-    expect([row.command, row.commandArguments, row.label, row.icon]).toEqual(["notes.openNote", { week: 3 }, "Week 3", "calendar_month"]);
+    expect([row.command, row.commandArguments, row.label, row.icon, row.count]).toEqual(["notes.openNote", { week: 3 }, "Week 3", "calendar_month", "4 notes"]);
     const plain = new MenuRowContribution("notes.openNote");
-    expect([plain.commandArguments, plain.label, plain.icon]).toEqual([{}, null, null]);
+    expect([plain.commandArguments, plain.label, plain.icon, plain.count]).toEqual([{}, null, null, null]);
   });
 
   it("refuses a command that is not a qualified name, a blank label and a blank icon", () => {
