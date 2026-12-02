@@ -3180,6 +3180,35 @@ export interface IWindowPartContext {
   viewGroupOf(name: string, instance?: string): Signal<string | null>;
 
   /**
+   * Reads which tab group holds one of the part's documents, such as to know
+   * which of its documents a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the document is not open, as
+   * before the part opens it or after it closes. It follows the document as
+   * the person or the part moves it to another group, and as groups split,
+   * merge or are restored. Once the part deactivates, a new call reads
+   * `null`.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the document.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function inGroup(context: IWindowPartContext, note: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.documentGroupOf("notes.note", note);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
+
+  /**
    * Listens for the person closing an instance's tab, such as to end its
    * terminal. It hears only the person's close: never the part's own
    * {@link closeView}, the saved tabs closed at the end of activation, the

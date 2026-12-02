@@ -73,6 +73,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   showViewAccentEdge: FakeMember.tracked(t => t.showViewAccentEdge("terminal.session", [AccentEdgeSide.Top])),
   viewDockOf: FakeMember.answered(t => t.viewDockOf("terminal.session", "1")),
   viewGroupOf: FakeMember.answered(t => t.viewGroupOf("terminal.session", "1")),
+  documentGroupOf: FakeMember.answered(t => t.documentGroupOf("notes.note", "1")),
   onViewClosed: FakeMember.listened(t => t.onViewClosed("terminal.session", () => undefined)),
   recordPlace: FakeMember.told(t => t.recordPlace("terminal.session", "/home", "1")),
   forgetPlace: FakeMember.told(t => t.forgetPlace("terminal.session", "/home", "1")),

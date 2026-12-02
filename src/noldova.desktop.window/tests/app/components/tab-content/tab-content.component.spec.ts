@@ -143,6 +143,7 @@ describe("TabContentComponent", () => {
     showViewAccentEdge: () => () => undefined,
     viewDockOf: () => signal(null),
     viewGroupOf: () => signal(null),
+    documentGroupOf: () => signal(null),
     onViewClosed: () => () => undefined,
     recordPlace: () => undefined,
     forgetPlace: () => undefined,

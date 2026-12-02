@@ -103,6 +103,7 @@ export interface IWindowPartContext {
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
   viewGroupOf(name: string, instance?: string): Signal<string | null>;
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
   recordPlace(view: string, place: string, instance?: string): void;
   forgetPlace(view: string, place: string, instance?: string): void;

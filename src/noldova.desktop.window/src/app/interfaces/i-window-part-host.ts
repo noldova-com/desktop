@@ -85,6 +85,8 @@ export interface IWindowPartHost {
 
   viewGroupOf(name: string, instance: string | null): Signal<string | null>;
 
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
+
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
   recordPlace(place: ViewPlace): void;

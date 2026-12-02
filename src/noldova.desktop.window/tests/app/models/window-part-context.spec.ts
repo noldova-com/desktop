@@ -744,6 +744,26 @@ describe("WindowPartContext", () => {
     expect([group(), host.calls.filter(t => t.startsWith("viewGroupOf"))]).toEqual([null, []]);
   });
 
+  it("reads the group of its own document's instance through the host as it changes, refusing another module's, an undeclared document or a blank instance", () => {
+    const group = context.documentGroupOf("notes.note", "1");
+    const before = group();
+    host.groups.set("4");
+
+    expect(() => context.documentGroupOf("clock.alarm", "1")).toThrowError(WindowPartAccessException);
+    expect(() => context.documentGroupOf("notes.draft", "1")).toThrowError("The module notes does not declare the document notes.draft.");
+    expect(() => context.documentGroupOf("notes.note", " ")).toThrowError("An instance is a string that is not blank.");
+    expect([before, group(), host.calls]).toEqual([null, "4", ["refresh", "documentGroupOf notes.note 1"]]);
+  });
+
+  it("reads no document's group once withdrawn, without asking the host", () => {
+    host.groups.set("3");
+
+    context.withdraw();
+    const group = context.documentGroupOf("notes.note", "1");
+
+    expect([group(), host.calls.filter(t => t.startsWith("documentGroupOf"))]).toEqual([null, []]);
+  });
+
   it("releases the dock growths it still holds when withdrawn, and grows nothing once withdrawn", () => {
     context.registerView(instanceView());
     context.growViewDock("notes.list", 20, "1");

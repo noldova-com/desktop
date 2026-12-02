@@ -188,6 +188,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return this.groups;
   }
 
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    this.calls.push(`documentGroupOf ${name} ${instance}`);
+    return this.groups;
+  }
+
   public recordPlace(place: ViewPlace): void {
     this.calls.push(`place ${place.view} ${place.instance ?? "-"} ${place.place}`);
   }

@@ -674,6 +674,15 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    return untracked(() => {
+      this.requireOwnDocument(name);
+      if (String.isNullOrWhitespace(instance))
+        throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
+      return this.isWithdrawn ? WindowPartContext.noGroup : this.host.documentGroupOf(name, instance);
+    });
+  }
+
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
     return WindowPartContext.untrack(untracked(() => {
       this.requireInstanceView(name);

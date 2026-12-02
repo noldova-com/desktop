@@ -1193,6 +1193,35 @@ describe("WindowPartHostService", () => {
     expect([before, shared, split, moved, shellGroup(), errors]).toEqual([[true, null], true, [true, false, true], documents.toString(), null, []]);
   });
 
+  it("reads the group that holds each instance of a part's document as it opens, splits off, moves to another group and closes", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(note("1"))).toBe(true));
+    const first = host.documentGroupOf("notes.note", "1");
+    const second = host.documentGroupOf("notes.note", "2");
+    const documents = layout.layout().documents.id.toString();
+    const before = [first(), second()];
+
+    host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false);
+    const opened = [first(), second()];
+    layout.place(note("2"), new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    const split = second();
+    const splitGroup = layout.layout().groupOf(note("2"))?.id ?? expect.unreachable("The second note has no group.");
+    const apart = [first(), split === splitGroup.toString(), split === documents];
+    layout.place(note("1"), new TabDropTarget(splitGroup, 0));
+    const moved = first() === split;
+    host.closeDocument("notes", "notes.note", "2");
+
+    expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(note("1"))?.id.toString(), errors])
+      .toEqual([[documents, null], [documents, documents], [documents, true, false], true, null, true, []]);
+  });
+
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {
     const { host } = start([], []);
     const growth = TestBed.inject(DockGrowthService);
