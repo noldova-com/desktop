@@ -13,15 +13,17 @@ import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
 
 export class StopRequest {
-  private static readonly FIELDS: readonly string[] = [Resources.policyField, Resources.keepsWhileSharedField];
+  private static readonly FIELDS: readonly string[] = [Resources.policyField, Resources.keepsWhileSharedField, Resources.quitsAllField];
   private static readonly POLICIES: readonly StopPolicy[] = Object.values(StopPolicy);
 
   public readonly policy: StopPolicy;
   public readonly keepsWhileShared: boolean;
+  public readonly quitsAll: boolean;
 
-  public constructor(policy: StopPolicy, keepsWhileShared: boolean = false) {
+  public constructor(policy: StopPolicy, keepsWhileShared: boolean = false, quitsAll: boolean = false) {
     this.policy = policy;
     this.keepsWhileShared = keepsWhileShared;
+    this.quitsAll = quitsAll;
   }
 
   public static fromJson(value: unknown, path?: string): StopRequest {
@@ -29,10 +31,15 @@ export class StopRequest {
     WireContract.requireKnownFields(reader, StopRequest.FIELDS);
     return new StopRequest(
       reader.readOneOf(Resources.policyField, StopRequest.POLICIES),
-      reader.hasField(Resources.keepsWhileSharedField) ? reader.readBoolean(Resources.keepsWhileSharedField) : false);
+      reader.hasField(Resources.keepsWhileSharedField) ? reader.readBoolean(Resources.keepsWhileSharedField) : false,
+      reader.hasField(Resources.quitsAllField) ? reader.readBoolean(Resources.quitsAllField) : false);
   }
 
   public toJson(): JsonObject {
-    return { [Resources.policyField]: this.policy, ...this.keepsWhileShared ? { [Resources.keepsWhileSharedField]: true } : {} };
+    return {
+      [Resources.policyField]: this.policy,
+      ...this.keepsWhileShared ? { [Resources.keepsWhileSharedField]: true } : {},
+      ...this.quitsAll ? { [Resources.quitsAllField]: true } : {}
+    };
   }
 }

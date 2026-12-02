@@ -129,6 +129,10 @@ export class ModuleHost {
     return this.declarations.filter(t => !this.unavailable.has(t.id)).flatMap(t => t.settings);
   }
 
+  public get activeModuleIds(): ReadonlySet<string> {
+    return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
+  }
+
   public get switching(): Promise<void> {
     return this.switchingValue;
   }
@@ -156,10 +160,10 @@ export class ModuleHost {
     this.switchListener?.[Symbol.dispose]();
     this.switchListener = null;
     await this.switchingValue;
-    await this.stopAsync(this.activations.splice(0));
+    await this.stopAsync(this.activations.splice(0), false);
   }
 
-  private async stopAsync(activations: readonly ModuleActivation[]): Promise<void> {
+  private async stopAsync(activations: readonly ModuleActivation[], endsLasting: boolean): Promise<void> {
     const failures: unknown[] = [];
     const stops: Promise<void>[] = [];
     for (const activation of [...activations].reverse()) {
@@ -172,7 +176,9 @@ export class ModuleHost {
         failures.push(error);
       }
       finally {
-        stops.push(activation.processes.stopOwnedByAsync(activation.context.moduleId).finally(() => {
+        const moduleId = activation.context.moduleId;
+        const stopping = activation.processes.stopOwnedByAsync(moduleId);
+        stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
           activation.context[Symbol.dispose]();
           activation.database?.close();
         }));
@@ -209,7 +215,7 @@ export class ModuleHost {
     const stopping = this.activations.filter(t => reached.has(t.declaration.id));
     this.activations.splice(0, this.activations.length, ...this.activations.filter(t => !stopping.includes(t)));
     try {
-      await this.stopAsync(stopping);
+      await this.stopAsync(stopping, true);
     }
     finally {
       this.statuses.set(declaration.id, ModuleHost.describe(declaration, ModuleState.Off, null));

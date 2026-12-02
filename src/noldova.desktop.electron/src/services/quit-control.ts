@@ -87,7 +87,7 @@ export class QuitControl {
   }
 
   private async stopAsync(policy: StopPolicy): Promise<boolean> {
-    const failure = (await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true).toJson())).failure;
+    const failure = (await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson())).failure;
     if (Object.isUndefined(failure) || failure.code === FailureCode.Disconnected)
       return false;
     if (failure.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)

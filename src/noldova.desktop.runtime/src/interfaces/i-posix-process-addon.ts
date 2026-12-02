@@ -10,6 +10,7 @@ export interface IPosixProcessAddon {
   startDetached?(file: string, launchArguments: readonly string[], environment: readonly string[], errorDescriptor: number, ...options: (string | number | undefined)[]): unknown;
   clockTicks?(): unknown;
   peerProcessId?(descriptor: number): unknown;
+  peerUserId?(descriptor: number): unknown;
   listProcesses?(): unknown;
   peerToken?(descriptor: number): unknown;
   readProcessPath?(processId: number): unknown;

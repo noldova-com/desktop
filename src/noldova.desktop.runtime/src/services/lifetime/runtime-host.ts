@@ -13,7 +13,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, ShellClients, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
+import {
+  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods
+} from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
@@ -25,9 +27,11 @@ import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -78,6 +82,8 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { ChildProcessStarter } from "../process/child-process-starter.js";
+import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
 import { ProgramsMethod } from "../process/programs-method.js";
 import { RecentCommandsMethod } from "../recent-commands/recent-commands-method.js";
@@ -102,6 +108,7 @@ import { ShellSettings } from "../settings/shell-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
+import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
@@ -216,7 +223,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), t => this.quit.recordStop(t.connection), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
@@ -323,6 +330,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.learnDevice();
   }
 
+  private get keepsTerminalsOnQuit(): boolean {
+    const settings = this.settings;
+    return !Object.isNull(settings) && settings.read(new SettingKey(ShellSettings.keepTerminalsOnQuit, null, settings.device)) === true;
+  }
+
   private learnDevice(): void {
     const settings = this.settings;
     if (!this.server.clients.some(t => t.client === ShellClients.mainProcess) || Object.isNull(settings) || !Object.isNull(settings.device) || this.isAskingDevice)
@@ -421,7 +433,11 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
-    const processes = ProcessSupervisor.create(database, this.platform, this.environment, this.log.diagnostics);
+    const diagnostics = this.log.diagnostics;
+    const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
+      new ClientSettings(), diagnostics.write.bind(diagnostics));
+    const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
+      ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
@@ -433,6 +449,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes);
+    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
@@ -492,12 +509,13 @@ export class RuntimeHost implements IIdleParticipant {
     this.work.cancelAll();
     try {
       await this.quit.endAsync();
+      const endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
       await this.server.closeAsync();
       try {
         await this.modules.deactivateAsync();
       }
       finally {
-        await this.processes?.stopAllAsync();
+        await this.processes?.stopAllAsync(endsLasting);
         if (!Object.isNull(this.discovery))
           await this.publisher.withdrawAsync(this.discovery);
       }

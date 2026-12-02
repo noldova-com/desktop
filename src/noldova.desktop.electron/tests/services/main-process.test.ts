@@ -39,7 +39,7 @@ import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
 export class MainProcessTests {
-  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true };
+  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
   private static readonly SHORTCUTS: string = "desktop.appShortcutsChanged";
@@ -332,7 +332,7 @@ export class MainProcessTests {
 
     Assert.isTrue(isOpenAfterCancelling);
     Assert.areEqual(2, stopsBeforeSaving);
-    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
+    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true, quitsAll: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The runtime could not be stopped as Noldova Desktop Sample quits: The runtime is already stopping.").length);
     Assert.isTrue(electron.app.calls.includes("quit"));
   }
@@ -659,7 +659,7 @@ export class MainProcessTests {
     await Condition.waitAsync(() => asking.isGone);
 
     Assert.areEqual(0, questionsBeforePaint);
-    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true, quitsAll: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
     Assert.isTrue(fixture.electron.app.calls.includes("quit"));
   }
 
