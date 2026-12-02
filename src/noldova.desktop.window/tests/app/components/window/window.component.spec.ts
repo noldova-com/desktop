@@ -29,6 +29,7 @@ import { WindowComponent } from "../../../../src/app/components/window/window.co
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 
 @Component({
@@ -88,7 +89,7 @@ describe("WindowComponent", () => {
 
   for (const [scheme, mode] of [["light", ThemeMode.Light], ["dark", ThemeMode.Dark]] as const)
     it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme}`, async () => {
-      await MediaFixture.emulateAsync([["prefers-color-scheme", scheme]]);
+      await MediaFixture.emulateAsync([new MediaFeature("prefers-color-scheme", scheme)]);
       try {
         const bridge = PreloadBridgeFixture.install();
         const fixture = TestBed.createComponent(WindowComponent);

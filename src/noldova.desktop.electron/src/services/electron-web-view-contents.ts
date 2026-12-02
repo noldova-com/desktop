@@ -124,6 +124,11 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.sendInputEvent({ type: event.type, x: event.x, y: event.y, button: event.button, clickCount: event.clickCount, modifiers: [...event.modifiers] });
   }
 
+  public isKeyboardOnHost(): boolean {
+    const host = this.page.hostWebContents;
+    return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;
+  }
+
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
   }

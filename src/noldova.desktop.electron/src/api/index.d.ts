@@ -3888,6 +3888,15 @@ export interface IWebViewContents {
   sendMouseEvent(event: IWebViewMouseEvent): void;
 
   /**
+   * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine
+   * leaves it on macOS after a press sent with `sendMouseEvent`.
+   *
+   * @returns `true` while the window's focused frame is its own main frame; `false` when the focus is in a view's frame,
+   * on no frame, or the page belongs to no window.
+   */
+  isKeyboardOnHost(): boolean;
+
+  /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
    *
    * @param text The text to type.

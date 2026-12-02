@@ -185,7 +185,7 @@ Each target is packaged through electron-builder for its platform and processor,
   | RunAsNode | on | The runtime and the command line run on the program in Node mode. |
   | OnlyLoadAppFromAsar, EmbeddedAsarIntegrityValidation | on | The program runs only its own `app.asar`, and on Windows and macOS refuses one that was changed. |
   | NodeOptions, NodeCliInspectArguments | off | No variable or argument changes how its Node runs. |
-  | GrantFileProtocolExtraPrivileges | off | No page loads from `file://`: the window loads from the main process's `desktop-window` scheme, as [WINDOW.md](WINDOW.md#the-main-process) says. |
+  | GrantFileProtocolExtraPrivileges | on | No page loads from `file://`, since the window loads from the main process's `desktop-window` scheme, as [WINDOW.md](WINDOW.md#the-main-process) says, but the spell checker still downloads its dictionaries from `file://` on Windows and Linux; turning it off waits for a packaged check that they still load (#413). |
   | CookieEncryption | off, or on for an app with a module that declares `webViews.json` | The window loads from `desktop-window` and signs in nowhere; web views keep their profiles' cookies encrypted, as [WEB-VIEWS.md](WEB-VIEWS.md#the-hosts-defaults) says, and `package-smoke` checks the installed program's fuse. |
   | LoadBrowserProcessSpecificV8Snapshot | off | The program has no snapshot of its own. |
 

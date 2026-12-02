@@ -6,34 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 
-function fetchInSessionsAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
-  return mainProcess.application.evaluate(async ({ WebContentsView, session }, [page, partition]) => {
-    const results: unknown[] = [];
-    for (const target of [session.defaultSession, session.fromPartition(partition)]) {
-      const view = new WebContentsView({ webPreferences: { session: target, sandbox: true, contextIsolation: true } });
-      try {
-        await view.webContents.loadURL("data:text/html,<!doctype html><title>Check</title>");
-        results.push(await view.webContents.executeJavaScript(`fetch(${JSON.stringify(page)}).then(t => t.status, () => "refused")`));
-      }
-      finally {
-        view.webContents.close();
-      }
-    }
-    return results;
-  }, [address, "persist:pages.main"] as const);
-}
-
 test.describe("window pages", () => {
-  test("a window's page loads from the desktop-window scheme with its own origin, not from file://, and neither a data: page nor a web view's partition can fetch it", async ({ mainProcess }) => {
+  test("a window's page loads from the desktop-window scheme with its own origin, not from file://; a data: page in the windows' session can load its files but not fetch them, and a web view's partition can't load them", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
 
     expect(window.url()).toBe("desktop-window://app/index.html");
     expect(await window.evaluate(() => [location.origin, isSecureContext])).toEqual(["desktop-window://app", true]);
     expect(await window.evaluate(() => [...new Set([...document.scripts].filter(t => t.src !== "").map(t => new URL(t.src).protocol))])).toEqual(["desktop-window:"]);
-    expect(await fetchInSessionsAsync(mainProcess, "desktop-window://app/index.html")).toEqual(["refused", "refused"]);
+    const style = await window.evaluate(() => {
+      const link = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");
+      if (link === null)
+        throw new Error("The window's page links no stylesheet.");
+      return link.href;
+    });
+    expect(style).toMatch(/^desktop-window:\/\/app\/[^/]+\.css$/);
+
+    expect(await mainProcess.readFromDataPageAsync(style)).toEqual(["loaded", "refused"]);
+    expect(await mainProcess.readFromDataPageAsync(style, "persist:pages.main")).toEqual(["refused", "refused"]);
+    mainProcess.acceptFailures(/Fetch API cannot load desktop-window:|blocked by CORS policy|Not allowed to load local resource|ERR_UNKNOWN_URL_SCHEME/);
   });
 });

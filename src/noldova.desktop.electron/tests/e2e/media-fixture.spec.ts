@@ -26,9 +26,12 @@ test.describe("media fixture", () => {
     const held = `desktop-window://app/${font.split(path.sep).map(t => encodeURIComponent(t)).join("/")}?held`;
     const id = await (await application.browserWindow(window)).evaluate(t => t.id);
     await application.evaluate(({ BrowserWindow, ipcMain, net }, [shown, url, root, event]) => {
-      const protocol = BrowserWindow.fromId(shown)?.webContents.session.protocol;
-      protocol?.unhandle("desktop-window");
-      protocol?.handle("desktop-window", async request => {
+      const found = BrowserWindow.fromId(shown);
+      if (found === null)
+        throw new Error(`No window has the id ${shown}, so the held font's handler can't be installed.`);
+      const protocol = found.webContents.session.protocol;
+      protocol.unhandle("desktop-window");
+      protocol.handle("desktop-window", async request => {
         const file = `${root}${new URL(request.url).pathname}`;
         if (request.url === url)
           await new Promise(resolve => ipcMain.once(event, resolve));

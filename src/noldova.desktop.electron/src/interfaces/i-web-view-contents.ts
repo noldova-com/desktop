@@ -49,6 +49,7 @@ export interface IWebViewContents {
   stopFindInPage(action: "clearSelection"): void;
   sendInputEvent(event: IWebViewKeyEvent): void;
   sendMouseEvent(event: IWebViewMouseEvent): void;
+  isKeyboardOnHost(): boolean;
   insertText(text: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;

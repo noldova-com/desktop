@@ -75,6 +75,7 @@ export class Resources {
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
+  public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
@@ -589,6 +590,10 @@ export class Resources {
   public static readonly lifetimeParameter: string = "lifetime";
   public static readonly minimumParameter: string = "minimum";
   public static readonly dockGrowthMinimumInvalid: string = "A dock growth's minimum is a finite number of rem above 0.";
+  public static readonly sidesParameter: string = "sides";
+  public static readonly reachParameter: string = "reach";
+  public static readonly accentEdgeSidesInvalid: string = "An accent edge names one or more sides, each Top, End, Bottom or Start, each once.";
+  public static readonly accentEdgeReachInvalid: string = "An accent edge reaches the Card or the Content.";
   public static readonly filesParameter: string = "files";
   public static readonly maximumOfferedFiles: number = 256;
   public static readonly fileGrantLifetimeInvalid: string = "A file grant's lifetime is a whole number of milliseconds from 1 to 600 000.";
@@ -1751,6 +1756,12 @@ export class Resources {
   public static formatKeyTakenInPages(key: string, module: string): string {
     return `${module} takes ${key} in its pages`;
   }
+
+  public static formatKeyTakenInPart(key: string): string {
+    return `A focused part that uses ${key} itself takes it`;
+  }
+
+  public static readonly keyListSeparator: string = ", ";
 
   public static formatWithKey(label: string, key: string | null): string {
     return Object.isNull(key) ? label : `${label} (${key})`;
