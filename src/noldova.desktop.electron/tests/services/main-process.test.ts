@@ -81,7 +81,7 @@ export class MainProcessTests {
     const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
-    Assert.areEqual(1, electron.protocol.schemes.length);
+    Assert.areEqual(2, electron.protocol.schemes.length);
   }
 
   @TestMethod
@@ -2357,12 +2357,13 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async registersTheSharedFileSchemeBeforeTheAppIsReady(): Promise<void> {
+  public async registersTheSharedFileAndWindowPageSchemesBeforeTheAppIsReady(): Promise<void> {
     const electron = new FakeElectron();
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(globalThis.process.platform));
 
-    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}}]", JSON.stringify(electron.protocol.schemes));
+    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}},"
+      + "{\"scheme\":\"desktop-window\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"codeCache\":true}}]", JSON.stringify(electron.protocol.schemes));
     Assert.areEqual(0, electron.windows.length);
   }
 
