@@ -26,11 +26,14 @@ export class FolderWatchTests {
   private static readonly TICKS: number = 5;
   private static readonly PAST: Date = new Date("2026-01-01T00:00:00Z");
   private static readonly LOG: (text: string) => void = () => undefined;
+  private static readonly TICK: number = 100;
+  private static readonly WATCHED: string = "linux";
+  private static readonly MAC: string = "darwin";
 
   @TestMethod
   public async wakesWhenAFileChangesInTheFolder(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    using watch = FolderWatch.open(folder.path, FolderWatchTests.LOG);
+    using watch = FolderWatch.open(folder.path, FolderWatchTests.LOG, FolderWatchTests.TICK, FolderWatchTests.WATCHED);
 
     const isWoken = await FolderWatchTests.changeUntilWokenAsync(watch, () => writeFile(path.join(folder.path, "runtime.json"), "{}"));
 
@@ -38,11 +41,23 @@ export class FolderWatchTests {
   }
 
   @TestMethod
+  public async checksTheFolderEveryTickWithoutAWatchOnMacOS(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using watches = new WatchPatchFixture();
+    using watch = FolderWatch.open(folder.path, FolderWatchTests.LOG, 1, FolderWatchTests.MAC);
+
+    const isWoken = await FolderWatchTests.changeUntilWokenAsync(watch, () => writeFile(path.join(folder.path, "runtime.json"), "{}"));
+
+    Assert.isTrue(isWoken, "a check tick finds the change, not the wait's timeout");
+    Assert.areEqual("[]", JSON.stringify(watches.folders), "no watch starts, so none is closed on the event loop");
+  }
+
+  @TestMethod
   public async followsTheFolderOnceItAndItsParentsAreCreated(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using watches = new WatchPatchFixture();
     const target = path.join(folder.path, "data", "discovery");
-    using watch = FolderWatch.open(target, FolderWatchTests.LOG);
+    using watch = FolderWatch.open(target, FolderWatchTests.LOG, FolderWatchTests.TICK, FolderWatchTests.WATCHED);
     const woken: boolean[] = [];
 
     await mkdir(target, { recursive: true });
@@ -59,7 +74,7 @@ export class FolderWatchTests {
   public async keepsWatchingTheNearestFolderWhileTheFolderIsMissing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using watches = new WatchPatchFixture();
-    using watch = FolderWatch.open(path.join(folder.path, "missing"), FolderWatchTests.LOG);
+    using watch = FolderWatch.open(path.join(folder.path, "missing"), FolderWatchTests.LOG, FolderWatchTests.TICK, FolderWatchTests.WATCHED);
 
     await FolderWatchTests.changeUntilWokenAsync(watch, () => writeFile(path.join(folder.path, "other.txt"), "other"));
 
@@ -70,7 +85,7 @@ export class FolderWatchTests {
   public async keepsAChangeThatCameBeforeTheWaitForTheNextWaitOnly(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using watches = WatchPatchFixture.quiet();
-    using watch = FolderWatch.open(folder.path, FolderWatchTests.LOG);
+    using watch = FolderWatch.open(folder.path, FolderWatchTests.LOG, FolderWatchTests.TICK, FolderWatchTests.WATCHED);
 
     watches.change();
     await watch.waitAsync(FolderWatchTests.LIMIT, () => false);
@@ -217,7 +232,7 @@ export class FolderWatchTests {
     using watches = new WatchPatchFixture();
     const target = path.join(folder.path, "discovery");
     watches.onWatch = () => mkdirSync(target, { recursive: true });
-    using watch = FolderWatch.open(target, FolderWatchTests.LOG);
+    using watch = FolderWatch.open(target, FolderWatchTests.LOG, FolderWatchTests.TICK, FolderWatchTests.WATCHED);
 
     const isMoveSeen = await watch.waitAsync(FolderWatchTests.LIMIT, () => false);
     const isChangeSeen = await FolderWatchTests.changeUntilWokenAsync(watch, () => writeFile(path.join(target, "runtime.json"), "{}"));
@@ -232,7 +247,7 @@ export class FolderWatchTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using _watches = new WatchPatchFixture(0);
     const logged: string[] = [];
-    using watch = FolderWatch.open(folder.path, t => logged.push(t), 1);
+    using watch = FolderWatch.open(folder.path, t => logged.push(t), 1, FolderWatchTests.WATCHED);
 
     const woken = [await watch.waitAsync(FolderWatchTests.LIMIT, () => false), await watch.waitAsync(FolderWatchTests.LIMIT, () => false)];
 
@@ -246,7 +261,7 @@ export class FolderWatchTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using watches = new WatchPatchFixture();
     const logged: string[] = [];
-    using watch = FolderWatch.open(folder.path, t => logged.push(t), 1);
+    using watch = FolderWatch.open(folder.path, t => logged.push(t), 1, FolderWatchTests.WATCHED);
     const waiting = watch.waitAsync(FolderWatchTests.LIMIT, () => false);
 
     watches.fail(new Error("EPERM: operation not permitted, watch"));
@@ -265,7 +280,7 @@ export class FolderWatchTests {
     using _watches = new WatchPatchFixture(1);
     const target = path.join(folder.path, "data");
     const logged: string[] = [];
-    using watch = FolderWatch.open(target, t => logged.push(t));
+    using watch = FolderWatch.open(target, t => logged.push(t), FolderWatchTests.TICK, FolderWatchTests.WATCHED);
     const woken: boolean[] = [];
 
     await mkdir(target);

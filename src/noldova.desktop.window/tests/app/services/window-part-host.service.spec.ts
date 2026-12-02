@@ -2943,6 +2943,20 @@ describe("WindowPartHostService", () => {
     expect(provide).toHaveBeenCalledWith("notes.recent", provider);
   });
 
+  it("asks the menu service whether a module declares a menu place and passes on the count of a place it supplies", () => {
+    const { host } = start([], []);
+    const menus = TestBed.inject(MenuService);
+    const withdraw = vi.fn();
+    const declares = vi.spyOn(menus, "declaresPlace").mockReturnValue(true);
+    const provide = vi.spyOn(menus, "provideCount").mockReturnValue(withdraw);
+    const provider = (): string | null => null;
+
+    expect(host.declaresMenuPlace("notes", "notes.recentMenu")).toBe(true);
+    expect(host.provideMenuCount("notes.recentMenu", provider)).toBe(withdraw);
+    expect(declares).toHaveBeenCalledWith("notes", "notes.recentMenu");
+    expect(provide).toHaveBeenCalledWith("notes.recentMenu", provider);
+  });
+
   it("asks the setting options service whether a setting is a dynamic choice and passes on its options and refreshes", () => {
     const { host } = start([], []);
     const options = TestBed.inject(SettingOptionsService);

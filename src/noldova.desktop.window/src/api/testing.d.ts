@@ -442,6 +442,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly provideMenuGroup: IWindowPartContext["provideMenuGroup"];
 
   /**
+   * Stands in for {@link IWindowPartContext.provideMenuCount}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeProvideMenuCount(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("provideMenuCount").length;
+   * }
+   * ```
+   */
+  public readonly provideMenuCount: IWindowPartContext["provideMenuCount"];
+
+  /**
    * Stands in for {@link IWindowPartContext.provideSettingOptions}. Records
    * each registration, which {@link Fake.activeCallsOf} lists until the
    * disposer it returns runs; it takes no answer.

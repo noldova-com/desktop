@@ -46,6 +46,7 @@ export class CliFixture implements AsyncDisposable {
   public readonly declarationsFile: string;
   public readonly opener: FakeMainProcessOpenerFixture = new FakeMainProcessOpenerFixture();
   public readonly signals: EventEmitter = new EventEmitter();
+  public platform: string = process.platform;
 
   private constructor(folder: SocketFolderFixture, cleanupGraceMilliseconds: number, quickCallMilliseconds: number | undefined) {
     this.folder = folder;
@@ -91,7 +92,7 @@ export class CliFixture implements AsyncDisposable {
     const error = new PassThrough({ encoding: "utf8" });
     const inputStream = Object.isString(input) ? new PassThrough({ encoding: "utf8" }).end(input) : input;
     const identity: BuildIdentity = build?.identity ?? RuntimeBuild.identity;
-    const context = new CliContext(environment, process.platform, this.homeFolder, process.execPath, entryPath, identity,
+    const context = new CliContext(environment, this.platform, this.homeFolder, process.execPath, entryPath, identity,
       output, error, inputStream, this.signals, starter, this.opener, process.pid, updateWaitMilliseconds,
       this.cleanupGraceMilliseconds, this.quickCallMilliseconds);
     const code = await new Cli(context).runAsync(commandLineArguments);

@@ -457,6 +457,14 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.menus.provideGroup(group, provider);
   }
 
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return this.menus.declaresPlace(moduleId, place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return this.menus.provideCount(place, provider);
+  }
+
   public declaresDynamicSetting(setting: string): boolean {
     return this.settingOptions.isDynamic(setting);
   }

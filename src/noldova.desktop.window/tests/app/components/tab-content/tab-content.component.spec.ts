@@ -181,6 +181,8 @@ describe("TabContentComponent", () => {
     onSettingChanged: () => () => undefined,
     declaresDynamicMenuGroup: () => false,
     provideMenuGroup: () => () => undefined,
+    declaresMenuPlace: () => false,
+    provideMenuCount: () => () => undefined,
     declaresDynamicSetting: () => false,
     provideSettingOptions: () => () => undefined,
     refreshSettingOptions: () => undefined,
