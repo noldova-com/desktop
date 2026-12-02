@@ -76,8 +76,8 @@ export class ShortcutMap {
     return [...this.entries, ...this.partEntries].filter(t => t[1] === command).map(t => t[0]);
   }
 
-  public partCommandsOn(key: KeyChord): readonly string[] {
-    return this.partEntries.filter(t => t[0].isSameOn(key, this.platform)).map(t => t[1]);
+  public isPartFirst(key: KeyChord): boolean {
+    return [...this.partFirstKeys].some(t => t.isSameOn(key, this.platform));
   }
 
   public holderOf(key: KeyChord): string | undefined {
@@ -101,7 +101,7 @@ export class ShortcutMap {
   }
 
   private assignDefault(key: KeyChord, command: string): void {
-    if (![...this.partFirstKeys].some(t => t.isSameOn(key, this.platform))) {
+    if (!this.isPartFirst(key)) {
       this.assign(key, command);
       return;
     }

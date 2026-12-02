@@ -140,7 +140,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop.
   Pressed in a view, the keys run the commands as in the window, unless the module declares them for its pane, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
   While a module's window part has the focus, a default key of that module's own on F6 or Shift+F6 runs its command instead, as [MODULES.md](MODULES.md#commands-and-keys) says; Ctrl+F6 and Ctrl+Shift+F6 move the focus from anywhere, such a part included.
-  The keyboard shortcuts list shows both keys of each command, and notes each module that takes F6 or Shift+F6 while it has the focus.
+  The keyboard shortcuts list shows every key of each command, both of these among them, and notes under F6 and Shift+F6 that a focused part that uses the key itself takes it.
   Both commands can be bound like any other and are enabled while a region has an element in the tab order.
 - A window part can show its own views and documents, its dependencies' and Noldova Desktop's in a large modal dialog, and the dialog's title bar offers to open the view in the main window.
   A view already open in a tab moves into the dialog as the same live view and returns to its tab when the dialog closes.

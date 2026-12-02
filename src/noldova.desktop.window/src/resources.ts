@@ -1757,8 +1757,8 @@ export class Resources {
     return `${module} takes ${key} in its pages`;
   }
 
-  public static formatKeyTakenInPart(key: string, module: string): string {
-    return `${module} takes ${key} while it has the focus`;
+  public static formatKeyTakenInPart(key: string): string {
+    return `A focused part that uses ${key} itself takes it`;
   }
 
   public static readonly keyListSeparator: string = ", ";

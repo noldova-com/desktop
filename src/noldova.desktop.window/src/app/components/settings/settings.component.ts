@@ -122,8 +122,7 @@ export class SettingsComponent {
       const chord = map.keyOf(command.name);
       const paneNotes = Object.isNull(chord) ? [] : [...new Set(paneKeys.filter(t => t[1].isSameOn(chord, this.bridge.platform)).map(t => this.statuses.nameOf(t[0])))]
         .map(t => Resources.formatKeyTakenInPages(chord.label(this.bridge.platform), t));
-      const partNotes = chords.filter(t => map.holderOf(t) === command.name).flatMap(t => [...new Set(map.partCommandsOn(t).map(u => this.commands.ownerOf(u)))]
-        .map(u => Resources.formatKeyTakenInPart(t.label(this.bridge.platform), u)));
+      const partNotes = chords.filter(t => map.isPartFirst(t) && map.holderOf(t) === command.name).map(t => Resources.formatKeyTakenInPart(t.label(this.bridge.platform)));
       const notes = [...paneNotes, ...partNotes];
       return new ShortcutRow(command.name, command.title, this.commands.ownerOf(command.name), key ?? Resources.noKey, !Object.isNull(key), bindings.has(command.name),
         Object.isUndefined(collision) ? null : Resources.formatKeyTaken(collision.key.label(this.bridge.platform), this.commands.titleOf(collision.keptBy)),

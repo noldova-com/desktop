@@ -120,7 +120,7 @@ describe("ShortcutMap", () => {
       .toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
     expect([map.keysOf("desktop.focusNextRegion").map(t => t.text), map.keysOf("commander.move").map(t => t.text), map.keyOf("commander.copy")?.text])
       .toEqual([["F6", "Ctrl+F6"], ["F6"], "Shift+F6"]);
-    expect(map.partCommandsOn(KeyChord.parse("F6"))).toEqual(["commander.move", "viewer.move"]);
+    expect(["F6", "Shift+F6", "Ctrl+F6", "Ctrl+Shift+F6"].map(t => map.isPartFirst(KeyChord.parse(t)))).toEqual([true, true, false, false]);
     expect(map.pairs.map(t => t[1])).toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
     expect(map.collisions.map(t => [t.key.text, t.keptBy, t.refused])).toEqual([["F6", "commander.move", "commander.rename"]]);
   });
@@ -130,8 +130,8 @@ describe("ShortcutMap", () => {
 
     const map = new ShortcutMap([[KeyChord.parse("F6"), "desktop.focusNextRegion"]], commands, [new ShortcutBinding("notes.open", KeyChord.parse("F6"))], "linux", [], [KeyChord.parse("F6")]);
 
-    expect([map.findInPart(new KeyboardEvent("keydown", press("F6", "F6", {})), "commander"), map.keyOf("desktop.focusNextRegion"), map.partCommandsOn(KeyChord.parse("F6"))])
-      .toEqual([undefined, null, []]);
+    expect([map.findInPart(new KeyboardEvent("keydown", press("F6", "F6", {})), "commander"), map.keyOf("desktop.focusNextRegion"), map.isPartFirst(KeyChord.parse("F6"))])
+      .toEqual([undefined, null, false]);
     expect(map.collisions.map(t => [t.key.text, t.keptBy, t.refused])).toEqual([["F6", "notes.open", "desktop.focusNextRegion"], ["F6", "notes.open", "commander.move"]]);
   });
 });
