@@ -446,12 +446,14 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `name` | The setting's name, `<id>.<name>`. |
 | `title`, `description` | What Settings shows for it. |
 | `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
-| `default` | A value its type accepts, `null` for an action. |
+| `default` | A value its type accepts, `null` for an action; an app may give another for this app, as below. |
 | `locality` | `Shared`, one value for every device that shares the data directory, or `Device`, a value for each device. |
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
+- An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
+  That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.
 - A setting's `title` and `description`, and a `Choice` option's `title`, may name a key by a token, `{key:<key>}`, with the key written as [Commands and keys](#commands-and-keys) says, such as `Send with {key:Mod+Enter}`.
   Settings shows each token in words, on Windows and Linux as menus show the key, and on macOS with `Control`, `Option`, `Shift` and `Cmd` in that order, joined by `+` to the key, where menus show symbols: `{key:Mod+Enter}` shows as `Ctrl+Enter` on Windows and Linux and `Cmd+Enter` on macOS, and `{key:Alt+Enter}` as `Alt+Enter` and `Option+Enter`.
   On macOS only the modifiers take the system's names, and the key keeps its own, so `{key:Mod+Backspace}` shows as `Cmd+Backspace` and `{key:Shift+Escape}` as `Shift+Esc`.

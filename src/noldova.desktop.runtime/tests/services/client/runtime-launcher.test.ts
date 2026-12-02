@@ -15,7 +15,9 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+import {
+  BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, SettingDefinition, SettingLocality, SettingsQuery, SettingsSnapshot, SettingType, ShellMethods, StopPolicy
+} from "@noldova/desktop.protocol";
 import {
   AppImageCopyUnavailableException,
   AttachOptions,
@@ -319,6 +321,25 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("{\"entries\":1}", JSON.stringify(response.payload));
     Assert.isTrue(existsSync(launch.dataDirectory.locateModuleDatabase("probe")));
+    Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async givesAModulesSettingTheDefaultTheAppsProductFileNames(): Promise<void> {
+    await using build = await RuntimeBuildFixture.createWithModuleAsync("0.0.0", "probe", "probe.count", RuntimeLauncherTests.PROBE_PART);
+    await build.declareSettingsAsync([
+      new SettingDefinition(QualifiedName.parse("probe.restore"), "Restore", "Restores at start.", SettingType.boolean(), true, SettingLocality.Shared, [], "Probe", "Start"),
+      new SettingDefinition(QualifiedName.parse("probe.other"), "Other", "Another setting.", SettingType.boolean(), true, SettingLocality.Shared, [], "Probe", "Start")
+    ], { "probe.restore": false });
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(30_000, build.entryPath), build.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+    const processId = await launch.readProcessIdAsync();
+
+    const snapshot = SettingsSnapshot.fromJson((await client.callAsync(ShellMethods.settings, new SettingsQuery(null).toJson())).payload);
+
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.definitions.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.defaultValue)}`).join());
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.entries.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.value)}`).join());
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
