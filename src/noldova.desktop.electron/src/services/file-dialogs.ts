@@ -17,6 +17,7 @@ import { FileGrantsEnded, ShellMethods } from "@noldova/desktop.protocol";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { IDialogHost } from "../interfaces/i-dialog-host.js";
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
+import { ErrorCode } from "../models/error-code.js";
 import { FileGrantRequest } from "../models/file-grant-request.js";
 import { FilePathChoice } from "../models/file-path-choice.js";
 import { IssuedFiles } from "../models/issued-files.js";
@@ -46,12 +47,20 @@ export class FileDialogs {
     this.log = log;
   }
 
-  public async chooseFolderAsync(event: IIpcEvent): Promise<string | null> {
+  public async chooseFolderAsync(event: IIpcEvent, options?: unknown): Promise<string | null> {
     const open = this.windows.findTrusted(event);
-    if (Object.isNull(open) || !this.beginAsking(open))
+    if (Object.isNull(open))
+      return null;
+    const choice = Object.isUndefined(options) ? new FilePathChoice([], null) : FilePathChoice.read(options);
+    if (Object.isNull(choice) || choice.extensions.length > 0) {
+      this.log(Resources.folderChoiceRefused);
+      return null;
+    }
+    if (!this.beginAsking(open))
       return null;
     try {
-      const { canceled, filePaths: [folder] } = await this.dialog.showOpenDialog(open.window.id, { properties: [Resources.openDirectoryProperty] });
+      const start = Object.isNull(choice.folder) || !await this.isFolderAsync(choice.folder) ? {} : { defaultPath: choice.folder };
+      const { canceled, filePaths: [folder] } = await this.dialog.showOpenDialog(open.window.id, { properties: [Resources.openDirectoryProperty], ...start });
       return canceled || this.windows.find(event.sender.id) !== open ? null : folder ?? null;
     }
     finally {
@@ -181,6 +190,17 @@ export class FileDialogs {
     }
     this.log(Resources.formatDownloadsNotFound(reason));
     return name;
+  }
+
+  private async isFolderAsync(folder: string): Promise<boolean> {
+    try {
+      return (await stat(folder)).isDirectory();
+    }
+    catch (error) {
+      if (!ErrorCode.isOneOf(error, Resources.missingFolderCodes))
+        this.log(Resources.formatFolderStartNotRead(ErrorCode.of(error)));
+      return false;
+    }
   }
 
   private static readOfferedFiles(files: unknown): OfferedFile[] | null {

@@ -75,7 +75,7 @@ class Preload {
       openLink: (url: string): Promise<boolean> => this.askAsync("openLink", url),
       showInFolder: (path: string): Promise<unknown> => this.invokeAsync("showInFolder", path),
       openFile: (path: string): Promise<unknown> => this.invokeAsync("openFile", path),
-      chooseFolder: (): Promise<unknown> => this.invokeAsync("chooseFolder"),
+      chooseFolder: (options: unknown): Promise<unknown> => this.invokeAsync("chooseFolder", options),
       chooseFilePath: (options: unknown): Promise<unknown> => this.invokeAsync("chooseFilePath", options),
       saveFile: (name: string, bytes: Uint8Array): Promise<unknown> => this.invokeAsync("saveFile", name, bytes),
       chooseFiles: (moduleId: string, options: unknown): Promise<unknown> => this.invokeAsync("chooseFiles", moduleId, options, this.page),

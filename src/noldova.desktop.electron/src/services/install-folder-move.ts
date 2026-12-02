@@ -39,19 +39,26 @@ export class InstallFolderMove {
     if (!isPackaged || process.platform !== Resources.macPlatform || Object.isNull(installFolder))
       return false;
     const target = posix.join(Resources.macApplicationsFolder, installFolder, bundleName);
+    const old = posix.join(Resources.macApplicationsFolder, bundleName);
     if (bundle === target) {
-      await this.trashHomeCopyAsync(posix.join(process.env[Resources.homeVariable] ?? String.empty, Resources.macHomeApplicationsFolder, installFolder, bundleName), target);
+      await this.trashCopyAsync(old, target, Resources.formatInstallFolderOldCopyTrashed, Resources.formatInstallFolderOldCopyKept);
+      const home = process.env[Resources.homeVariable];
+      if (Object.isUndefined(home) || !posix.isAbsolute(home))
+        this.log.write(Resources.formatInstallFolderHomeUnknown(target, home ?? null));
+      else
+        await this.trashCopyAsync(posix.join(home, Resources.macHomeApplicationsFolder, installFolder, bundleName), target,
+          Resources.formatInstallFolderHomeCopyTrashed, Resources.formatInstallFolderHomeCopyKept);
       return false;
     }
-    if (bundle !== posix.join(Resources.macApplicationsFolder, bundleName))
+    if (bundle !== old)
       return false;
     if (await this.existsAsync(target)) {
       if (!await this.isReplacedAsync(bundle, target))
         return false;
-      await this.trashAsync(bundle, Resources.formatInstallFolderAlreadyThere(bundle, target), t => Resources.formatInstallFolderOldCopyKept(bundle, target, t));
+      this.log.write(Resources.formatInstallFolderAlreadyThere(bundle, target));
     }
     else if (await this.copyAsync(bundle, target))
-      await this.trashAsync(bundle, Resources.formatInstallFolderMoved(bundle, target), t => Resources.formatInstallFolderOldCopyKept(bundle, target, t));
+      this.log.write(Resources.formatInstallFolderMoved(bundle, target));
     else
       return false;
     this.app.releaseSingleInstanceLock();
@@ -62,35 +69,32 @@ export class InstallFolderMove {
     return true;
   }
 
-  private async trashHomeCopyAsync(copy: string, target: string): Promise<void> {
-    if (!posix.isAbsolute(copy))
-      return;
+  private async trashCopyAsync(copy: string, target: string, trashed: (copy: string, target: string) => string,
+    kept: (copy: string, target: string, reason: string) => string): Promise<void> {
     let resolved: string;
     let running: string;
     try {
       resolved = await this.process.files.realpath(copy);
       running = await this.process.files.realpath(target);
     }
-    catch {
+    catch (error) {
+      if (!ErrorCode.isOneOf(error, [Resources.missingErrorCode]))
+        this.log.write(Resources.formatInstallFolderCopyUnread(copy, target, String(error)));
       return;
     }
     if (resolved !== copy || resolved === running) {
-      this.log.write(Resources.formatInstallFolderHomeCopyLinked(copy, target, resolved));
+      this.log.write(Resources.formatInstallFolderCopyLinked(copy, target, resolved));
       return;
     }
     if (!await this.isReplacedAsync(copy, target))
       return;
-    await this.trashAsync(copy, Resources.formatInstallFolderHomeCopyTrashed(copy, target), t => Resources.formatInstallFolderHomeCopyKept(copy, target, t));
-  }
-
-  private async trashAsync(bundle: string, moved: string, kept: (reason: string) => string): Promise<void> {
     await this.app.whenReady();
     try {
-      await this.shell.trashItem(bundle);
-      this.log.write(moved);
+      await this.shell.trashItem(copy);
+      this.log.write(trashed(copy, target));
     }
     catch (error) {
-      this.log.write(kept(String(error)));
+      this.log.write(kept(copy, target, String(error)));
     }
   }
 
@@ -100,7 +104,8 @@ export class InstallFolderMove {
       const targetIdentifier = await this.readBundleAsync(target, Resources.bundleIdentifierKey);
       const version = await this.readBundleAsync(bundle, Resources.bundleVersionKey);
       const targetVersion = await this.readBundleAsync(target, Resources.bundleVersionKey);
-      const isReplaced = identifier === targetIdentifier && UpdateVersion.isOffered(version) && UpdateVersion.isOffered(targetVersion) && !UpdateVersion.isNewer(version, targetVersion);
+      const isReplaced = identifier === targetIdentifier && ((version.length > 0 && version === targetVersion)
+        || (UpdateVersion.isOffered(version) && UpdateVersion.isOffered(targetVersion) && !UpdateVersion.isNewer(version, targetVersion)));
       if (!isReplaced)
         this.log.write(Resources.formatInstallFolderTargetExists(bundle, target, [identifier, targetIdentifier], [version, targetVersion]));
       return isReplaced;

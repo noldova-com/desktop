@@ -455,13 +455,14 @@ describe("PreloadBridgeService", () => {
     const service = TestBed.inject(PreloadBridgeService);
 
     bridge.folder = "/home/person/project";
-    const chosen = await service.chooseFolderAsync();
+    const chosen = await service.chooseFolderAsync({ folder: "/home/person" });
     bridge.folder = null;
-    const cancelled = await service.chooseFolderAsync();
+    const cancelled = await service.chooseFolderAsync({});
     bridge.folder = 5;
-    const invalid = await service.chooseFolderAsync();
+    const invalid = await service.chooseFolderAsync({});
 
     expect([chosen, cancelled, invalid, bridge.folderChoices]).toEqual(["/home/person/project", null, null, 3]);
+    expect(bridge.folderOptions).toEqual([{ folder: "/home/person" }, {}, {}]);
   });
 
   it("asks the main process for a file's path with only the options given, and answers null for a cancel or a reply that is not a path", async () => {

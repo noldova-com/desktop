@@ -109,6 +109,7 @@ export class Resources {
   public static readonly controlCharacterPattern: RegExp = /\p{Cc}/u;
   public static readonly filePathChoiceRefused: string =
     "A file chooser was not shown: a window part asked with options that are not 1 to 32 extensions of letters and digits and an absolute starting folder.";
+  public static readonly folderChoiceRefused: string = "A folder chooser was not shown: a window part asked with options other than an absolute starting folder.";
   public static readonly saveFileChannel: string = "desktop:saveFile";
   public static readonly showOverwriteConfirmationProperty: "showOverwriteConfirmation" = "showOverwriteConfirmation";
   public static readonly plainFileNamePattern: RegExp =
@@ -143,22 +144,28 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox"
-  };
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
+  public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
+  public static readonly sharedFileWindowRefused: string = "the request came from a window other than the share's";
+  public static readonly sharedFileGrantUnreadable: string = "the runtime's answer was not a share";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";
   public static readonly windowPageHost: string = "app";
+  public static readonly windowPageOrigin: string = `${Resources.windowPageScheme}://${Resources.windowPageHost}`;
+  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
+    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox"
+  };
   public static readonly windowPageEscapePattern: RegExp = /%2f|%5c|%00|\\/i;
   public static readonly windowPageBadSegments: readonly string[] = ["", ".", ".."];
   public static readonly windowPageHeaders: Readonly<Record<string, string>> = {
@@ -887,6 +894,7 @@ export class Resources {
   public static readonly existingErrorCode: string = "EEXIST";
   public static readonly errorCodeField: "code" = "code";
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
@@ -1195,11 +1203,7 @@ export class Resources {
   }
 
   public static formatInstallFolderMoved(bundle: string, target: string): string {
-    return `Moved ${bundle} into its install folder, as ${target}, and moved the old copy to the Trash.`;
-  }
-
-  public static formatInstallFolderOldCopyKept(bundle: string, target: string, reason: string): string {
-    return `Copied ${bundle} into its install folder, as ${target}, but the old copy could not be moved to the Trash: ${reason}`;
+    return `Copied ${bundle} into its install folder, as ${target}, and starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderNotWritable(bundle: string, target: string, reason: string): string {
@@ -1211,7 +1215,7 @@ export class Resources {
   }
 
   public static formatInstallFolderAlreadyThere(bundle: string, target: string): string {
-    return `${target} already holds the app, as new as ${bundle} or newer, so the old copy was moved to the Trash.`;
+    return `${target} already holds the app, as new as ${bundle} or newer, so it starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderTargetExists(bundle: string, target: string, identifiers: readonly string[], versions: readonly string[]): string {
@@ -1226,7 +1230,23 @@ export class Resources {
     return `${target} holds the app, as new as ${copy} or newer, so the copy in the home folder's Applications was moved to the Trash.`;
   }
 
-  public static formatInstallFolderHomeCopyLinked(copy: string, target: string, resolved: string): string {
+  public static formatInstallFolderOldCopyTrashed(copy: string, target: string): string {
+    return `${target} holds the app, as new as ${copy} or newer, so the old copy, ${copy}, was moved to the Trash.`;
+  }
+
+  public static formatInstallFolderOldCopyKept(copy: string, target: string, reason: string): string {
+    return `${target} holds the app, but the old copy, ${copy}, could not be moved to the Trash: ${reason}`;
+  }
+
+  public static formatInstallFolderHomeUnknown(target: string, home: string | null): string {
+    return `${target} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is ${Object.isNull(home) ? "unset" : `not an absolute path: ${home}`}.`;
+  }
+
+  public static formatInstallFolderCopyUnread(copy: string, target: string, reason: string): string {
+    return `${copy} stays where it is, since it couldn't be compared with ${target}: ${reason}`;
+  }
+
+  public static formatInstallFolderCopyLinked(copy: string, target: string, resolved: string): string {
     return `${copy} stays where it is, since it is not a copy of its own beside ${target}: it resolves to ${resolved}.`;
   }
 
@@ -1384,7 +1404,7 @@ export class Resources {
   }
 
   public static formatWindowPageAddress(file: string): string {
-    return `${Resources.windowPageScheme}://${Resources.windowPageHost}/${encodeURIComponent(file)}`;
+    return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
   public static formatWindowPageRefused(reason: string): string {
@@ -1863,6 +1883,10 @@ export class Resources {
 
   public static formatDownloadsNotFound(reason: string): string {
     return `The Downloads folder was not found, so the save dialog starts in the system's last folder: ${reason}`;
+  }
+
+  public static formatFolderStartNotRead(code: string | undefined): string {
+    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${code ?? "an error without a code"}.`;
   }
 
   public static formatNotAFolder(path: string): string {

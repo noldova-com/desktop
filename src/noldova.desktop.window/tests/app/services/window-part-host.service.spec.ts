@@ -2246,11 +2246,12 @@ describe("WindowPartHostService", () => {
     const { host } = start([], []);
     bridge.folder = "/home/person/project";
 
-    const chosen = await host.chooseFolderAsync();
+    const chosen = await host.chooseFolderAsync({ folder: "/home/person" });
     bridge.folder = null;
-    const cancelled = await host.chooseFolderAsync();
+    const cancelled = await host.chooseFolderAsync({});
 
     expect([chosen, cancelled, bridge.folderChoices]).toEqual(["/home/person/project", null, 2]);
+    expect(bridge.folderOptions).toEqual([{ folder: "/home/person" }, {}]);
   });
 
   it("asks the main process for a window part's file path and passes on the answer", async () => {

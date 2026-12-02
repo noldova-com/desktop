@@ -21,6 +21,7 @@ import { CallUnansweredException, ConnectionClosedException, DataDirectory, Data
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -2092,19 +2093,14 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async movesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElse(): Promise<void> {
+  public async copiesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElseKeepingTheOldCopyForItsRelaunch(): Promise<void> {
     const name = ProductInfo.current.name;
     const program = `/Applications/${name}.app/Contents/MacOS/${name}`;
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", [program]);
     process.execPath = program;
-    const renames: string[] = [];
-    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
-      rename: (from, to) => {
-        renames.push(`${from} -> ${to}`);
-        return Promise.resolve();
-      },
-      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const files = new ExistingFiles([]);
+    process.files = files;
     const launcher = new FakeRuntimeLauncher();
 
     const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
@@ -2118,9 +2114,35 @@ export class MainProcessTests {
     Assert.areEqual("Noldova", ProductInfo.current.installFolder);
     Assert.areEqual(0, settings.length);
     Assert.areEqual(2, process.programs.runs.length);
-    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, renames.join());
+    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, files.renames.join());
     Assert.areEqual(`relaunch /Applications/Noldova/${name}.app/Contents/MacOS/${name} []`, electron.app.calls.find(t => t.startsWith("relaunch")));
+    Assert.areEqual(0, electron.shell.trashed.length);
+  }
+
+  @TestMethod
+  public async trashesTheOldCopyOnceStartedFromTheInstallFolderAndStartsTheRuntime(): Promise<void> {
+    const name = ProductInfo.current.name;
+    const program = `/Applications/Noldova/${name}.app/Contents/MacOS/${name}`;
+    const electron = new FakeElectron(true, true);
+    const process = new FakeMainProcessEnvironment("darwin", [program]);
+    process.execPath = program;
+    const files = new ExistingFiles([`/Applications/${name}.app`, `/Applications/Noldova/${name}.app`]);
+    process.files = files;
+    const launcher = new FakeRuntimeLauncher();
+
+    const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
+    for (const read of ["com.noldova.sample", "com.noldova.sample", "1.2.3", "1.2.3"]) {
+      await Condition.waitAsync(() => process.programs.waiting > 0);
+      await process.programs.answerAsync(read);
+    }
+    await electron.app.becomeReadyAsync();
+    const settings = await starting;
+
+    Assert.areEqual(1, settings.length);
+    Assert.areEqual(4, process.programs.runs.length);
     Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, files.renames.length);
+    Assert.isUndefined(electron.app.calls.find(t => t.startsWith("relaunch") || t.startsWith("exit")));
   }
 
   @TestMethod
@@ -2362,7 +2384,7 @@ export class MainProcessTests {
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(globalThis.process.platform));
 
-    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}},"
+    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"corsEnabled\":true}},"
       + "{\"scheme\":\"desktop-window\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"codeCache\":true}}]", JSON.stringify(electron.protocol.schemes));
     Assert.areEqual(0, electron.windows.length);
   }

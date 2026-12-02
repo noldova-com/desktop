@@ -22,6 +22,7 @@ import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected
 import { RuntimeRequestException } from "../exceptions/runtime-request.exception.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
@@ -203,8 +204,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(refusal) || Object.isString(refusal) ? refusal : Resources.fileNotShownWithoutReason;
   }
 
-  public async chooseFolderAsync(): Promise<string | null> {
-    const folder = await this.bridge.chooseFolder();
+  public async chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    const folder = await this.bridge.chooseFolder(Object.isUndefined(options.folder) ? {} : { [Resources.folderField]: options.folder });
     return Object.isString(folder) ? folder : null;
   }
 

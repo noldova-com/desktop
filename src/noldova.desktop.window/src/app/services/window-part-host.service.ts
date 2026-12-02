@@ -31,6 +31,7 @@ import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
@@ -298,8 +299,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active))));
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    return this.bridge.chooseFolderAsync();
+  public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    return this.bridge.chooseFolderAsync(options);
   }
 
   public chooseFilePathAsync(options: IFilePathChoiceOptions): Promise<string | null> {

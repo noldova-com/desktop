@@ -1016,6 +1016,19 @@ export interface IFilePathChoiceOptions {
 }
 
 /**
+ * Where {@link IWindowPartContext.chooseFolderAsync} starts its chooser.
+ */
+export interface IFolderChoiceOptions {
+  /**
+   * The absolute path of the folder the chooser starts in, absolute on the
+   * window's platform and without control characters, such as the folder the
+   * part shows; where the system starts it when left out, or when no such
+   * folder exists.
+   */
+  readonly folder?: string;
+}
+
+/**
  * A file granted to the module's runtime part: what the window part may know
  * of it, never its path.
  */
@@ -3496,22 +3509,26 @@ export interface IWindowPartContext {
    * attached to this window. The part gets the folder's path; it gets no other
    * access to the folder, which its runtime part reaches by that path.
    *
+   * @param options The folder the chooser starts in; where the system starts
+   * it by default, and also when that folder doesn't exist, without an error.
    * @returns A promise of the chosen folder's absolute path, or null when the
    * person cancels, the window closes while the chooser is open or the window
    * already shows a file or folder chooser or a save dialog. After the part is
    * withdrawn, it answers null at once without showing the chooser.
+   * @throws {ArgumentException} Rejected when the folder is not an absolute
+   * path on the window's platform or holds a control character.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
-   * export async function openProjectAsync(context: IWindowPartContext): Promise<void> {
-   *   const folder = await context.chooseFolderAsync();
+   * export async function browseAsync(context: IWindowPartContext, shown: string): Promise<void> {
+   *   const folder = await context.chooseFolderAsync({ folder: shown });
    *   if (folder !== null)
    *     await context.requestAsync("notes.openFolder", { folder });
    * }
    * ```
    */
-  chooseFolderAsync(): Promise<string | null>;
+  chooseFolderAsync(options?: IFolderChoiceOptions): Promise<string | null>;
 
   /**
    * Asks the person to choose one file, with the system's own file chooser

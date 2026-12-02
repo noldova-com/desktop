@@ -38,7 +38,7 @@ export interface IPreloadBridge {
   openLink(url: string): Promise<boolean>;
   showInFolder(path: string): Promise<unknown>;
   openFile(path: string): Promise<unknown>;
-  chooseFolder(): Promise<unknown>;
+  chooseFolder(options: JsonObject): Promise<unknown>;
   chooseFilePath(options: JsonObject): Promise<unknown>;
   saveFile(name: string, bytes: Uint8Array): Promise<unknown>;
   chooseFiles(moduleId: string, options: JsonObject): Promise<unknown>;
