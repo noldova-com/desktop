@@ -663,16 +663,22 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showViewAccentEdge notes.list 1 Top Card", "releaseViewAccentEdge notes.list 1"]);
   });
 
-  it("shows an accent edge on its own document's instance through the host until it ends it, and ends those it still shows when withdrawn", () => {
+  it("shows an accent edge on its own document's instance through the host until it ends it", () => {
     const release = context.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Start, AccentEdgeSide.End]);
     release();
     context.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Top], AccentEdgeReach.Content);
 
-    context.withdraw();
-    context.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Top])();
-
     expect(host.calls).toEqual(["showDocumentAccentEdge notes.note 1 Start,End Card", "releaseDocumentAccentEdge notes.note 1",
-      "showDocumentAccentEdge notes.note 2 Top Content", "releaseDocumentAccentEdge notes.note 2"]);
+      "showDocumentAccentEdge notes.note 2 Top Content"]);
+  });
+
+  it("ends the document accent edges it still shows when withdrawn, and shows none once withdrawn", () => {
+    context.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top]);
+
+    context.withdraw();
+    context.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Top])();
+
+    expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showDocumentAccentEdge notes.note 1 Top Card", "releaseDocumentAccentEdge notes.note 1"]);
   });
 
   it.each<[string, (context: WindowPartContext) => unknown, string]>([
