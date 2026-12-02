@@ -43,6 +43,52 @@ export declare enum ContentPadding {
 }
 
 /**
+ * How far up an accent edge's sides reach on the card around a view's tab
+ * group, as {@link IWindowPartContext.showViewAccentEdge} takes it.
+ */
+export declare enum AccentEdgeReach {
+  /**
+   * The whole card: the sides run up beside the tab row to the card's
+   * rounded top corners, and `Top` marks the card's top edge.
+   */
+  Card = "Card",
+
+  /**
+   * The content below the tab row: the sides start at the content's top with
+   * square corners, and `Top` marks the line between the tab row and the
+   * content, so the four sides frame the content alone.
+   */
+  Content = "Content"
+}
+
+/**
+ * A side of the card around a view's tab group, as
+ * {@link IWindowPartContext.showViewAccentEdge} names it; start and end follow
+ * the window's writing direction.
+ */
+export declare enum AccentEdgeSide {
+  /**
+   * The card's top edge.
+   */
+  Top = "Top",
+
+  /**
+   * The card's edge at the end of a line: the right in a left-to-right window.
+   */
+  End = "End",
+
+  /**
+   * The card's bottom edge.
+   */
+  Bottom = "Bottom",
+
+  /**
+   * The card's edge at the start of a line: the left in a left-to-right window.
+   */
+  Start = "Start"
+}
+
+/**
  * The docks a view can belong to.
  */
 export declare enum DockSide {
@@ -2498,16 +2544,21 @@ export interface IWindowPartContext {
   /**
    * Runs a command of the module or a dependency, in the window or in the
    * runtime, or Noldova Desktop's `desktop.search`, which opens search under the
-   * filter of the source its `source` argument names, or `desktop.openSettings`,
-   * which opens Settings on the page its `page` argument names.
+   * filter of the source its `source` argument names, `desktop.openSettings`,
+   * which opens Settings on the page its `page` argument names, or
+   * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
+   * argument names, the dock of the tab its `tab` argument names, which must
+   * be a tab of the module or a dependency, or the dock of the current group.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
    * @returns A promise of the command's result; it rejects when the command
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
-   * module nor a dependency, and is neither `desktop.search` nor
-   * `desktop.openSettings`.
+   * module nor a dependency, and is none of `desktop.search`,
+   * `desktop.openSettings` and `desktop.maximizeDock`, or when
+   * `desktop.maximizeDock`'s `tab` argument names no tab of the module or a
+   * dependency.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
@@ -2527,7 +2578,8 @@ export interface IWindowPartContext {
    * module's commands and every Ctrl+Shift key, and keeps other plain Ctrl
    * keys by preventing their default. The window reads the key with the
    * person's bindings and, inside an element marked with
-   * {@link KeepsCtrlKeysDirective}, by its rule, and names only an enabled
+   * {@link KeepsCtrlKeysDirective}, by its rule; in one of a module's views,
+   * that module's own default key on F6 or Shift+F6 goes first. It names only an enabled
    * command it would run now, whether or not the key repeats or a handler
    * already prevented its default.
    *
@@ -3015,6 +3067,43 @@ export interface IWindowPartContext {
   growViewDock(name: string, minimum: number, instance?: string): () => void;
 
   /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's view tabs, as a view does to mark a state
+   * that applies to all of it. Desktop draws the edge over the card's own
+   * border, at the same box and radius, above the card's content, in the
+   * accent color, or Highlight in forced colors; where two chosen sides meet,
+   * the edge turns the corner. The group shows it while the tab is its shown
+   * tab. The ask ends when the returned function runs, when the tab moves to
+   * another group or closes, when a later call for the same tab takes its
+   * place, or when the part is deactivated. Nothing shows when the tab isn't
+   * open at the call.
+   *
+   * @param name The view's name.
+   * @param sides The sides to mark, one or more, each once.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out, or `undefined`, for a view without instances.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, the instance is blank, or the sides
+   * are empty, repeat one or name one that isn't an {@link AccentEdgeSide}, or
+   * the reach isn't an {@link AccentEdgeReach}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markLive(context: IWindowPartContext, id: string): () => void {
+   *   return context.showViewAccentEdge("notes.page", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], id);
+   * }
+   * ```
+   */
+  showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
+
+  /**
    * Reads which dock holds one of the part's view tabs, such as to know
    * whether {@link growViewDock} grows the tab's height or its width. The
    * signal holds {@link DockSide.Bottom} while the tab is in the bottom dock,
@@ -3045,6 +3134,37 @@ export interface IWindowPartContext {
    * ```
    */
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
+
+  /**
+   * Reads which tab group holds one of the part's view tabs, such as to know
+   * which of its views a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the tab is not open, as before
+   * the part opens it or after it closes. It follows the tab as the person or
+   * the part moves it to another group, and as groups split, merge or are
+   * restored; a hidden dock still holds its groups, so the id stays. Once the
+   * part deactivates, a new call reads `null`.
+   *
+   * @param name The view's name.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out for a view without instances.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the tab.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function sharesGroup(context: IWindowPartContext, id: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.viewGroupOf("terminal.session", id);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  viewGroupOf(name: string, instance?: string): Signal<string | null>;
 
   /**
    * Listens for the person closing an instance's tab, such as to end its

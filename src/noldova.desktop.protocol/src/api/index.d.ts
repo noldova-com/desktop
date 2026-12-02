@@ -2111,6 +2111,68 @@ export declare class WindowClosed {
 }
 
 /**
+ * The payload of `desktop.windowKeys`: the key of every window the asking
+ * main process will bring back, open or kept for a restart.
+ */
+export declare class WindowKeyList {
+  /**
+   * The keys, each once, in the order given.
+   */
+  public readonly keys: readonly string[];
+
+  /**
+   * Creates the payload.
+   *
+   * @param keys The keys, each not blank and at most 64 characters; a key
+   * given twice is kept once.
+   * @throws ArgumentOutOfRangeException synchronously when a key is blank or
+   * longer than 64 characters.
+   *
+   * @example
+   * ```ts
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const list: WindowKeyList = new WindowKeyList(["main", "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934"]);
+   * ```
+   */
+  public constructor(keys: readonly string[]);
+
+  /**
+   * Reads a payload from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The payload.
+   * @throws JsonException synchronously when `keys` is missing, isn't an
+   * array of text, holds a key the constructor doesn't take, or another field
+   * is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const list: WindowKeyList = WindowKeyList.fromJson({ keys: ["main"] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WindowKeyList;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `keys` field.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WindowKeyList(["main"]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Which window's state a request reads or writes: the device that recorded
  * it and the window on that device. State tied to a display or a window is
  * kept for the device and window that recorded it.
@@ -4698,7 +4760,7 @@ export declare class ShellKeys {
    * Noldova Desktop's default keys on a platform that a pane may declare,
    * each with its command's name: F6 and Shift+F6 move the focus through the
    * window's regions, but a pane that declares one takes it while one of its
-   * views has the focus.
+   * views has the focus; `Mod+F6` and `Mod+Shift+F6`, in `list`, always do.
    *
    * @param platform The platform, as Node.js names it, such as `darwin`.
    * @returns Each key and its command.
@@ -5091,6 +5153,13 @@ export declare class ShellMethods {
    * from it, and sends it no more events.
    */
   public static readonly windowClosed: QualifiedName;
+
+  /**
+   * `desktop.windowKeys`: the main process tells the runtime the key of every window it will bring back, open or kept
+   * for a restart, each time it connects; its payload is a `WindowKeyList`. The runtime adds the key of each window
+   * whose requests it has heard from that main process, and gives the set to each part's `onWindowKeys`.
+   */
+  public static readonly windowKeys: QualifiedName;
 
   /**
    * `desktop.grantFile`: the main process grants a module's runtime part one file the person picked, dropped or

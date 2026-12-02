@@ -494,13 +494,15 @@ describe("WindowRowComponent", () => {
       await fadeAsync(backdrop);
       await settle(fixture);
       const open = bridge.changes.at(-1);
-      backdrop.style.transitionDuration = "60s";
+      backdrop.style.transition = "opacity 60s";
       dialog.close();
+      const fading = [backdrop.isConnected, backdrop.getAnimations().length];
       await vi.waitFor(() => expect(backdrop.isConnected).toBe(false), { timeout: 10_000 });
       await settle(fixture);
       const closed = bridge.changes.at(-1);
       const colors = (appearance: Readonly<Record<string, unknown>> | undefined): readonly unknown[] => [appearance?.["titleBar"], appearance?.["titleBarText"]];
 
+      expect(fading).toEqual([true, 1]);
       expect(colors(open)).not.toEqual(colors(ready));
       expect(colors(closed)).toEqual(colors(ready));
     }, 20_000);

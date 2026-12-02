@@ -5382,6 +5382,77 @@ export declare class ClientClosures {
 }
 
 /**
+ * The window keys the main process will bring back, as the runtime last heard them, and the listeners that hear them.
+ */
+export declare class WindowKeys {
+  /**
+   * Creates the set, empty and not yet known, following the closures to drop a forgotten window's key and what a
+   * closed connection's requests named.
+   *
+   * @param closures The closures that report a forgotten window or a closed connection.
+   * @param diagnostics Receives a line for each listener that throws or rejects.
+   * @example
+   * ```ts
+   * import { ClientClosures, WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export const keys: WindowKeys = new WindowKeys(new ClientClosures(process.stderr), process.stderr);
+   * ```
+   */
+  public constructor(closures: ClientClosures, diagnostics: Writable);
+
+  /**
+   * Adds a listener until the registration is disposed; once the keys are known, it hears them at once, and again
+   * each time the main process sends them.
+   *
+   * @param listener Hears the live set, the same set each time, kept current: a key a window's request names after it
+   * was heard is added, and a forgotten window's key is removed.
+   * @returns The registration.
+   * @example
+   * ```ts
+   * import type { Registration, WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function follow(keys: WindowKeys, heard: string[][]): Registration {
+   *   return keys.listen(t => { heard.push([...t]); });
+   * }
+   * ```
+   */
+  public listen(listener: (keys: ReadonlySet<string>) => void | Promise<void>): Registration;
+
+  /**
+   * Notes the window key a request from the main process named, so the set keeps it whichever arrives first.
+   *
+   * @param connection The main process's connection.
+   * @param key The window's key.
+   * @example
+   * ```ts
+   * import type { WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function hearMain(keys: WindowKeys): void {
+   *   keys.hear(1, "main");
+   * }
+   * ```
+   */
+  public hear(connection: number, key: string): void;
+
+  /**
+   * Replaces the set with the keys the main process sent, together with every key its requests on the connection
+   * named, and calls every listener with it; a listener that throws or rejects is logged in the diagnostics.
+   *
+   * @param connection The main process's connection.
+   * @param keys The keys it sent.
+   * @example
+   * ```ts
+   * import type { WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function receiveMain(keys: WindowKeys): void {
+   *   keys.receive(1, ["main"]);
+   * }
+   * ```
+   */
+  public receive(connection: number, keys: readonly string[]): void;
+}
+
+/**
  * An authenticated connection as the runtime's server lists it.
  */
 export declare class ConnectedClient {
@@ -8431,6 +8502,32 @@ export interface IRuntimePartContext {
    * ```
    */
   onClientClosed(listener: (closure: ClientClosure) => void | Promise<void>): void;
+
+  /**
+   * Hears the key of every window the app will bring back, open or kept for a restart, so a part that keeps lasting
+   * state per window can drop what it kept under any other key, such as that of a window forgotten while the runtime
+   * wasn't running, whose closure it never heard. The listener hears the set at once if the runtime already knows it,
+   * and again each time the main process connects; until the main process has connected, such as in a runtime the
+   * command line started alone, it hears nothing, so nothing should be dropped. The set is the same live set each
+   * time: a window that opens after it was sent adds its key once its first request arrives, before that request
+   * reaches a handler, so a part checks each key with `has` when it drops it rather than copying the set first.
+   *
+   * @param listener Hears the live set until the module deactivates; one that throws or rejects is logged in the
+   * runtime's diagnostics.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function dropForgotten(context: IRuntimePartContext, kept: Map<string, string>): void {
+   *   context.onWindowKeys(t => {
+   *     for (const key of [...kept.keys()])
+   *       if (!t.has(key))
+   *         kept.delete(key);
+   *   });
+   * }
+   * ```
+   */
+  onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void;
 
   /**
    * Posts a notification of a kind the module's declaration contributes; posting the same kind and key again replaces the
@@ -11700,6 +11797,12 @@ export declare class RuntimeServer implements IEventSink {
   public readonly closures: ClientClosures;
 
   /**
+   * The window keys the main process sent through `desktop.windowKeys`, with those its requests named since it
+   * connected.
+   */
+  public readonly windowKeys: WindowKeys;
+
+  /**
    * Creates the server.
    *
    * @param identity The runtime's build identity.
@@ -12302,6 +12405,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param appSurface The app's windows and shortcuts its `appWindows` and
    * `shortcuts` read; lists no main process reports to, so both stay empty,
    * by default.
+   * @param windowKeys The live window keys its `onWindowKeys` hears; a set no
+   * main process sends to, so the listener is never called, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -12342,7 +12447,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     grants?: FileGrantTable,
     dependencyStates?: DependencyStates,
     secrets?: ISecretBackend,
-    appSurface?: AppSurface);
+    appSurface?: AppSurface,
+    windowKeys?: WindowKeys);
 
   /**
    * The module's id.
@@ -12610,6 +12716,21 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public onClientClosed(listener: (closure: ClientClosure) => void | Promise<void>): void;
+
+  /**
+   * See {@link IRuntimePartContext.onWindowKeys}.
+   *
+   * @param listener Hears the live window keys until the module deactivates.
+   * @example
+   * ```ts
+   * import type { ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: ModuleContext, heard: number[]): void {
+   *   context.onWindowKeys(t => { heard.push(t.size); });
+   * }
+   * ```
+   */
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void;
 
   /**
    * See {@link IRuntimePartContext.postNotification}.
@@ -13334,6 +13455,8 @@ export declare class ModuleHost {
    * `noldovaDesktop` doesn't accept it fails before any of its code runs, with a
    * cause that names both, and the modules that depend on it are blocked. `null`
    * by default, which only a module that names no `noldovaDesktop` accepts.
+   * @param windowKeys The live window keys every module's `onWindowKeys` hears, which the runtime's main process sends;
+   * a set no main process sends to, so no part hears it, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13369,7 +13492,8 @@ export declare class ModuleHost {
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
     platform?: string,
-    noldovaDesktop?: string | null);
+    noldovaDesktop?: string | null,
+    windowKeys?: WindowKeys);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`

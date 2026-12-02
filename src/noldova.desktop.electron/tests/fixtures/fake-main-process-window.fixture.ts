@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { pathToFileURL } from "node:url";
 
 import type { AppDetailsOptions, BrowserWindowConstructorOptions, Rectangle, TitleBarOverlayOptions } from "electron";
 
@@ -24,7 +23,8 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public readonly options: BrowserWindowConstructorOptions;
   public readonly webContents: FakeWindowContents;
   public readonly calls: string[] = [];
-  public loadedFile: string | null = null;
+  public loadedUrl: string | null = null;
+  public servedAtLoad: readonly string[] = [];
   public backgroundColor: string | null = null;
   public overlay: TitleBarOverlayOptions | null = null;
   public appDetails: AppDetailsOptions | null = null;
@@ -48,9 +48,10 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
     this.mediaSourceId = `window:${String(contentsId * 1000)}:0`;
   }
 
-  public loadFile(filePath: string): Promise<void> {
-    this.loadedFile = filePath;
-    this.webContents.url = pathToFileURL(filePath).href;
+  public loadURL(url: string): Promise<void> {
+    this.loadedUrl = url;
+    this.servedAtLoad = [...this.webContents.session.protocol.handled];
+    this.webContents.url = url;
     return Promise.resolve();
   }
 

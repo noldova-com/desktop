@@ -14,7 +14,7 @@ import type { Writable } from "node:stream";
 
 import type {
   AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, MouseInputEvent, NativeImage, NavigationEntry, NotificationConstructorOptions,
-  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, TitleBarOverlayOptions, WindowOpenHandlerResponse
+  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, Task, TitleBarOverlayOptions, WindowOpenHandlerResponse
 } from "electron";
 import { type CancellationToken, type Logger, type ProgressInfo, Provider, type ResolvedUpdateFileInfo, type UpdateInfo } from "electron-updater";
 
@@ -2585,6 +2585,22 @@ export interface IApplicationHost {
   setDesktopName(name: string): void;
 
   /**
+   * Sets the tasks of the application's jump list on Windows, replacing any it had; an empty list clears them.
+   *
+   * @param tasks The tasks, in their order.
+   * @returns Whether Windows took the tasks.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, identity: TaskbarIdentity): boolean {
+   *   return app.setUserTasks([identity.toNewWindowTask()]);
+   * }
+   * ```
+   */
+  setUserTasks(tasks: Task[]): boolean;
+
+  /**
    * Sets where Electron keeps the application's own data, its caches and Chromium storage.
    *
    * @param name The path's name; the main process sets only `userData`.
@@ -2914,6 +2930,21 @@ export interface IDockHost {
    * ```
    */
   setIcon(iconPath: string): void;
+
+  /**
+   * Shows a menu above the Dock's own items when the person right-clicks the application's Dock icon.
+   *
+   * @param menu The menu, as `IMenuHost.buildFromTemplate` builds it.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, IMenuHost } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, menu: IMenuHost, open: () => void): void {
+   *   app.dock?.setMenu(menu.buildFromTemplate([{ label: "New Window", click: () => open() }]));
+   * }
+   * ```
+   */
+  setMenu(menu: unknown): void;
 }
 
 /**
@@ -3857,6 +3888,15 @@ export interface IWebViewContents {
    * @param event The event, at the page's own coordinates.
    */
   sendMouseEvent(event: IWebViewMouseEvent): void;
+
+  /**
+   * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine
+   * leaves it on macOS after a press sent with `sendMouseEvent`.
+   *
+   * @returns `true` while the window's focused frame is its own main frame; `false` when the focus is in a view's frame,
+   * on no frame, or the page belongs to no window.
+   */
+  isKeyboardOnHost(): boolean;
 
   /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
@@ -5174,20 +5214,20 @@ export interface IMainProcessWindow {
   readonly webContents: IWindowContents;
 
   /**
-   * Loads a local page.
+   * Loads a page by its address, such as the window page scheme's `desktop-window://app/index.html`.
    *
-   * @param filePath The page's file.
+   * @param url The page's address.
    * @returns A promise that settles when the page has loaded.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
    *
    * export async function loadAsync(window: IMainProcessWindow): Promise<void> {
-   *   await window.loadFile("/repository/_build/window/browser/index.html");
+   *   await window.loadURL("desktop-window://app/index.html");
    * }
    * ```
    */
-  loadFile(filePath: string): Promise<void>;
+  loadURL(url: string): Promise<void>;
 
   /**
    * Sets the color shown behind the page.
@@ -6227,9 +6267,15 @@ export declare class MainProcessSettings {
   public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean): MainProcessSettings;
 
   /**
-   * The `file:` URL of the window's `index.html`, the only page the window may show.
+   * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
+   * the window may show; its origin is `desktop-window://app`.
    */
   public get windowUrl(): string;
+
+  /**
+   * The folder that holds the window's `index.html`, the only folder `WindowPageServer` serves.
+   */
+  public get windowFolder(): string;
 
   /**
    * Whether the platform is macOS.
@@ -9661,6 +9707,73 @@ export declare class SharedFileServer {
 }
 
 /**
+ * Serves the window app's built files on the main process's own scheme, `desktop-window`, so every window loads its page
+ * from `desktop-window://app/index.html` and the page has a real, secure origin, `desktop-window://app`, rather than the
+ * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
+ * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
+ * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
+ * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
+ * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
+ * its HTML.
+ */
+export declare class WindowPageServer {
+  /**
+   * The scheme with its privileges: standard and secure, so its pages have a real, secure origin, with the Fetch API and
+   * V8's code cache; never CORS or a bypass of the page's content security policy.
+   */
+  public static readonly scheme: CustomScheme;
+
+  /**
+   * Creates the server.
+   *
+   * @param folder The folder that holds the window app's built files, such as `MainProcessSettings.windowFolder`.
+   * @param log Writes a refusal's line.
+   * @example
+   * ```ts
+   * import { MainProcessSettings, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function createServer(settings: MainProcessSettings): WindowPageServer {
+   *   return new WindowPageServer(settings.windowFolder, t => process.stderr.write(`${t}\n`));
+   * }
+   * ```
+   */
+  public constructor(folder: string, log: (line: string) => void);
+
+  /**
+   * Serves the scheme on a window's session, once however many windows share it.
+   *
+   * @param session The window's session.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function serve(server: WindowPageServer, window: IMainProcessWindow): void {
+   *   server.serveOn(window.webContents.session);
+   * }
+   * ```
+   */
+  public serveOn(session: IWindowSession): void;
+
+  /**
+   * Answers one request on the scheme: the file's bytes, or a plain 404 when the request is not a `GET` of a path on the
+   * host `app` with no query, the path has a `.` or `..` segment or an encoded separator, it names nothing inside the
+   * window app's folder once links are resolved, or the file can't be read.
+   *
+   * @param request The request.
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import type { WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function loadAsync(server: WindowPageServer): Promise<globalThis.Response> {
+   *   return server.serveAsync(new Request("desktop-window://app/index.html"));
+   * }
+   * ```
+   */
+  public serveAsync(request: Request): Promise<globalThis.Response>;
+}
+
+/**
  * Issues file grants for the files a window part offers a module, through `desktop.grantFile`. A path is resolved to the
  * real file it names, which must be a regular file, never a folder, a FIFO, a socket or a device, and is granted with its
  * identity; it is never opened here, so nothing can block. On Windows only a path on a drive is granted, never a network or
@@ -10097,8 +10210,8 @@ export declare class FeedSession {
    *
    * @param url The URL.
    * @param signal Aborts the request.
-   * @returns A promise of the response; when the fetch fails because a response had an HTTP status outside 200 to 599, a
-   * response that is not ok, with that status.
+   * @returns A promise of the response; when a response starts with an HTTP status outside 200 to 599, at once a response that
+   * is not ok, with that status, and the request is aborted.
    * @example
    * ```ts
    * import type { FeedSession, IFeedResponse } from "@noldova/desktop.electron";
@@ -12215,6 +12328,22 @@ export declare class TaskbarIdentity {
    * ```
    */
   public toAppDetails(): AppDetailsOptions;
+
+  /**
+   * The jump list task that opens a new window: the relaunch command's program, with its arguments and `--new-window`.
+   *
+   * @returns The task, titled New window, with the taskbar's icon.
+   * @example
+   * ```ts
+   * import type { Task } from "electron";
+   * import type { TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function newWindowTaskOf(identity: TaskbarIdentity): Task {
+   *   return identity.toNewWindowTask();
+   * }
+   * ```
+   */
+  public toNewWindowTask(): Task;
 }
 
 /**

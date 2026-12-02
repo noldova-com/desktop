@@ -65,6 +65,7 @@ import type { ProcessPresence } from "../installation/process-presence.js";
 import { MainProcessCheck } from "../endpoint/main-process-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
+import { WindowKeysMethod } from "../endpoint/window-keys-method.js";
 import { ModuleDeclarationReader } from "../modules/module-declaration.reader.js";
 import { CommandsMethod } from "../modules/commands-method.js";
 import { ModuleHost } from "../modules/module-host.js";
@@ -220,7 +221,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -228,6 +229,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
     this.methods.register(ShellMethods.work, new WorkMethod(this.work));
     this.methods.register(ShellMethods.windowClosed, new WindowClosedMethod(this.server));
+    this.methods.register(ShellMethods.windowKeys, new WindowKeysMethod(this.server.windowKeys));
     this.methods.register(ShellMethods.appWindowsChanged, new AppWindowsChangedMethod(appSurface));
     this.methods.register(ShellMethods.appShortcutsChanged, new AppShortcutsChangedMethod(appSurface));
     this.methods.register(ShellMethods.mainWindowChanged, new MainWindowChangedMethod(appSurface));

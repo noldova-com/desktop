@@ -13,6 +13,8 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
+import type { AccentEdgeSide } from "../../src/app/enums/accent-edge-side";
 import type { DockSide } from "../../src/app/enums/dock-side";
 import { FileSaveOutcome } from "../../src/app/enums/file-save-outcome";
 import type { ISelectionSource } from "../../src/app/interfaces/i-selection-source";
@@ -45,6 +47,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly icons: string[] = [];
   public readonly keys: WritableSignal<ICommandKey | null> = signal(null);
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
+  public readonly groups: WritableSignal<string | null> = signal(null);
   public readonly looks: (readonly [string, IDocumentUpdate])[] = [];
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
@@ -169,9 +172,19 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.calls.push(`releaseViewDock ${name} ${instance ?? "-"}`);
   }
 
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showViewAccentEdge ${name} ${instance ?? "-"} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseViewAccentEdge ${name} ${instance ?? "-"}`);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     this.calls.push(`viewDockOf ${name} ${instance ?? "-"}`);
     return this.docks;
+  }
+
+  public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
+    this.calls.push(`viewGroupOf ${name} ${instance ?? "-"}`);
+    return this.groups;
   }
 
   public recordPlace(place: ViewPlace): void {

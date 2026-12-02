@@ -144,7 +144,7 @@ describe("ShellCommandsService", () => {
       "desktop.closeTab", "desktop.keepTab", "desktop.renameTab", "desktop.closeOtherTabs", "desktop.closeTabsToTheRight", "desktop.closeAllTabs", "desktop.moveTabLeft", "desktop.moveTabRight",
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
-      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.undo", "desktop.redo", "desktop.cut",
+      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
@@ -621,7 +621,7 @@ describe("ShellCommandsService", () => {
     expect(names.map(t => enabled(t, t.includes("focus") ? null : tab(plan.key)))).toEqual([false, false, true, true]);
   });
 
-  it("moves the focus to the next and previous region with F6 and Shift+F6, enabled only while a region has an element in the tab order", async () => {
+  it("moves the focus to the next and previous region with F6 and Shift+F6, which a module's part may take, and Mod+F6 and Mod+Shift+F6, enabled only while a region has an element in the tab order", async () => {
     const region = document.body.appendChild(document.createElement("nol-status-bar"));
     const names = ["desktop.focusNextRegion", "desktop.focusPreviousRegion"];
     const keys = service.keys("linux").filter(t => names.includes(t[1])).map(([key, name]) => `${key.text} ${name}`);
@@ -636,7 +636,8 @@ describe("ShellCommandsService", () => {
     const previous = document.activeElement;
     region.remove();
 
-    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion"]);
+    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion", "Mod+F6 desktop.focusNextRegion", "Mod+Shift+F6 desktop.focusPreviousRegion"]);
+    expect(service.partFirstKeys("linux").map(t => t.text)).toEqual(["F6", "Shift+F6"]);
     expect([before, after, next, previous]).toEqual([[false, false], [true, true], button, button]);
   });
 
@@ -657,14 +658,14 @@ describe("ShellCommandsService", () => {
     const names = new Set(service.commands.map(t => t.name));
 
     expect(labels("win32")).toEqual([
-      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
+      ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
-      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
+      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
-      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
+      ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
-      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.showShortcuts", "⌘/"]
+      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);
@@ -966,6 +967,33 @@ describe("ShellCommandsService", () => {
 
     expect([tall, short, checked("desktop.toggleBottomDock", null)]).toEqual([true, false, true]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.geometry().dock(DockSide.Bottom).height]).toEqual([true, 7]);
+  });
+
+  it("maximizes and restores the dock its arguments name, the dock of a tab or of the current group, enabled only while that dock shows and checked while it is maximized", async () => {
+    layout.setViewport(120, 60);
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    const refused = [{ dock: String.empty }, { dock: "left" }, { dock: "Middle" }, tab(plan.key), tab("document/notes.note/gone")]
+      .map(t => enabled("desktop.maximizeDock", t));
+    const current = [null, {}].map(t => enabled("desktop.maximizeDock", t));
+    const bottom = enabled("desktop.maximizeDock", { dock: DockSide.Bottom });
+    await runAsync("desktop.maximizeDock", { dock: String.empty });
+    const afterRefusal = layout.layout().maximizedSide;
+
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Right });
+    const right = [layout.layout().maximizedSide, checked("desktop.maximizeDock", { dock: DockSide.Right }), checked("desktop.maximizeDock", { dock: DockSide.Left }),
+      enabled("desktop.maximizeDock", { dock: DockSide.Left })];
+    await runAsync("desktop.maximizeDock", tab(changes.key));
+    const restored = [layout.layout().maximizedSide, checked("desktop.maximizeDock", tab(changes.key))];
+    await runAsync("desktop.maximizeDock");
+    const left = [layout.layout().maximizedSide, checked("desktop.maximizeDock", null)];
+    await runAsync("desktop.maximizeDock");
+    layout.setViewport(40, 40);
+    const narrow = enabled("desktop.maximizeDock", { dock: DockSide.Left });
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Left });
+
+    expect([refused, current, bottom, afterRefusal]).toEqual([[false, false, false, false, false], [true, true], false, null]);
+    expect([right, restored, left]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
+    expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
   });
 
   it("goes back and forward over the documents shown, enabled only while there is a document that way", async () => {

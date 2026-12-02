@@ -763,6 +763,7 @@ export class Resources {
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
   public static readonly appSurfaceNotFromMainProcess: string = "Only the main process reports the app's windows and shortcuts.";
   public static readonly mainWindowNotFromMainProcess: string = "Only the main process reports its main window.";
+  public static readonly windowKeysNotFromMainProcess: string = "Only the main process reports its window keys.";
   public static readonly appWindowsName: string = "windows";
   public static readonly appShortcutsName: string = "shortcuts";
   public static readonly fileGrantTaken: string = "The file grant is already given.";
@@ -1915,6 +1916,10 @@ export class Resources {
 
   public static formatAppSurfaceNotHeard(list: string, reason: string): string {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
+  }
+
+  public static formatWindowKeysNotHeard(reason: string): string {
+    return `A part failed to hear the live window keys: ${reason}\n`;
   }
 
   public static formatClosureNotHeard(connection: number, window: number | null, reason: string): string {

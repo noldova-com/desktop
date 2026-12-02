@@ -4,6 +4,48 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.28
+
+Apps and modules must act on two points:
+- An app moves its own Angular packages, `@angular/common`, `@angular/compiler`, `@angular/compiler-cli`, `@angular/core`, `@angular/forms` and `@angular/platform-browser`, to exactly 22.3.2, and `@noldova/ui.components.angular` to 0.0.52 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes `@angular/common`, `@angular/core` and `@angular/platform-browser` at exactly 22.3.2 and the kit from 0.0.52, which names Angular 22.3.2 exactly; a module's window package that names Angular's packages as peers moves them to 22.3.2 too.
+  `@angular/cdk` stays at 22.3.0.
+- A class of a module's or app's own that implements `IMainProcessWindow`, such as a test fake, replaces `loadFile(filePath)` with `loadURL(url)`, or it no longer compiles.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part can ask the tab group that holds one of its module's tabs to draw an accent edge on chosen sides of its card, with the new `IWindowPartContext.showViewAccentEdge(name, sides, instance?, reach?)`, the enums `AccentEdgeSide` and `AccentEdgeReach`, and the fake's new member in `FakeWindowPartContext`.
+  The group draws the edge in the accent color, or `Highlight` under forced colors, only while the asking tab is its shown tab, beside the tab row or from the content's top, and the ask ends when its function runs, the tab closes or moves to another group, or the part is deactivated.
+- A window part can read which tab group holds one of its views with the new `IWindowPartContext.viewGroupOf(name, instance?)`, shaped like `viewDockOf`: the group's id, as tab-row commands get it in `tabGroup`, or `null` while the tab isn't open, following the tab as it moves and as groups split, merge or restore; `FakeWindowPartContext` answers it.
+- A click into a view the moment its tab shows again no longer leaves the keyboard's focus on the window's own page: once the view's page has taken the press's release, the main process moves the focus into the view while the window's focused frame is still its own page, and the page then gets one `blur` and `focus`.
+- The window's page loads from the main process's own scheme, `desktop-window://app/index.html`, rather than from `file://`, so it has an origin of its own, `desktop-window://app`, that no `file://` page, `data:` page or sandboxed frame shares; `MainProcessSettings.windowUrl` is that address, and the new `windowFolder` is the folder the scheme serves.
+  The scheme answers only a `GET` of a file inside that folder, with its media type and `nosniff`; a page in the window's session can load its files but not fetch them, and no other session can reach them.
+- Changes with no effect on the packages: the window app builds with `@angular/build` and `@angular/cli` 22.3.0, and the window's overlay-limit spec keeps its closing backdrop's fade under reduced motion, so its coverage no longer misses a line.
+
+## 0.0.27
+
+Modules and apps must act on two points:
+- A class of a module's or app's own that implements `IRuntimePartContext`, such as a test fake, adds its new member `onWindowKeys`, or it no longer compiles; a module that uses `FakeRuntimePartContext` needs nothing.
+- A class of an app's own that implements `IApplicationHost` adds its new member `setUserTasks`, and one that implements `IDockHost` adds `setMenu`, or it no longer compiles; an app that gives Desktop Electron's own `app` and `app.dock` needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A runtime part that keeps state under a window's key can drop what a window forgotten while the runtime wasn't running left: each time the main process connects, it sends the runtime, with the new shell method `desktop.windowKeys` and its payload `WindowKeyList`, the key of every window it will bring back, and a part hears that set through `onWindowKeys`, at once if it listens after the set arrived, and drops what it kept under any other key.
+  The set is live, so a window that opens while it is on its way is never dropped; until the main process has connected, as in a runtime the command line started alone, no part hears anything.
+  `FakeRuntimePartContext.raiseWindowKeysAsync` raises it in a module's tests.
+- An app whose product sets `manyWindows` to `true` offers New window from the Windows jump list, the macOS Dock menu, the Linux desktop entry's actions, of both the Debian package and the AppImage, and its tray, with the new built-in tray item `newWindow`, which the build refuses unless `manyWindows` is `true`; a later launch with `--new-window` opens a new window, and an app with one window has its jump list cleared.
+  `package:smoke --deb` checks the installed desktop entry's action.
+- While a tab is dragged, the drop guides stay above every tab group's content, so a positioned layer a view raises with its own `z-index`, such as a terminal's link layer, no longer takes the drop from them: each tab group is its own stacking context.
+- An update response whose status is outside 200 to 599 is answered as a refused feed as soon as it starts, and its fetch is aborted, rather than once the fetch settles or its caller aborts it.
+- The command line's own quick calls, `status`'s and `commands`' and its module lookups, wait 30 seconds for the runtime rather than 600, so a runtime that accepts a call and never answers fails `status` as `Unavailable` after about 35 seconds; `run`, `quit` and a module command's own calls keep 600 seconds and `--timeout`.
+- Changes with no effect on the packages: the repository's workflows and toolchain move to Node 26.14.0 with npm 11.21.3, and a failed update handoff's test says what the window and the runtime saw when it reads no reason.
+
+## 0.0.26
+
+Nothing needs a module or app to act: every change to the packages' API is additive.
+
+- The `desktop.maximizeDock` command maximizes a dock, or restores it when it is already maximized, so an app can bind a key to it: with `{ "dock": "Left" }`, `"Right"` or `"Bottom"` it acts on that dock, with `{ "tab": "<tab key>" }` on the dock holding that tab, and with no arguments on the dock holding the current tab group; it is enabled while that dock is open and shown, and checked while it is maximized.
+  A window part may run it through `runCommandAsync`, with no arguments, a dock, or a tab of its own module or of a module it depends on; a `tab` that names no tab of its own module or of a module it depends on makes `runCommandAsync` throw an `Error` synchronously.
+
 ## 0.0.25
 
 Modules and apps must act on one point:

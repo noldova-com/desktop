@@ -369,6 +369,24 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
   public readonly onClientClosed: IRuntimePartContext["onClientClosed"];
 
   /**
+   * Stands in for {@link IRuntimePartContext.onWindowKeys}. Records each
+   * listener, which {@link FakeRuntimePartContext.raiseWindowKeysAsync} calls
+   * and {@link Fake.activeCallsOf} lists; a listener added after a set was
+   * raised hears that set at once, as the runtime's does. Like the interface,
+   * it gives no way to remove it, and it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeOnWindowKeys(fake: FakeRuntimePartContext): number {
+   *   return fake.activeCallsOf("onWindowKeys").length;
+   * }
+   * ```
+   */
+  public readonly onWindowKeys: IRuntimePartContext["onWindowKeys"];
+
+  /**
    * Stands in for {@link IRuntimePartContext.postNotification}. Records each
    * call, which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
@@ -545,6 +563,28 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * ```
    */
   public raiseClientClosedAsync(closure: ClientClosure): Promise<void>;
+
+  /**
+   * Tells each listener of {@link IRuntimePartContext.onWindowKeys} the live
+   * window keys, as the runtime does when the main process connects, keeps
+   * them for a listener added later, and waits for what each one returns.
+   * A listener that throws or rejects stops no other: {@link Fake.errors}
+   * keeps what it threw.
+   *
+   * @param keys The keys of the windows the app will bring back.
+   *
+   * @returns A promise that settles when every listener's work has.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function connectMain(context: FakeRuntimePartContext): Promise<void> {
+   *   await context.raiseWindowKeysAsync(["main"]);
+   * }
+   * ```
+   */
+  public raiseWindowKeysAsync(keys: Iterable<string>): Promise<void>;
 
   /**
    * Tells each listener of {@link IRuntimePartContext.onDependencyChanged} that

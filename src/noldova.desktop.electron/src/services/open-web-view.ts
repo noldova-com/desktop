@@ -80,6 +80,7 @@ export class OpenWebView {
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
   private relayedPresses: readonly symbol[] = [];
+  private relayedReleases: readonly symbol[] = [];
   private heldInputs: readonly WebViewHeldInput[] = [];
   private undeliveredInputs: readonly WebViewHeldInput[] = [];
   private relayCopies: number = 0;
@@ -105,6 +106,7 @@ export class OpenWebView {
   private loadStop: { readonly guest: IWebViewContents; readonly settle: () => void } | null = null;
   private navigationCount: number = 0;
   private inputCount: number = 0;
+  private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
   private isAttached: boolean = false;
   private isReady: boolean = false;
@@ -382,7 +384,12 @@ export class OpenWebView {
   }
 
   public deliverPress(event: IWebViewMouseEvent): void {
-    this.guest?.sendMouseEvent(event);
+    const guest = this.guest;
+    if (Object.isNull(guest))
+      return;
+    guest.sendMouseEvent(event);
+    if (event.type === Resources.mouseUpType)
+      this.askRefocus(guest);
   }
 
   public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {
@@ -498,11 +505,14 @@ export class OpenWebView {
     const isPageCall = method !== Resources.insertTextMethod && method !== Resources.dispatchKeyEventMethod;
     const presses = this.countPresses(method, params);
     const press = presses > 0 ? Symbol(method) : null;
+    const release = Resources.relayedReleaseTypes.has(method) && Resources.relayedReleaseTypes.get(method) === params[Resources.typeField] ? Symbol(method) : null;
     const isUncounted = isInput && !Resources.pressFreeInputMethods.includes(method);
     if (isInput)
       this.relayedInputs += 1;
     if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
+    if (!Object.isNull(release))
+      this.relayedReleases = [...this.relayedReleases, release];
     if (isInput) {
       this.lastLinkPress = undefined;
       this.relays += 1;
@@ -513,7 +523,7 @@ export class OpenWebView {
       this.startPageCall();
     const sent = isPageCall ? this.holdFocusAsync(guest).then(() => OpenWebView.relayAsync(guest, method, params)) : OpenWebView.relayAsync(guest, method, params);
     if (isInput) {
-      const settle = this.untilReleased(() => this.settleInput(guest, press, isUncounted));
+      const settle = this.untilReleased(() => this.settleInput(guest, press, release, isUncounted));
       void sent.then(settle, settle);
     }
     this.noteModuleCall(guest, method, sent);
@@ -602,7 +612,7 @@ export class OpenWebView {
     });
     guest.on(Resources.inputEvent, (_event, input) => {
       if (this.isBound(guest))
-        this.noteInput(input);
+        this.hearInput(guest, input);
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
@@ -693,6 +703,7 @@ export class OpenWebView {
     if (!this.isBound(guest))
       return;
     this.guest = null;
+    this.refocusGuest = null;
     this.settleLoadStop(guest);
     this.isAttached = false;
     this.isReady = false;
@@ -1105,9 +1116,10 @@ export class OpenWebView {
     return isFromPress;
   }
 
-  private settleInput(guest: IWebViewContents, press: symbol | null, isUncounted: boolean): void {
+  private settleInput(guest: IWebViewContents, press: symbol | null, release: symbol | null, isUncounted: boolean): void {
     this.relayedInputs -= 1;
     this.relayedPresses = this.relayedPresses.filter(t => t !== press);
+    this.relayedReleases = this.relayedReleases.filter(t => t !== release);
     if (isUncounted)
       this.uncountedInputs -= 1;
     if (!guest.isDestroyed())
@@ -1140,6 +1152,28 @@ export class OpenWebView {
   private endPageCall(): void {
     this.openPageCalls -= 1;
     this.input(Resources.inputEndKind);
+  }
+
+  private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
+    this.noteInput(input);
+    if (input.type !== Resources.mouseUpType)
+      return;
+    if (this.relayedReleases.length > 0)
+      this.relayedReleases = this.relayedReleases.slice(1);
+    else
+      this.askRefocus(guest);
+  }
+
+  private askRefocus(guest: IWebViewContents): void {
+    if (this.refocusGuest === guest)
+      return;
+    this.refocusGuest = guest;
+    void OpenWebView.afterRendererAsync(guest, Promise.resolve()).then(() => {
+      if (this.refocusGuest === guest)
+        this.refocusGuest = null;
+      if (this.guest === guest && guest.isKeyboardOnHost())
+        this.input(Resources.inputRefocusKind);
+    });
   }
 
   private noteInput(input: IWebViewInputEvent): void {

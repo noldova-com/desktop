@@ -56,6 +56,7 @@ import { ModuleAppWindows } from "../app-surface/module-app-windows.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
+import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { ModuleFiles } from "../files/module-files.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
@@ -93,6 +94,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   private readonly stopping: AbortController = new AbortController();
   private readonly moduleDatabase: IModuleDatabase | undefined;
   private readonly closures: ClientClosures;
+  private readonly windowKeys: WindowKeys;
   private readonly dependencyStates: DependencyStates;
   private readonly refusedServices: Set<string> = new Set();
 
@@ -128,7 +130,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     grants: FileGrantTable = new FileGrantTable(dataDirectory.stagedFolder, closures),
     dependencyStates: DependencyStates = new DependencyStates(() => undefined),
     secrets: ISecretBackend = new MachineSecretBackend(),
-    appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics)) {
+    appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -141,6 +144,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.work = work;
     this.processes = processes;
     this.closures = closures;
+    this.windowKeys = windowKeys;
     this.moduleFolder = dataDirectory.locateModuleFolder(declaration.id);
     this.workFolder = dataDirectory.locateWorkFolder(declaration.id);
     this.settings = new ModuleSettings(declaration, settings, this.registrations, this.stopping.signal);
@@ -243,6 +247,12 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return;
     this.registrations.push(this.closures.listen(listener));
+  }
+
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    if (this.stopping.signal.aborted)
+      return;
+    this.registrations.push(this.windowKeys.listen(listener));
   }
 
   public postNotification(post: NotificationPost): NotificationHandle {

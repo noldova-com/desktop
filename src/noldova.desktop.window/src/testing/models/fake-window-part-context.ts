@@ -74,7 +74,9 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly showView: IWindowPartContext["showView"] = (...args) => this.tell("showView", args, this.answers.showView);
   public readonly hideViewDock: IWindowPartContext["hideViewDock"] = (...args) => this.tell("hideViewDock", args, this.answers.hideViewDock);
   public readonly growViewDock: IWindowPartContext["growViewDock"] = (...args) => this.track("growViewDock", args);
+  public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"] = (...args) => this.track("showViewAccentEdge", args);
   public readonly viewDockOf: IWindowPartContext["viewDockOf"] = (...args) => this.ask("viewDockOf", args, this.answers.viewDockOf);
+  public readonly viewGroupOf: IWindowPartContext["viewGroupOf"] = (...args) => this.ask("viewGroupOf", args, this.answers.viewGroupOf);
   public readonly onViewClosed: IWindowPartContext["onViewClosed"] = (name, listener) => this.listen("onViewClosed", [name, listener], this.viewClosed, { name, listener });
   public readonly recordPlace: IWindowPartContext["recordPlace"] = (...args) => this.tell("recordPlace", args, this.answers.recordPlace);
   public readonly forgetPlace: IWindowPartContext["forgetPlace"] = (...args) => this.tell("forgetPlace", args, this.answers.forgetPlace);

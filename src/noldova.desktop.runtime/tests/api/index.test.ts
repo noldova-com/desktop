@@ -263,6 +263,7 @@ export class RuntimeApiTests {
       "ClientClosure",
       "AppSurface",
       "ClientClosures",
+      "WindowKeys",
       "ConnectedClient",
       "DeviceFolder",
       "Installation",

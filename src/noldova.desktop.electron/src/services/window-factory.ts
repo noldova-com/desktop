@@ -21,6 +21,7 @@ import type { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
 import type { AppIcons } from "./app-icons.js";
 import type { SenderPolicy } from "./sender-policy.js";
+import type { WindowPageServer } from "./window-page-server.js";
 
 export class WindowFactory {
   private readonly settings: MainProcessSettings;
@@ -28,14 +29,17 @@ export class WindowFactory {
   private readonly electron: IElectron;
   private readonly taskbar: TaskbarIdentity;
   private readonly icons: AppIcons;
+  private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
 
-  public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, log: (text: string) => void) {
+  public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
+    log: (text: string) => void) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
     this.taskbar = taskbar;
     this.icons = icons;
+    this.pages = pages;
     this.log = log;
   }
 
@@ -81,8 +85,9 @@ export class WindowFactory {
         event.preventDefault();
     });
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
-    const file = this.settings.windowIndexPath;
-    window.loadFile(file).catch((error: unknown) => this.log(Resources.formatWindowPageNotLoaded(file, String(error))));
+    const address = this.settings.windowUrl;
+    this.pages.serveOn(contents.session);
+    window.loadURL(address).catch((error: unknown) => this.log(Resources.formatWindowPageNotLoaded(address, String(error))));
     return window;
   }
 

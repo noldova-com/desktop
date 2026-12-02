@@ -51,7 +51,7 @@ export class CommandService {
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
   public readonly bindings: Signal<KeyBindings> = computed(() => KeyBindings.fromJson(this.bindingsValue()));
   public readonly shortcuts: Signal<ShortcutMap> = computed(() => new ShortcutMap(this.shell.keys(this.bridge.platform), this.commands(), this.bindings().list, this.bridge.platform,
-    this.shell.pageFirstKeys(this.bridge.platform)));
+    this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform)));
 
   public constructor() {
     const document = inject(DOCUMENT);
@@ -169,7 +169,8 @@ export class CommandService {
 
   private nameOf(event: KeyboardEvent): string | undefined {
     const shortcuts = this.shortcuts();
-    const own = shortcuts.find(event);
+    const owner = event.composedPath().flatMap(t => t instanceof Element ? [t.getAttribute(Resources.partOwnerAttribute)] : []).find((t): t is string => !Object.isNull(t));
+    const own = (Object.isUndefined(owner) ? undefined : shortcuts.findInPart(event, owner)) ?? shortcuts.find(event);
     if (this.bridge.isMac || !event.composedPath().some(t => t instanceof Element && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
       return own;
     const isCtrlShift = event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;

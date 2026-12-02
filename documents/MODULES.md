@@ -10,7 +10,7 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 - Everything that belongs to a module lives in its folder: its parts and their tests, styles, assets, migrations and its document.
 - A module's document, its `README.md`, holds these sections, leaving out those that don't apply: purpose; parts and dependencies; published API; contributions; data, meaning its database, its files and what it keeps per device; behaviour; and open points.
 - A window part may call its context from an Angular `effect` or `computed`: each context call, and each call back through what it returns, such as a top bar action's `update` or a notification's `dismiss`, reads the window's own state untracked, so the caller never comes to depend on it and the call's own changes never run the effect again.
-  Signals the context hands out, such as `agentControl`, `keyOf` and `viewDockOf`, stay tracked when the part reads them.
+  Signals the context hands out, such as `agentControl`, `keyOf`, `viewDockOf` and `viewGroupOf`, stay tracked when the part reads them.
 
 ### Testing a module
 
@@ -340,6 +340,10 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 - Its `onClientClosed` listener hears a window close with the window's id, its key and `isForgotten`, which is true when the app forgot the window, since it closed while others stayed open.
   The part then ends what it kept for the window's id, and drops what it kept under the key only when the window was forgotten.
   The last window closed while the app keeps running, and each window a quit closes, aren't forgotten: they come back after a restart with their keys, so their state stays.
+- A window forgotten while the runtime wasn't running, such as after the runtime ended or crashed, sends no closure the part can hear, so the part also reconciles with `onWindowKeys`.
+  Its listener hears the key of every window the app will bring back, open or kept for a restart, each time the main process connects, and at once when the part listens after that; it then drops what it kept under any other key.
+  Until the main process has connected, such as in a runtime the command line started alone, the listener hears nothing, so the part drops nothing.
+  The set is live: a window that opens after it was sent adds its key once its first request arrives, before a handler gets that request, so a listener that awaits checks each key with `has` as it drops it, rather than copying the set first.
 - The runtime reports a window's closure once each of the window's earlier requests has reached its handler, not once the handlers have finished, and it aborts their signals before it reports it.
   So a handler that awaits before it writes under `windowKey` checks that its request's signal hasn't aborted in the same synchronous step as the write; otherwise a write that ends after a forgotten window's closure brings back what the part dropped.
 - A window part keeps per-window state in its window's layout, as its documents' and views' instances and places, or keys it by `windowKey`: what it keeps in the page's own storage, such as `localStorage` or IndexedDB, is shared by every window of the app.
@@ -384,6 +388,8 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module's command has at most one default key, the same on every platform.
 - Keys go to commands in this order: the person's bindings, Noldova Desktop's default keys, then the modules' default keys in module order, a module's runtime commands before its window commands.
   The first keeps the key, and Settings shows every refused command as a collision.
+- A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
+  Two of one module's commands on the same key are a collision.
 - In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.

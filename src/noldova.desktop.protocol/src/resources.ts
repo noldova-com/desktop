@@ -253,7 +253,9 @@ export class Resources {
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
     ["desktop.toggleBottomDock", ["Mod+J"], ["Mod+J"]],
-    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]]
+    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
+    ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
+    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
   public static readonly declarableShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.focusNextRegion", ["F6"], ["F6"]],
@@ -289,6 +291,7 @@ export class Resources {
   public static readonly recentCommandsMember: string = "recentCommands";
   public static readonly recordCommandMember: string = "recordCommand";
   public static readonly windowClosedMember: string = "windowClosed";
+  public static readonly windowKeysMember: string = "windowKeys";
   public static readonly grantFileMember: string = "grantFile";
   public static readonly discardFileGrantsMember: string = "discardFileGrants";
   public static readonly endFileGrantsMember: string = "endFileGrants";

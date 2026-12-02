@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed } from "@noldova/desktop.protocol";
+import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   type DataDirectory,
@@ -67,6 +67,7 @@ import { DeviceState } from "./device-state.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { LaunchPath } from "./launch-path.js";
+import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
@@ -93,6 +94,7 @@ import { WebViewBridge } from "./web-view-bridge.js";
 import { WindowControls } from "./window-controls.js";
 import { WindowFactory } from "./window-factory.js";
 import { WindowList } from "./window-list.js";
+import { WindowPageServer } from "./window-page-server.js";
 import { WindowPlacement } from "./window-placement.js";
 import { WindowRecovery } from "./window-recovery.js";
 import { WindowTextLog } from "./window-text-log.js";
@@ -144,7 +146,8 @@ export class MainProcess {
     this.windows = new WindowRegistry(policy);
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
-    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, t => log.write(t));
+    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.write(t)),
+      t => log.write(t));
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost: IUpdateHost = {
@@ -179,6 +182,7 @@ export class MainProcess {
       device: this.device,
       notifier: this.notifier,
       open: () => this.reopen(),
+      openNewWindow: () => this.openPath(null),
       openNotification: t => this.openNotification(t),
       stopAgents: () => void this.agents.runCommandAsync(ShellCommands.stopAgentControl),
       resumeAgents: () => void this.agents.runCommandAsync(ShellCommands.resumeAgentControl),
@@ -368,7 +372,7 @@ export class MainProcess {
       return false;
     }
     app.enableSandbox();
-    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme]);
+    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
     return true;
   }
 
@@ -435,6 +439,7 @@ export class MainProcess {
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);
     electron.app.dock?.setIcon(this.options.icons.dock);
+    LauncherEntries.install(electron.app, electron.menu, this.options.settings.platform, this.options.settings.isManyWindows, this.options.taskbar, () => this.openPath(null));
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);
@@ -656,6 +661,7 @@ export class MainProcess {
       void this.agents.refreshAsync();
       this.surface.connect();
       void this.webViews.connectAsync();
+      void this.sendWindowKeysAsync();
     }
     else if (!isReady) {
       this.webViews.disconnect();
@@ -667,6 +673,12 @@ export class MainProcess {
     this.phase.isReady = isReady;
     if (isReady)
       this.webViews.host.flush();
+  }
+
+  private async sendWindowKeysAsync(): Promise<void> {
+    const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
+    if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)
+      this.options.log.write(Resources.formatWindowKeysNotSent(failure.message));
   }
 
   private beforeQuit(event: IPreventableEvent): void {

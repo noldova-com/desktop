@@ -67,6 +67,9 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
   Only the person's own press, which the engine marks as trusted, on the view's element itself is sent on, never a synthetic event or a press on what the element holds, and the main process takes it only from the window that holds the view, for that view's page alone, with a known button, a point not left of or above the page, held keys it knows and a press count of at least 1.
   The page takes it as the person's press, so it counts once for `fromPress`, `fromLink` and `hadRecentInput`, like any press of theirs; a press the engine gives the page itself never reaches the window, so no press is sent twice.
+  The engine can leave the keyboard's focus on the window's own page after such a press, and now and then after a press it routed to the page itself, most often on macOS, though the view's element and the page's field have focus, so the person's keys would reach neither; focusing the view's contents from the main process, before the press or after its release, doesn't move it.
+  So once the view's renderer has taken the person's release of a press, whether forwarded or routed, but not the release of an agent's click, the main process reads the window's focused frame, and only while it is still the window's own page does it ask the window to take the focus off the view's element and give it back, while the element still has the window's focus, which moves the keyboard's focus into the view's page.
+  That is the one case where the person's own press gives the page a `blur` and a `focus`, on its window and its focused field, right after the click; wherever the engine moved the keyboard's focus itself, as for nearly every press on Linux and Windows, the page gets no `blur`.
 
 ### A controlled view keeps painting
 
@@ -312,12 +315,13 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 
 | Platform | Refused as Noldova Desktop's keys |
 |---|---|
-| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+Shift+Period` |
+| Every platform | `Mod+Shift+P`, `Mod+Comma`, `Mod+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+B`, `Mod+J`, `Mod+Alt+B`, `Mod+F6`, `Mod+Shift+F6`, `Mod+Shift+Period` |
 | Windows and Linux | `Alt+ArrowLeft`, `Alt+ArrowRight`, `Ctrl+PageDown`, `Ctrl+PageUp` |
 | macOS | `Mod+BracketLeft`, `Mod+BracketRight`, `Mod+Alt+ArrowRight`, `Mod+Alt+ArrowLeft` |
 
 - `Mod+Slash`, Show keyboard shortcuts, is a default key a focused page keeps: a pane may declare it, a page gets it while it has the focus, and the shell takes it everywhere else, unless the person binds it to a command.
 - F6 and Shift+F6, which move the focus through the window's regions, are default keys a pane may declare: a pane that declares one takes it from the region cycle inside its own views, and the window keeps it everywhere else.
+  `Mod+F6` and `Mod+Shift+F6` move the focus through the regions too, from every view, and are refused.
 - So a pane declares keys of its own, such as reload and new tab, and never Back, Forward or the tab keys, which stay Noldova Desktop's.
   A pane's pages reach Back and Forward as places the view adds to them with `recordPlace`, showing the page `onPlaceShown` names, and the tab keys move between the tabs in Noldova Desktop's own tab row, where a browser's pages are tabs.
   Pages keep `Escape`, a typing key.

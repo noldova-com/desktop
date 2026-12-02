@@ -14,6 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
@@ -359,7 +361,7 @@ describe("WindowPartContext", () => {
     expect([context.searchSources, host.calls.at(-1)]).toEqual([[], "refresh"]);
   });
 
-  it("registers its declared commands, refuses others and runs its own and its dependencies' commands, desktop.search and desktop.openSettings", async () => {
+  it("registers its declared commands, refuses others and runs its own and its dependencies' commands, desktop.search, desktop.openSettings and desktop.maximizeDock", async () => {
     const newNote = new CommandContribution("notes.newNote", "New note", null, "Mod+Alt+N", () => Promise.resolve(null));
 
     context.registerCommand(newNote);
@@ -375,10 +377,22 @@ describe("WindowPartContext", () => {
     expect(await context.runCommandAsync("notes.newNote")).toEqual({ name: "notes.newNote", commandArguments: null });
     expect(await context.runCommandAsync("desktop.search", { source: "notes.notes" })).toEqual({ name: "desktop.search", commandArguments: { source: "notes.notes" } });
     expect(await context.runCommandAsync("desktop.openSettings", { page: "notes.hosts" })).toEqual({ name: "desktop.openSettings", commandArguments: { page: "notes.hosts" } });
+    expect(await context.runCommandAsync("desktop.maximizeDock", { dock: "Bottom" })).toEqual({ name: "desktop.maximizeDock", commandArguments: { dock: "Bottom" } });
     expect(() => context.runCommandAsync("clock.tick")).toThrowError(WindowPartAccessException);
     expect(() => context.runCommandAsync("desktop.showCommands")).toThrowError(WindowPartAccessException);
     expect(() => context.runCommandAsync("desktop.showShortcuts")).toThrowError(WindowPartAccessException);
-    expect(host.calls).toEqual(["refresh", "run tasks.add", "run notes.newNote", "run desktop.search", "run desktop.openSettings"]);
+    expect(host.calls).toEqual(["refresh", "run tasks.add", "run notes.newNote", "run desktop.search", "run desktop.openSettings", "run desktop.maximizeDock"]);
+  });
+
+  it("runs desktop.maximizeDock with no arguments, a dock, or a tab of its own module or a dependency's, and refuses another module's tab or a key that names no tab", async () => {
+    const allowed = [null, { dock: "Left" }, { tab: "view/notes.list" }, { tab: "document/tasks.task/1" }];
+    for (const commandArguments of allowed)
+      await context.runCommandAsync("desktop.maximizeDock", commandArguments);
+
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "view/clock.face" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "document/clock.alarm/2" })).toThrowError(WindowPartAccessException);
+    expect(() => context.runCommandAsync("desktop.maximizeDock", { tab: "notes.list" })).toThrowError(WindowPartAccessException);
+    expect(host.calls.filter(t => t.startsWith("run "))).toEqual(allowed.map(() => "run desktop.maximizeDock"));
   });
 
   it("registers its declared status bar items in declared order and lets them change within its own and its dependencies' commands", () => {
@@ -616,6 +630,54 @@ describe("WindowPartContext", () => {
     expect(host.calls).toEqual(["refresh", "growViewDock notes.list 1 20", "releaseViewDock notes.list 1"]);
   });
 
+  it("shows an accent edge on its own view's tab without instances through the host until it ends it, refusing an instance for it", () => {
+    context.registerView(view("notes.list"));
+
+    const release = context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top, AccentEdgeSide.Start]);
+    release();
+
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")).toThrowError("The module notes does not declare the view with instances notes.list.");
+    expect(host.calls).toEqual(["refresh", "showViewAccentEdge notes.list - Top,Start Card", "releaseViewAccentEdge notes.list -"]);
+  });
+
+  it("shows an accent edge on its own view's instance through the host until it ends it, refusing no instance or a blank one for it", () => {
+    context.registerView(instanceView());
+
+    const release = context.showViewAccentEdge("notes.list", [AccentEdgeSide.End, AccentEdgeSide.Bottom], "1");
+    release();
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1", AccentEdgeReach.Content);
+
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])).toThrowError("The module notes does not declare the view without instances notes.list.");
+    expect(() => context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], " ")).toThrowError("An instance is a string that is not blank.");
+    expect(host.calls).toEqual(["refresh", "showViewAccentEdge notes.list 1 End,Bottom Card", "releaseViewAccentEdge notes.list 1",
+      "showViewAccentEdge notes.list 1 Top Content"]);
+  });
+
+  it("ends the accent edges it still shows when withdrawn, and shows none once withdrawn", () => {
+    context.registerView(instanceView());
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1");
+
+    context.withdraw();
+    context.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "2")();
+
+    expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showViewAccentEdge notes.list 1 Top Card", "releaseViewAccentEdge notes.list 1"]);
+  });
+
+  it.each<[string, (context: WindowPartContext) => unknown, string]>([
+    ["another module's view", t => t.showViewAccentEdge("clock.face", [AccentEdgeSide.Top]), "The module notes may contribute only names of its own, not clock.face."],
+    ["no sides", t => t.showViewAccentEdge("notes.list", [], "1"), "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a side named twice", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top, AccentEdgeSide.Top], "1"),
+      "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a side that isn't one", t => Reflect.apply(t.showViewAccentEdge, t, ["notes.list", ["Left"], "1"]),
+      "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
+    ["a reach that isn't one", t => Reflect.apply(t.showViewAccentEdge, t, ["notes.list", [AccentEdgeSide.Top], "1", "Tabs"]), "An accent edge reaches the Card or the Content."]
+  ])("shows no accent edge for %s", (_, call, message) => {
+    context.registerView(instanceView());
+
+    expect(() => call(context)).toThrowError(message);
+    expect(host.calls).toEqual(["refresh"]);
+  });
+
   it("reads the dock of its own view's tab without instances through the host, refusing an instance for it", () => {
     context.registerView(view("notes.list"));
     host.docks.set(DockSide.Right);
@@ -647,6 +709,39 @@ describe("WindowPartContext", () => {
     const dock = context.viewDockOf("notes.list", "1");
 
     expect([dock(), host.calls.filter(t => t.startsWith("viewDockOf"))]).toEqual([null, []]);
+  });
+
+  it("reads the group of its own view's tab without instances through the host, refusing an instance for it or another module's view", () => {
+    context.registerView(view("notes.list"));
+    host.groups.set("2");
+
+    const group = context.viewGroupOf("notes.list");
+
+    expect(() => context.viewGroupOf("notes.list", "1")).toThrowError("The module notes does not declare the view with instances notes.list.");
+    expect(() => context.viewGroupOf("clock.face")).toThrowError(WindowPartAccessException);
+    expect([group(), host.calls]).toEqual(["2", ["refresh", "viewGroupOf notes.list -"]]);
+  });
+
+  it("reads the group of its own view's instance through the host as it changes, refusing no instance or a blank one for it", () => {
+    context.registerView(instanceView());
+
+    const group = context.viewGroupOf("notes.list", "1");
+    const before = group();
+    host.groups.set("5");
+
+    expect(() => context.viewGroupOf("notes.list")).toThrowError("The module notes does not declare the view without instances notes.list.");
+    expect(() => context.viewGroupOf("notes.list", " ")).toThrowError("An instance is a string that is not blank.");
+    expect([before, group(), host.calls]).toEqual([null, "5", ["refresh", "viewGroupOf notes.list 1"]]);
+  });
+
+  it("reads no group once withdrawn, without asking the host", () => {
+    context.registerView(instanceView());
+    host.groups.set("3");
+
+    context.withdraw();
+    const group = context.viewGroupOf("notes.list", "1");
+
+    expect([group(), host.calls.filter(t => t.startsWith("viewGroupOf"))]).toEqual([null, []]);
   });
 
   it("releases the dock growths it still holds when withdrawn, and grows nothing once withdrawn", () => {
@@ -1391,6 +1486,7 @@ describe("WindowPartContext", () => {
       ["hideViewDock", t => t.hideViewDock("notes.panel")],
       ["hideViewDock with an instance", t => t.hideViewDock("notes.list", "1")],
       ["growViewDock and its release", t => t.growViewDock("notes.list", 20, "1")()],
+      ["showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")()],
       ["showInDialogAsync", t => t.showInDialogAsync("tasks.board", { title: "Board" })],
       ["openLinkAsync", t => t.openLinkAsync("https://example.com/help")],
       ["showLinkMenu", t => t.showLinkMenu("https://example.com/help", new MouseEvent("contextmenu"))],

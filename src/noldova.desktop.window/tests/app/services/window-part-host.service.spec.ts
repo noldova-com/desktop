@@ -18,9 +18,12 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { CommandNotEnabledException } from "../../../src/app/exceptions/command-not-enabled.exception";
 import { FileNotOpenedException } from "../../../src/app/exceptions/file-not-opened.exception";
@@ -43,6 +46,7 @@ import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
@@ -62,6 +66,7 @@ import { ViewContribution } from "../../../src/app/models/view-contribution";
 import type { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPartTokens } from "../../../src/app/models/window-part-tokens";
+import { AccentEdgeService } from "../../../src/app/services/accent-edge.service";
 import { BarItemsService } from "../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { DockGrowthService } from "../../../src/app/services/dock-growth.service";
@@ -171,6 +176,7 @@ class EffectCase {
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
+      EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
@@ -1157,6 +1163,36 @@ describe("WindowPartHostService", () => {
     expect([before, opened, panelDock(), shellDock(), errors]).toEqual([[DockSide.Bottom, null], DockSide.Bottom, DockSide.Right, null, []]);
   });
 
+  it("reads the group that holds a part's view tab, with its instance or without, as it moves, splits off and closes", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    const panelGroup = host.viewGroupOf("terminal.panel", null);
+    const shellGroup = host.viewGroupOf("terminal.shell", "1");
+    const documents = layout.layout().documents.id;
+    const before = [panelGroup() === layout.layout().groupOf(panel)?.id.toString(), shellGroup()];
+
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    const opened = shellGroup();
+    const shared = opened === panelGroup();
+    const openedGroup = layout.layout().groupOf(shell)?.id ?? expect.unreachable("The shell tab has no group.");
+    layout.place(shell, new SplitDropTarget(openedGroup, PanelEdge.Right));
+    const split = [shellGroup() === layout.layout().groupOf(shell)?.id.toString(), shellGroup() === opened, panelGroup() === opened];
+    layout.place(shell, new TabDropTarget(documents, 0));
+    const moved = shellGroup();
+    host.closeView("terminal", "terminal.shell", "1");
+
+    expect([before, shared, split, moved, shellGroup(), errors]).toEqual([[true, null], true, [true, false, true], documents.toString(), null, []]);
+  });
+
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {
     const { host } = start([], []);
     const growth = TestBed.inject(DockGrowthService);
@@ -1168,6 +1204,38 @@ describe("WindowPartHostService", () => {
     releaseShell();
 
     expect([asked, growth.minimumOf(new ViewTab("terminal.panel")), growth.minimumOf(new ViewTab("terminal.shell", "1"))]).toEqual([[12, 20], null, null]);
+  });
+
+  it("asks the accent edge for a part's view tab, with its instance or without, until the part ends the ask", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    const accents = TestBed.inject(AccentEdgeService);
+    const edgeOf = (tab: Tab): readonly [readonly AccentEdgeSide[], AccentEdgeReach] | null => {
+      const group = layout.layout().groupOf(tab);
+      return Object.isNull(group) ? null : [accents.sidesOf(group), accents.reachOf(group)];
+    };
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
+
+    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    const asked = [edgeOf(panel), edgeOf(shell)];
+    endPanel();
+    endShell();
+
+    expect([asked, edgeOf(panel), edgeOf(shell), errors]).toEqual([
+      [[[AccentEdgeSide.Top], AccentEdgeReach.Card], [[AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content]],
+      [[], AccentEdgeReach.Card], [[], AccentEdgeReach.Card], []
+    ]);
   });
 
   it("drops the instance changes of a part whose activation fails", async () => {

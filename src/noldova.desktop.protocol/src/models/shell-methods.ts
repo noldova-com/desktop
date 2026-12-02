@@ -38,6 +38,7 @@ export class ShellMethods {
   public static readonly recentCommands: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.recentCommandsMember);
   public static readonly recordCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.recordCommandMember);
   public static readonly windowClosed: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.windowClosedMember);
+  public static readonly windowKeys: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.windowKeysMember);
   public static readonly grantFile: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.grantFileMember);
   public static readonly discardFileGrants: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.discardFileGrantsMember);
   public static readonly endFileGrants: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.endFileGrantsMember);
