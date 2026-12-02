@@ -19,6 +19,7 @@ import { CommandNotEnabledException } from "../../../src/app/exceptions/command-
 import { CommandNotFoundException } from "../../../src/app/exceptions/command-not-found.exception";
 import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtime-disconnected.exception";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
+import { CommandKey } from "../../../src/app/models/command-key";
 import { CommandService } from "../../../src/app/services/command.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
@@ -405,7 +406,7 @@ describe("CommandService", () => {
     service.setCommands([command("notes.newNote", "Mod+Alt+N"), command("notes.sync", null)]);
 
     expect([service.keyLabel("notes.newNote"), service.keyLabel("notes.sync")]).toEqual(["⌥⌘N", null]);
-    expect([service.keyOf("notes.newNote"), service.keyOf("notes.sync"), service.keyOf("notes.gone")]).toEqual([{ label: "⌥⌘N", ariaKeyShortcuts: "Alt+Meta+N" }, null, null]);
+    expect([service.keyOf("notes.newNote"), service.keyOf("notes.sync"), service.keyOf("notes.gone")]).toStrictEqual([new CommandKey("⌥⌘N", "Alt+Meta+N"), null, null]);
     expect(service.titleOf("notes.sync")).toBe("notes.sync");
     expect(() => service.titleOf("notes.gone")).toThrowError(CommandNotFoundException);
   });

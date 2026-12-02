@@ -20,6 +20,7 @@ import { CommandNotEnabledException } from "../exceptions/command-not-enabled.ex
 import { CommandNotFoundException } from "../exceptions/command-not-found.exception.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { CommandContribution } from "../models/command-contribution.js";
+import { CommandKey } from "../models/command-key.js";
 import { KeyBindings } from "../models/key-bindings.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
@@ -135,7 +136,7 @@ export class CommandService {
 
   public keyOf(name: string): ICommandKey | null {
     const key = this.shortcuts().keyOf(name);
-    return Object.isNull(key) ? null : { label: key.label(this.bridge.platform), ariaKeyShortcuts: key.ariaKeyShortcuts(this.bridge.platform) };
+    return Object.isNull(key) ? null : new CommandKey(key.label(this.bridge.platform), key.ariaKeyShortcuts(this.bridge.platform));
   }
 
   public isHeldByDialog(name: string): boolean {
