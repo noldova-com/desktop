@@ -3094,6 +3094,36 @@ export interface IWindowSession {
    * The session's protocol.
    */
   readonly protocol: IProtocolHost;
+
+  /**
+   * The session's requests, which the main process screens on its own scheme; {@link SharedFileServer} owns its
+   * `onBeforeRequest`, as Electron keeps one listener for each event, so nothing else may attach one.
+   */
+  readonly webRequest: IWindowWebRequest;
+}
+
+/**
+ * The part of a window's session's `webRequest` that {@link SharedFileServer} uses.
+ */
+export interface IWindowWebRequest {
+  /**
+   * Decides, before it is sent, whether a request of the session for an address the filter matches goes ahead.
+   *
+   * @param filter The address patterns the listener screens.
+   * @param listener Receives the request's address, the id of the web contents that sent it and the frame it came from, if any,
+   * and answers whether to cancel it; Electron ignores what it returns.
+   * @example
+   * ```ts
+   * import type { IWindowWebRequest } from "@noldova/desktop.electron";
+   *
+   * export function onlyFrom(webRequest: IWindowWebRequest, urls: string[], origin: string): void {
+   *   webRequest.onBeforeRequest({ urls }, (details, callback) => callback({ cancel: details.frame?.origin !== origin }));
+   * }
+   * ```
+   */
+  onBeforeRequest(filter: { readonly urls: string[] },
+    listener: (details: { readonly url: string; readonly webContentsId?: number; readonly frame?: { readonly origin: string } | null },
+      callback: (response: { readonly cancel: boolean }) => void) => unknown): void;
 }
 
 /**
@@ -3109,7 +3139,7 @@ export interface ISchemeRegistry {
    * import type { ISchemeRegistry } from "@noldova/desktop.electron";
    *
    * export function register(registry: ISchemeRegistry): void {
-   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true } }]);
+   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
    * }
    * ```
    */
@@ -4472,6 +4502,26 @@ export interface IWindowContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "will-redirect", listener: (event: IPreventableEvent, url: string) => void): unknown;
+
+  /**
+   * Listens for a navigation of any of the page's frames, its own included, which the listener may cancel.
+   *
+   * @param event The event's name.
+   * @param listener Receives the cancellable navigation, with the URL it leads to.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function keepFrames(contents: IWindowContents, page: string): void {
+   *   contents.on("will-frame-navigate", navigation => {
+   *     if (!navigation.url.startsWith(page))
+   *       navigation.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone, for any reason including a clean exit.
@@ -9643,14 +9693,17 @@ export declare class IssuedFiles {
  * checks that the share's page is still the one its window shows, opens the file without waiting and, off Windows,
  * without following a link, compares the open file's identity with the share's, and streams the file. A raster image the
  * allow-list names, PNG, JPEG, GIF or WebP, is served with its media type, and any other file as
- * `application/octet-stream`; every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a
- * sandboxing content security policy. Anything refused is a plain 404 with a log line that names the reason, never the
- * path or the grant.
+ * `application/octet-stream`; every answer carries `Access-Control-Allow-Origin: desktop-window://app`,
+ * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy. Electron applies
+ * no CORS check to a scheme it serves, so the server screens each request before it is sent, in the session's
+ * `webRequest`: it cancels one that no frame of the window's page, `desktop-window://app`, sent, before the runtime is
+ * asked, and one whose share was granted to another window than the one that sent it. Anything refused is a plain 404, or
+ * a cancelled request, with a log line that names the reason, never the path or the grant.
  */
 export declare class SharedFileServer {
   /**
-   * The scheme with its privileges: standard and secure, and nothing more, so it can't fetch, bypass the page's content
-   * security policy, or be read across origins.
+   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page, of another
+   * origin, may fetch it; it never bypasses the page's content security policy.
    */
   public static readonly scheme: CustomScheme;
 
@@ -9674,7 +9727,7 @@ export declare class SharedFileServer {
   public constructor(resolveAsync: (grant: string) => Promise<Response>, isLive: (window: number, page: number) => boolean, log: (line: string) => void);
 
   /**
-   * Serves the scheme on a window's session, once however many windows share it.
+   * Serves the scheme on a window's session and screens its requests there, once however many windows share it.
    *
    * @param session The window's session.
    * @example

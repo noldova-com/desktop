@@ -144,22 +144,28 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox"
-  };
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
+  public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
+  public static readonly sharedFileWindowRefused: string = "the request came from a window other than the share's";
+  public static readonly sharedFileGrantUnreadable: string = "the runtime's answer was not a share";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";
   public static readonly windowPageHost: string = "app";
+  public static readonly windowPageOrigin: string = `${Resources.windowPageScheme}://${Resources.windowPageHost}`;
+  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
+    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox"
+  };
   public static readonly windowPageEscapePattern: RegExp = /%2f|%5c|%00|\\/i;
   public static readonly windowPageBadSegments: readonly string[] = ["", ".", ".."];
   public static readonly windowPageHeaders: Readonly<Record<string, string>> = {
@@ -1386,7 +1392,7 @@ export class Resources {
   }
 
   public static formatWindowPageAddress(file: string): string {
-    return `${Resources.windowPageScheme}://${Resources.windowPageHost}/${encodeURIComponent(file)}`;
+    return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
   }
 
   public static formatWindowPageRefused(reason: string): string {

@@ -6,7 +6,7 @@
   "parts": ["runtime", "window"],
   "dependencies": {},
   "contributes": {
-    "methods": ["notes.options", "notes.holdOptions", "notes.heldOptions", "notes.releaseOptions", "notes.sharePhoto"],
+    "methods": ["notes.options", "notes.holdOptions", "notes.heldOptions", "notes.releaseOptions", "notes.sharePhoto", "notes.shareText"],
     "commands": ["notes.newNote", "notes.openNote", "notes.moveNote", "notes.sortByTitle", "notes.sortByWeek", "notes.wrapLines", "notes.showListInDialog", "notes.showNoteInDialog", "notes.showSettingsInDialog"],
     "notifications": ["notes.saveFailed"],
     "views": [
