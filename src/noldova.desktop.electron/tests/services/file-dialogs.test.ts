@@ -67,7 +67,8 @@ export class FileDialogsTests {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       await writeFile(join(folder, "notes.md"), "notes");
-      const electron = await MainProcessStartFixture.startReadyAsync("linux");
+      const process = new FakeMainProcessEnvironment("linux");
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
       const window = MainProcessStartFixture.firstWindow(electron);
       const choose = async (options: unknown): Promise<unknown> => {
         const count = electron.dialog.openDialogs.length;
@@ -82,17 +83,42 @@ export class FileDialogsTests {
         await choose({}),
         await choose({ folder: join(folder, "missing") }),
         await choose({ folder: join(folder, "notes.md") }),
+        await choose({ folder: join(folder, "notes.md", "inner") }),
         await choose({ folder: null })
       ];
 
-      Assert.areEqual(JSON.stringify(Array(5).fill(folder)), JSON.stringify(answers));
+      Assert.areEqual(JSON.stringify(Array(6).fill(folder)), JSON.stringify(answers));
       Assert.areEqual(JSON.stringify([
         { properties: ["openDirectory"], defaultPath: folder },
         { properties: ["openDirectory"] },
         { properties: ["openDirectory"] },
         { properties: ["openDirectory"] },
+        { properties: ["openDirectory"] },
         { properties: ["openDirectory"] }
       ]), JSON.stringify(electron.dialog.openDialogs.map(t => t.options)));
+      Assert.isFalse(process.errors.includes("The folder chooser's starting folder"), process.errors);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async startsTheFolderChooserWhereTheSystemStartsItAndLogsWhyWhenItsStartingFolderCannotBeRead(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const process = new FakeMainProcessEnvironment("linux");
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      using _stat = new FailingFileCallFixture("stat", folder, "EACCES");
+      const answer = electron.ipcMain.invoke("desktop:chooseFolder", MainProcessStartFixture.trustedEvent("linux", window.id), { folder });
+      await Condition.waitAsync(() => electron.dialog.openDialogs.length > 0);
+      electron.dialog.openDialogs.at(0)?.answer({ canceled: false, filePaths: [folder] });
+
+      Assert.areEqual(folder, await answer);
+      Assert.areEqual(JSON.stringify([{ properties: ["openDirectory"] }]), JSON.stringify(electron.dialog.openDialogs.map(t => t.options)));
+      Assert.areEqual(1, process.errors.split("\n")
+        .filter(t => t.includes(`The folder chooser's starting folder could not be read, so it starts where the system starts it: Error: EACCES: operation failed, stat '${folder}'`)).length, process.errors);
     }
     finally {
       await rm(folder, { recursive: true, force: true });

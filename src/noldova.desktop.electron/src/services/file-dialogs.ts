@@ -17,6 +17,7 @@ import { FileGrantsEnded, ShellMethods } from "@noldova/desktop.protocol";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { IDialogHost } from "../interfaces/i-dialog-host.js";
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
+import { ErrorCode } from "../models/error-code.js";
 import { FileGrantRequest } from "../models/file-grant-request.js";
 import { FilePathChoice } from "../models/file-path-choice.js";
 import { IssuedFiles } from "../models/issued-files.js";
@@ -58,7 +59,7 @@ export class FileDialogs {
     if (!this.beginAsking(open))
       return null;
     try {
-      const start = Object.isNull(choice.folder) || !await FileDialogs.isFolderAsync(choice.folder) ? {} : { defaultPath: choice.folder };
+      const start = Object.isNull(choice.folder) || !await this.isFolderAsync(choice.folder) ? {} : { defaultPath: choice.folder };
       const { canceled, filePaths: [folder] } = await this.dialog.showOpenDialog(open.window.id, { properties: [Resources.openDirectoryProperty], ...start });
       return canceled || this.windows.find(event.sender.id) !== open ? null : folder ?? null;
     }
@@ -191,11 +192,13 @@ export class FileDialogs {
     return name;
   }
 
-  private static async isFolderAsync(folder: string): Promise<boolean> {
+  private async isFolderAsync(folder: string): Promise<boolean> {
     try {
       return (await stat(folder)).isDirectory();
     }
-    catch {
+    catch (error) {
+      if (!ErrorCode.isOneOf(error, Resources.missingFolderCodes))
+        this.log(Resources.formatFolderStartNotRead(String(error)));
       return false;
     }
   }

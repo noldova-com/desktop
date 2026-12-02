@@ -888,6 +888,7 @@ export class Resources {
   public static readonly existingErrorCode: string = "EEXIST";
   public static readonly errorCodeField: "code" = "code";
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
@@ -1864,6 +1865,10 @@ export class Resources {
 
   public static formatDownloadsNotFound(reason: string): string {
     return `The Downloads folder was not found, so the save dialog starts in the system's last folder: ${reason}`;
+  }
+
+  public static formatFolderStartNotRead(reason: string): string {
+    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${reason}`;
   }
 
   public static formatNotAFolder(path: string): string {
