@@ -621,7 +621,7 @@ describe("ShellCommandsService", () => {
     expect(names.map(t => enabled(t, t.includes("focus") ? null : tab(plan.key)))).toEqual([false, false, true, true]);
   });
 
-  it("moves the focus to the next and previous region with F6 and Shift+F6, which a module's part may take, and Ctrl+F6 and Ctrl+Shift+F6, enabled only while a region has an element in the tab order", async () => {
+  it("moves the focus to the next and previous region with F6 and Shift+F6, which a module's part may take, and Mod+F6 and Mod+Shift+F6, enabled only while a region has an element in the tab order", async () => {
     const region = document.body.appendChild(document.createElement("nol-status-bar"));
     const names = ["desktop.focusNextRegion", "desktop.focusPreviousRegion"];
     const keys = service.keys("linux").filter(t => names.includes(t[1])).map(([key, name]) => `${key.text} ${name}`);
@@ -636,7 +636,7 @@ describe("ShellCommandsService", () => {
     const previous = document.activeElement;
     region.remove();
 
-    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion", "Ctrl+F6 desktop.focusNextRegion", "Ctrl+Shift+F6 desktop.focusPreviousRegion"]);
+    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion", "Mod+F6 desktop.focusNextRegion", "Mod+Shift+F6 desktop.focusPreviousRegion"]);
     expect(service.partFirstKeys("linux").map(t => t.text)).toEqual(["F6", "Shift+F6"]);
     expect([before, after, next, previous]).toEqual([[false, false], [true, true], button, button]);
   });
@@ -665,7 +665,7 @@ describe("ShellCommandsService", () => {
     expect(labels("darwin")).toEqual([
       ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
-      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "⌃F6"], ["desktop.focusPreviousRegion", "⌃⇧F6"], ["desktop.showShortcuts", "⌘/"]
+      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);

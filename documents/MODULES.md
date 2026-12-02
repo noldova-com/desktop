@@ -388,7 +388,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module's command has at most one default key, the same on every platform.
 - Keys go to commands in this order: the person's bindings, Noldova Desktop's default keys, then the modules' default keys in module order, a module's runtime commands before its window commands.
   The first keeps the key, and Settings shows every refused command as a collision.
-- A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; Ctrl+F6 and Ctrl+Shift+F6 always move it.
+- A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
   Two of one module's commands on the same key are a collision.
 - In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).

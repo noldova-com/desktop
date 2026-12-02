@@ -102,11 +102,11 @@ describe("ShortcutMap", () => {
     expect([map.holderOf(KeyChord.parse("Ctrl+Alt+T")), map.holderOf(KeyChord.parse("F5"))]).toEqual(["tasks.today", undefined]);
   });
 
-  it("gives a module's own F6 and Shift+F6 to its part, leaves them to the regions elsewhere, and keeps Ctrl+F6 and Ctrl+Shift+F6 for the regions everywhere", () => {
+  it("gives a module's own F6 and Shift+F6 to its part, leaves them to the regions elsewhere, and keeps Mod+F6 and Mod+Shift+F6 for the regions everywhere", () => {
     const commands = [command("desktop.focusNextRegion", null), command("desktop.focusPreviousRegion", null), command("files.move", "F6"), command("files.rename", "F6"),
       command("files.copy", "Shift+F6"), command("viewer.move", "F6")];
     const shellKeys = [[KeyChord.parse("F6"), "desktop.focusNextRegion"], [KeyChord.parse("Shift+F6"), "desktop.focusPreviousRegion"],
-      [KeyChord.parse("Ctrl+F6"), "desktop.focusNextRegion"], [KeyChord.parse("Ctrl+Shift+F6"), "desktop.focusPreviousRegion"]] as const;
+      [KeyChord.parse("Mod+F6"), "desktop.focusNextRegion"], [KeyChord.parse("Mod+Shift+F6"), "desktop.focusPreviousRegion"]] as const;
     const f6 = new KeyboardEvent("keydown", press("F6", "F6", {}));
     const shiftF6 = new KeyboardEvent("keydown", press("F6", "F6", { shiftKey: true }));
     const ctrlF6 = new KeyboardEvent("keydown", press("F6", "F6", { ctrlKey: true }));
@@ -119,8 +119,8 @@ describe("ShortcutMap", () => {
     expect([map.find(f6), map.find(shiftF6), map.find(ctrlF6), map.find(ctrlShiftF6)])
       .toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
     expect([map.keysOf("desktop.focusNextRegion").map(t => t.text), map.keysOf("files.move").map(t => t.text), map.keyOf("files.copy")?.text])
-      .toEqual([["F6", "Ctrl+F6"], ["F6"], "Shift+F6"]);
-    expect(["F6", "Shift+F6", "Ctrl+F6", "Ctrl+Shift+F6"].map(t => map.isPartFirst(KeyChord.parse(t)))).toEqual([true, true, false, false]);
+      .toEqual([["F6", "Mod+F6"], ["F6"], "Shift+F6"]);
+    expect(["F6", "Shift+F6", "Mod+F6", "Mod+Shift+F6"].map(t => map.isPartFirst(KeyChord.parse(t)))).toEqual([true, true, false, false]);
     expect(map.pairs.map(t => t[1])).toEqual(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "desktop.focusNextRegion", "desktop.focusPreviousRegion"]);
     expect(map.collisions.map(t => [t.key.text, t.keptBy, t.refused])).toEqual([["F6", "files.move", "files.rename"]]);
   });

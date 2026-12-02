@@ -48,9 +48,9 @@ export class WebViewKeysTests {
   }
 
   @TestMethod
-  public refusesCtrlF6AndCtrlShiftF6ButLeavesF6AndShiftF6ToBeDeclaredOnEachPlatform(): void {
+  public refusesModF6AndModShiftF6ButLeavesF6AndShiftF6ToBeDeclaredOnEachPlatform(): void {
     const refused = [false, true].map(t => WebViewKeys.refusedOn(t));
 
-    Assert.areEqual("true,true,false,false|true,true,false,false", refused.map(t => ["Ctrl+F6", "Ctrl+Shift+F6", "F6", "Shift+F6"].map(u => t.includes(u)).join(",")).join("|"));
+    Assert.areEqual("true,true,false,false,false,false|false,false,true,true,false,false", refused.map(t => ["Ctrl+F6", "Ctrl+Shift+F6", "Mod+F6", "Mod+Shift+F6", "F6", "Shift+F6"].map(u => t.includes(u)).join(",")).join("|"));
   }
 }

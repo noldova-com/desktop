@@ -555,7 +555,7 @@ describe("CommandService", () => {
     await vi.waitFor(() => expect(runs).toEqual(["notes.find null", "notes.toggle null", "tasks.add null"]));
   });
 
-  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, Shift+F6 among them in a part that binds only F6, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere", async () => {
+  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, Shift+F6 among them in a part that binds only F6, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere on Windows", async () => {
     const moves: number[] = [];
     TestBed.overrideProvider(RegionFocusService, { useValue: { hasStops: () => true, move: (step: number) => moves.push(step) } });
     const service = start("win32");
