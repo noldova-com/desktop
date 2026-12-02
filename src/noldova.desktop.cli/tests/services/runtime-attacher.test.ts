@@ -20,11 +20,12 @@ import {
 
 import { CliFixture } from "../fixtures/cli.fixture.js";
 import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
-import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
 
 @TestClass
 export class RuntimeAttacherTests {
+  private static readonly WATCHED: string = "linux";
+
   @TestMethod
   public async reportsAnUpdateStillUnderWayAfterWaitingForIt(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
@@ -101,10 +102,10 @@ export class RuntimeAttacherTests {
     Assert.areEqual("8|Updating", `${answered.code}|${JsonReader.parse(answered.error).readString("code")}`);
   }
 
-  @PlatformFixture.exceptMac()
   @TestMethod
   public async writesTheWatchFallbackToItsErrorsWhenTheDiscoveryFolderCannotBeWatched(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
+    fixture.platform = RuntimeAttacherTests.WATCHED;
     using _watches = new WatchLimitFixture();
     const discoveryFolder = new DataDirectory(fixture.dataDirectory).discoveryFolder;
 
