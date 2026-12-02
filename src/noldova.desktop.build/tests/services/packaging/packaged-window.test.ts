@@ -17,17 +17,17 @@ import type { StartedProcess } from "../../../src/services/processes/started-pro
 
 class WindowWaitFixture implements IWindowWait {
   private readonly answers: readonly ProcessResult[];
-  private time: number = 0;
 
-  public readonly limit: number;
+  public readonly limit: number = 1_000;
+  public readonly polls: number;
   public hasExited: boolean = false;
   public failure: Error | null = null;
   public queries: number = 0;
   public pauses: number = 0;
 
-  public constructor(answers: readonly ProcessResult[], limit: number = 1_000) {
+  public constructor(answers: readonly ProcessResult[], polls: number = 3) {
     this.answers = answers;
-    this.limit = limit;
+    this.polls = polls;
   }
 
   public get mainProcess(): Pick<StartedProcess, "hasExited" | "ending"> {
@@ -52,12 +52,7 @@ class WindowWaitFixture implements IWindowWait {
 
   public pauseAsync(): Promise<void> {
     this.pauses++;
-    this.time += 500;
     return Promise.resolve();
-  }
-
-  public now(): number {
-    return this.time;
   }
 }
 

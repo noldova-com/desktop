@@ -23,15 +23,14 @@ export class PackagedWindow {
   }
 
   public static async waitAsync(wait: IWindowWait, productName: string): Promise<string> {
-    const started = wait.now();
-    for (;;) {
+    for (let poll = 1; ; poll++) {
       const status = await wait.queryAsync();
       const failure = PackagedWindow.inspect(PackagedWindow.parse(status.output), productName);
       if (!(failure instanceof BuildException))
         return failure;
       if (wait.mainProcess.hasExited)
         throw new BuildException(Resources.formatWindowMainEnded(wait.mainProcess.ending, failure.message, await wait.readTailAsync()));
-      if (wait.now() - started >= wait.limit)
+      if (poll >= wait.polls)
         throw new BuildException(Resources.formatWindowTimedOut(wait.limit, failure.message, status.exitCode, status.text,
           await wait.readTailAsync()));
       await wait.pauseAsync();

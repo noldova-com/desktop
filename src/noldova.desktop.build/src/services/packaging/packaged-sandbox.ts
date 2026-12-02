@@ -26,9 +26,8 @@ export class PackagedSandbox {
   }
 
   public async verifyAsync(started: number, isSandboxed: boolean): Promise<string> {
-    const deadline = this.clock.now() + Resources.sandboxFilterWait;
     let family = PackagedSandbox.descend(await this.readAllAsync(), started);
-    while (isSandboxed && PackagedSandbox.isFilterPending(family) && this.clock.now() < deadline) {
+    for (let poll = 1; isSandboxed && PackagedSandbox.isFilterPending(family) && poll <= Resources.sandboxFilterPolls; poll++) {
       await this.clock.pauseAsync(Resources.sandboxPause);
       family = PackagedSandbox.descend(await this.readAllAsync(), started);
     }

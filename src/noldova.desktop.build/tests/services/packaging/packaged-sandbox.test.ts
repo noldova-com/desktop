@@ -13,6 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { Resources } from "../../../src/resources.js";
 import { PackagedSandbox } from "../../../src/services/packaging/packaged-sandbox.js";
 
 interface IFakeProcess {
@@ -140,6 +141,35 @@ export class PackagedSandboxTests {
     Assert.areEqual(20, sandboxed.length);
     Assert.areEqual(5000, sandboxed.reduce((total, t) => total + t, 0));
     Assert.areEqual(0, unsandboxed.length);
+  }
+
+  @TestMethod
+  public async waitsForARendererFilterForItsCountOfReadsHoweverFarTheClockMovesAsync(): Promise<void> {
+    const unfiltered = PackagedSandboxTests.APP.map(t => t.id === 105 ? { ...t, seccomp: 0 } : t);
+    const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
+    let pauses = 0;
+    let now = 0;
+    try {
+      for (const fake of unfiltered)
+        await PackagedSandboxTests.writeAsync(folder, fake);
+      const sandbox = new PackagedSandbox(folder, {
+        now: () => {
+          now += Resources.sandboxFilterWait;
+          return now;
+        },
+        pauseAsync: () => {
+          pauses++;
+          return Promise.resolve();
+        }
+      });
+
+      await Assert.throwsAsync(() => sandbox.verifyAsync(PackagedSandboxTests.STARTED, true), BuildException);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+
+    Assert.areEqual(Resources.sandboxFilterPolls, pauses);
   }
 
   @TestMethod

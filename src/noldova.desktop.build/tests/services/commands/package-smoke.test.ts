@@ -665,6 +665,10 @@ export class PackageSmokeTests {
     Assert.isTrue(survived.output.endsWith(`${outlived(survived.folder)}${Resources.formatSmokeCleanUpFailed([Resources.formatSmokeRuntimeNotEnded(SmokeRunnerFixture.RUNTIME)])}`),
       survived.output);
     Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), surviving.killed.join("|"));
+    Assert.areEqual(Resources.smokeStopPolls + 1, stopping.checked.filter(t => t === SmokeRunnerFixture.RUNTIME).length,
+      "The runtime's checks while it should stop, and the one that finds it ended once killed.");
+    Assert.areEqual(Resources.smokeStopPolls + 2 * Resources.smokeKillPolls, surviving.checked.filter(t => t === SmokeRunnerFixture.RUNTIME).length,
+      "The runtime's checks while it should stop, once it was killed and in the clean-up.");
   }
 
   @TestMethod
@@ -1079,6 +1083,8 @@ export class PackageSmokeTests {
       Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), "main started")))), result.output);
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
     Assert.areEqual(0, runner.killed.length);
+    Assert.areEqual(Resources.smokeStartPolls, runner.captured.filter(t => t.split(" ").includes("status")).length - 1,
+      "The runtime wait's status queries, without the one before the start.");
   }
 
   @TestMethod
