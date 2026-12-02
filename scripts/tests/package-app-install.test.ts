@@ -23,18 +23,20 @@ class InstallOutcome {
   public readonly calls: readonly string[];
   public readonly output: string;
   public readonly sleeps: readonly string[];
+  public readonly starts: readonly string[];
 
-  public constructor(status: number | null, calls: readonly string[], output: string, sleeps: readonly string[]) {
+  public constructor(status: number | null, calls: readonly string[], output: string, sleeps: readonly string[], starts: readonly string[]) {
     this.status = status;
     this.calls = calls;
     this.output = output;
     this.sleeps = sleeps;
+    this.starts = starts;
   }
 
   public static async runAsync(plan: readonly NpmFakeRun[], ending: string = "\n", stallSeconds: number = 0): Promise<InstallOutcome> {
     await using npm = await NpmFakeFixture.createAsync(plan, ending, stallSeconds);
     const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("package-app.yml", "Install the dependencies"), npm.folder, npm.bin, { BASH_ENV: npm.sleeper });
-    return new InstallOutcome(result.status, await npm.readCallsAsync(), result.output, await npm.readSleepsAsync());
+    return new InstallOutcome(result.status, await npm.readCallsAsync(), result.output, await npm.readSleepsAsync(), await npm.readStartsAsync());
   }
 }
 
@@ -112,5 +114,12 @@ describe("package-app.yml's install step", () => {
     assert.equal(result.calls.length, 1);
     assert.equal(result.output, "");
     assert.deepEqual(result.sleeps, []);
+  });
+
+  it("starts Node only for each npm ci, not for the root package's scripts the fake npm leaves undone, so a case's time doesn't grow with them", async () => {
+    const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
+
+    assert.equal(result.status, 0);
+    assert.deepEqual(result.starts, ["ci", "ci"]);
   });
 });
