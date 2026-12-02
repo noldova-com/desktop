@@ -31,6 +31,7 @@ import type { IDocumentOptions } from "../interfaces/i-document-options.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
@@ -779,8 +780,12 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    return untracked(() => this.isWithdrawn ? Promise.resolve(null) : this.host.chooseFolderAsync());
+  public chooseFolderAsync(options: IFolderChoiceOptions = {}): Promise<string | null> {
+    return untracked(async () => {
+      if (!Object.isUndefined(options.folder) && !this.isAbsoluteFolder(options.folder))
+        throw new ArgumentException(Resources.fileChoiceFolderInvalid, Resources.folderParameter);
+      return this.isWithdrawn ? null : await this.host.chooseFolderAsync(options);
+    });
   }
 
   public chooseFilePathAsync(options: IFilePathChoiceOptions = {}): Promise<string | null> {

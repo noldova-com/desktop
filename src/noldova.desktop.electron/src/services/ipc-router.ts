@@ -66,7 +66,7 @@ export class IpcRouter {
     ipc.handle(Resources.openLinkChannel, (event, url) => owners.shellOpener.openLinkAsync(this.findTrusted(event), url));
     ipc.handle(Resources.showInFolderChannel, (event, file) => owners.shellOpener.showInFolderAsync(this.findTrusted(event), file));
     ipc.handle(Resources.openFileChannel, (event, file) => owners.shellOpener.openFileAsync(this.findTrusted(event), file));
-    ipc.handle(Resources.chooseFolderChannel, event => owners.fileDialogs.chooseFolderAsync(event));
+    ipc.handle(Resources.chooseFolderChannel, (event, options) => owners.fileDialogs.chooseFolderAsync(event, options));
     ipc.handle(Resources.chooseFilePathChannel, (event, options) => owners.fileDialogs.chooseFilePathAsync(event, options));
     ipc.handle(Resources.saveFileChannel, (event, name, bytes) => owners.fileDialogs.saveFileAsync(event, name, bytes));
     ipc.handle(Resources.chooseFilesChannel, (event, module, options, page) => owners.fileDialogs.chooseFilesAsync(event, module, options, page));

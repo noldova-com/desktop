@@ -9467,7 +9467,8 @@ export declare class FileGrantRequest {
 
 /**
  * What a window part asks the main process for when it asks the person to choose one file by its path: the extensions
- * the person may pick and the folder the chooser starts in.
+ * the person may pick and the folder the chooser starts in. A folder chooser reads its starting folder from it too, and
+ * refuses any extensions.
  */
 export declare class FilePathChoice {
   /**

@@ -109,6 +109,7 @@ export class Resources {
   public static readonly controlCharacterPattern: RegExp = /\p{Cc}/u;
   public static readonly filePathChoiceRefused: string =
     "A file chooser was not shown: a window part asked with options that are not 1 to 32 extensions of letters and digits and an absolute starting folder.";
+  public static readonly folderChoiceRefused: string = "A folder chooser was not shown: a window part asked with options other than an absolute starting folder.";
   public static readonly saveFileChannel: string = "desktop:saveFile";
   public static readonly showOverwriteConfirmationProperty: "showOverwriteConfirmation" = "showOverwriteConfirmation";
   public static readonly plainFileNamePattern: RegExp =
@@ -887,6 +888,7 @@ export class Resources {
   public static readonly existingErrorCode: string = "EEXIST";
   public static readonly errorCodeField: "code" = "code";
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
@@ -1863,6 +1865,10 @@ export class Resources {
 
   public static formatDownloadsNotFound(reason: string): string {
     return `The Downloads folder was not found, so the save dialog starts in the system's last folder: ${reason}`;
+  }
+
+  public static formatFolderStartNotRead(code: string | undefined): string {
+    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${code ?? "an error without a code"}.`;
   }
 
   public static formatNotAFolder(path: string): string {
