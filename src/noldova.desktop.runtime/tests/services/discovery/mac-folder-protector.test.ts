@@ -37,11 +37,10 @@ export class MacFolderProtectorTests {
   private static readonly RELEASE_ATTEMPTS: number = 30;
   private static readonly RELEASE_PAUSE_MILLISECONDS: number = 2000;
   private static readonly COMMAND_LIMIT_MILLISECONDS: number = 20_000;
-  private static readonly CREATE_LIMIT_MILLISECONDS: number = 12_000;
-  private static readonly ATTACH_LIMIT_MILLISECONDS: number = 12_000;
-  private static readonly MOUNT_LIMIT_MILLISECONDS: number = 3_000;
-  private static readonly REFUSAL_LIMIT_MILLISECONDS: number = 3_000;
-  private static readonly DETACH_LIMIT_MILLISECONDS: number = 18_000;
+  private static readonly IMAGE_LIMIT_MILLISECONDS: number = 24_000;
+  private static readonly MOUNT_LIMIT_MILLISECONDS: number = 2_000;
+  private static readonly REFUSAL_LIMIT_MILLISECONDS: number = 2_000;
+  private static readonly DETACH_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly HOLDERS_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly HOLDER_PROCESS: RegExp = /diskimage|mds|mdworker|fseventsd|fsck|diskarbitration|hdiutil|diskutil|xprotect|syspolicyd/iu;
   private static readonly IMAGE_ENTRIES: RegExp = /^=+$/mu;
@@ -65,14 +64,14 @@ export class MacFolderProtectorTests {
     }
   }
 
-  private static async createAsync(image: string): Promise<void> {
-    const created = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "Shared", image]);
+  private static async createAsync(image: string, limit: number): Promise<void> {
+    const created = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "Shared", image], limit);
     if (created.status !== 0)
       throw new Error(`hdiutil could not create ${image}: ${created.text}`);
   }
 
-  private static async attachAsync(image: string, mountPoint: string): Promise<string> {
-    const attached = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["attach", "-nobrowse", "-owners", "off", "-mountpoint", mountPoint, image]);
+  private static async attachAsync(image: string, mountPoint: string, limit: number): Promise<string> {
+    const attached = await MacFolderProtectorTests.runAsync("/usr/bin/hdiutil", ["attach", "-nobrowse", "-owners", "off", "-mountpoint", mountPoint, image], limit);
     if (attached.status !== 0)
       throw new Error(`hdiutil could not attach ${image}: ${attached.text}`);
     const disk = MacFolderProtectorTests.WHOLE_DISK.exec(attached.output)?.[1];
@@ -331,10 +330,14 @@ export class MacFolderProtectorTests {
     let attaching: Promise<string> | undefined;
     let failure: Error | undefined;
     try {
-      await MacFolderProtectorTests.stepAsync(steps, "creating the image", MacFolderProtectorTests.CREATE_LIMIT_MILLISECONDS, () => MacFolderProtectorTests.createAsync(image));
-      attaching = MacFolderProtectorTests.attachAsync(image, mountPoint);
+      const imageLimit = MacFolderProtectorTests.IMAGE_LIMIT_MILLISECONDS;
+      const imageShare = [`Creating and attaching the image share ${imageLimit} ms.`];
+      const imageEnds = performance.now() + imageLimit;
+      await MacFolderProtectorTests.stepAsync(steps, "creating the image", imageLimit, () => MacFolderProtectorTests.createAsync(image, imageLimit), imageShare);
+      const attachLimit = Math.max(1, Math.round(imageEnds - performance.now()));
+      attaching = MacFolderProtectorTests.attachAsync(image, mountPoint, attachLimit);
       const pending = attaching;
-      await MacFolderProtectorTests.stepAsync(steps, "attaching the image", MacFolderProtectorTests.ATTACH_LIMIT_MILLISECONDS, () => pending);
+      await MacFolderProtectorTests.stepAsync(steps, "attaching the image", attachLimit, () => pending, imageShare);
       const discovery = path.join(mountPoint, "discovery");
       await MacFolderProtectorTests.stepAsync(steps, "making a folder on the volume", MacFolderProtectorTests.MOUNT_LIMIT_MILLISECONDS, () => mkdir(discovery));
 
