@@ -50,7 +50,7 @@
               "tests/product-name.setup.ts",
               "tests/browser-matchers.setup.ts",
               "tests/kit-stylesheet.setup.ts",
-              "tests/reduced-motion.setup.ts"
+              "tests/media.setup.ts"
             ],
             "watch": false,
             "coverage": true,

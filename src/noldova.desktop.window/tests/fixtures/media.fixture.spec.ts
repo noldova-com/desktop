@@ -30,36 +30,20 @@ describe("MediaFixture", () => {
     }
   });
 
-  it("fails a test that starts with reduced motion on, naming the test whose emulation turned it on", async () => {
+  it("starts each file with motion allowed and keeps it through an emulation that names other features, and lets a test reduce it until its reset", async () => {
+    const motion = (): readonly boolean[] => ["no-preference", "reduce"].map(t => matchMedia(`(prefers-reduced-motion: ${t})`).matches);
+    const start = motion();
     try {
+      await MediaFixture.forceColorsAsync("active");
+      const forced = motion();
       await MediaFixture.emulateAsync([["prefers-reduced-motion", "reduce"]]);
-      const { testPath, currentTestName } = expect.getState();
+      const reduced = motion();
+      await MediaFixture.emulateAsync([]);
 
-      expect(() => MediaFixture.checkMotion()).toThrow(new Error("Reduced motion is on as this test starts, so its transitions won't run. "
-        + `The page's last media emulation was by ${testPath} › ${currentTestName}, with [["prefers-reduced-motion","reduce"]].`));
+      expect([start, forced, reduced, motion()]).toEqual([[true, false], [true, false], [false, true], [true, false]]);
     }
     finally {
       await MediaFixture.emulateAsync([]);
     }
-  });
-
-  it("fails a test that starts with reduced motion on, saying no test emulated media when none did in the page", async () => {
-    try {
-      await MediaFixture.emulateAsync([["prefers-reduced-motion", "reduce"]]);
-      sessionStorage.removeItem(MediaFixture.LAST_EMULATION);
-
-      expect(() => MediaFixture.checkMotion()).toThrow(new Error("Reduced motion is on as this test starts, so its transitions won't run. No test emulated media in this page before it."));
-    }
-    finally {
-      await MediaFixture.emulateAsync([]);
-    }
-  });
-
-  it("lets a test start once the emulation of reduced motion before it ended", async () => {
-    await MediaFixture.emulateAsync([["prefers-reduced-motion", "reduce"]]);
-    await MediaFixture.emulateAsync([]);
-
-    expect(() => MediaFixture.checkMotion()).not.toThrow();
-    expect(matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(false);
   });
 });

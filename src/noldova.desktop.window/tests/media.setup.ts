@@ -8,4 +8,4 @@
 
 import { MediaFixture } from "./fixtures/media.fixture";
 
-beforeEach(() => MediaFixture.checkMotion());
+beforeAll(() => MediaFixture.emulateAsync([]));
