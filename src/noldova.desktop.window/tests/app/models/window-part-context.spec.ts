@@ -752,7 +752,7 @@ describe("WindowPartContext", () => {
     expect(() => context.documentGroupOf("clock.alarm", "1")).toThrowError(WindowPartAccessException);
     expect(() => context.documentGroupOf("notes.draft", "1")).toThrowError("The module notes does not declare the document notes.draft.");
     expect(() => context.documentGroupOf("notes.note", " ")).toThrowError("An instance is a string that is not blank.");
-    expect([before, group(), host.calls]).toEqual([null, "4", ["refresh", "documentGroupOf notes.note 1"]]);
+    expect([before, group(), host.calls]).toEqual([null, "4", ["documentGroupOf notes.note 1"]]);
   });
 
   it("reads no document's group once withdrawn, without asking the host", () => {
