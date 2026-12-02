@@ -42,6 +42,19 @@ export class WindowPageServerTests {
   }
 
   @TestMethod
+  public answersTheRequestsOfTheSessionItServesOn(): Promise<void> {
+    return WindowPageServerTests.runAsync(async t => {
+      const session = new FakeWindowSession();
+      new WindowPageServer(t.folder, line => t.logs.push(line)).serveOn(session);
+
+      const answer = await session.protocol.serveAsync("desktop-window://app/index.html");
+
+      Assert.areEqual(WindowPageServerTests.PAGE, await answer.text());
+      Assert.areEqual(0, t.logs.length);
+    });
+  }
+
+  @TestMethod
   public servesTheWindowsFilesWithTheirTypes(): Promise<void> {
     return WindowPageServerTests.runAsync(async t => {
       const page = await t.serveAsync("desktop-window://app/index.html");
