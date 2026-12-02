@@ -6,12 +6,18 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.29
 
-Modules must act on one point:
+Modules must act on two points:
+- A class of a module's own that implements `IRuntimePartContext`, such as a test fake, adds its new members `listLastingPseudoTerminalsAsync`, `attachPseudoTerminalAsync` and `forgetPseudoTerminalAsync`, or it no longer compiles; a module that uses `FakeRuntimePartContext` needs nothing.
 - A module that declares `Mod+F6` or `Mod+Shift+F6` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds them for `desktop.focusNextRegion` and `desktop.focusPreviousRegion` on every platform, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux, Cmd+F6 and Cmd+Shift+F6 on macOS, where Control+F6 belongs to the system.
   A command's default key on either of them is a collision the shell keeps, as with the shell's other keys.
 
-Nothing else needs a module or app to act: no type in the packages' API changes.
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
+- A module can start a lasting pseudo-terminal, one that outlives the runtime, by giving the start's options `lasting`, a `LastingPseudoTerminalOptions` with a key and the file URL of the module's node-pty entry.
+  A terminal host, a process of Desktop's own started on the first lasting start, holds it, and the module lists, attaches to and forgets its terminals after a restart with `IRuntimePartContext.listLastingPseudoTerminalsAsync`, `attachPseudoTerminalAsync` and `forgetPseudoTerminalAsync`; an attach replays the kept output, up to 2 MiB per terminal, and continues it.
+  A second start on a key the module holds fails with `PseudoTerminalKeyTakenException`, and an attach or forget of a key it doesn't hold with `PseudoTerminalNotFoundException`.
+  Quitting the app ends every lasting terminal and the host unless the new device setting `desktop.keepTerminalsOnQuit`, off by default, keeps them; an update always ends them, and switching a module off ends its own.
+  RUNTIME.md's "Lasting pseudo-terminals" says how.
 - A module command's default key on F6 or Shift+F6, which the region commands hold, is no longer a collision: it runs that module's command while the focus is in one of its views, and F6 or Shift+F6 moves through the regions everywhere else, as does `Mod+F6` or `Mod+Shift+F6` anywhere.
   A web view pane keeps its rule: it declares F6 or Shift+F6 in `webViews.json` to take it inside its views.
 - The keyboard shortcuts list in Settings shows every key a command holds, such as "F6, Ctrl+F6" ("F6, ⌘F6" on macOS), and notes on the region commands' rows that a focused part that uses F6 or Shift+F6 itself takes it.
