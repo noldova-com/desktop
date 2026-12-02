@@ -667,8 +667,8 @@ export class PackageSmokeTests {
     Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), surviving.killed.join("|"));
     Assert.areEqual(Resources.smokeStopPolls + 1, stopping.checked.filter(t => t === SmokeRunnerFixture.RUNTIME).length,
       "The runtime's checks while it should stop, and the one that finds it ended once killed.");
-    Assert.areEqual(Resources.smokeStopPolls + 2 * Resources.smokeKillPolls, surviving.checked.filter(t => t === SmokeRunnerFixture.RUNTIME).length,
-      "The runtime's checks while it should stop, once it was killed and in the clean-up.");
+    Assert.areEqual(Resources.smokeStopPolls + Resources.smokeKillPolls, surviving.checked.filter(t => t === SmokeRunnerFixture.RUNTIME).length,
+      "The runtime's checks while it should stop, and once the clean-up killed it.");
   }
 
   @TestMethod
