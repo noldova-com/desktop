@@ -22,12 +22,12 @@ export class PackageCatalog {
     this.root = root;
   }
 
-  public async listPackagesAsync(includeFixtures: boolean = false): Promise<readonly PackageManifest[]> {
-    return (await this.listAllAsync(includeFixtures)).filter(t => !t.isAngular);
+  public async listPackagesAsync(includeFixtures: boolean = false, fixtures: readonly string[] = []): Promise<readonly PackageManifest[]> {
+    return (await this.listAllAsync(includeFixtures, fixtures)).filter(t => !t.isAngular);
   }
 
-  public async listAngularPackagesAsync(includeFixtures: boolean = false): Promise<readonly PackageManifest[]> {
-    return (await this.listAllAsync(includeFixtures)).filter(t => t.isAngular);
+  public async listAngularPackagesAsync(includeFixtures: boolean = false, fixtures: readonly string[] = []): Promise<readonly PackageManifest[]> {
+    return (await this.listAllAsync(includeFixtures, fixtures)).filter(t => t.isAngular);
   }
 
   private static order(packages: readonly PackageManifest[]): readonly PackageManifest[] {
@@ -44,11 +44,12 @@ export class PackageCatalog {
       .sort(t => new BuildException(Resources.formatPackageCycle(t)));
   }
 
-  private async listAllAsync(includeFixtures: boolean): Promise<readonly PackageManifest[]> {
+  private async listAllAsync(includeFixtures: boolean, fixtures: readonly string[]): Promise<readonly PackageManifest[]> {
     const packages: PackageManifest[] = [];
     for (const directory of await this.listDirectoriesAsync())
       packages.push(await PackageManifest.readAsync(this.root, directory));
-    return PackageCatalog.order(packages.filter(t => includeFixtures || !t.isFixture));
+    const prefixes = fixtures.map(t => `${Resources.moduleFixturePrefix}${t}${Resources.pathSegmentSeparator}`);
+    return PackageCatalog.order(packages.filter(t => includeFixtures || !t.isFixture || prefixes.some(u => t.directory.startsWith(u))));
   }
 
   private async listDirectoriesAsync(): Promise<readonly string[]> {

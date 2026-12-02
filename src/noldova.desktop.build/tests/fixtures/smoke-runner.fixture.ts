@@ -43,6 +43,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public version: string | null = "1.2.3";
   public publisher: string | null = null;
   public window: unknown = { title: SmokeRunnerFixture.PRODUCT_NAME, isVisible: true, isPainted: true };
+  public modules: readonly unknown[] = [];
   public quitOutcome: string = "Quit";
   public isRuntimeUp: boolean = false;
   public startsRuntime: boolean = true;
@@ -173,7 +174,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
     return SmokeRunnerFixture.succeed(JSON.stringify({
       ...(Object.isNull(this.version) ? {} : { build: { productVersion: this.version } }),
       dataDirectory: this.data,
-      modules: [],
+      modules: this.modules,
       window: this.window
     }));
   }

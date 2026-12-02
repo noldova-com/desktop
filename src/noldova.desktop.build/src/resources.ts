@@ -1204,11 +1204,12 @@ export class Resources {
   public static readonly failureExitCode: number = 1;
   public static readonly githubErrorPrefix: string = "::error::";
   public static readonly outputOption: string = "--output";
-  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs]] | --packaged [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
+  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs]] | --packaged [--with-fixture <fixture module id>]... [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
   public static readonly buildNoPackages: string = "No packages under src/; there is nothing to build.\n";
   public static readonly buildTestOption: string = "--test";
   public static readonly buildPackagedOption: string = "--packaged";
   public static readonly buildWithoutOption: string = "--without";
+  public static readonly withFixtureOption: string = "--with-fixture";
   public static readonly buildDocumentTabsOption: string = "--document-tabs";
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildEndOfCopies: string = "end of copies\n";
@@ -1350,7 +1351,7 @@ export class Resources {
   public static readonly uploadLabelMark: string = "#";
   public static readonly releaseInternalPattern: RegExp = /^((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))-internal\.(?:0|[1-9]\d{0,8})$/u;
   public static readonly packageSignedOption: string = "--signed";
-  public static readonly packageUsage: string = `Usage: ${Resources.commandName} ${Resources.packageCommand} [${Resources.packageSignedOption}] [${Resources.updateFeedOption} <https URL, or http URL of localhost, ending in />]\n`;
+  public static readonly packageUsage: string = `Usage: ${Resources.commandName} ${Resources.packageCommand} [${Resources.packageSignedOption}] [${Resources.updateFeedOption} <https URL, or http URL of localhost, ending in />] [${Resources.withFixtureOption} <fixture module id>]...\n`;
   public static readonly commonJsScope: string = `${JSON.stringify({ type: "commonjs" })}\n`;
   public static readonly packageBuilderName: string = "../packaging/package-builder";
   public static readonly builderPublishNever: "never" = "never";
@@ -1481,6 +1482,18 @@ export class Resources {
   public static readonly smokeNothingLeft: string = "Nothing an earlier run installed was left.";
   public static readonly smokeNoRuntimeExitCode: number = 3;
   public static readonly smokeCommandLimit: number = 30_000;
+  public static readonly smokeLastingFixture: string = "clock";
+  public static readonly smokeLastingLimit: number = 60_000;
+  public static readonly smokeLastingStartArguments: readonly string[] = ["run", "clock.startProgram", JSON.stringify("lasting"), "--json"];
+  public static readonly smokeLastingAttachArguments: readonly string[] = ["run", "clock.attachProgram", "--json"];
+  public static readonly smokeLastingStopArguments: readonly string[] = ["run", "clock.stopProgram", "--json"];
+  public static readonly smokeLastingProcessIdField: string = "processId";
+  public static readonly smokeLastingReplayField: string = "replay";
+  public static readonly smokeLastingLiveField: string = "live";
+  public static readonly smokeLastingBeforeAnswer: string = "got:before";
+  public static readonly smokeLastingAfterAnswer: string = "got:after";
+  public static readonly smokeLastingNoRuntime: string = "The lasting pseudo-terminal check found no runtime in the discovery file to kill.";
+  public static readonly terminalHostDiscoverySegments: readonly string[] = ["discovery", "terminal-host.json"];
   public static readonly timedOutOutputLines: number = 20;
   public static readonly trailingCarriageReturn: RegExp = /\r$/u;
   public static readonly smokeStartLimit: number = 60_000;
@@ -1927,12 +1940,13 @@ export class Resources {
   public static readonly typeOnlyPeersField: string = "typeOnlyPeers";
   public static readonly typeOnlyPeersListField: string = "peers";
   public static readonly typeOnlyPeersShape: string = `The root package.json's ${Resources.typeOnlyPeersSection} must map each package, as <name>@<version>, to { "peers": [<peer name>, ...], "reason": "<why the package never loads them>" }.`;
-  public static readonly packageReportFieldCount: number = 5;
+  public static readonly packageReportFieldCount: number = 6;
   public static readonly packageReportTargetField: "target" = "target";
   public static readonly packageReportSignedField: "signed" = "signed";
   public static readonly packageReportCheckedField: "checked" = "checked";
   public static readonly packageReportStartedField: "started" = "started";
   public static readonly packageReportSourcePagesField: "sourcePages" = "sourcePages";
+  public static readonly packageReportFixturesField: "fixtures" = "fixtures";
   public static readonly sourceFileFieldCount: number = 3;
   public static readonly sourceFileUrlField: string = "url";
   public static readonly sourceFileSizeField: string = "size";
@@ -3485,6 +3499,10 @@ export class Resources {
     return `${id} ${Resources.moduleOptionallyDependsOn} ${dependency} ${needed}, but the build includes ${dependency} ${version}.`;
   }
 
+  public static formatFixtureModuleMissing(id: string, folder: string): string {
+    return `${Resources.withFixtureOption} names the fixture module ${id}, but ${folder} has no ${Resources.moduleDeclarationFileName}.`;
+  }
+
   public static formatCatalogDeclarationMissing(id: string, folder: string, isPackage: boolean): string {
     return `The build lists the module ${id}, but ${folder} has no ${Resources.moduleDeclarationFileName}${isPackage ? " at its package's root" : String.empty}.`;
   }
@@ -4330,6 +4348,34 @@ export class Resources {
     return `The screen could not be captured, so the run keeps no picture of the window; ${Resources.smokeScreenCaptureCommand} exited with ${exitCode}:\n${text}\n`;
   }
 
+  public static formatSmokeLastingCommandFailed(commandArguments: readonly string[], exitCode: number | null, text: string): string {
+    return `The lasting pseudo-terminal check's ${commandArguments.join(" ")} exited with ${exitCode}:\n${text}`;
+  }
+
+  public static formatSmokeLastingUnreadable(output: string): string {
+    return `The lasting pseudo-terminal check could not read the clock's answer:\n${output}`;
+  }
+
+  public static formatSmokeLastingNotHeld(program: number, host: number | null): string {
+    return `After the clock started its lasting program ${program}, the terminal host ${host ?? "named in no discovery file"} and the program were not both running.`;
+  }
+
+  public static formatSmokeLastingNotReplaced(runtime: number): string {
+    return `The main process started no new runtime within ${Resources.smokeLastingLimit} ms after the runtime ${runtime} was killed.`;
+  }
+
+  public static formatSmokeLastingNotReached(program: number, host: number, hostAfter: number | null, output: string): string {
+    return `The new runtime did not reach the lasting program ${program} in the same terminal host ${host} (now ${hostAfter ?? "none"}), with its kept and live output:\n${output}`;
+  }
+
+  public static formatSmokeLastingNotStopped(program: number): string {
+    return `The lasting program ${program} still ran ${Resources.smokeLastingLimit} ms after the clock stopped it.`;
+  }
+
+  public static formatSmokeLastingHeld(program: number, host: number, runtime: number, replacement: number): string {
+    return `A lasting pseudo-terminal outlived its runtime: the program ${program} in the terminal host ${host} kept running when the runtime ${runtime} was killed, the new runtime ${replacement} attached to it in the same host with its kept and live output, and it ended once stopped.`;
+  }
+
   public static formatSmokeQuitOutcomeWrong(slug: string, exitCode: number | null, text: string): string {
     return `${slug} quit did not answer the outcome ${Resources.quitOutcome}; it exited with ${exitCode}:\n${text}`;
   }
@@ -5173,6 +5219,10 @@ export class Resources {
 
   public static formatReportsDuplicated(count: number, target: string): string {
     return `${count} package reports cover ${target}.`;
+  }
+
+  public static formatReportCarriesFixtures(target: string, fixtures: readonly string[]): string {
+    return `The ${target} package carries the module fixtures ${fixtures.join(", ")}, which only a pull request's package smoke uses and no release ships.`;
   }
 
   public static formatReportSigningMismatch(target: string, description: string, isSigned: boolean, platform: string): string {

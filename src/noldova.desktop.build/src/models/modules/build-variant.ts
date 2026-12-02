@@ -14,12 +14,15 @@ export class BuildVariant {
   public readonly isPackaged: boolean;
   public readonly updateFeed: string | null;
   public readonly isDocumentTabs: boolean;
+  public readonly fixtures: readonly string[];
 
-  public constructor(isTest: boolean, excluded: readonly string[], isPackaged: boolean = false, updateFeed: string | null = null, isDocumentTabs: boolean = false) {
+  public constructor(isTest: boolean, excluded: readonly string[], isPackaged: boolean = false, updateFeed: string | null = null, isDocumentTabs: boolean = false,
+    fixtures: readonly string[] = []) {
     this.isTest = isTest;
     this.excluded = excluded;
     this.isPackaged = isPackaged;
     this.updateFeed = updateFeed;
     this.isDocumentTabs = isDocumentTabs;
+    this.fixtures = fixtures;
   }
 }

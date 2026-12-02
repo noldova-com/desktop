@@ -95,6 +95,28 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async addsOnlyTheNamedFixtureModulesToARegularBuild(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createAsync();
+    const catalog = new ModuleCatalog(tree.path);
+
+    const withClock = await catalog.listBuildAsync(false, [], ["clock"]);
+
+    Assert.areEqual("clock:true, notes:false, tasks:false", withClock.map(t => `${t.id}:${t.isFixture}`).sort().join(", "));
+  }
+
+  @TestMethod
+  public async refusesAFixtureModuleWithoutADeclaration(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createAsync();
+    const catalog = new ModuleCatalog(tree.path);
+
+    const listed = await Assert.throwsAsync(() => catalog.listBuildAsync(false, [], ["radio"]), BuildException);
+    const webViews = await Assert.throwsAsync(() => catalog.hasWebViewsAsync(["radio"]), BuildException);
+
+    Assert.areEqual(`--with-fixture names the fixture module radio, but ${Resources.moduleFixtureFolder}/radio has no module.json.`, listed.message);
+    Assert.areEqual(listed.message, webViews.message);
+  }
+
+  @TestMethod
   public async refusesToLeaveOutAModuleAFixtureModuleDependsOn(): Promise<void> {
     await using tree = await ModuleCatalogTests.createAsync();
 

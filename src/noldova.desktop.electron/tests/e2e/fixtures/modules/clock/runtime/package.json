@@ -8,9 +8,7 @@
   "license": "MIT",
   "dependencies": {
     "@noldova/desktop.protocol": "__VERSION__",
-    "@noldova/desktop.runtime": "__VERSION__"
-  },
-  "devDependencies": {
+    "@noldova/desktop.runtime": "__VERSION__",
     "node-pty": "1.2.0-beta.15"
   }
 }

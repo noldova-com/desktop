@@ -100,6 +100,16 @@ export class BuildTests {
   }
 
   @TestMethod
+  public async carriesTheModuleFixturesAPackagedBuildNamesAsync(): Promise<void> {
+    const steps = new BuildStepsFixture();
+
+    const result = await BuildTests.runAsync(steps, tmpdir(), ["--packaged", "--with-fixture", "clock", "--output", "out", "--with-fixture", "shelf"]);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual(`packages false  true null null fixtures clock,shelf|modules false  fixtures clock,shelf`, steps.steps.filter(t => t.startsWith("packages ") || t.startsWith("modules ")).join("|"));
+  }
+
+  @TestMethod
   public async listsTheInstalledCopiesAsync(): Promise<void> {
     const steps = new BuildStepsFixture();
 
@@ -122,6 +132,10 @@ export class BuildTests {
       ["--test", "--output", "a", "--update-feed", BuildTests.FEED, "--update-feed", BuildTests.FEED],
       ["--test", "--output", "a", "--update-feed", "ftp://127.0.0.1/"],
       ["--packaged", "--update-feed", BuildTests.FEED],
+      ["--with-fixture", "clock"],
+      ["--test", "--with-fixture", "clock"],
+      ["--packaged", "--with-fixture"],
+      ["--packaged", "--with-fixture", "../clock"],
       ["--shard=3/2"],
       ["--shard=1/3"],
       ["--shard=1/2", "--test"],

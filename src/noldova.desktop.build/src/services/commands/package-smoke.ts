@@ -24,6 +24,7 @@ import { PackageInstaller } from "../packaging/package-installer.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
 import { PackagedModules } from "../packaging/packaged-modules.ts";
+import { PackagedLastingTerminal } from "../packaging/packaged-lasting-terminal.ts";
 import { PackagedWindow } from "../packaging/packaged-window.ts";
 import { PackagedSandbox } from "../packaging/packaged-sandbox.ts";
 import { PackagedPublisherCheck } from "../packaging/packaged-publisher-check.ts";
@@ -176,7 +177,8 @@ export class PackageSmoke {
     try {
       const answer = await this.waitForRuntimeAsync(installed, data, folder, mainProcess, logs);
       this.checkStarted(answer, manifest.productVersion, data, Resources.smokeMomentAfterStart);
-      const declared = await new ModuleCatalog(this.root).listBuildAsync(false, []);
+      const fixtures = (await PackageReport.readAsync(new PackageLayout(this.root).report))?.fixtures ?? [];
+      const declared = await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures);
       this.output.write(Resources.formatOutputLine(PackagedModules.verify(SmokeAnswer.read(answer, t => t.toJson()), declared, target.platform)));
       this.output.write(Resources.formatOutputLine(await PackagedWindow.waitAsync({
         limit: Resources.smokeStartLimit,
@@ -194,6 +196,17 @@ export class PackageSmoke {
           : this.checkWindowlessCommandAsync(path.posix.join(Resources.linuxCommandFolder, product.slug), [], Resources.smokeMomentDebianCommand, manifest.productVersion, data, folder));
       if (!Object.isNull(installed.command))
         await this.checkPowerShellAsync(installed.command, manifest.productVersion, data, folder);
+      if (fixtures.includes(Resources.smokeLastingFixture))
+        this.output.write(Resources.formatOutputLine(await PackagedLastingTerminal.verifyAsync({
+          limit: Resources.smokeLastingLimit,
+          runAsync: t => this.runToolsAsync(installed, t, data, folder, Resources.smokeLastingLimit),
+          readRuntimeIdAsync: () => PackageSmoke.readDiscoveredIdAsync(data, Resources.runtimeDiscoverySegments),
+          readHostIdAsync: () => PackageSmoke.readDiscoveredIdAsync(data, Resources.terminalHostDiscoverySegments),
+          isRunning: t => this.runner.isRunning(t),
+          kill: t => this.runner.kill(t),
+          pauseAsync: () => timers.setTimeout(Resources.smokePollInterval),
+          now: () => Date.now()
+        })));
       const found = await PackageSmoke.readRuntimeIdAsync(data);
       if (Object.isNull(found))
         throw new BuildException(Resources.formatSmokeDiscoveryNamesNoProcess(path.join(data, ...Resources.runtimeDiscoverySegments)));
@@ -572,8 +585,12 @@ export class PackageSmoke {
     return state === Resources.electronFuseEnabled;
   }
 
-  private static async readRuntimeIdAsync(data: string): Promise<number | null> {
-    const file = path.join(data, ...Resources.runtimeDiscoverySegments);
+  private static readRuntimeIdAsync(data: string): Promise<number | null> {
+    return PackageSmoke.readDiscoveredIdAsync(data, Resources.runtimeDiscoverySegments);
+  }
+
+  private static async readDiscoveredIdAsync(data: string, segments: readonly string[]): Promise<number | null> {
+    const file = path.join(data, ...segments);
     return existsSync(file) ? SmokeAnswer.read(await readFile(file, Resources.textEncoding), t => t.readNumber(Resources.discoveryProcessIdField)) : null;
   }
 
@@ -583,6 +600,10 @@ export class PackageSmoke {
         [...Resources.windowsCommandShellOptions, path.parse(installed.command).name, ...PackageSmoke.formatArguments(commandArguments, data, folder)],
         folder, limit, this.createCommandEnvironment(installed.command));
     }
+    return this.runToolsAsync(installed, commandArguments, data, folder, limit);
+  }
+
+  private runToolsAsync(installed: InstalledPackage, commandArguments: readonly string[], data: string, folder: string, limit: number): Promise<ProcessResult> {
     return this.runner.captureAsync(installed.program,
       [path.join(installed.resources, Resources.packagedArchiveFile, ...Resources.desktopToolsEntrySegments), ...PackageSmoke.formatArguments(commandArguments, data, folder)],
       folder, limit, { ...this.environment, [Resources.runAsNodeVariable]: Resources.runAsNodeValue });
