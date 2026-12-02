@@ -83,6 +83,9 @@ export class WindowFactoryTests {
     Assert.isFalse(contents.navigate("will-navigate", `${windowUrl}#settings`));
     Assert.isTrue(contents.navigate("will-redirect", "https://example.com/"));
     Assert.isFalse(contents.navigate("will-redirect", windowUrl));
+    Assert.isTrue(contents.navigateFrame("https://example.com/"));
+    Assert.isTrue(contents.navigateFrame("desktop-file://8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21/"));
+    Assert.isFalse(contents.navigateFrame(`${windowUrl}#settings`));
     Assert.isFalse(contents.navigate("will-attach-webview"));
     Assert.areEqual(JSON.stringify({ action: "deny" }), JSON.stringify(contents.openWindow()));
   }

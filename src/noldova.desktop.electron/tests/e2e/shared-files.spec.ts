@@ -10,7 +10,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { SharedFilesFixture } from "./fixtures/shared-files.fixture.ts";
 
 test.describe("shared files", () => {
-  test("a module's runtime part shares an image its window's page loads by address, a web view's partition can't load it, and it ends when the page reloads", async ({ mainProcess }) => {
+  test("a module's runtime part shares an image its window's page loads by address, which neither another page in the windows' session nor a web view's partition loads, and it ends when the page reloads", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
 
@@ -20,14 +20,15 @@ test.describe("shared files", () => {
 
     expect(await SharedFilesFixture.loadAsync(window, address)).toEqual([1, 1]);
     expect(await SharedFilesFixture.loadAsync(window, address)).toEqual([1, 1]);
-    expect(await SharedFilesFixture.loadInSessionsAsync(mainProcess, address)).toEqual(["loaded", "refused"]);
+    expect(await SharedFilesFixture.loadInSessionsAsync(mainProcess, address)).toEqual(["refused", "refused"]);
+    expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a page other than the window's\./).length).toBe(1);
 
     await window.reload();
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
 
     expect(await SharedFilesFixture.loadAsync(window, address)).toBe("refused");
     expect(await SharedFilesFixture.loadInSessionsAsync(mainProcess, address)).toEqual(["refused", "refused"]);
-    expect(mainProcess.acceptFailures(/A shared file was not served: NotFound\.|Failed to load resource/).length).toBeGreaterThan(0);
+    expect(mainProcess.acceptFailures(/A shared file was not served: (NotFound|the request came from a page other than the window's)\.|Failed to load resource/).length).toBeGreaterThan(0);
   });
 
   test("a module's runtime part shares a text file its window's page reads whole with fetch, and every other fetch of a share's address is refused", async ({ mainProcess }) => {
@@ -45,6 +46,8 @@ test.describe("shared files", () => {
     expect(await SharedFilesFixture.fetchAsync(window, `${address}note.txt`, "GET")).toBe(404);
     expect(await SharedFilesFixture.fetchAsync(window, `desktop-file://${"0".repeat(32)}/`, "GET")).toBe(404);
     expect(await SharedFilesFixture.fetchInPartitionAsync(mainProcess, address)).toBe("refused");
+    expect(await SharedFilesFixture.fetchFromOtherOriginAsync(mainProcess, address)).toEqual(["refused", "refused"]);
+    expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a page other than the window's\./).length).toBe(2);
 
     await window.reload();
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();

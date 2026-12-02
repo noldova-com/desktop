@@ -27,7 +27,9 @@ interface IServing {
   readonly asked: string[];
   shareAsync(mediaType?: string): Promise<FileGrant>;
   serveAsync(request?: Request): Promise<Response>;
+  isCancelledAsync(contents?: number, origin?: string, address?: string): Promise<boolean>;
   answer: RuntimeAnswer | null;
+  thrown: Error | null;
   isLive: boolean;
 }
 
@@ -47,6 +49,7 @@ export class SharedFileServerTests {
 
     Assert.areEqual("{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"corsEnabled\":true}}", JSON.stringify(SharedFileServer.scheme));
     Assert.areEqual("desktop-file", session.protocol.handled.join(","));
+    Assert.areEqual("desktop-file://*/*", session.webRequest.filters.join("|"));
   }
 
   @TestMethod
@@ -119,15 +122,14 @@ export class SharedFileServerTests {
   }
 
   @TestMethod
-  public servesAFetchFromTheWindowsPage(): Promise<void> {
+  public letsTheWindowsPageRequestAShareOfItsWindow(): Promise<void> {
     return SharedFileServerTests.runAsync(async t => {
       await t.shareAsync("image/png");
 
-      const answer = await t.serveAsync(new Request(SharedFileServerTests.ADDRESS, { headers: { Origin: "desktop-window://app" } }));
+      const isCancelled = await t.isCancelledAsync(3, "desktop-window://app");
 
-      Assert.areEqual(200, answer.status);
-      Assert.areEqual([...SharedFileServerTests.BYTES].join(","), [...new Uint8Array(await answer.arrayBuffer())].join(","));
-      Assert.areEqual(0, t.logs.length);
+      Assert.areEqual("false|0", `${String(isCancelled)}|${t.logs.length}`);
+      Assert.areEqual(SharedFileServerTests.GRANT, t.asked.join(","));
     });
   }
 
@@ -137,14 +139,63 @@ export class SharedFileServerTests {
   @TestData("https://example.com")
   @TestData("desktop-window://other")
   @TestData("desktop-window://app/")
-  public refusesARequestFromAnyOtherOriginBeforeAskingTheRuntime(origin: string): Promise<void> {
+  public cancelsARequestFromAnyOtherPageBeforeAskingTheRuntime(origin: string): Promise<void> {
     return SharedFileServerTests.runAsync(async t => {
       await t.shareAsync("image/png");
 
-      const answer = await t.serveAsync(new Request(SharedFileServerTests.ADDRESS, { headers: { Origin: origin } }));
+      const isCancelled = await t.isCancelledAsync(3, origin);
 
-      await SharedFileServerTests.expectRefusedAsync(t, answer, "the request came from a page other than the window's");
+      SharedFileServerTests.expectCancelled(t, [isCancelled], "the request came from a page other than the window's");
       Assert.areEqual(0, t.asked.length);
+    });
+  }
+
+  @TestMethod
+  public cancelsARequestFromNoFrameBeforeAskingTheRuntime(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+
+      const isCancelled = await t.isCancelledAsync();
+
+      SharedFileServerTests.expectCancelled(t, [isCancelled], "the request came from a page other than the window's");
+      Assert.areEqual(0, t.asked.length);
+    });
+  }
+
+  @TestMethod
+  public cancelsARequestFromAWindowOtherThanTheShares(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+
+      const isCancelled = [await t.isCancelledAsync(4, "desktop-window://app"), await t.isCancelledAsync(undefined, "desktop-window://app")];
+
+      SharedFileServerTests.expectCancelled(t, isCancelled, "the request came from a window other than the share's");
+      Assert.areEqual(`${SharedFileServerTests.GRANT},${SharedFileServerTests.GRANT}`, t.asked.join(","));
+    });
+  }
+
+  @TestMethod
+  public cancelsARequestWhenTheRuntimeCannotBeAsked(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+      t.thrown = new Error("The runtime is gone.");
+
+      const isCancelled = await t.isCancelledAsync(3, "desktop-window://app");
+
+      SharedFileServerTests.expectCancelled(t, [isCancelled], "Error: The runtime is gone.");
+    });
+  }
+
+  @TestMethod
+  public leavesAnUnknownGrantAndAMalformedAddressToTheAnswersRefusal(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      t.answer = RuntimeAnswer.failure("r", new Failure(FailureCode.NotFound, "The shared file is unknown or has ended."));
+
+      const unknown = await t.isCancelledAsync(4, "desktop-window://app");
+      const malformed = await t.isCancelledAsync(4, "desktop-window://app", "desktop-file://8C1F0A3E9B2D4C6F8E0A1B3C5D7E9F21/");
+
+      Assert.areEqual("false|false|0", `${String(unknown)}|${String(malformed)}|${t.logs.length}`);
+      Assert.areEqual(SharedFileServerTests.GRANT, t.asked.join(","));
     });
   }
 
@@ -235,6 +286,7 @@ export class SharedFileServerTests {
         logs: [],
         asked: [],
         answer: null,
+        thrown: null,
         isLive: true,
         shareAsync: async mediaType => {
           const stats = await lstat(file, { bigint: true });
@@ -243,12 +295,17 @@ export class SharedFileServerTests {
           serving.answer = RuntimeAnswer.success("r", share.toJson());
           return share;
         },
-        serveAsync: request => server.serveAsync(request ?? new Request(SharedFileServerTests.ADDRESS))
+        serveAsync: request => server.serveAsync(request ?? new Request(SharedFileServerTests.ADDRESS)),
+        isCancelledAsync: (contents, origin, address) => session.webRequest.isCancelledAsync(address ?? SharedFileServerTests.ADDRESS, contents, origin)
       };
+      const session = new FakeWindowSession();
       const server = new SharedFileServer(grant => {
         serving.asked.push(grant);
+        if (!Object.isNull(serving.thrown))
+          return Promise.reject(serving.thrown);
         return Promise.resolve(serving.answer ?? RuntimeAnswer.failure("r", new Failure(FailureCode.NotFound, "Not shared.")));
       }, (window, page) => serving.isLive && window === 3 && page === 2, line => serving.logs.push(line));
+      server.serveOn(session);
       await test(serving);
     }
     finally {
@@ -260,8 +317,17 @@ export class SharedFileServerTests {
     return ["Content-Type", "Content-Length", "X-Content-Type-Options", "Cache-Control", "Content-Security-Policy", "Access-Control-Allow-Origin"].map(t => answer?.headers.get(t)).join("|");
   }
 
+  private static expectCancelled(serving: IServing, isCancelled: readonly boolean[], reason: string): void {
+    Assert.isFalse(isCancelled.includes(false));
+    SharedFileServerTests.expectLogged(serving, reason, isCancelled.length);
+  }
+
   private static async expectRefusedAsync(serving: IServing, answer: Response, reason: string, refusals: number = 1): Promise<void> {
     Assert.areEqual("404|0|||nosniff|no-store|default-src 'none'; sandbox|desktop-window://app", `${answer.status}|${(await answer.arrayBuffer()).byteLength}|${SharedFileServerTests.headers(answer)}`);
+    SharedFileServerTests.expectLogged(serving, reason, refusals);
+  }
+
+  private static expectLogged(serving: IServing, reason: string, refusals: number): void {
     Assert.areEqual(refusals, serving.logs.length);
     Assert.isTrue(serving.logs.includes(`A shared file was not served: ${reason}.`), serving.logs.join("\n"));
     Assert.isFalse(serving.logs.some(t => t.includes(SharedFileServerTests.GRANT) || t.includes(serving.folder)), serving.logs.join("\n"));

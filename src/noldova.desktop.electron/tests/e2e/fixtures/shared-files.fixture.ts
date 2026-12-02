@@ -72,6 +72,22 @@ export class SharedFilesFixture {
     }, [address, SharedFilesFixture.PARTITION] as const);
   }
 
+  public static fetchFromOtherOriginAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
+    return mainProcess.application.evaluate(async ({ WebContentsView, session }, shared) => {
+      const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
+      try {
+        await view.webContents.loadURL("data:text/html,<!doctype html><title>Check</title>");
+        return await view.webContents.executeJavaScript(`Promise.all([
+          fetch(${JSON.stringify(shared)}).then(response => response.status, () => "refused"),
+          fetch(${JSON.stringify(shared)}, { mode: "no-cors" }).then(response => [response.type, response.status], () => "refused")
+        ])`);
+      }
+      finally {
+        view.webContents.close();
+      }
+    }, address);
+  }
+
   public static loadInSessionsAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
     return mainProcess.application.evaluate(async ({ WebContentsView, session }, [shared, partition]) => {
       const results: unknown[] = [];

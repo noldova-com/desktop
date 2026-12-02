@@ -9,6 +9,7 @@
 import type { RenderProcessGoneDetails, WindowOpenHandlerResponse } from "electron";
 
 import type { IContextMenuParams } from "./i-context-menu-params.js";
+import type { IFrameNavigation } from "./i-frame-navigation.js";
 import type { IPreventableEvent } from "./i-preventable-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowSession } from "./i-window-session.js";
@@ -19,6 +20,7 @@ export interface IWindowContents {
 
   on(event: "will-navigate", listener: (event: IPreventableEvent, url: string) => void): unknown;
   on(event: "will-redirect", listener: (event: IPreventableEvent, url: string) => void): unknown;
+  on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "render-process-gone", listener: (event: unknown, details: RenderProcessGoneDetails) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;

@@ -84,6 +84,10 @@ export class WindowFactory {
       if (!this.policy.isWindowUrl(url))
         event.preventDefault();
     });
+    contents.on(Resources.willFrameNavigateEvent, navigation => {
+      if (!this.policy.isWindowUrl(navigation.url))
+        navigation.preventDefault();
+    });
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);

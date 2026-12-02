@@ -143,15 +143,16 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  public static readonly originHeader: string = "Origin";
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
+  public static readonly sharedFileWindowRefused: string = "the request came from a window other than the share's";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";

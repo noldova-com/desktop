@@ -118,10 +118,13 @@ A module's runtime part reads a file the person gives its window only through a 
 A runtime part shares one of its own files with its window's page only through a grant for its connection, window and page, which the main process serves on its own scheme, as [RUNTIME.md](RUNTIME.md#file-grants) and [WINDOW.md](WINDOW.md#the-main-process) say.
 The window's page loads from the main process's `desktop-window` scheme, so its origin, `desktop-window://app`, is its own: a `file://` page, a `data:` page or a sandboxed frame has an opaque origin and can't pass for it, and none of them, nor a web view, can fetch the window app's files, as [WINDOW.md](WINDOW.md#the-main-process) says.
 The page loads a share as an image or reads it with `fetch`: the scheme supports the Fetch API and is registered as CORS-enabled, which the page's `fetch` of another origin's address needs.
-Electron applies no CORS check to a scheme served with `protocol.handle`: it answers any page in the session that serves the scheme, whatever `Access-Control-Allow-Origin` says, and the handler gets no `Origin` header, so neither the header nor an origin check keeps another page out.
+Electron applies no CORS check to a scheme served with `protocol.handle`: it answers any page in the session that serves the scheme, whatever `Access-Control-Allow-Origin` says, and the handler gets no `Origin` header, so neither the header nor the handler can keep another page out.
 Every answer still allows the window page's origin, `desktop-window://app`, only, never `null`, in case Electron starts to check.
 What keeps other pages from a share is:
 
+- **The request's window and frame.**
+  Before a `desktop-file` request is sent, the main process looks at it in the windows' session's `webRequest`, where Electron names the web contents and the frame that sent it.
+  It cancels a request that no frame of the window's page, `desktop-window://app`, sent, before the runtime is asked, and one sent by a window other than the one the share was granted to, so neither a page of another origin in that session, a `data:` page included, nor another window reads a share, even with its grant.
 - **The grant is the capability.**
   A share's grant is 128 random bits, and no API carries it from one window to another, so knowing it is the access: a share is its own window's because only that window learns its grant.
 - **The windows' session.**
@@ -129,8 +132,8 @@ What keeps other pages from a share is:
 - **The window page's Content Security Policy.**
   It lets the page frame its own origin only (`default-src 'self'`), so no page of another origin, `data:` included, loads in a frame of the window, and it allows connections to `desktop-file:` and nothing else (`connect-src desktop-file:`), so the page's script can't send what it reads over the network or any other scheme.
 - **No other page in the windows' session.**
-  The main process loads only the window's page there.
-  This one is a known limit: the end-to-end specs check that every page in the windows' session is a window page while the app runs, but nothing stops a later change from loading another page there, such as a `data:` page, which could then read any live share whose grant it learns.
+  The main process loads only the window's page there: it cancels any navigation of a window's frames, its own included, and any redirect of its page, to another address, and denies every new window a page asks for.
+  The end-to-end specs check that every page in the windows' session is a window page while the app runs, and that a `data:` page in that session can't read a share whose grant it has.
 
 Three risks stay, and neither grants nor shares cover them:
 

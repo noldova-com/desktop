@@ -35,14 +35,15 @@ export class SharedFileServer {
   }
 
   public serveOn(session: IWindowSession): void {
-    if (!session.protocol.isProtocolHandled(Resources.sharedFileScheme))
-      session.protocol.handle(Resources.sharedFileScheme, t => this.serveAsync(t));
+    if (session.protocol.isProtocolHandled(Resources.sharedFileScheme))
+      return;
+    session.webRequest.onBeforeRequest({ urls: [Resources.sharedFileRequestPattern] }, (details, callback) => {
+      void this.admitAsync(details.url, details.webContentsId, details.frame?.origin).then(t => callback({ cancel: !t }));
+    });
+    session.protocol.handle(Resources.sharedFileScheme, t => this.serveAsync(t));
   }
 
   public async serveAsync(request: Request): Promise<Response> {
-    const origin = request.headers.get(Resources.originHeader);
-    if (!Object.isNull(origin) && origin !== Resources.windowPageOrigin)
-      return this.refuse(Resources.sharedFileOriginRefused);
     const grant = new URL(request.url).host;
     if (request.method !== Resources.getMethod || !Resources.sharedFileHostPattern.test(grant) || request.url !== Resources.formatSharedFileAddress(grant))
       return this.refuse(Resources.sharedFileAddressRefused);
@@ -65,6 +66,21 @@ export class SharedFileServer {
       { headers: { ...Resources.sharedFileHeaders, [Resources.contentTypeHeader]: mediaType, [Resources.contentLengthHeader]: String(stats.size) } });
   }
 
+  private async admitAsync(address: string, contents: number | undefined, origin: string | undefined): Promise<boolean> {
+    if (origin !== Resources.windowPageOrigin)
+      return this.refuseRequest(Resources.sharedFileOriginRefused);
+    const grant = new URL(address).host;
+    if (!Resources.sharedFileHostPattern.test(grant))
+      return true;
+    try {
+      const answer = await this.resolveAsync(grant);
+      return !Object.isUndefined(answer.failure) || FileGrant.fromJson(answer.payload).window === contents || this.refuseRequest(Resources.sharedFileWindowRefused);
+    }
+    catch (error) {
+      return this.refuseRequest(String(error));
+    }
+  }
+
   private static streamOf(handle: FileHandle): ReadableStream<Uint8Array> {
     const chunks = handle.createReadStream()[Symbol.asyncIterator]();
     return new ReadableStream<Uint8Array>({
@@ -79,6 +95,11 @@ export class SharedFileServer {
         await chunks.return?.();
       }
     });
+  }
+
+  private refuseRequest(reason: string): false {
+    this.log(Resources.formatSharedFileRefused(reason));
+    return false;
   }
 
   private refuse(reason: string): Response {
