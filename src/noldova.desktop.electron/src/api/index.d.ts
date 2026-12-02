@@ -9632,15 +9632,16 @@ export declare class IssuedFiles {
  * without following a link, compares the open file's identity with the share's, and streams the file. A raster image the
  * allow-list names, PNG, JPEG, GIF or WebP, is served with its media type, and any other file as
  * `application/octet-stream`; every answer carries `Access-Control-Allow-Origin: desktop-window://app`,
- * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy, so the window's
- * page may read it with `fetch` and no other origin may. A request with any other `Origin`, `null` included, is refused
- * before the runtime is asked. Anything refused is a plain 404 with a log line that names the reason, never the path or
- * the grant.
+ * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy. Electron applies
+ * no CORS check to a scheme it serves, so any page in the session it is served on may read a share whose address it has;
+ * the header names the window's page only in case Electron starts to check. A request with any other `Origin`, `null`
+ * included, is refused before the runtime is asked, though Electron sends no `Origin` today. Anything refused is a plain
+ * 404 with a log line that names the reason, never the path or the grant.
  */
 export declare class SharedFileServer {
   /**
-   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page may fetch it
-   * across origins as its answers allow; it never bypasses the page's content security policy.
+   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page, of another
+   * origin, may fetch it; it never bypasses the page's content security policy.
    */
   public static readonly scheme: CustomScheme;
 

@@ -117,7 +117,19 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 A module's runtime part reads a file the person gives its window only through a one-use grant for its module, connection, window and page, as [RUNTIME.md](RUNTIME.md#file-grants) says; the window part never learns the file's path.
 A runtime part shares one of its own files with its window's page only through a grant for its connection, window and page, which the main process serves on its own scheme, as [RUNTIME.md](RUNTIME.md#file-grants) and [WINDOW.md](WINDOW.md#the-main-process) say.
 The window's page loads from the main process's `desktop-window` scheme, so its origin, `desktop-window://app`, is its own: a `file://` page, a `data:` page or a sandboxed frame has an opaque origin and can't pass for it, and none of them, nor a web view, can fetch the window app's files, as [WINDOW.md](WINDOW.md#the-main-process) says.
-The page loads a share as an image or reads it with `fetch`: the scheme supports the Fetch API and answers `Access-Control-Allow-Origin` for the window page's origin, `desktop-window://app`, only, never for `null`, and the window page's Content Security Policy allows connections to `desktop-file:` and nothing else (`connect-src desktop-file:`), so the page's script can't send or fetch anything over the network or any other scheme.
+The page loads a share as an image or reads it with `fetch`: the scheme supports the Fetch API and is registered as CORS-enabled, which the page's `fetch` of another origin's address needs.
+Electron applies no CORS check to a scheme served with `protocol.handle`: it answers any page in the session that serves the scheme, whatever `Access-Control-Allow-Origin` says, and the handler gets no `Origin` header, so neither the header nor an origin check keeps another page out.
+Every answer still allows the window page's origin, `desktop-window://app`, only, never `null`, in case Electron starts to check.
+What keeps other pages from a share is:
+
+- **The windows' session.**
+  The main process serves `desktop-file` only on the session the windows get, so a web view, whose partition is a session of its own, can't load or fetch a share.
+- **The window page's Content Security Policy.**
+  It lets the page frame its own origin only (`default-src 'self'`), so no page of another origin, `data:` included, loads in a frame of the window, and it allows connections to `desktop-file:` and nothing else (`connect-src desktop-file:`), so the page's script can't send what it reads over the network or any other scheme.
+- **No other page in the windows' session.**
+  The main process loads only the window's page there.
+  This one is a known limit: the end-to-end specs check that every page in the windows' session is a window page while the app runs, but nothing stops a later change from loading another page there, such as a `data:` page, which could then read any live share whose grant it learns.
+
 Three risks stay, and neither grants nor shares cover them:
 
 - **Any module's runtime part can redeem a grant a compromised page asks for.**

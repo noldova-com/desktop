@@ -41,9 +41,9 @@ function fetchAsync(window: Page, address: string, method: string): Promise<unkn
   }, [address, method] as const);
 }
 
-function fetchFromOtherOriginAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
-  return mainProcess.application.evaluate(async ({ WebContentsView, session }, shared) => {
-    const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
+function fetchInPartitionAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
+  return mainProcess.application.evaluate(async ({ WebContentsView, session }, [shared, partition]) => {
+    const view = new WebContentsView({ webPreferences: { session: session.fromPartition(partition), sandbox: true, contextIsolation: true } });
     try {
       await view.webContents.loadURL("data:text/html,<!doctype html><title>Check</title>");
       return await view.webContents.executeJavaScript(`fetch(${JSON.stringify(shared)}).then(response => response.status, () => "refused")`);
@@ -51,7 +51,28 @@ function fetchFromOtherOriginAsync(mainProcess: MainProcessFixture, address: str
     finally {
       view.webContents.close();
     }
-  }, address);
+  }, [address, "persist:pages.main"] as const);
+}
+
+function frameAsync(window: Page, address: string): Promise<unknown> {
+  return window.evaluate(t => new Promise(resolve => {
+    const frame = document.createElement("iframe");
+    const refused = (event: SecurityPolicyViolationEvent): void => {
+      if (t.startsWith(event.blockedURI)) {
+        document.removeEventListener("securitypolicyviolation", refused);
+        frame.remove();
+        resolve(event.effectiveDirective);
+      }
+    };
+    document.addEventListener("securitypolicyviolation", refused);
+    frame.src = t;
+    document.body.append(frame);
+  }), address);
+}
+
+function sessionPagesAsync(mainProcess: MainProcessFixture): Promise<unknown> {
+  return mainProcess.application.evaluate(({ session, webContents }) =>
+    webContents.getAllWebContents().filter(t => t.session === session.defaultSession).map(t => t.getURL()));
 }
 
 function loadInSessionsAsync(mainProcess: MainProcessFixture, address: string): Promise<unknown> {
@@ -106,13 +127,29 @@ test.describe("shared files", () => {
     expect(await fetchAsync(window, address, "POST")).toBe(404);
     expect(await fetchAsync(window, `${address}note.txt`, "GET")).toBe(404);
     expect(await fetchAsync(window, `desktop-file://${"0".repeat(32)}/`, "GET")).toBe(404);
-    expect(await fetchFromOtherOriginAsync(mainProcess, address)).toBe("refused");
+    expect(await fetchInPartitionAsync(mainProcess, address)).toBe("refused");
 
     await window.reload();
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
 
     expect(await fetchAsync(window, address, "GET")).toBe(404);
     expect(mainProcess.acceptFailures(/A shared file was not served: |Failed to load resource|Fetch API cannot load|blocked by CORS policy/).length).toBeGreaterThan(0);
+  });
+
+  test("no page of another origin runs in the windows' session, which alone serves shared files: the window's page can't frame one, and every page in it is a window page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    const addresses = ["data:text/html,<title>Frame</title>", "https://127.0.0.1:9/", "http://localhost:9/frame.html"];
+
+    const results: unknown[] = [];
+    for (const address of addresses)
+      results.push(await frameAsync(window, address));
+    const pages = await sessionPagesAsync(mainProcess);
+    const refusals = mainProcess.acceptFailures(/violates the following Content Security Policy directive|ERR_BLOCKED_BY_CSP|--trace-warnings/);
+
+    expect(results).toEqual(addresses.map(() => "frame-src"));
+    expect(pages).toEqual(["desktop-window://app/index.html"]);
+    expect(addresses.slice(1).filter(t => !refusals.some(u => u.includes(`Framing '${t}'`)))).toEqual([]);
   });
 
   test("the window's page may connect to shared files only, so its fetch of any other scheme or host is refused by its content security policy", async ({ mainProcess }) => {
