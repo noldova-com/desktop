@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { QualifiedName } from "@noldova/desktop.protocol";
+import { Handshake, type QualifiedName, Request, Response, WireDecoder } from "@noldova/desktop.protocol";
 
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
@@ -45,6 +45,14 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 @TestClass
 export class TerminalHostTests {
   private static readonly ANY_RUNTIME: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
+  private static readonly END_CLIENT: string = [
+    "const socket = require(\"node:net\").connect(JSON.parse(process.argv[1]));",
+    "let isSent = false;",
+    "socket.setEncoding(\"utf8\");",
+    "socket.on(\"connect\", () => socket.write(process.argv[2]));",
+    "socket.on(\"data\", chunk => { process.stdout.write(chunk); if (!isSent) { isSent = true; socket.write(process.argv[3]); } });",
+    "socket.on(\"error\", () => undefined);"
+  ].join(" ");
   private static readonly FAKE_LIBRARY: string = [
     "exports.spawn = () => {",
     "  let ended = () => undefined;",
@@ -174,7 +182,7 @@ export class TerminalHostTests {
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     const environment = CoverageEnvironmentFixture.forChild(process.env);
     delete environment["ELECTRON_RUN_AS_NODE"];
-    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "5000"], {
+    const child = spawn(process.execPath, [TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "60000"], {
       env: environment,
       stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true
@@ -186,6 +194,7 @@ export class TerminalHostTests {
       const refused = await Assert.throwsAsync(() => RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, RuntimeBuild.identity, "runtime",
         new ClientListenerFixture(), new ClientSettings()), ConnectionRefusedException);
       await reported;
+      await TerminalHostTests.endInNodeModeAsync(discovery, environment);
       const [code] = await closed;
 
       Assert.areEqual("Only the runtime of the same person and app may connect to the terminal host.", refused.message);
@@ -248,6 +257,26 @@ export class TerminalHostTests {
       });
       stream.once("end", () => reject(new Error(`The terminal host ended without writing "${text}": ${output}`)));
     });
+  }
+
+  private static async endInNodeModeAsync(discovery: RuntimeDiscovery, environment: Record<string, string | undefined>): Promise<void> {
+    const endpoint = Endpoint.parse(discovery.endpoint);
+    const address = Object.isNull(endpoint.path) ? { port: endpoint.port, host: "127.0.0.1" } : { path: endpoint.path };
+    const handshake = `${new Handshake("runtime:0", RuntimeBuild.identity, discovery.token, "runtime").toText()}\n`;
+    const request = `${new Request("runtime:1", HeldTerminalMethods.end, null).toText()}\n`;
+    const client = spawn(process.execPath, ["-e", TerminalHostTests.END_CLIENT, JSON.stringify(address), handshake, request], {
+      env: { ...environment, ELECTRON_RUN_AS_NODE: "1" },
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true
+    });
+    let text = String.empty;
+    client.stdout.setEncoding("utf8").on("data", (t: string) => {
+      text += t;
+    });
+    await once(client, "close");
+    const answer = new WireDecoder().decode(text.split("\n")[0] ?? String.empty);
+
+    Assert.isTrue(answer instanceof Response && !answer.hasFailed, `the node-mode client is admitted: ${text}`);
   }
 
   private static waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {

@@ -7,7 +7,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { type Dirent, existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
@@ -18,6 +18,7 @@ import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { PseudoTerminalLibraryException } from "../../exceptions/pseudo-terminal-library.exception.js";
+import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import type { ILibraryCopies } from "../../interfaces/i-library-copies.js";
 import type { IPseudoTerminalLibrary } from "../../interfaces/i-pseudo-terminal-library.js";
 import { LibraryCopy } from "../../models/library-copy.js";
@@ -47,7 +48,7 @@ export class LibraryCopies implements ILibraryCopies {
   public async acquireAsync(moduleId: string, libraryUrl: string): Promise<LibraryCopy> {
     const entry = LibraryCopies.toPath(libraryUrl);
     const root = LibraryCopies.findPackageRoot(entry);
-    const target = path.join(this.folder, moduleId, await LibraryCopies.hashAsync(root));
+    const target = path.join(this.folder, moduleId, await LibraryCopies.hashAsync(root, libraryUrl));
     for (let removal = this.removals.get(target); !Object.isUndefined(removal); removal = this.removals.get(target))
       await removal;
     this.users.set(target, (this.users.get(target) ?? 0) + 1);
@@ -96,15 +97,15 @@ export class LibraryCopies implements ILibraryCopies {
 
   private async prepareAsync(root: string, target: string, entry: string, libraryUrl: string): Promise<IPseudoTerminalLibrary> {
     if (!existsSync(target))
-      await this.copyAsync(root, target);
+      await this.copyAsync(root, target, libraryUrl);
     return LibraryCopies.loadAsync(entry, libraryUrl);
   }
 
-  private async copyAsync(root: string, target: string): Promise<void> {
+  private async copyAsync(root: string, target: string, libraryUrl: string): Promise<void> {
     const temporary = path.join(path.dirname(target), Resources.formatTemporaryName(path.basename(target), randomUUID()));
     await mkdir(path.dirname(target), { recursive: true, mode: Resources.privateFolderMode });
     try {
-      await LibraryCopies.copyFolderAsync(root, temporary);
+      await LibraryCopies.copyFolderAsync(root, temporary, libraryUrl);
       await new FileRenamer().renameAsync(temporary, target);
     }
     finally {
@@ -112,9 +113,9 @@ export class LibraryCopies implements ILibraryCopies {
     }
   }
 
-  private static async copyFolderAsync(root: string, target: string): Promise<void> {
+  private static async copyFolderAsync(root: string, target: string, libraryUrl: string): Promise<void> {
     await mkdir(target, { recursive: true });
-    for (const item of await readdir(root, { recursive: true, withFileTypes: true })) {
+    for (const item of await LibraryCopies.listAsync(root, libraryUrl)) {
       const source = path.join(item.parentPath, item.name);
       const destination = path.join(target, path.relative(root, source));
       if (item.isDirectory())
@@ -144,9 +145,18 @@ export class LibraryCopies implements ILibraryCopies {
     }
   }
 
-  private static async hashAsync(root: string): Promise<string> {
+  private static async listAsync(folder: string, libraryUrl: string): Promise<readonly Dirent[]> {
+    const items = await readdir(folder, { withFileTypes: true });
+    const link = items.find(t => t.isSymbolicLink());
+    if (!Object.isUndefined(link))
+      throw new PseudoTerminalLibraryException(libraryUrl, new ExceptionOptions(new RuntimeException(Resources.formatLibraryLinkRefused(path.join(folder, link.name)))));
+    const nested = await Promise.all(items.filter(t => t.isDirectory()).map(t => LibraryCopies.listAsync(path.join(folder, t.name), libraryUrl)));
+    return [...items, ...nested.flat()];
+  }
+
+  private static async hashAsync(root: string, libraryUrl: string): Promise<string> {
     const hash = createHash(Resources.libraryDigestAlgorithm);
-    const files = (await readdir(root, { recursive: true, withFileTypes: true }))
+    const files = (await LibraryCopies.listAsync(root, libraryUrl))
       .filter(t => t.isFile())
       .map(t => path.relative(root, path.join(t.parentPath, t.name)))
       .sort();

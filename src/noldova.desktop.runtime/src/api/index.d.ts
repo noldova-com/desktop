@@ -8248,7 +8248,11 @@ export interface IRuntimePartContext {
    * its jobs that still run, since a shell can lose its hangup before it
    * passes it on. Once the program
    * exits, the runtime closes its pseudo console on Windows and stops the
-   * library's output reader.
+   * library's output reader. A lasting pseudo-terminal is ended by the
+   * terminal host instead, when it is stopped or forgotten: the host sends
+   * SIGHUP to the program alone, or closes its pseudo console on Windows,
+   * and kills it once it still runs when the grace period ends, with no
+   * process groups and no jobs.
    *
    * @param request The library, program, arguments, working folder, size,
    * environment and options.
@@ -8331,7 +8335,8 @@ export interface IRuntimePartContext {
    * {@link PseudoTerminal.stopAsync} on a lasting pseudo-terminal forgets it.
    *
    * @param key The key the pseudo-terminal was started with.
-   * @returns A promise that resolves once the terminal host has let it go.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {ModuleDeactivatedException} Rejected once the part has
@@ -12521,7 +12526,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
    *
    * @param key The key the pseudo-terminal was started with.
-   * @returns A promise that resolves once the terminal host has let it go.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {ModuleDeactivatedException} Rejected once the part has
@@ -14636,7 +14642,8 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @param key The key the pseudo-terminal was started with.
-   * @returns A promise that resolves once the terminal host has let it go.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
    * @example

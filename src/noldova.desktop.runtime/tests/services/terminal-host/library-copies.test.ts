@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -20,6 +20,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PseudoTerminalLibraryException } from "../../../src/exceptions/pseudo-terminal-library.exception.js";
 import { LibraryCopies } from "../../../src/services/terminal-host/library-copies.js";
 import { HeldRemovalFixture } from "../../fixtures/held-removal.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 
 @TestClass
@@ -79,6 +80,36 @@ export class LibraryCopiesTests {
     const copy = await copies.acquireAsync("notes", entry);
 
     Assert.areEqual("default", String(Reflect.apply(copy.library.spawn, copy.library, [])));
+  }
+
+  @TestMethod
+  public async refusesALibraryThatHoldsALinkToAFolderOrAMissingOneAndCopiesNothing(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const root = path.join(folder.path, "source", "node_modules", "fake-pty");
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+
+    const toFolder = await LibraryCopiesTests.refuseThroughLinkAsync(copies, entry, path.join(root, "lib", "linked"), path.join(root, "lib"));
+    const toNothing = await LibraryCopiesTests.refuseThroughLinkAsync(copies, entry, path.join(root, "lib", "gone"), path.join(root, "missing"));
+
+    Assert.areEqual(LibraryCopiesTests.formatRefusal(path.join(root, "lib", "linked")), toFolder);
+    Assert.areEqual(LibraryCopiesTests.formatRefusal(path.join(root, "lib", "gone")), toNothing);
+    Assert.isFalse(existsSync(path.join(folder.path, "copies")));
+    Assert.areEqual(0, copies.count);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async refusesALibraryThatHoldsALinkToAFile(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const link = path.join(folder.path, "source", "node_modules", "fake-pty", "alias.js");
+    await symlink(path.join("lib", "index.js"), link);
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+
+    const refused = await Assert.throwsAsync(() => copies.acquireAsync("notes", entry), PseudoTerminalLibraryException);
+
+    Assert.areEqual(LibraryCopiesTests.formatRefusal(link), refused.cause instanceof Error ? refused.cause.message : String.empty);
   }
 
   @TestMethod
@@ -214,6 +245,17 @@ export class LibraryCopiesTests {
         await exited;
       }
     };
+  }
+
+  private static async refuseThroughLinkAsync(copies: LibraryCopies, entry: string, link: string, target: string): Promise<string> {
+    await symlink(target, link, "junction");
+    const refused = await Assert.throwsAsync(() => copies.acquireAsync("notes", entry), PseudoTerminalLibraryException);
+    await unlink(link);
+    return refused.cause instanceof Error ? refused.cause.message : String.empty;
+  }
+
+  private static formatRefusal(link: string): string {
+    return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
   }
 
   private static async writePackageAsync(root: string, name: string, source: string, type: string = "commonjs"): Promise<string> {

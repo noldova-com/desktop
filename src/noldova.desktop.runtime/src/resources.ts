@@ -1515,6 +1515,10 @@ export class Resources {
     return `The pseudo-terminal library at ${libraryUrl} could not be loaded.`;
   }
 
+  public static formatLibraryLinkRefused(link: string): string {
+    return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
+  }
+
   public static formatTerminalHostUsageFailure(failure: string): string {
     return `${failure}${Resources.lineEnd}${Resources.terminalHostUsage}${Resources.lineEnd}`;
   }
