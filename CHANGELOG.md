@@ -8,9 +8,9 @@ Each version's section is written by the pull request that changes the version, 
 
 Apps and modules must act on two points:
 - An app moves `@noldova/ui.components.angular` to 0.0.55 or later, below 0.1.0, and `@angular/cdk` to 22.3.2 or a later 22.3 patch, with this version: `@noldova/desktop.window` takes the kit from 0.0.55, which names `@angular/cdk` 22.3.2 exactly, and now peers on `@angular/cdk` at `>=22.3.2 <22.4.0` rather than at one exact version, so the kit's next patches fit it; the other Angular packages stay at 22.3.2 exactly (#441).
-- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new members `documentGroupOf` and `showDocumentAccentEdge`, or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has them already.
+- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new members `documentGroupOf`, `showDocumentAccentEdge` and `provideMenuCount`, or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has them already.
 
-Nothing else needs a module or app to act: every other change to the packages' API is additive.
+Nothing else needs a module or app to act: every change to the packages' API other than those two is additive.
 
 - A window part's `chooseFolderAsync` takes an optional `IFolderChoiceOptions`, `{ folder }`, the absolute folder the chooser starts in; the chooser starts there when it exists and is a folder, and where the system starts it otherwise.
   A folder that isn't absolute or holds a control character is refused with an `ArgumentException`.
@@ -22,7 +22,7 @@ Nothing else needs a module or app to act: every other change to the packages' A
   The build refuses a name no included module declares and a value that setting's type refuses.
   `ProductInfo` gains `settingDefaults` and `withAppDefault`.
 - A tab-row or top-bar button whose command has a checked state draws the kit's pressed look while the command is checked, so a toggle such as broadcasting input shows whether it is on; a command without one stays a plain button.
-- A menu row and a submenu can show a count, such as "26 machines", at the row's end in the muted text: `MenuRowContribution` takes it as its fifth argument, and a window part fills a submenu's or a choice's count with `provideMenuCount(place, provider)` on its `IWindowPartContext`, which gets the same context as the place's rows and follows the signals it reads; null or blank text shows none.
+- A menu row and a submenu can show a count, such as "26 machines", at the row's end in the muted text: `MenuRowContribution` takes it as its fifth argument, and a window part fills a submenu's or a choice's count with the new `IWindowPartContext.provideMenuCount(place, provider)`, the member the second point above names, which gets the same context as the place's rows and follows the signals it reads; null or blank text shows none.
 - On macOS, an app's main process no longer waits 9 to 33 seconds on a busy Mac before a window's parts start: the runtime launcher checks the discovery folder every 100 ms instead of watching it, since closing a macOS folder watch held the main process's event loop.
 - `@noldova/desktop.build`'s `build --packaged` and `package` take `--with-fixture <id>` to add one of Desktop's own fixture modules to a package for its smoke, and the package report gains a `fixtures` field; `package` refuses it with `--signed`, and `release-publish` refuses a report that lists a fixture, so no release ships one.
 - `@noldova/desktop.build`'s package smoke ends each of its waits, for the runtime's first answer and stop, a killed runtime, the main window, the sandbox's renderer filter and the AppImage copy's removal, after a count of checks as long as its old time limit, rather than at a clock deadline.
