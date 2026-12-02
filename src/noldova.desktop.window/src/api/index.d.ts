@@ -3135,6 +3135,37 @@ export interface IWindowPartContext {
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
 
   /**
+   * Reads which tab group holds one of the part's view tabs, such as to know
+   * which of its views a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the tab is not open, as before
+   * the part opens it or after it closes. It follows the tab as the person or
+   * the part moves it to another group, and as groups split, merge or are
+   * restored; a hidden dock still holds its groups, so the id stays. Once the
+   * part deactivates, a new call reads `null`.
+   *
+   * @param name The view's name.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out for a view without instances.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the tab.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function sharesGroup(context: IWindowPartContext, id: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.viewGroupOf("terminal.session", id);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  viewGroupOf(name: string, instance?: string): Signal<string | null>;
+
+  /**
    * Listens for the person closing an instance's tab, such as to end its
    * terminal. It hears only the person's close: never the part's own
    * {@link closeView}, the saved tabs closed at the end of activation, the
