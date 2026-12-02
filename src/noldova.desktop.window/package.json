@@ -39,13 +39,13 @@
   },
   "peerDependencies": {
     "@angular/cdk": "22.3.0",
-    "@angular/common": "22.3.0",
-    "@angular/core": "22.3.0",
-    "@angular/platform-browser": "22.3.0",
+    "@angular/common": "22.3.2",
+    "@angular/core": "22.3.2",
+    "@angular/platform-browser": "22.3.2",
     "@noldova/context.core": ">=0.0.18 <0.1.0",
     "@noldova/context.exceptions": ">=0.0.18 <0.1.0",
     "@noldova/context.json": ">=0.0.18 <0.1.0",
     "@noldova/desktop.protocol": ">=__VERSION__ <__NEXT_MINOR__",
-    "@noldova/ui.components.angular": ">=0.0.48 <0.1.0"
+    "@noldova/ui.components.angular": ">=0.0.52 <0.1.0"
   }
 }
