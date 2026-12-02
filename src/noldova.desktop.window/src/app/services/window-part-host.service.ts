@@ -417,12 +417,21 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.accents.show(new ViewTab(name, instance ?? undefined), sides, reach);
   }
 
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new DocumentTab(name, instance), sides, reach);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     return this.instances.dockOf(new ViewTab(name, instance ?? undefined));
   }
 
   public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
     return this.instances.groupOf(new ViewTab(name, instance ?? undefined));
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    const tab = new DocumentTab(name, instance);
+    return computed(() => this.layout.layout().groupOf(tab)?.id.toString() ?? null);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
@@ -456,6 +465,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     return this.menus.provideGroup(group, provider);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return this.menus.declaresPlace(moduleId, place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return this.menus.provideCount(place, provider);
   }
 
   public declaresDynamicSetting(setting: string): boolean {

@@ -8,7 +8,7 @@
 
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 
-export class InAppBrowserRegistration {
+export class InAppBrowserEntryFixture {
   public readonly browser: IInAppBrowser;
   public readonly log: (message: string) => void;
 

@@ -10424,6 +10424,12 @@ export declare class ProductInfo {
   public readonly isManyWindows: boolean;
 
   /**
+   * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
+   * empty when the app gives none, and each module's own default then holds.
+   */
+  public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
+
+  /**
    * The product version.
    */
   public readonly version: string;
@@ -10478,6 +10484,25 @@ export declare class ProductInfo {
    * ```
    */
   public static read(file: string): ProductInfo;
+
+  /**
+   * A module's setting with the app's default in place of its own, when
+   * {@link ProductInfo.settingDefaults} names it.
+   *
+   * @param definition The setting as its module's `settings.json` defines it.
+   * @returns The same setting with the app's default, or `definition` itself
+   * when the app gives none for it.
+   * @example
+   * ```ts
+   * import type { SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function inThisApp(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {
+   *   return definitions.map(t => ProductInfo.current.withAppDefault(t));
+   * }
+   * ```
+   */
+  public withAppDefault(definition: SettingDefinition): SettingDefinition;
 }
 
 /**

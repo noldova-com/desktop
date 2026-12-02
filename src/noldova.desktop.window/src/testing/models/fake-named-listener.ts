@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class NamedListener<T> {
+export class FakeNamedListener<TListener> {
   public readonly name: string;
-  public readonly listener: T;
+  public readonly listener: TListener;
 
-  public constructor(name: string, listener: T) {
+  public constructor(name: string, listener: TListener) {
     this.name = name;
     this.listener = listener;
   }

@@ -9,8 +9,8 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { JsonReader } from "@noldova/context.json";
-import { BuildIdentity } from "@noldova/desktop.protocol";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { BuildIdentity, type SettingDefinition } from "@noldova/desktop.protocol";
 import { ProductInfo, RuntimeBuild, RuntimeEntry } from "@noldova/desktop.runtime";
 
 export class RuntimeBuildFixture implements AsyncDisposable {
@@ -48,6 +48,21 @@ export class RuntimeBuildFixture implements AsyncDisposable {
     await writeFile(path.join(folder, "_build", "product.json"), JSON.stringify(product));
     await writeFile(path.join(folder, "_build", "modules", "declarations.json"), "{\"formatVersion\":2,\"modules\":[]}\n");
     return new RuntimeBuildFixture(folder, identity, path.join(copy, "services", "runtime-entry.js"));
+  }
+
+  public async declareSettingsAsync(settings: readonly SettingDefinition[], defaults: JsonObject): Promise<void> {
+    const declarations = path.join(this.folder, "_build", "modules", "declarations.json");
+    const product = path.join(this.folder, "_build", "product.json");
+    const declared = JsonReader.parse(await readFile(declarations, "utf8"));
+    await writeFile(declarations, JSON.stringify({
+      ...declared.toJson(),
+      modules: declared.readObjectArray("modules").map(t => ({
+        ...t.toJson(),
+        contributes: { ...t.readObject("contributes").toJson(), settings: settings.map(u => u.name.text) },
+        settings: settings.map(u => u.toJson())
+      }))
+    }));
+    await writeFile(product, JSON.stringify({ ...JsonReader.parse(await readFile(product, "utf8")).toJson(), settingDefaults: defaults }));
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

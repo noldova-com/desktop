@@ -13,6 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { Resources } from "../../../src/resources.js";
 import { PackagedSandbox } from "../../../src/services/packaging/packaged-sandbox.js";
 
 interface IFakeProcess {
@@ -143,6 +144,28 @@ export class PackagedSandboxTests {
   }
 
   @TestMethod
+  public async waitsForARendererFilterForItsCountOfReadsAsync(): Promise<void> {
+    const unfiltered = PackagedSandboxTests.APP.map(t => t.id === 105 ? { ...t, seccomp: 0 } : t);
+    const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
+    let pauses = 0;
+    try {
+      for (const fake of unfiltered)
+        await PackagedSandboxTests.writeAsync(folder, fake);
+      const sandbox = new PackagedSandbox(folder, () => {
+        pauses++;
+        return Promise.resolve();
+      });
+
+      await Assert.throwsAsync(() => sandbox.verifyAsync(PackagedSandboxTests.STARTED, true), BuildException);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+
+    Assert.areEqual(Resources.sandboxFilterPolls, pauses);
+  }
+
+  @TestMethod
   public async throwsAReadFailureOtherThanAnEndedOrForeignProcessAsync(): Promise<void> {
     let error: unknown = null;
 
@@ -172,17 +195,12 @@ export class PackagedSandboxTests {
     prepareAsync?: (folder: string) => Promise<void>,
     pauseAsync?: (milliseconds: number, folder: string) => Promise<void>): Promise<string> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
-    let now = 1_000_000;
     try {
       for (const fake of processes)
         await PackagedSandboxTests.writeAsync(folder, fake);
       await prepareAsync?.(folder);
-      return await new PackagedSandbox(folder, {
-        now: () => now,
-        pauseAsync: async milliseconds => {
-          now += milliseconds;
-          await pauseAsync?.(milliseconds, folder);
-        }
+      return await new PackagedSandbox(folder, async milliseconds => {
+        await pauseAsync?.(milliseconds, folder);
       }).verifyAsync(PackagedSandboxTests.STARTED, isSandboxed);
     }
     finally {

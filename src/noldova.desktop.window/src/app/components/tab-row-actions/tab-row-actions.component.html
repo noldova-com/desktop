@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-icon-button class="nol-tab-row-submenu" [attr.data-submenu]="row.place" [icon]="row.icon ?? resources.tabRowSubmenuGlyph" [label]="row.title"
       [nolTooltip]="row.title" [nolTooltipSide]="below" [nolMenuTriggerFor]="nested.menu()" [nolMenuAlignment]="end"></button>
   } @else {
-    <button type="button" nol-icon-button class="nol-tab-row-command" [attr.data-command]="row.command" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title"
+    <button type="button" nol-icon-button class="nol-tab-row-command" [attr.data-command]="row.command" [icon]="row.icon ?? resources.tabRowCommandGlyph" [label]="row.title" [pressed]="pressedOf(row)"
       [attr.aria-disabled]="row.isEnabled ? null : 'true'" [nolTooltip]="tooltipOf(row)" [nolTooltipSide]="below" (click)="run(row)"></button>
   }
 }

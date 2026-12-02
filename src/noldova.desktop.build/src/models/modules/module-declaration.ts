@@ -52,6 +52,7 @@ export class ModuleDeclaration {
   public readonly noldovaDesktop: VersionRange | null;
   public readonly isFixture: boolean;
   public readonly modulesPrefix: string;
+  private readonly settingChecks: ReadonlyMap<string, (candidate: unknown) => boolean>;
 
   private constructor(
     folder: string,
@@ -91,6 +92,7 @@ export class ModuleDeclaration {
     this.menus = menus;
     this.settings = settings.settings;
     this.settingsPages = settings.pages;
+    this.settingChecks = settings.checks;
     this.cliCommands = cliCommands;
     this.webViews = webViews;
     this.usesPseudoTerminals = usesPseudoTerminals;
@@ -204,6 +206,10 @@ export class ModuleDeclaration {
     return Resources.formatFolderFile(this.folder, Resources.moduleDeclarationFileName);
   }
 
+  public get settingsFile(): string {
+    return Resources.formatFolderFile(this.folder, Resources.settingsFileName);
+  }
+
   public get runtimePackage(): string | null {
     return this.locatePackage(Resources.runtimePart);
   }
@@ -216,6 +222,14 @@ export class ModuleDeclaration {
     if (!this.parts.includes(Resources.windowPart))
       return null;
     return Object.isNull(this.packageName) ? Resources.formatFolderFile(this.folder, Resources.moduleWindowEntry) : Resources.formatPackageSubpath(this.packageName, Resources.windowPart);
+  }
+
+  public declaresSetting(name: string): boolean {
+    return this.settingChecks.has(name);
+  }
+
+  public acceptsSetting(name: string, value: unknown): boolean {
+    return this.settingChecks.get(name)?.(value) === true;
   }
 
   public toJson(): IModuleDeclarationJson {

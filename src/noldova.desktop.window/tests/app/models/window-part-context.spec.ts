@@ -45,6 +45,7 @@ import { ViewBadge } from "../../../src/app/models/view-badge";
 import { ViewContribution } from "../../../src/app/models/view-contribution";
 import { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
+import { RefusedCallFixture } from "../../fixtures/refused-call.fixture";
 import { WindowPartContextHostFixture } from "../../fixtures/window-part-context-host.fixture";
 
 @Component({ template: "" })
@@ -672,6 +673,36 @@ describe("WindowPartContext", () => {
     expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showViewAccentEdge notes.list 1 Top Card", "releaseViewAccentEdge notes.list 1"]);
   });
 
+  it("shows an accent edge on its own document's instance through the host until it ends it", () => {
+    const release = context.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Start, AccentEdgeSide.End]);
+    release();
+    context.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Top], AccentEdgeReach.Content);
+
+    expect(host.calls).toEqual(["showDocumentAccentEdge notes.note 1 Start,End Card", "releaseDocumentAccentEdge notes.note 1",
+      "showDocumentAccentEdge notes.note 2 Top Content"]);
+  });
+
+  it("ends the document accent edges it still shows when withdrawn, and shows none once withdrawn", () => {
+    context.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top]);
+
+    context.withdraw();
+    context.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Top])();
+
+    expect(host.calls.filter(t => t.includes("AccentEdge"))).toEqual(["showDocumentAccentEdge notes.note 1 Top Card", "releaseDocumentAccentEdge notes.note 1"]);
+  });
+
+  it.each([
+    new RefusedCallFixture("another module's document", t => t.showDocumentAccentEdge("clock.alarm", "1", [AccentEdgeSide.Top]),
+      "The module notes may contribute only names of its own, not clock.alarm."),
+    new RefusedCallFixture("an undeclared document", t => t.showDocumentAccentEdge("notes.draft", "1", [AccentEdgeSide.Top]), "The module notes does not declare the document notes.draft."),
+    new RefusedCallFixture("a blank document instance", t => t.showDocumentAccentEdge("notes.note", " ", [AccentEdgeSide.Top]), "An instance is a string that is not blank."),
+    new RefusedCallFixture("a document with no sides", t => t.showDocumentAccentEdge("notes.note", "1", []),
+      "An accent edge names one or more sides, each Top, End, Bottom or Start, each once.")
+  ])("shows no accent edge for $refused", refusal => {
+    expect(() => refusal.call(context)).toThrowError(refusal.message);
+    expect(host.calls).toEqual([]);
+  });
+
   it.each<[string, (context: WindowPartContext) => unknown, string]>([
     ["another module's view", t => t.showViewAccentEdge("clock.face", [AccentEdgeSide.Top]), "The module notes may contribute only names of its own, not clock.face."],
     ["no sides", t => t.showViewAccentEdge("notes.list", [], "1"), "An accent edge names one or more sides, each Top, End, Bottom or Start, each once."],
@@ -751,6 +782,26 @@ describe("WindowPartContext", () => {
     const group = context.viewGroupOf("notes.list", "1");
 
     expect([group(), host.calls.filter(t => t.startsWith("viewGroupOf"))]).toEqual([null, []]);
+  });
+
+  it("reads the group of its own document's instance through the host as it changes, refusing another module's, an undeclared document or a blank instance", () => {
+    const group = context.documentGroupOf("notes.note", "1");
+    const before = group();
+    host.groups.set("4");
+
+    expect(() => context.documentGroupOf("clock.alarm", "1")).toThrowError(WindowPartAccessException);
+    expect(() => context.documentGroupOf("notes.draft", "1")).toThrowError("The module notes does not declare the document notes.draft.");
+    expect(() => context.documentGroupOf("notes.note", " ")).toThrowError("An instance is a string that is not blank.");
+    expect([before, group(), host.calls]).toEqual([null, "4", ["documentGroupOf notes.note 1"]]);
+  });
+
+  it("reads no document's group once withdrawn, without asking the host", () => {
+    host.groups.set("3");
+
+    context.withdraw();
+    const group = context.documentGroupOf("notes.note", "1");
+
+    expect([group(), host.calls.filter(t => t.startsWith("documentGroupOf"))]).toEqual([null, []]);
   });
 
   it("releases the dock growths it still holds when withdrawn, and grows nothing once withdrawn", () => {
@@ -1043,11 +1094,11 @@ describe("WindowPartContext", () => {
   it("registers the part as the in-app browser, logging in its module's name, and unregisters it when the part is withdrawn", () => {
     const browser = { placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() };
     context.registerInAppBrowser(browser);
-    const registration = host.inAppBrowsers[0];
-    registration?.log("The in-app browser failed.");
+    const registered = host.inAppBrowsers[0];
+    registered?.log("The in-app browser failed.");
     context.withdraw();
 
-    expect([registration?.browser, host.calls[0], host.calls.filter(t => t === "unregisterInAppBrowser").length]).toEqual([browser, "log notes The in-app browser failed.", 1]);
+    expect([registered?.browser, host.calls[0], host.calls.filter(t => t === "unregisterInAppBrowser").length]).toEqual([browser, "log notes The in-app browser failed.", 1]);
   });
 
   it("shows a file in its folder through the host", async () => {
@@ -1284,6 +1335,23 @@ describe("WindowPartContext", () => {
     expect(host.providers.has("notes.recent")).toBe(false);
   });
 
+  it("supplies the count of its own menu place, given the menu's context, and stops supplying it when withdrawn", () => {
+    const withdraw = context.provideMenuCount("notes.recentMenu", t => `${String(t["tabGroup"])} notes`);
+    const count = host.countProviders.get("notes.recentMenu")?.({ tabGroup: 2 });
+
+    withdraw();
+    const kept = host.countProviders.has("notes.recentMenu");
+    context.provideMenuCount("notes.recentMenu", () => null);
+    context.withdraw();
+
+    expect([count, kept, host.countProviders.has("notes.recentMenu")]).toEqual(["2 notes", false, false]);
+  });
+
+  it("refuses to supply the count of another module's place and of a place that it does not declare", () => {
+    expect(() => context.provideMenuCount("tasks.recentMenu", () => null)).toThrowError(WindowPartAccessException);
+    expect(() => context.provideMenuCount("notes.gone", () => null)).toThrowError(WindowPartAccessException);
+  });
+
   it("refuses to supply another module's group and a group that it does not declare as dynamic", () => {
     expect(() => context.provideMenuGroup("tasks.recent", () => [])).toThrowError(WindowPartAccessException);
     expect(() => context.provideMenuGroup("notes.sorting", () => [])).toThrowError(WindowPartAccessException);
@@ -1448,6 +1516,7 @@ describe("WindowPartContext", () => {
     ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() }), () => host.undoProviders.length],
     ["registerPathOpener", t => t.registerPathOpener(() => undefined), () => host.pathOpeners.length],
     ["provideMenuGroup", t => t.provideMenuGroup("notes.recent", () => []), () => host.providers.size],
+    ["provideMenuCount", t => t.provideMenuCount("notes.recentMenu", () => null), () => host.countProviders.size],
     ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => []), () => host.optionProviders.size],
     ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null), () => host.checks.size],
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],
@@ -1509,6 +1578,7 @@ describe("WindowPartContext", () => {
       ["hideViewDock with an instance", t => t.hideViewDock("notes.list", "1")],
       ["growViewDock and its release", t => t.growViewDock("notes.list", 20, "1")()],
       ["showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")()],
+      ["showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])()],
       ["showInDialogAsync", t => t.showInDialogAsync("tasks.board", { title: "Board" })],
       ["openLinkAsync", t => t.openLinkAsync("https://example.com/help")],
       ["showLinkMenu", t => t.showLinkMenu("https://example.com/help", new MouseEvent("contextmenu"))],

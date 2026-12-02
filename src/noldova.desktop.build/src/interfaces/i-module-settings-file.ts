@@ -11,4 +11,5 @@ import type { ISettingsPageJson } from "./i-settings-page-json.ts";
 export interface IModuleSettingsFile {
   readonly settings: readonly Readonly<Record<string, unknown>>[];
   readonly pages: readonly ISettingsPageJson[];
+  readonly checks: ReadonlyMap<string, (candidate: unknown) => boolean>;
 }

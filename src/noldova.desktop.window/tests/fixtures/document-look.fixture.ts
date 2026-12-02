@@ -8,7 +8,7 @@
 
 import type { IDocumentUpdate } from "../../src/app/interfaces/i-document-update";
 
-export class DocumentLookCall {
+export class DocumentLookFixture {
   public readonly call: string;
   public readonly change: IDocumentUpdate;
 

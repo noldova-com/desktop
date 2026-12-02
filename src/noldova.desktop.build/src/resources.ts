@@ -613,6 +613,7 @@ export class Resources {
   public static readonly processEndedCodes: ReadonlySet<string> = new Set(["ENOENT", "ESRCH", "EACCES"]);
   public static readonly sandboxFilterWait: number = 5000;
   public static readonly sandboxPause: number = 250;
+  public static readonly sandboxFilterPolls: number = Resources.sandboxFilterWait / Resources.sandboxPause;
   public static readonly sandboxUntypedProcess: string = "untyped";
   public static readonly sandboxWithOption: string = "with";
   public static readonly sandboxWithoutOption: string = "without";
@@ -1513,6 +1514,9 @@ export class Resources {
   public static readonly smokeNamespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
+  public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
+  public static readonly smokeStopPolls: number = Resources.smokeStopLimit / Resources.smokePollInterval;
+  public static readonly smokeKillPolls: number = Resources.smokeKillLimit / Resources.smokePollInterval;
   public static readonly smokeFolderPrefix: string = "nol-smoke-";
   public static readonly smokeDataFolder: string = "data";
   public static readonly smokeDeviceFolder: string = "device";
@@ -1721,6 +1725,7 @@ export class Resources {
   public static readonly windowsAddonsField: string = "windowsAddons";
   public static readonly posixAddonsField: string = "posixAddons";
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
+  public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly protocolVersionField: string = "protocolVersion";
   public static readonly installedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.manifestOptionalDependenciesField];
   public static readonly stampedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.peerDependenciesField];
@@ -1825,6 +1830,7 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
+  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
   public static readonly productNameField: string = "name";
@@ -2379,12 +2385,16 @@ export class Resources {
     return `Placeholders repeat in the build, which shows one: ${placeholders.join(", ")}.`;
   }
 
-  public static formatCatalogSettingsPagesRepeated(pages: readonly (readonly [string, string])[]): string {
-    return `Settings page titles repeat in the build, and a title names one page: ${pages.map(([title, owner]) => `${title} for ${owner}`).join(", ")}.`;
+  public static formatCatalogSettingsPagesRepeated(pages: readonly string[]): string {
+    return `Settings page titles repeat in the build, and a title names one page: ${pages.join(", ")}.`;
   }
 
-  public static formatCatalogNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Contributed names repeat in the build: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatSettingsPageOwner(title: string, owner: string): string {
+    return `${title} for ${owner}`;
+  }
+
+  public static formatCatalogNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Contributed names repeat in the build: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatCatalogNoldovaDesktopOutside(outside: readonly string[], version: string | null): string {
@@ -3524,6 +3534,14 @@ export class Resources {
     return `${file} must have a version, which its package takes.`;
   }
 
+  public static formatCatalogSettingDefaultUnknown(name: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
+  }
+
+  public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
+  }
+
   public static formatCatalogPermissionsModuleInvalid(name: unknown): string {
     return `The root ${Resources.packageManifestFileName}'s ${Resources.desktopField}.${Resources.productField}.${Resources.permissionsModuleField} must be the id of a module in ${Resources.modulesListSection}, not ${JSON.stringify(name)}.`;
   }
@@ -3540,12 +3558,12 @@ export class Resources {
     return `gives "${name}" the former name "${former}", which belongs to the shell or a reserved id: ${Resources.moduleReservedIds.join(", ")}`;
   }
 
-  public static formatCatalogFormerNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names repeat in the build, and a former name moves to one command or document: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names repeat in the build, and a former name moves to one command or document: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
-  public static formatCatalogFormerNamesCurrent(current: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names are names a module contributes in the build: ${current.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesCurrent(current: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names are names a module contributes in the build: ${[...current].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatContributionPlace(file: string, kind: string): string {

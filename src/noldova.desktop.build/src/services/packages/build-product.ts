@@ -31,6 +31,7 @@ export class BuildProduct {
   public async writeAsync(fingerprint: string, outputFolder: string | null, variant: BuildVariant): Promise<void> {
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
+    const settingDefaults = await RootManifest.readSettingDefaultsAsync(this.root);
     const document = {
       name: product.name,
       slug: product.slug,
@@ -45,6 +46,7 @@ export class BuildProduct {
       ...Object.isNull(product.installFolder) ? {} : { installFolder: product.installFolder },
       ...product.isManyWindows ? { [Resources.productManyWindowsField]: true } : {},
       ...Object.isNull(product.about.website) ? {} : { website: product.about.website },
+      ...settingDefaults.size === 0 ? {} : { [Resources.settingDefaultsField]: Object.fromEntries(settingDefaults) },
       ...Object.isNull(product.tray) ? {} : { tray: await Promise.all(product.tray.map((t, index) => this.formatTrayItemAsync(t, index))) },
       updateFeed: Object.isNull(outputFolder) ? null : variant.isPackaged ? variant.updateFeed ?? product.updateFeed : variant.updateFeed,
       version: manifest.productVersion,
