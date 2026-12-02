@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -36,6 +38,17 @@ export class MigratedDatabaseTests {
   ]);
   private static readonly LEVELS_AGAIN: Migration = new Migration("read-levels-again", ["INSERT INTO levels SELECT synchronous FROM pragma_synchronous"]);
   private static readonly WAIT_LIMIT_MILLISECONDS: number = 5_000;
+  private static readonly HOLDER: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData);",
+    "database.exec('BEGIN IMMEDIATE');",
+    "database.exec('INSERT INTO levels (level) VALUES (7)');",
+    "parentPort.postMessage('held');",
+    "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);",
+    "database.exec('COMMIT');",
+    "database.close();"
+  ].join("\n");
 
   @TestMethod
   public async createsWithoutFlushingMigratesWithoutFlushingEachCommitAndFlushesEachCommitOnceOpen(): Promise<void> {
@@ -50,6 +63,21 @@ export class MigratedDatabaseTests {
     Assert.areEqual("0,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", createdLevel);
     Assert.areEqual("2", String(reopened.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async waitsForAnotherConnectionToLetGoRatherThanFailingBusy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    using database = await ModuleDatabase.openAsync(directory, "levels", [MigratedDatabaseTests.LEVELS]);
+    const holder = new Worker(MigratedDatabaseTests.HOLDER, { eval: true, workerData: directory.locateModuleDatabase("levels") });
+    const ended = once(holder, "exit");
+    await once(holder, "message");
+
+    database.run("INSERT INTO levels (level) VALUES (?)", 9);
+    await ended;
+
+    Assert.areEqual("0,7,9", database.readAll("SELECT level FROM levels ORDER BY rowid").map(t => String(t["level"])).join(","));
   }
 
   @TestMethod

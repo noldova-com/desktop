@@ -104,7 +104,7 @@ export class MigratedDatabase implements Disposable {
     diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
-    const connection = DatabaseIo.run(file, () => new DatabaseSync(file));
+    const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
       connection.exec(Resources.writeAheadLogStatement);

@@ -204,6 +204,27 @@ export class Resources {
     [WindowStateKind.Layout]: "layout"
   };
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
+  public static readonly databaseBusyTimeout: number = 30_000;
+  public static readonly messageEvent: string = "message";
+  public static readonly windowStateWriterScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let database = null;",
+    "parentPort.on('message', write => {",
+    "  if (write === null) {",
+    "    database?.close();",
+    "    parentPort.close();",
+    "    return;",
+    "  }",
+    "  if (database === null) {",
+    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
+    "    database.exec(workerData.synchronous);",
+    "  }",
+    "  database.prepare(write.statement).run(...write.values);",
+    "  parentPort.postMessage(null);",
+    "});"
+  ].join("\n");
+  public static readonly windowStateWriterEnded: string = "the thread that saves window state ended before it saved this";
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
@@ -2414,6 +2435,10 @@ export class Resources {
   public static formatReadWindowState(kind: WindowStateKind): string {
     const column = Resources.windowStateColumns[kind];
     return `SELECT ${column} AS value FROM window_states WHERE device = ? AND window = ?`;
+  }
+
+  public static formatWindowStateNotSaved(window: string, reason: string): string {
+    return `The runtime could not save the state of window ${window}, so it opens as it was last saved: ${reason}\n`;
   }
 
   public static formatWriteWindowState(kind: WindowStateKind): string {
