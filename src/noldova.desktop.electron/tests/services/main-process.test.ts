@@ -2092,7 +2092,7 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async movesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElse(): Promise<void> {
+  public async copiesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElseKeepingTheOldCopyForItsRelaunch(): Promise<void> {
     const name = ProductInfo.current.name;
     const program = `/Applications/${name}.app/Contents/MacOS/${name}`;
     const electron = new FakeElectron(true, true);
@@ -2120,7 +2120,7 @@ export class MainProcessTests {
     Assert.areEqual(2, process.programs.runs.length);
     Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, renames.join());
     Assert.areEqual(`relaunch /Applications/Noldova/${name}.app/Contents/MacOS/${name} []`, electron.app.calls.find(t => t.startsWith("relaunch")));
-    Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, electron.shell.trashed.length);
   }
 
   @TestMethod
