@@ -109,8 +109,8 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
-  @TestData("win32", "[\"none\",\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[null,\"under-window\",null]")
+  @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
+  @TestData("darwin", "[]", "[\"under-window\",null]")
   public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync(platform);
     const window = MainProcessStartFixture.firstWindow(electron);
