@@ -24,7 +24,7 @@ import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
 
 @TestClass
 export class RuntimeAttacherTests {
-  private static readonly WATCHED: string = "linux";
+  private static readonly WATCHED: string = process.platform === "darwin" ? "linux" : process.platform;
 
   @TestMethod
   public async reportsAnUpdateStillUnderWayAfterWaitingForIt(): Promise<void> {
