@@ -12,6 +12,7 @@ import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol";
 import { Fake } from "@noldova/desktop.protocol/testing";
 
+import type { DockSide } from "../../app/enums/dock-side.js";
 import type { IWindowPalette } from "../../app/interfaces/i-window-palette.js";
 import type { IWindowPartContext } from "../../app/interfaces/i-window-part-context.js";
 import type { TimeFormatService } from "../../app/services/time-format.service.js";
@@ -111,6 +112,10 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public get agentControl(): Signal<AgentControlState | null> {
     return this.propertyOf("agentControl", this.answers.agentControl);
+  }
+
+  public get maximizedDock(): Signal<DockSide | null> {
+    return this.propertyOf("maximizedDock", this.answers.maximizedDock);
   }
 
   public get productName(): string {

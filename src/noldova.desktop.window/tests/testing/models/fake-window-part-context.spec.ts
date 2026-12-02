@@ -19,6 +19,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 
 import { FakeMembersFixture } from "../../fixtures/fake-members.fixture";
 import { FakeMember } from "../../models/fake-member";
+import { FakeRaiser } from "../../models/fake-raiser";
 
 const LOAD_COMPONENT = (): Promise<Type<unknown>> => Promise.reject(new Error("Not loaded."));
 
@@ -104,19 +105,20 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   isDependencyActive: FakeMember.answered(t => t.isDependencyActive("git")),
   onDependencyChanged: FakeMember.listened(t => t.onDependencyChanged(() => undefined)),
   agentControl: FakeMember.property(t => t.agentControl),
+  maximizedDock: FakeMember.property(t => t.maximizedDock),
   productName: FakeMember.property(t => t.productName),
   windowKey: FakeMember.property(t => t.windowKey),
   openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };
 
-const RAISERS: readonly (readonly [string, string, (context: FakeWindowPartContext, listener: () => void) => () => void, (context: FakeWindowPartContext) => void])[] = [
-  ["raiseDocumentClosed", "removed|third|fourth", (context, listener) => context.onDocumentClosed("notes.note", listener), context => context.raiseDocumentClosed("notes.note", "1")],
-  ["raiseTabRenamed", "removed|third|fourth", (context, listener) => context.onTabRenamed("notes.note", listener), context => context.raiseTabRenamed("notes.note", "1", "Plan")],
-  ["raiseViewClosed", "removed|third|fourth", (context, listener) => context.onViewClosed("terminal.session", listener), context => context.raiseViewClosed("terminal.session", "1")],
-  ["raisePlaceShown", "removed|third|fourth", (context, listener) => context.onPlaceShown("notes.list", listener), context => context.raisePlaceShown("notes.list", "note-1")],
-  ["raiseEvent", "removed|third", (context, listener) => context.onEvent("git.changed", listener), context => context.raiseEvent("git.changed", null)],
-  ["raiseSettingChanged", "removed|third", (context, listener) => context.onSettingChanged("terminal.theme", listener), context => context.raiseSettingChanged("terminal.theme", "dark", null, true)],
-  ["raiseDependencyChanged", "third|fourth", (context, listener) => context.onDependencyChanged(listener), context => context.raiseDependencyChanged("git", false)]
+const RAISERS: readonly FakeRaiser[] = [
+  new FakeRaiser("raiseDocumentClosed", "removed|third|fourth", (context, listener) => context.onDocumentClosed("notes.note", listener), context => context.raiseDocumentClosed("notes.note", "1")),
+  new FakeRaiser("raiseTabRenamed", "removed|third|fourth", (context, listener) => context.onTabRenamed("notes.note", listener), context => context.raiseTabRenamed("notes.note", "1", "Plan")),
+  new FakeRaiser("raiseViewClosed", "removed|third|fourth", (context, listener) => context.onViewClosed("terminal.session", listener), context => context.raiseViewClosed("terminal.session", "1")),
+  new FakeRaiser("raisePlaceShown", "removed|third|fourth", (context, listener) => context.onPlaceShown("notes.list", listener), context => context.raisePlaceShown("notes.list", "note-1")),
+  new FakeRaiser("raiseEvent", "removed|third", (context, listener) => context.onEvent("git.changed", listener), context => context.raiseEvent("git.changed", null)),
+  new FakeRaiser("raiseSettingChanged", "removed|third", (context, listener) => context.onSettingChanged("terminal.theme", listener), context => context.raiseSettingChanged("terminal.theme", "dark", null, true)),
+  new FakeRaiser("raiseDependencyChanged", "third|fourth", (context, listener) => context.onDependencyChanged(listener), context => context.raiseDependencyChanged("git", false))
 ];
 
 describe("FakeWindowPartContext", () => {
@@ -153,29 +155,29 @@ describe("FakeWindowPartContext", () => {
     expect(heard).toEqual(["closed 1", "renamed 1 Plan", "view closed 1", "place /home/1 1", "event {\"round\":\"1\"}", "setting [\"dark\",null,true]", "dependency git false"]);
   });
 
-  for (const [raiser, expected, listen, raise] of RAISERS)
-    it(`${raiser} calls the listeners as the window's dispatch does: ${expected}`, () => {
+  for (const raiser of RAISERS)
+    it(`${raiser.name} calls the listeners as the window's dispatch does: ${raiser.expected}`, () => {
       const context = new FakeWindowPartContext();
       const heard: string[] = [];
       const failure = new Error("The listener failed.");
       let stopRemoved = (): void => undefined;
-      listen(context, () => stopRemoved());
-      stopRemoved = listen(context, () => heard.push("removed"));
-      listen(context, () => heard.push("third"));
-      listen(context, () => {
+      raiser.listen(context, () => stopRemoved());
+      stopRemoved = raiser.listen(context, () => heard.push("removed"));
+      raiser.listen(context, () => heard.push("third"));
+      raiser.listen(context, () => {
         throw failure;
       });
-      listen(context, () => heard.push("fourth"));
+      raiser.listen(context, () => heard.push("fourth"));
 
       let thrown: unknown = null;
       try {
-        raise(context);
+        raiser.raise(context);
       } catch (error) {
         thrown = error;
       }
 
-      expect(heard.join("|")).toBe(expected);
-      expect([thrown, context.errors]).toEqual(expected.endsWith("fourth") ? [null, [failure]] : [failure, []]);
+      expect(heard.join("|")).toBe(raiser.expected);
+      expect([thrown, context.errors]).toEqual(raiser.expected.endsWith("fourth") ? [null, [failure]] : [failure, []]);
     });
 
   it("raises to no listener of another name", () => {

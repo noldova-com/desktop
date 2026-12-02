@@ -195,6 +195,15 @@ describe("WindowPartContext", () => {
     await expect(context.resetSettingAsync("desktop.mode")).rejects.toThrowError(WindowPartAccessException);
   });
 
+  it("reads which dock the window has maximized, null while none is, and follows each change", () => {
+    const before = context.maximizedDock();
+    host.maximizedDock.set(DockSide.Bottom);
+    const bottom = context.maximizedDock();
+    host.maximizedDock.set(null);
+
+    expect([before, bottom, context.maximizedDock()]).toEqual([null, DockSide.Bottom, null]);
+  });
+
   it("names its window by the key the window keeps across restarts", () => {
     host.windowKey = "window-5d1f0c2e";
 

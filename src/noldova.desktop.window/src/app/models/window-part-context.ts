@@ -111,6 +111,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly secrets: WindowSecrets;
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
+  public readonly maximizedDock: Signal<DockSide | null>;
   public readonly productName: string;
   public readonly windowKey: string;
 
@@ -123,6 +124,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
+    this.maximizedDock = host.maximizedDock;
     this.productName = ProductName.current;
     this.windowKey = host.windowKey;
   }

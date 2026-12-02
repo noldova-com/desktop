@@ -57,7 +57,8 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
     "[style.top.rem]": "frame().bounds.y",
     "[style.width.rem]": "frame().bounds.width",
     "[style.height.rem]": "frame().bounds.height",
-    "(focusin)": "layout.focusGroup(group().id)"
+    "(focusin)": "layout.focusGroup(group().id)",
+    "(keydown)": "onKey($event)"
   }
 })
 export class TabGroupComponent {
@@ -193,6 +194,15 @@ export class TabGroupComponent {
     const next = this.layout.layout().group(this.group().id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
       this.tabFocus.focusPage(next);
+  }
+
+  protected onKey(event: KeyboardEvent): void {
+    const side = this.frame().side;
+    if (event.key !== Resources.escapeKey || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || Object.isNull(side)
+      || this.layout.layout().maximizedSide !== side)
+      return;
+    event.preventDefault();
+    this.layout.toggleMaximized(side);
   }
 
   protected onStripKey(event: KeyboardEvent): void {

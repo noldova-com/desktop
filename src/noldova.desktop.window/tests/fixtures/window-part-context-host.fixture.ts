@@ -54,6 +54,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly groups: WritableSignal<string | null> = signal(null);
   public readonly looks: DocumentLookFixture[] = [];
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
+  public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
   public windowKey: string = "main";

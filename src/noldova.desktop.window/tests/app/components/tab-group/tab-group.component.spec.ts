@@ -1339,6 +1339,29 @@ describe("TabGroupComponent", () => {
     expect(scroller.style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${actions.getBoundingClientRect().width}px`);
   });
 
+  it("restores its maximized dock on an Escape from inside that nothing there handled, and keeps it maximized on one a view handled, with a modifier or while composing", async () => {
+    await renderAsync();
+    const body = (): HTMLElement => DomFixture.oneOf(group(1), ".nol-tab-group-body", HTMLElement);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+      body().dispatchEvent(event);
+      update();
+      return event.defaultPrevented;
+    };
+    const handle = (event: KeyboardEvent): void => event.preventDefault();
+    layout.toggleMaximized(DockSide.Left);
+    update();
+
+    body().addEventListener("keydown", handle);
+    const handled = [press({}), layout.layout().maximizedSide];
+    body().removeEventListener("keydown", handle);
+    const kept = [press({ shiftKey: true }), press({ ctrlKey: true }), press({ isComposing: true }), layout.layout().maximizedSide];
+    const restored = [press({}), layout.layout().maximizedSide];
+    const after = [press({}), layout.layout().maximizedSide];
+
+    expect([handled, kept, restored, after]).toEqual([[true, DockSide.Left], [false, false, false, DockSide.Left], [true, null], [false, null]]);
+  });
+
   it("folds the maximize button into the overflow list of a narrow dock, whose item maximizes the dock", async () => {
     await renderAsync(prepared.resizeDock(DockSide.Left, 10));
     update();
