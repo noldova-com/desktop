@@ -711,6 +711,39 @@ describe("WindowPartContext", () => {
     expect([dock(), host.calls.filter(t => t.startsWith("viewDockOf"))]).toEqual([null, []]);
   });
 
+  it("reads the group of its own view's tab without instances through the host, refusing an instance for it or another module's view", () => {
+    context.registerView(view("notes.list"));
+    host.groups.set("2");
+
+    const group = context.viewGroupOf("notes.list");
+
+    expect(() => context.viewGroupOf("notes.list", "1")).toThrowError("The module notes does not declare the view with instances notes.list.");
+    expect(() => context.viewGroupOf("clock.face")).toThrowError(WindowPartAccessException);
+    expect([group(), host.calls]).toEqual(["2", ["refresh", "viewGroupOf notes.list -"]]);
+  });
+
+  it("reads the group of its own view's instance through the host as it changes, refusing no instance or a blank one for it", () => {
+    context.registerView(instanceView());
+
+    const group = context.viewGroupOf("notes.list", "1");
+    const before = group();
+    host.groups.set("5");
+
+    expect(() => context.viewGroupOf("notes.list")).toThrowError("The module notes does not declare the view without instances notes.list.");
+    expect(() => context.viewGroupOf("notes.list", " ")).toThrowError("An instance is a string that is not blank.");
+    expect([before, group(), host.calls]).toEqual([null, "5", ["refresh", "viewGroupOf notes.list 1"]]);
+  });
+
+  it("reads no group once withdrawn, without asking the host", () => {
+    context.registerView(instanceView());
+    host.groups.set("3");
+
+    context.withdraw();
+    const group = context.viewGroupOf("notes.list", "1");
+
+    expect([group(), host.calls.filter(t => t.startsWith("viewGroupOf"))]).toEqual([null, []]);
+  });
+
   it("releases the dock growths it still holds when withdrawn, and grows nothing once withdrawn", () => {
     context.registerView(instanceView());
     context.growViewDock("notes.list", 20, "1");

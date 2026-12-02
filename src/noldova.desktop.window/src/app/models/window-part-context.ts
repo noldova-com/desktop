@@ -76,6 +76,7 @@ import { Resources } from "../../resources.js";
 export class WindowPartContext implements IWindowPartContext {
   private static readonly ignore: () => void = () => undefined;
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
+  private static readonly noGroup: Signal<string | null> = signal<string | null>(null).asReadonly();
   private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand];
 
   private readonly host: IWindowPartHost;
@@ -659,6 +660,16 @@ export class WindowPartContext implements IWindowPartContext {
       else
         this.requireInstance(name, instance);
       return this.isWithdrawn ? WindowPartContext.noDock : this.host.viewDockOf(name, instance ?? null);
+    });
+  }
+
+  public viewGroupOf(name: string, instance?: string): Signal<string | null> {
+    return untracked(() => {
+      if (Object.isUndefined(instance))
+        this.requirePlainView(name);
+      else
+        this.requireInstance(name, instance);
+      return this.isWithdrawn ? WindowPartContext.noGroup : this.host.viewGroupOf(name, instance ?? null);
     });
   }
 
