@@ -16,10 +16,11 @@ export class ShellKeysTests {
     const standard = ShellKeys.list("win32").map(([key, command]) => `${key.text} ${command}`);
     const mac = ShellKeys.list("darwin").map(([key, command]) => `${key.text} ${command}`);
 
-    Assert.areEqual(15, standard.length);
-    Assert.areEqual(15, mac.length);
-    Assert.isTrue(standard.includes("Mod+K desktop.search") && standard.includes("Alt+ArrowLeft desktop.goBack") && standard.includes("Ctrl+PageDown desktop.nextTab"), standard.join());
-    Assert.isTrue(mac.includes("Mod+BracketLeft desktop.goBack") && mac.includes("Mod+Alt+ArrowRight desktop.nextTab"), mac.join());
+    Assert.areEqual(16, standard.length);
+    Assert.areEqual(16, mac.length);
+    Assert.isTrue(standard.includes("Mod+K desktop.search") && standard.includes("Alt+ArrowLeft desktop.goBack") && standard.includes("Ctrl+PageDown desktop.nextTab")
+      && standard.includes("Mod+Shift+Quote desktop.maximizeDock"), standard.join());
+    Assert.isTrue(mac.includes("Mod+BracketLeft desktop.goBack") && mac.includes("Mod+Alt+ArrowRight desktop.nextTab") && mac.includes("Mod+Shift+Quote desktop.maximizeDock"), mac.join());
     Assert.areEqual(standard.join(), ShellKeys.list("linux").map(([key, command]) => `${key.text} ${command}`).join());
     Assert.areEqual("Mod+Shift+Period", ShellKeys.stopAgentControl.text);
   }
