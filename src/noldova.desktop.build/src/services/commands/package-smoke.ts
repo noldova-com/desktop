@@ -189,7 +189,7 @@ export class PackageSmoke {
         pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
       }, product.name)));
       if (target.platform === Resources.linuxTarget)
-        this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, { now: () => Date.now(), pauseAsync: timers.setTimeout }).verifyAsync(mainProcess.id, isSandboxed)));
+        this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
         await (Object.isNull(this.system)
           ? this.checkWindowlessCommandAsync(installed.mainProcess, [Resources.commandLineOption], Resources.smokeMomentAppImageCommandLine, manifest.productVersion, data, folder)

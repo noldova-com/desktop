@@ -13,22 +13,21 @@ import "@noldova/context.core";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { IProcessRecord } from "../../interfaces/i-process-record.ts";
-import type { IRetryClock } from "../../interfaces/i-retry-clock.ts";
 import { Resources } from "../../resources.ts";
 
 export class PackagedSandbox {
   private readonly processes: string;
-  private readonly clock: IRetryClock;
+  private readonly pauseAsync: (milliseconds: number) => Promise<void>;
 
-  public constructor(processes: string, clock: IRetryClock) {
+  public constructor(processes: string, pauseAsync: (milliseconds: number) => Promise<void>) {
     this.processes = processes;
-    this.clock = clock;
+    this.pauseAsync = pauseAsync;
   }
 
   public async verifyAsync(started: number, isSandboxed: boolean): Promise<string> {
     let family = PackagedSandbox.descend(await this.readAllAsync(), started);
     for (let poll = 1; isSandboxed && PackagedSandbox.isFilterPending(family) && poll <= Resources.sandboxFilterPolls; poll++) {
-      await this.clock.pauseAsync(Resources.sandboxPause);
+      await this.pauseAsync(Resources.sandboxPause);
       family = PackagedSandbox.descend(await this.readAllAsync(), started);
     }
     const typed = family.filter(t => !Object.isNull(t.type));

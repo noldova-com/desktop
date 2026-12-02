@@ -144,23 +144,16 @@ export class PackagedSandboxTests {
   }
 
   @TestMethod
-  public async waitsForARendererFilterForItsCountOfReadsHoweverFarTheClockMovesAsync(): Promise<void> {
+  public async waitsForARendererFilterForItsCountOfReadsAsync(): Promise<void> {
     const unfiltered = PackagedSandboxTests.APP.map(t => t.id === 105 ? { ...t, seccomp: 0 } : t);
     const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
     let pauses = 0;
-    let now = 0;
     try {
       for (const fake of unfiltered)
         await PackagedSandboxTests.writeAsync(folder, fake);
-      const sandbox = new PackagedSandbox(folder, {
-        now: () => {
-          now += Resources.sandboxFilterWait;
-          return now;
-        },
-        pauseAsync: () => {
-          pauses++;
-          return Promise.resolve();
-        }
+      const sandbox = new PackagedSandbox(folder, () => {
+        pauses++;
+        return Promise.resolve();
       });
 
       await Assert.throwsAsync(() => sandbox.verifyAsync(PackagedSandboxTests.STARTED, true), BuildException);
@@ -202,17 +195,12 @@ export class PackagedSandboxTests {
     prepareAsync?: (folder: string) => Promise<void>,
     pauseAsync?: (milliseconds: number, folder: string) => Promise<void>): Promise<string> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-packaged-sandbox-");
-    let now = 1_000_000;
     try {
       for (const fake of processes)
         await PackagedSandboxTests.writeAsync(folder, fake);
       await prepareAsync?.(folder);
-      return await new PackagedSandbox(folder, {
-        now: () => now,
-        pauseAsync: async milliseconds => {
-          now += milliseconds;
-          await pauseAsync?.(milliseconds, folder);
-        }
+      return await new PackagedSandbox(folder, async milliseconds => {
+        await pauseAsync?.(milliseconds, folder);
       }).verifyAsync(PackagedSandboxTests.STARTED, isSandboxed);
     }
     finally {
