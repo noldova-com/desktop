@@ -312,6 +312,7 @@ export class Resources {
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
   public static readonly websiteField: string = "website";
+  public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly trayField: string = "tray";
   public static readonly trayItemField: string = "item";
   public static readonly traySeparatorField: string = "separator";

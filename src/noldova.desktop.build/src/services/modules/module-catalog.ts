@@ -100,6 +100,7 @@ export class ModuleCatalog {
     ModuleCatalog.checkMenus(ordered);
     ModuleCatalog.checkPlaceholders(ordered);
     ModuleCatalog.checkSettingsPages(ordered);
+    ModuleCatalog.checkSettingDefaults(manifest, ordered);
     return ordered;
   }
 
@@ -202,6 +203,16 @@ export class ModuleCatalog {
     if (new Set(listed.map(t => t.id)).size < listed.length || new Set(listed.map(t => t.packageName).filter(t => !Object.isNull(t))).size < listed.filter(t => !Object.isNull(t.packageName)).length)
       throw new BuildException(Resources.moduleListRequired);
     return listed;
+  }
+
+  private static checkSettingDefaults(manifest: JsonReader, declarations: readonly ModuleDeclaration[]): void {
+    for (const [name, value] of RootManifest.readSettingDefaults(manifest)) {
+      const owner = declarations.find(t => t.declaresSetting(name));
+      if (Object.isUndefined(owner))
+        throw new BuildException(Resources.formatCatalogSettingDefaultUnknown(name));
+      if (!owner.acceptsSetting(name, value))
+        throw new BuildException(Resources.formatCatalogSettingDefaultRefused(name, owner.settingsFile));
+    }
   }
 
   private static checkPermissionsModule(manifest: JsonReader, listed: readonly IListedModule[]): void {

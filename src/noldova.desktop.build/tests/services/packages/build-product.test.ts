@@ -48,6 +48,7 @@ export class BuildProductTests {
       Assert.isFalse(product.hasField("installFolder"));
       Assert.isFalse(product.hasField("manyWindows"));
       Assert.isFalse(product.hasField("website"));
+      Assert.isFalse(product.hasField("settingDefaults"));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -72,6 +73,22 @@ export class BuildProductTests {
       Assert.areEqual("Sample", productFeed.readString("installFolder"));
       Assert.areEqual(true, productFeed.readValue("manyWindows"));
       Assert.areEqual("https://sample.example/", productFeed.readString("website"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async writesTheAppsSettingDefaultsAsync(): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
+    try {
+      const defaults = { "clock.restoreAtStart": false, "notes.width": 40 };
+      await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: BuildProductTests.PRODUCT, settingDefaults: defaults } }));
+
+      await new BuildProduct(root).writeAsync("print", null, new BuildVariant(false, []));
+
+      Assert.areEqual(JSON.stringify(defaults), JSON.stringify((await BuildProductTests.readAsync(path.join(root, "_build", "product.json"))).readValue("settingDefaults")));
     }
     finally {
       await rm(root, { recursive: true, force: true });

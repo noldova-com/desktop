@@ -14,8 +14,11 @@ import { mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+import {
+  BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, SettingDefinition, SettingLocality, SettingsQuery, SettingsSnapshot, SettingType, ShellMethods, StopPolicy
+} from "@noldova/desktop.protocol";
 import {
   AppImageCopyUnavailableException,
   AttachOptions,
@@ -317,6 +320,34 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("{\"entries\":1}", JSON.stringify(response.payload));
     Assert.isTrue(existsSync(launch.dataDirectory.locateModuleDatabase("probe")));
+    Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async givesAModulesSettingTheDefaultTheAppsProductFileNames(): Promise<void> {
+    await using build = await RuntimeBuildFixture.createWithModuleAsync("0.0.0", "probe", "probe.count", RuntimeLauncherTests.PROBE_PART);
+    const declarations = path.join(build.folder, "_build", "modules", "declarations.json");
+    const product = path.join(build.folder, "_build", "product.json");
+    const setting = (name: string): SettingDefinition => new SettingDefinition(QualifiedName.parse(name), "Restore", "Restores at start.", SettingType.boolean(), true, SettingLocality.Shared, [], "Probe", "Start");
+    const declared = JsonReader.parse(readFileSync(declarations, "utf8"));
+    await writeFile(declarations, JSON.stringify({
+      ...declared.toJson(),
+      modules: declared.readObjectArray("modules").map(t => ({
+        ...t.toJson(),
+        contributes: { methods: ["probe.count"], settings: ["probe.restore", "probe.other"] },
+        settings: [setting("probe.restore").toJson(), setting("probe.other").toJson()]
+      }))
+    }));
+    await writeFile(product, JSON.stringify({ ...JsonReader.parse(readFileSync(product, "utf8")).toJson(), settingDefaults: { "probe.restore": false } }));
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(30_000, build.entryPath), build.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+    const processId = await launch.readProcessIdAsync();
+
+    const snapshot = SettingsSnapshot.fromJson((await client.callAsync(ShellMethods.settings, new SettingsQuery(null).toJson())).payload);
+
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.definitions.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.defaultValue)}`).join());
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.entries.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.value)}`).join());
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
