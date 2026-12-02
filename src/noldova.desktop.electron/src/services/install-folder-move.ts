@@ -42,8 +42,12 @@ export class InstallFolderMove {
     const old = posix.join(Resources.macApplicationsFolder, bundleName);
     if (bundle === target) {
       await this.trashCopyAsync(old, target, Resources.formatInstallFolderOldCopyTrashed, Resources.formatInstallFolderOldCopyKept);
-      await this.trashCopyAsync(posix.join(process.env[Resources.homeVariable] ?? String.empty, Resources.macHomeApplicationsFolder, installFolder, bundleName), target,
-        Resources.formatInstallFolderHomeCopyTrashed, Resources.formatInstallFolderHomeCopyKept);
+      const home = process.env[Resources.homeVariable];
+      if (Object.isUndefined(home) || !posix.isAbsolute(home))
+        this.log.write(Resources.formatInstallFolderHomeUnknown(target, home ?? null));
+      else
+        await this.trashCopyAsync(posix.join(home, Resources.macHomeApplicationsFolder, installFolder, bundleName), target,
+          Resources.formatInstallFolderHomeCopyTrashed, Resources.formatInstallFolderHomeCopyKept);
       return false;
     }
     if (bundle !== old)
@@ -67,15 +71,15 @@ export class InstallFolderMove {
 
   private async trashCopyAsync(copy: string, target: string, trashed: (copy: string, target: string) => string,
     kept: (copy: string, target: string, reason: string) => string): Promise<void> {
-    if (!posix.isAbsolute(copy))
-      return;
     let resolved: string;
     let running: string;
     try {
       resolved = await this.process.files.realpath(copy);
       running = await this.process.files.realpath(target);
     }
-    catch {
+    catch (error) {
+      if (!ErrorCode.isOneOf(error, [Resources.missingErrorCode]))
+        this.log.write(Resources.formatInstallFolderCopyUnread(copy, target, String(error)));
       return;
     }
     if (resolved !== copy || resolved === running) {

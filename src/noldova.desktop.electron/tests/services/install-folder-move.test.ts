@@ -16,13 +16,88 @@ import { FakeApplicationHost } from "../fixtures/fake-application-host.fixture.j
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeShellHost } from "../fixtures/fake-shell-host.fixture.js";
 
+class Bundle {
+  public readonly identifier: string;
+  public readonly version: string;
+
+  public constructor(identifier: string, version: string) {
+    this.identifier = identifier;
+    this.version = version;
+  }
+
+  public static sample(version: string): Bundle {
+    return new Bundle("com.example.sample", version);
+  }
+}
+
+class BundleCase {
+  public readonly name: string;
+  public readonly failures: ReadonlyMap<string, Error>;
+  public readonly bundle: Bundle;
+  public readonly read: string;
+
+  public constructor(name: string, failures: ReadonlyMap<string, Error>, bundle: Bundle, read: string = String.empty) {
+    this.name = name;
+    this.failures = failures;
+    this.bundle = bundle;
+    this.read = read;
+  }
+}
+
+class VersionCase {
+  public readonly old: string;
+  public readonly version: string;
+
+  public constructor(old: string, version: string) {
+    this.old = old;
+    this.version = version;
+  }
+}
+
+class LinkCase {
+  public readonly name: string;
+  public readonly home: string;
+  public readonly copy: string;
+  public readonly linked: string | null;
+
+  public constructor(name: string, home: string, copy: string, linked: string | null) {
+    this.name = name;
+    this.home = home;
+    this.copy = copy;
+    this.linked = linked;
+  }
+}
+
+class MoveOptions {
+  public platform: string = "darwin";
+  public program: string = "/Applications/Sample.app/Contents/MacOS/Sample";
+  public isPackaged: boolean = true;
+  public installFolder: string | null = "Sample Makers";
+  public existing: readonly string[] = [];
+  public home: string | null = "/Users/sample";
+  public failures: ReadonlyMap<string, Error> = new Map();
+  public bundles: ReadonlyMap<string, Bundle> = new Map();
+  public processes: ReadonlyMap<number, Error | null> = new Map();
+  public log: FakeMainProcessLog = new FakeMainProcessLog();
+}
+
+class OtherCopyCase {
+  public readonly name: string;
+  public readonly options: Partial<MoveOptions>;
+
+  public constructor(name: string, options: Partial<MoveOptions>) {
+    this.name = name;
+    this.options = options;
+  }
+}
+
 class ScriptedPrograms implements IProgramHost {
   private readonly failures: ReadonlyMap<string, Error>;
-  private readonly bundles: ReadonlyMap<string, readonly [string, string]>;
+  private readonly bundles: ReadonlyMap<string, Bundle>;
 
   public readonly runs: string[] = [];
 
-  public constructor(failures: ReadonlyMap<string, Error>, bundles: ReadonlyMap<string, readonly [string, string]>) {
+  public constructor(failures: ReadonlyMap<string, Error>, bundles: ReadonlyMap<string, Bundle>) {
     this.failures = failures;
     this.bundles = bundles;
   }
@@ -34,7 +109,7 @@ class ScriptedPrograms implements IProgramHost {
     if (!Object.isUndefined(failure))
       return Promise.reject(failure);
     const bundle = [...this.bundles].find(([folder]) => run.endsWith(`${folder}/Contents/Info.plist`))?.[1];
-    const read = Object.isUndefined(bundle) ? String.empty : run.includes(" CFBundleIdentifier ") ? bundle[0] : bundle[1];
+    const read = Object.isUndefined(bundle) ? String.empty : run.includes(" CFBundleIdentifier ") ? bundle.identifier : bundle.version;
     return Promise.resolve(`${read}\n`);
   }
 
@@ -51,11 +126,13 @@ class ExistingFiles implements IMainProcessFiles {
   public readonly links: Map<string, string> = new Map();
   public renameFailure: Error | null;
   public readdirFailure: Error | null;
+  public realpathFailure: Error | null;
 
   public constructor(existing: readonly string[]) {
     this.existing = new Set(existing);
     this.renameFailure = null;
     this.readdirFailure = null;
+    this.realpathFailure = null;
   }
 
   public static systemError(code: string, message: string): Error {
@@ -83,6 +160,8 @@ class ExistingFiles implements IMainProcessFiles {
   }
 
   public realpath(file: string): Promise<string> {
+    if (!Object.isNull(this.realpathFailure))
+      return Promise.reject(this.realpathFailure);
     const resolved = this.links.get(file) ?? file;
     return this.existing.has(resolved) ? Promise.resolve(resolved) : Promise.reject(ExistingFiles.systemError("ENOENT", `ENOENT: no such file or directory, realpath '${file}'`));
   }
@@ -90,7 +169,6 @@ class ExistingFiles implements IMainProcessFiles {
 
 @TestClass
 export class InstallFolderMoveTests {
-  private static readonly PROGRAM: string = "/Applications/Sample.app/Contents/MacOS/Sample";
   private static readonly TARGET: string = "/Applications/Sample Makers/Sample.app";
   private static readonly STAGING: string = "/Applications/Sample Makers/.4321-Sample.app";
   private static readonly OLD: string = "/Applications/Sample.app";
@@ -136,7 +214,7 @@ export class InstallFolderMoveTests {
   public async startsTheFoldersCopyWhileTheOldCopyStaysWhenItIsTheSameAppAsNewOrNewer(): Promise<void> {
     for (const version of ["1.2.3", "1.3.0"]) {
       const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
-        bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", version]]]) });
+        bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, Bundle.sample(version)]]) });
 
       Assert.isTrue(await move.runAsync(), version);
       Assert.areEqual(["CFBundleIdentifier raw -o - /Applications/Sample.app", `CFBundleIdentifier raw -o - ${InstallFolderMoveTests.TARGET}`,
@@ -152,27 +230,27 @@ export class InstallFolderMoveTests {
 
   @TestMethod
   public async leavesBothCopiesWhenTheFolderHoldsAnotherAppAnOlderCopyOrAnUnreadableVersion(): Promise<void> {
-    const cases: readonly (readonly [string, readonly [string, string], string])[] = [
-      ["another app", ["com.example.other", "1.2.3"], "com.example.sample and com.example.other, versions 1.2.3 and 1.2.3"],
-      ["an older copy", ["com.example.sample", "1.2.2"], "com.example.sample and com.example.sample, versions 1.2.3 and 1.2.2"],
-      ["an unreadable version", ["com.example.sample", "next"], "com.example.sample and com.example.sample, versions 1.2.3 and next"]
+    const cases: readonly BundleCase[] = [
+      new BundleCase("another app", new Map(), new Bundle("com.example.other", "1.2.3"), "com.example.sample and com.example.other, versions 1.2.3 and 1.2.3"),
+      new BundleCase("an older copy", new Map(), Bundle.sample("1.2.2"), "com.example.sample and com.example.sample, versions 1.2.3 and 1.2.2"),
+      new BundleCase("an unreadable version", new Map(), Bundle.sample("next"), "com.example.sample and com.example.sample, versions 1.2.3 and next")
     ];
 
-    for (const [name, target, read] of cases) {
+    for (const test of cases) {
       const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
-        bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, target]]) });
+        bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, test.bundle]]) });
 
-      Assert.isFalse(await move.runAsync(), name);
-      Assert.areEqual(0, move.files.renames.length + move.app.calls.length + move.shell.trashed.length, name);
-      Assert.areEqual(`/Applications/Sample.app stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and is not the same app as new or newer: ${read}.`,
-        move.log.lines.join("\n"), name);
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.files.renames.length + move.app.calls.length + move.shell.trashed.length, test.name);
+      Assert.areEqual(`/Applications/Sample.app stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and is not the same app as new or newer: ${test.read}.`,
+        move.log.lines.join("\n"), test.name);
     }
   }
 
   @TestMethod
   public async leavesBothCopiesWhenTheOldCopyIsAPreRelease(): Promise<void> {
     const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.2-beta.1"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.2-beta.1")], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
 
     Assert.isFalse(await move.runAsync());
     Assert.areEqual(0, move.files.renames.length + move.app.calls.length + move.shell.trashed.length);
@@ -259,7 +337,7 @@ export class InstallFolderMoveTests {
   @TestMethod
   public async startsTheFoldersCopyWhenTheOldCopyIsTheSamePreRelease(): Promise<void> {
     const move = InstallFolderMoveTests.create({ existing: [InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3-beta.1"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3-beta.1"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.3-beta.1")], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3-beta.1")]]) });
 
     Assert.isTrue(await move.runAsync());
     Assert.areEqual(`relaunch ${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample ["--hidden"]`, move.app.calls.find(t => t.startsWith("relaunch")));
@@ -267,43 +345,43 @@ export class InstallFolderMoveTests {
 
   @TestMethod
   public async trashesTheOldCopyWhenTheFoldersCopyStartsAsTheSameAppAsNewOrNewer(): Promise<void> {
-    const cases: readonly (readonly [string, string])[] = [["1.2.3", "1.2.3"], ["1.2.3", "1.3.0"], ["1.2.3-beta.1", "1.2.3-beta.1"]];
+    const cases: readonly VersionCase[] = [new VersionCase("1.2.3", "1.2.3"), new VersionCase("1.2.3", "1.3.0"), new VersionCase("1.2.3-beta.1", "1.2.3-beta.1")];
 
-    for (const [old, version] of cases) {
+    for (const test of cases) {
       const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET],
-        bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", old]], [InstallFolderMoveTests.TARGET, ["com.example.sample", version]]]) });
+        bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample(test.old)], [InstallFolderMoveTests.TARGET, Bundle.sample(test.version)]]) });
 
-      Assert.isFalse(await move.runAsync(), version);
-      Assert.areEqual(InstallFolderMoveTests.OLD, move.shell.trashed.join(), version);
+      Assert.isFalse(await move.runAsync(), test.version);
+      Assert.areEqual(InstallFolderMoveTests.OLD, move.shell.trashed.join(), test.version);
       Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, as new as ${InstallFolderMoveTests.OLD} or newer, so the old copy, ${InstallFolderMoveTests.OLD}, was moved to the Trash.`,
-        move.log.lines.join(), version);
-      Assert.areEqual(0, move.app.calls.length + move.files.renames.length, version);
+        move.log.lines.join(), test.version);
+      Assert.areEqual(0, move.app.calls.length + move.files.renames.length, test.version);
     }
   }
 
   @TestMethod
   public async keepsTheOldCopyWhenItIsNewerAnotherAppAPreReleaseOrUnreadable(): Promise<void> {
-    const cases: readonly (readonly [string, ReadonlyMap<string, Error>, readonly [string, string]])[] = [
-      ["newer", new Map(), ["com.example.sample", "1.3.0"]],
-      ["another app", new Map(), ["com.example.other", "1.2.3"]],
-      ["a pre-release", new Map(), ["com.example.sample", "1.2.2-beta.1"]],
-      ["unreadable", new Map([["/usr/bin/plutil", new Error("plutil failed")]]), ["com.example.sample", "1.2.3"]]
+    const cases: readonly BundleCase[] = [
+      new BundleCase("newer", new Map(), Bundle.sample("1.3.0")),
+      new BundleCase("another app", new Map(), new Bundle("com.example.other", "1.2.3")),
+      new BundleCase("a pre-release", new Map(), Bundle.sample("1.2.2-beta.1")),
+      new BundleCase("unreadable", new Map([["/usr/bin/plutil", new Error("plutil failed")]]), Bundle.sample("1.2.3"))
     ];
 
-    for (const [name, failures, copy] of cases) {
-      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET], failures,
-        bundles: new Map([[InstallFolderMoveTests.OLD, copy], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+    for (const test of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET], failures: test.failures,
+        bundles: new Map([[InstallFolderMoveTests.OLD, test.bundle], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
 
-      Assert.isFalse(await move.runAsync(), name);
-      Assert.areEqual(0, move.shell.trashed.length + move.app.calls.length, name);
-      Assert.isTrue(move.log.lines.join().startsWith(`${InstallFolderMoveTests.OLD} stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and `), name);
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.shell.trashed.length + move.app.calls.length, test.name);
+      Assert.isTrue(move.log.lines.join().startsWith(`${InstallFolderMoveTests.OLD} stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and `), test.name);
     }
   }
 
   @TestMethod
   public async keepsAnOldCopyThatIsALink(): Promise<void> {
     const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
     move.files.links.set(InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET);
 
     Assert.isFalse(await move.runAsync());
@@ -315,7 +393,7 @@ export class InstallFolderMoveTests {
   @TestMethod
   public async logsTheOldCopyWhenItCantGoToTheTrash(): Promise<void> {
     const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
     move.shell.trashFailure = new Error("The Trash is unavailable");
 
     Assert.isFalse(await move.runAsync());
@@ -327,8 +405,8 @@ export class InstallFolderMoveTests {
   public async trashesBothTheOldAndTheHomeFoldersCopiesWhenTheFoldersCopyStarts(): Promise<void> {
     const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample",
       existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.OLD, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.HOME_COPY, ["com.example.sample", "1.2.3"]],
-        [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.OLD, Bundle.sample("1.2.3")], [InstallFolderMoveTests.HOME_COPY, Bundle.sample("1.2.3")],
+        [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
 
     Assert.isFalse(await move.runAsync());
     Assert.areEqual([InstallFolderMoveTests.OLD, InstallFolderMoveTests.HOME_COPY].join(), move.shell.trashed.join());
@@ -338,7 +416,7 @@ export class InstallFolderMoveTests {
   public async trashesTheHomeFoldersCopyWhenTheFoldersCopyStartsAsTheSameAppAsNewOrNewer(): Promise<void> {
     for (const version of ["1.2.3", "1.3.0"]) {
       const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample", existing: [InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET],
-        bundles: new Map([[InstallFolderMoveTests.HOME_COPY, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", version]]]) });
+        bundles: new Map([[InstallFolderMoveTests.HOME_COPY, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, Bundle.sample(version)]]) });
 
       Assert.isFalse(await move.runAsync(), version);
       Assert.areEqual(InstallFolderMoveTests.HOME_COPY, move.shell.trashed.join(), version);
@@ -350,42 +428,42 @@ export class InstallFolderMoveTests {
 
   @TestMethod
   public async keepsTheHomeFoldersCopyWhenItIsNewerAnotherAppOrUnreadable(): Promise<void> {
-    const cases: readonly (readonly [string, ReadonlyMap<string, Error>, readonly [string, string]])[] = [
-      ["newer", new Map(), ["com.example.sample", "1.3.0"]],
-      ["another app", new Map(), ["com.example.other", "1.2.3"]],
-      ["a pre-release", new Map(), ["com.example.sample", "1.2.4-beta.1"]],
-      ["unreadable", new Map([["/usr/bin/plutil", new Error("plutil failed")]]), ["com.example.sample", "1.2.3"]]
+    const cases: readonly BundleCase[] = [
+      new BundleCase("newer", new Map(), Bundle.sample("1.3.0")),
+      new BundleCase("another app", new Map(), new Bundle("com.example.other", "1.2.3")),
+      new BundleCase("a pre-release", new Map(), Bundle.sample("1.2.4-beta.1")),
+      new BundleCase("unreadable", new Map([["/usr/bin/plutil", new Error("plutil failed")]]), Bundle.sample("1.2.3"))
     ];
 
-    for (const [name, failures, copy] of cases) {
-      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample", existing: [InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET], failures,
-        bundles: new Map([[InstallFolderMoveTests.HOME_COPY, copy], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+    for (const test of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample", existing: [InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET], failures: test.failures,
+        bundles: new Map([[InstallFolderMoveTests.HOME_COPY, test.bundle], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
 
-      Assert.isFalse(await move.runAsync(), name);
-      Assert.areEqual(0, move.shell.trashed.length + move.app.calls.length, name);
-      Assert.isTrue(move.log.lines.join().startsWith(`${InstallFolderMoveTests.HOME_COPY} stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and `), name);
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.shell.trashed.length + move.app.calls.length, test.name);
+      Assert.isTrue(move.log.lines.join().startsWith(`${InstallFolderMoveTests.HOME_COPY} stays where it is, since ${InstallFolderMoveTests.TARGET} already exists and `), test.name);
     }
   }
 
   @TestMethod
   public async keepsAHomeFoldersCopyThatIsTheRunningAppOrReachedThroughALink(): Promise<void> {
     const elsewhere = "/Volumes/Apps/Sample Makers/Sample.app";
-    const cases: readonly (readonly [string, string, string, string | null])[] = [
-      ["a linked Applications or install folder", "/Users/sample", InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET],
-      ["a link to another copy", "/Users/sample", InstallFolderMoveTests.HOME_COPY, elsewhere],
-      ["a home folder at the root", "/", InstallFolderMoveTests.TARGET, null]
+    const cases: readonly LinkCase[] = [
+      new LinkCase("a linked Applications or install folder", "/Users/sample", InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET),
+      new LinkCase("a link to another copy", "/Users/sample", InstallFolderMoveTests.HOME_COPY, elsewhere),
+      new LinkCase("a home folder at the root", "/", InstallFolderMoveTests.TARGET, null)
     ];
 
-    for (const [name, home, copy, linked] of cases) {
-      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home, existing: [InstallFolderMoveTests.TARGET, elsewhere],
-        bundles: new Map([[copy, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
-      if (!Object.isNull(linked))
-        move.files.links.set(copy, linked);
+    for (const test of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: test.home, existing: [InstallFolderMoveTests.TARGET, elsewhere],
+        bundles: new Map([[test.copy, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
+      if (!Object.isNull(test.linked))
+        move.files.links.set(test.copy, test.linked);
 
-      Assert.isFalse(await move.runAsync(), name);
-      Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length, name);
-      Assert.areEqual(`${copy} stays where it is, since it is not a copy of its own beside ${InstallFolderMoveTests.TARGET}: it resolves to ${linked ?? copy}.`,
-        move.log.lines.join(), name);
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length, test.name);
+      Assert.areEqual(`${test.copy} stays where it is, since it is not a copy of its own beside ${InstallFolderMoveTests.TARGET}: it resolves to ${test.linked ?? test.copy}.`,
+        move.log.lines.join(), test.name);
     }
   }
 
@@ -400,7 +478,7 @@ export class InstallFolderMoveTests {
   @TestMethod
   public async logsTheHomeFoldersCopyWhenItCantGoToTheTrash(): Promise<void> {
     const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: "/Users/sample", existing: [InstallFolderMoveTests.HOME_COPY, InstallFolderMoveTests.TARGET],
-      bundles: new Map([[InstallFolderMoveTests.HOME_COPY, ["com.example.sample", "1.2.3"]], [InstallFolderMoveTests.TARGET, ["com.example.sample", "1.2.3"]]]) });
+      bundles: new Map([[InstallFolderMoveTests.HOME_COPY, Bundle.sample("1.2.3")], [InstallFolderMoveTests.TARGET, Bundle.sample("1.2.3")]]) });
     move.shell.trashFailure = new Error("The Trash is unavailable");
 
     Assert.isFalse(await move.runAsync());
@@ -409,44 +487,71 @@ export class InstallFolderMoveTests {
   }
 
   @TestMethod
-  public async leavesEveryOtherCopyWhereItIs(): Promise<void> {
-    const cases: readonly (readonly [string, Partial<{ platform: string, program: string, isPackaged: boolean, installFolder: string | null }>])[] = [
-      ["development build", { isPackaged: false }],
-      ["Windows", { platform: "win32" }],
-      ["no folder", { installFolder: null }],
-      ["already in the folder", { program: `${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample` }],
-      ["elsewhere", { program: "/Users/sample/Applications/Sample.app/Contents/MacOS/Sample" }],
-      ["translocated", { program: "/private/var/folders/xy/abc/T/AppTranslocation/0A1B2C3D/d/Sample.app/Contents/MacOS/Sample" }],
-      ["inside another folder of Applications", { program: "/Applications/Other/Sample.app/Contents/MacOS/Sample" }],
-      ["another name", { program: "/Applications/Sample 2.app/Contents/MacOS/Sample" }]
-    ];
+  public async logsThatItCantLookForAHomeFoldersCopyWhenHomeIsUnsetOrRelative(): Promise<void> {
+    const cases: readonly LinkCase[] = [new LinkCase("unset", String.empty, InstallFolderMoveTests.HOME_COPY, null),
+      new LinkCase("relative", "Users/sample", InstallFolderMoveTests.HOME_COPY, null)];
 
-    for (const [name, options] of cases) {
-      const move = InstallFolderMoveTests.create(options);
+    for (const test of cases) {
+      const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, home: test.home === String.empty ? null : test.home,
+        existing: [InstallFolderMoveTests.TARGET, "Users/sample/Applications/Sample Makers/Sample.app"] });
 
-      Assert.isFalse(await move.runAsync(), name);
-      Assert.areEqual(0, move.programs.runs.length + move.app.calls.length + move.shell.trashed.length, name);
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length, test.name);
+      Assert.areEqual(`${InstallFolderMoveTests.TARGET} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is `
+        + (test.home === String.empty ? "unset." : "not an absolute path: Users/sample."), move.log.lines.join(), test.name);
     }
   }
 
-  private static create(options: Partial<{ platform: string, program: string, isPackaged: boolean, installFolder: string | null, existing: readonly string[], home: string,
-    failures: ReadonlyMap<string, Error>, bundles: ReadonlyMap<string, readonly [string, string]>, processes: ReadonlyMap<number, Error | null>, log: FakeMainProcessLog }> = {}): {
+  @TestMethod
+  public async logsAndKeepsACopyItCantResolveForAnyReasonButItsAbsence(): Promise<void> {
+    const move = InstallFolderMoveTests.create({ program: InstallFolderMoveTests.FOLDER_PROGRAM, existing: [InstallFolderMoveTests.OLD, InstallFolderMoveTests.TARGET] });
+    move.files.realpathFailure = ExistingFiles.systemError("EACCES", "EACCES: permission denied, realpath '/Applications/Sample.app'");
+
+    Assert.isFalse(await move.runAsync());
+    Assert.areEqual(0, move.programs.runs.length + move.shell.trashed.length + move.app.calls.length);
+    Assert.areEqual([InstallFolderMoveTests.OLD, InstallFolderMoveTests.HOME_COPY].map(t => `${t} stays where it is, since it couldn't be compared with ${InstallFolderMoveTests.TARGET}: `
+      + "Error: EACCES: permission denied, realpath '/Applications/Sample.app'").join("\n"), move.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async leavesEveryOtherCopyWhereItIs(): Promise<void> {
+    const cases: readonly OtherCopyCase[] = [
+      new OtherCopyCase("development build", { isPackaged: false }),
+      new OtherCopyCase("Windows", { platform: "win32" }),
+      new OtherCopyCase("no folder", { installFolder: null }),
+      new OtherCopyCase("already in the folder", { program: `${InstallFolderMoveTests.TARGET}/Contents/MacOS/Sample` }),
+      new OtherCopyCase("elsewhere", { program: "/Users/sample/Applications/Sample.app/Contents/MacOS/Sample" }),
+      new OtherCopyCase("translocated", { program: "/private/var/folders/xy/abc/T/AppTranslocation/0A1B2C3D/d/Sample.app/Contents/MacOS/Sample" }),
+      new OtherCopyCase("inside another folder of Applications", { program: "/Applications/Other/Sample.app/Contents/MacOS/Sample" }),
+      new OtherCopyCase("another name", { program: "/Applications/Sample 2.app/Contents/MacOS/Sample" })
+    ];
+
+    for (const test of cases) {
+      const move = InstallFolderMoveTests.create(test.options);
+
+      Assert.isFalse(await move.runAsync(), test.name);
+      Assert.areEqual(0, move.programs.runs.length + move.app.calls.length + move.shell.trashed.length, test.name);
+    }
+  }
+
+  private static create(given: Partial<MoveOptions> = {}): {
     runAsync: () => Promise<boolean>, app: FakeApplicationHost, shell: FakeShellHost, programs: ScriptedPrograms, files: ExistingFiles, log: FakeMainProcessLog,
     probed: readonly number[] } {
+    const options: MoveOptions = Object.assign(new MoveOptions(), given);
     const app = new FakeApplicationHost(true, true);
     void app.becomeReadyAsync();
     const shell = new FakeShellHost();
-    const programs = new ScriptedPrograms(options.failures ?? new Map(), options.bundles ?? new Map());
-    const files = new ExistingFiles(options.existing ?? []);
-    const log = options.log ?? new FakeMainProcessLog();
-    const program = options.program ?? InstallFolderMoveTests.PROGRAM;
+    const programs = new ScriptedPrograms(options.failures, options.bundles);
+    const files = new ExistingFiles(options.existing);
+    const log = options.log;
+    const program = options.program;
     const probed: number[] = [];
-    const processes = options.processes ?? new Map();
+    const processes = options.processes;
     const move = new InstallFolderMove(app, shell, {
-      platform: options.platform ?? "darwin",
+      platform: options.platform,
       execPath: program,
       argv: [program, "--hidden"],
-      env: Object.isUndefined(options.home) ? {} : { HOME: options.home },
+      env: Object.isNull(options.home) ? {} : { HOME: options.home },
       processId: 4321,
       programs,
       files,
@@ -459,7 +564,6 @@ export class InstallFolderMoveTests {
           throw failure;
       }
     }, log);
-    const installFolder = Object.isUndefined(options.installFolder) ? "Sample Makers" : options.installFolder;
-    return { runAsync: () => move.runAsync(options.isPackaged ?? true, "Sample", installFolder), app, shell, programs, files, log, probed };
+    return { runAsync: () => move.runAsync(options.isPackaged, "Sample", options.installFolder), app, shell, programs, files, log, probed };
   }
 }

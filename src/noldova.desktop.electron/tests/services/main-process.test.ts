@@ -2124,6 +2124,32 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async trashesTheOldCopyOnceStartedFromTheInstallFolderAndStartsTheRuntime(): Promise<void> {
+    const name = ProductInfo.current.name;
+    const program = `/Applications/Noldova/${name}.app/Contents/MacOS/${name}`;
+    const electron = new FakeElectron(true, true);
+    const process = new FakeMainProcessEnvironment("darwin", [program]);
+    process.execPath = program;
+    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
+      rename: () => Promise.reject(new Error("No rename is expected.")),
+      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const launcher = new FakeRuntimeLauncher();
+
+    const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
+    for (const read of ["com.noldova.sample", "com.noldova.sample", "1.2.3", "1.2.3"]) {
+      await Condition.waitAsync(() => process.programs.waiting > 0);
+      await process.programs.answerAsync(read);
+    }
+    await electron.app.becomeReadyAsync();
+    const settings = await starting;
+
+    Assert.areEqual(1, settings.length);
+    Assert.areEqual(4, process.programs.runs.length);
+    Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.isUndefined(electron.app.calls.find(t => t.startsWith("relaunch") || t.startsWith("exit")));
+  }
+
+  @TestMethod
   @TestData(true, false, true)
   @TestData(false, false, false)
   @TestData(true, true, false)

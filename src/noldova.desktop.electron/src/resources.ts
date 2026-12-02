@@ -1232,6 +1232,14 @@ export class Resources {
     return `${target} holds the app, but the old copy, ${copy}, could not be moved to the Trash: ${reason}`;
   }
 
+  public static formatInstallFolderHomeUnknown(target: string, home: string | null): string {
+    return `${target} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is ${Object.isNull(home) ? "unset" : `not an absolute path: ${home}`}.`;
+  }
+
+  public static formatInstallFolderCopyUnread(copy: string, target: string, reason: string): string {
+    return `${copy} stays where it is, since it couldn't be compared with ${target}: ${reason}`;
+  }
+
   public static formatInstallFolderCopyLinked(copy: string, target: string, resolved: string): string {
     return `${copy} stays where it is, since it is not a copy of its own beside ${target}: it resolves to ${resolved}.`;
   }
