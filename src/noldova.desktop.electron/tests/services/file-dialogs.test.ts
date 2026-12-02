@@ -110,15 +110,23 @@ export class FileDialogsTests {
       const process = new FakeMainProcessEnvironment("linux");
       const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
       const window = MainProcessStartFixture.firstWindow(electron);
-      using _stat = new FailingFileCallFixture("stat", folder, "EACCES");
-      const answer = electron.ipcMain.invoke("desktop:chooseFolder", MainProcessStartFixture.trustedEvent("linux", window.id), { folder });
-      await Condition.waitAsync(() => electron.dialog.openDialogs.length > 0);
-      electron.dialog.openDialogs.at(0)?.answer({ canceled: false, filePaths: [folder] });
+      const answers: unknown[] = [];
+      for (const code of ["EACCES", null]) {
+        using _stat = new FailingFileCallFixture("stat", folder, code);
+        const count = electron.dialog.openDialogs.length;
+        const answer = electron.ipcMain.invoke("desktop:chooseFolder", MainProcessStartFixture.trustedEvent("linux", window.id), { folder });
+        await Condition.waitAsync(() => electron.dialog.openDialogs.length > count);
+        electron.dialog.openDialogs.at(count)?.answer({ canceled: false, filePaths: [folder] });
+        answers.push(await answer);
+      }
 
-      Assert.areEqual(folder, await answer);
-      Assert.areEqual(JSON.stringify([{ properties: ["openDirectory"] }]), JSON.stringify(electron.dialog.openDialogs.map(t => t.options)));
-      Assert.areEqual(1, process.errors.split("\n")
-        .filter(t => t.includes(`The folder chooser's starting folder could not be read, so it starts where the system starts it: Error: EACCES: operation failed, stat '${folder}'`)).length, process.errors);
+      Assert.areEqual(JSON.stringify([folder, folder]), JSON.stringify(answers));
+      Assert.areEqual(JSON.stringify([{ properties: ["openDirectory"] }, { properties: ["openDirectory"] }]), JSON.stringify(electron.dialog.openDialogs.map(t => t.options)));
+      Assert.areEqual(JSON.stringify([
+        "The folder chooser's starting folder could not be read, so it starts where the system starts it: EACCES.",
+        "The folder chooser's starting folder could not be read, so it starts where the system starts it: an error without a code."
+      ]), JSON.stringify(process.errors.split("\n").filter(t => t.includes("The folder chooser's starting folder")).map(t => t.slice(t.indexOf("The folder chooser's starting folder")))));
+      Assert.isFalse(process.errors.includes(folder), process.errors);
     }
     finally {
       await rm(folder, { recursive: true, force: true });

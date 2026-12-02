@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { PathLike, StatOptions } from "node:fs";
 import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 
@@ -36,7 +35,7 @@ export class FailingFileCallFixture implements Disposable {
     else if (name === "rm")
       fs.rm = (target, options) => isFailing(target) ? fail() : rm(target, options);
     else
-      Reflect.set(fs, "stat", (target: PathLike, options?: StatOptions) => isFailing(target) ? fail() : stat(target, options));
+      fs.stat = new Proxy(stat, { apply: (target, _self, args: Parameters<typeof fs.stat>) => isFailing(args[0]) ? fail() : target(...args) });
     syncBuiltinESMExports();
   }
 

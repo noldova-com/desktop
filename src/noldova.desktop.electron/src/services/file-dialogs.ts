@@ -198,7 +198,7 @@ export class FileDialogs {
     }
     catch (error) {
       if (!ErrorCode.isOneOf(error, Resources.missingFolderCodes))
-        this.log(Resources.formatFolderStartNotRead(String(error)));
+        this.log(Resources.formatFolderStartNotRead(ErrorCode.of(error)));
       return false;
     }
   }

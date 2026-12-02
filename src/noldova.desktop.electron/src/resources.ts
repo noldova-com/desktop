@@ -1867,8 +1867,8 @@ export class Resources {
     return `The Downloads folder was not found, so the save dialog starts in the system's last folder: ${reason}`;
   }
 
-  public static formatFolderStartNotRead(reason: string): string {
-    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${reason}`;
+  public static formatFolderStartNotRead(code: string | undefined): string {
+    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${code ?? "an error without a code"}.`;
   }
 
   public static formatNotAFolder(path: string): string {
