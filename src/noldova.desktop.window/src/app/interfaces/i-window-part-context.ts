@@ -36,6 +36,7 @@ import type { IDocumentOptions } from "./i-document-options.js";
 import type { IDocumentUpdate } from "./i-document-update.js";
 import type { IFileChoiceOptions } from "./i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "./i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
 import type { IInAppBrowser } from "./i-in-app-browser.js";
 import type { ILinkOpenOptions } from "./i-link-open-options.js";
@@ -114,7 +115,7 @@ export interface IWindowPartContext {
   registerInAppBrowser(browser: IInAppBrowser): () => void;
   showInFolderAsync(path: string): Promise<void>;
   openFileAsync(path: string): Promise<void>;
-  chooseFolderAsync(): Promise<string | null>;
+  chooseFolderAsync(options?: IFolderChoiceOptions): Promise<string | null>;
   chooseFilePathAsync(options?: IFilePathChoiceOptions): Promise<string | null>;
   saveFileAsync(name: string, bytes: Uint8Array): Promise<FileSaveOutcome>;
   chooseFilesAsync(options?: IFileChoiceOptions): Promise<IssuedFileGrants>;

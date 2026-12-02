@@ -93,6 +93,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public fileGrants: unknown = null;
   public readonly fileRequests: unknown[][] = [];
   public folderChoices: number = 0;
+  public readonly folderOptions: JsonObject[] = [];
   public filePath: unknown = null;
   public readonly filePathChoices: JsonObject[] = [];
   public saveOutcome: unknown = "Saved";
@@ -317,8 +318,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.fileGrants);
   }
 
-  public chooseFolder(): Promise<unknown> {
+  public chooseFolder(options: JsonObject): Promise<unknown> {
     this.folderChoices++;
+    this.folderOptions.push(options);
     return Promise.resolve(this.folder);
   }
 

@@ -63,6 +63,59 @@ export class FileDialogsTests {
   }
 
   @TestMethod
+  public async startsTheFolderChooserAtAnExistingFolderAndWhereTheSystemStartsItOtherwise(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      await writeFile(join(folder, "notes.md"), "notes");
+      const electron = await MainProcessStartFixture.startReadyAsync("linux");
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const choose = async (options: unknown): Promise<unknown> => {
+        const count = electron.dialog.openDialogs.length;
+        const answer = electron.ipcMain.invoke("desktop:chooseFolder", MainProcessStartFixture.trustedEvent("linux", window.id), options);
+        await Condition.waitAsync(() => electron.dialog.openDialogs.length > count);
+        electron.dialog.openDialogs.at(count)?.answer({ canceled: false, filePaths: [folder] });
+        return answer;
+      };
+
+      const answers = [
+        await choose({ folder }),
+        await choose({}),
+        await choose({ folder: join(folder, "missing") }),
+        await choose({ folder: join(folder, "notes.md") }),
+        await choose({ folder: null })
+      ];
+
+      Assert.areEqual(JSON.stringify(Array(5).fill(folder)), JSON.stringify(answers));
+      Assert.areEqual(JSON.stringify([
+        { properties: ["openDirectory"], defaultPath: folder },
+        { properties: ["openDirectory"] },
+        { properties: ["openDirectory"] },
+        { properties: ["openDirectory"] },
+        { properties: ["openDirectory"] }
+      ]), JSON.stringify(electron.dialog.openDialogs.map(t => t.options)));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async refusesAndLogsFolderOptionsOtherThanAnAbsoluteStartingFolderWithoutAChooser(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+    const trusted = MainProcessStartFixture.trustedEvent("linux", MainProcessStartFixture.firstWindow(electron).id);
+
+    const answers = await Promise.all([null, { folder: "tools" }, { folder: 7 }, { extensions: ["exe"] }, { folder: "/opt/\u0007tools" }]
+      .map(t => electron.ipcMain.invoke("desktop:chooseFolder", trusted, t)));
+    const untrusted = await electron.ipcMain.invoke("desktop:chooseFolder", { sender: { id: MainProcessStartFixture.firstWindow(electron).id }, senderFrame: null }, { folder: "tools" });
+
+    Assert.areEqual(JSON.stringify([null, null, null, null, null, null]), JSON.stringify([...answers, untrusted]));
+    Assert.areEqual(0, electron.dialog.openDialogs.length);
+    Assert.areEqual(5, process.errors.split("\n")
+      .filter(t => t.includes("A folder chooser was not shown: a window part asked with options other than an absolute starting folder.")).length);
+  }
+
+  @TestMethod
   public async savesTheBytesToTheFileThePersonChoosesOnTheWindowThatAskedAndLogsWhatFailed(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

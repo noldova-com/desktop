@@ -46,6 +46,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The check and the opening are two steps, so a file replaced between them is opened as it is then.
   It logs each refusal, and a failure of the system to open the file, without the path, and the part's promise rejects with the reason; the part can show a refused file in its folder instead.
 - A window part has the person choose a folder through the context's `chooseFolderAsync`: the main process takes the request only from the window's own page and shows the system's own folder chooser attached to that window.
+  The part may name the folder the chooser starts in, `chooseFolderAsync({ folder })`, such as the folder it shows; the main process starts the chooser there only when that folder exists, and where the system starts it otherwise, without an error, and refuses a folder that isn't absolute or holds a control character.
   The part gets the chosen folder's path, or null when the person cancels or the window closes while the chooser is open; it gets no other access to the folder, which its runtime part reaches by that path.
   A window shows one file or folder chooser or save dialog at a time; the main process logs and refuses another request meanwhile.
 - A window part has the person choose one file by its path through the context's `chooseFilePathAsync`, in the same way: the part gets the chosen file's absolute path or null, and no other access to the file.

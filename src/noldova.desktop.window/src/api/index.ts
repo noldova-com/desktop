@@ -37,6 +37,7 @@ export type { IDocumentStatus } from "../app/interfaces/i-document-status.js";
 export type { IDocumentUpdate } from "../app/interfaces/i-document-update.js";
 export type { IFileChoiceOptions } from "../app/interfaces/i-file-choice-options.js";
 export type { IFilePathChoiceOptions } from "../app/interfaces/i-file-path-choice-options.js";
+export type { IFolderChoiceOptions } from "../app/interfaces/i-folder-choice-options.js";
 export type { IFileGrantOptions } from "../app/interfaces/i-file-grant-options.js";
 export type { IInAppBrowser } from "../app/interfaces/i-in-app-browser.js";
 export type { ILinkOpenOptions } from "../app/interfaces/i-link-open-options.js";

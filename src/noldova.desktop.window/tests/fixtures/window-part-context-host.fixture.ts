@@ -22,6 +22,7 @@ import type { ICommandKey } from "../../src/app/interfaces/i-command-key";
 import type { IDocumentUpdate } from "../../src/app/interfaces/i-document-update";
 import type { IFileChoiceOptions } from "../../src/app/interfaces/i-file-choice-options";
 import type { IFilePathChoiceOptions } from "../../src/app/interfaces/i-file-path-choice-options";
+import type { IFolderChoiceOptions } from "../../src/app/interfaces/i-folder-choice-options";
 import type { IFileGrantOptions } from "../../src/app/interfaces/i-file-grant-options";
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
@@ -251,8 +252,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve(FileSaveOutcome.Saved);
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    this.calls.push("chooseFolder");
+  public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    this.calls.push(`chooseFolder ${JSON.stringify(options)}`);
     return Promise.resolve("/home/person/notes");
   }
 

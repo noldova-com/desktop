@@ -1079,9 +1079,22 @@ describe("WindowPartContext", () => {
     expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close"]);
   });
 
-  it("asks for a folder through the host", async () => {
-    expect(await context.chooseFolderAsync()).toBe("/home/person/notes");
-    expect(host.calls).toEqual(["chooseFolder"]);
+  it("asks for a folder through the host, from the starting folder given or where the system starts it", async () => {
+    const answers = [await context.chooseFolderAsync({ folder: "/home/person/notes" }), await context.chooseFolderAsync()];
+
+    expect(answers).toEqual(["/home/person/notes", "/home/person/notes"]);
+    expect(host.calls).toEqual(["chooseFolder {\"folder\":\"/home/person/notes\"}", "chooseFolder {}"]);
+  });
+
+  it.each<[string, string]>([
+    ["a blank folder", " "],
+    ["a relative folder", "home/person"],
+    ["a Windows folder on Linux", "C:/Users/person"],
+    ["a folder with a control character", "/home/person\u0007"]
+  ])("refuses %s to start the folder chooser in before asking the host", async (_, folder) => {
+    const error = await context.chooseFolderAsync({ folder }).catch((reason: unknown) => reason);
+
+    expect([error instanceof ArgumentException, error instanceof ArgumentException ? error.parameterName : null, host.calls]).toEqual([true, "folder", []]);
   });
 
   it("asks for a file's path through the host with the options given, and any file without them", async () => {

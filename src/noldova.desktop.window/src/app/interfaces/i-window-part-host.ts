@@ -28,6 +28,7 @@ import type { IInAppBrowser } from "./i-in-app-browser.js";
 import type { ILinkOpenOptions } from "./i-link-open-options.js";
 import type { IFileChoiceOptions } from "./i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "./i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
@@ -111,7 +112,7 @@ export interface IWindowPartHost {
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null): Promise<IWebViewHandle>;
 
-  chooseFolderAsync(): Promise<string | null>;
+  chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 
   chooseFilePathAsync(options: IFilePathChoiceOptions): Promise<string | null>;
 

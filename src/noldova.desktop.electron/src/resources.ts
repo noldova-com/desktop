@@ -109,6 +109,7 @@ export class Resources {
   public static readonly controlCharacterPattern: RegExp = /\p{Cc}/u;
   public static readonly filePathChoiceRefused: string =
     "A file chooser was not shown: a window part asked with options that are not 1 to 32 extensions of letters and digits and an absolute starting folder.";
+  public static readonly folderChoiceRefused: string = "A folder chooser was not shown: a window part asked with options other than an absolute starting folder.";
   public static readonly saveFileChannel: string = "desktop:saveFile";
   public static readonly showOverwriteConfirmationProperty: "showOverwriteConfirmation" = "showOverwriteConfirmation";
   public static readonly plainFileNamePattern: RegExp =
