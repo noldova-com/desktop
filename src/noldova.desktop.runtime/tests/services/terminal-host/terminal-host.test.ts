@@ -8,8 +8,8 @@
 
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, watch, writeFile } from "node:fs/promises";
+import { existsSync, watch } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -250,23 +250,15 @@ export class TerminalHostTests {
     });
   }
 
-  private static async waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {
-    const watcher = new AbortController();
-    const changes = watch(dataDirectory.discoveryFolder, { signal: watcher.signal });
-    try {
-      const current = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).catch(() => null);
-      if (current?.processId === processId)
-        return current;
-      for await (const _change of changes) {
-        const discovery = await DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).catch(() => null);
-        if (discovery?.processId === processId)
-          return discovery;
-      }
-      throw new Error("The folder watch ended.");
-    }
-    finally {
-      watcher.abort();
-    }
+  private static waitForDiscoveryAsync(dataDirectory: DataDirectory, processId: number): Promise<RuntimeDiscovery> {
+    const { promise, resolve } = Promise.withResolvers<RuntimeDiscovery>();
+    const check = (): void => void DiscoveryReader.readFileAsync(dataDirectory.terminalHostFile).then(t => {
+      if (!Object.isNull(t) && t.processId === processId)
+        resolve(t);
+    }, () => undefined);
+    const watcher = watch(dataDirectory.discoveryFolder, check);
+    check();
+    return promise.finally(() => watcher.close());
   }
 
   private static read(stream: PassThrough): string {

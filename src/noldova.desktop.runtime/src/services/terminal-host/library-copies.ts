@@ -8,7 +8,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -104,11 +104,25 @@ export class LibraryCopies implements ILibraryCopies {
     const temporary = path.join(path.dirname(target), Resources.formatTemporaryName(path.basename(target), randomUUID()));
     await mkdir(path.dirname(target), { recursive: true, mode: Resources.privateFolderMode });
     try {
-      await cp(root, temporary, { recursive: true, verbatimSymlinks: true });
+      await LibraryCopies.copyFolderAsync(root, temporary);
       await new FileRenamer().renameAsync(temporary, target);
     }
     finally {
       await rm(temporary, { recursive: true, force: true });
+    }
+  }
+
+  private static async copyFolderAsync(root: string, target: string): Promise<void> {
+    await mkdir(target, { recursive: true });
+    for (const item of await readdir(root, { recursive: true, withFileTypes: true })) {
+      const source = path.join(item.parentPath, item.name);
+      const destination = path.join(target, path.relative(root, source));
+      if (item.isDirectory())
+        await mkdir(destination, { recursive: true });
+      else {
+        await mkdir(path.dirname(destination), { recursive: true });
+        await copyFile(source, destination);
+      }
     }
   }
 

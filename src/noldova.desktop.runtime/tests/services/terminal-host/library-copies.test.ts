@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -79,6 +79,29 @@ export class LibraryCopiesTests {
     const copy = await copies.acquireAsync("notes", entry);
 
     Assert.areEqual("default", String(Reflect.apply(copy.library.spawn, copy.library, [])));
+  }
+
+  @TestMethod
+  public async copiesEveryFileAndFolderOfTheLibraryWithItsMode(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lc-");
+    const entry = await LibraryCopiesTests.writePackageAsync(folder.path, "source", LibraryCopiesTests.COMMON_JS);
+    const root = path.join(folder.path, "source", "node_modules", "fake-pty");
+    await mkdir(path.join(root, "build", "empty"), { recursive: true });
+    await mkdir(path.join(root, "prebuilds", "here"), { recursive: true });
+    await writeFile(path.join(root, "prebuilds", "here", "spawn-helper"), "helper");
+    await chmod(path.join(root, "prebuilds", "here", "spawn-helper"), 0o755);
+    const copies = new LibraryCopies(path.join(folder.path, "copies"), new PassThrough());
+
+    const copy = await copies.acquireAsync("notes", entry);
+    const files = (await readdir(copy.folder, { recursive: true })).map(t => t.replaceAll(path.sep, "/")).sort();
+    const helper = path.join(copy.folder, "prebuilds", "here", "spawn-helper");
+    const text = await readFile(helper, "utf8");
+    const mode = (await stat(helper)).mode;
+    await copies.releaseAsync(copy.folder);
+
+    Assert.areEqual("build,build/empty,lib,lib/index.js,package.json,prebuilds,prebuilds/here,prebuilds/here/spawn-helper", files.join(","));
+    Assert.areEqual("helper", text);
+    Assert.areEqual((await stat(path.join(root, "prebuilds", "here", "spawn-helper"))).mode, mode);
   }
 
   @TestMethod
