@@ -360,8 +360,21 @@ export class WindowPartContext implements IWindowPartContext {
       const withdraw = this.host.provideMenuGroup(group, context => provider(context).filter(t => this.isAllowed(t.command))
         .map(t => {
           this.noteIcon(t.icon);
-          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon);
+          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);
         }));
+      this.subscriptions.push(withdraw);
+      return withdraw;
+    }));
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireOwn(place);
+      if (!this.host.declaresMenuPlace(this.moduleId, place))
+        throw new ContributionNotDeclaredException(this.moduleId, place, Resources.menuPlaceKind);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const withdraw = this.host.provideMenuCount(place, provider);
       this.subscriptions.push(withdraw);
       return withdraw;
     }));
