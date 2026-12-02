@@ -54,6 +54,8 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public static readonly HOST: number = 4646;
   public static readonly REPLACEMENT: number = 4747;
 
+  private replacementChecks: number = 0;
+
   public attachAnswer: string = JSON.stringify({ processId: LastingSmokeRunner.PROGRAM, replay: "ready\r\ngot:before\r\n", live: "got:after\r\n" });
 
   public constructor() {
@@ -84,14 +86,16 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   }
 
   public override isRunning(processId: number): boolean {
-    return processId === LastingSmokeRunner.REPLACEMENT ? !(this.main?.hasExited ?? true) : super.isRunning(processId);
+    if (processId !== LastingSmokeRunner.REPLACEMENT)
+      return super.isRunning(processId);
+    this.replacementChecks += 1;
+    return this.replacementChecks > 1 && !(this.main?.hasExited ?? true);
   }
 
   public override kill(processId: number): void {
     super.kill(processId);
     if (processId === SmokeRunnerFixture.RUNTIME)
-      setTimeout(() => writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT })),
-        Resources.smokePollInterval);
+      writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT }));
   }
 }
 
