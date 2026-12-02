@@ -2380,12 +2380,16 @@ export class Resources {
     return `Placeholders repeat in the build, which shows one: ${placeholders.join(", ")}.`;
   }
 
-  public static formatCatalogSettingsPagesRepeated(pages: readonly (readonly [string, string])[]): string {
-    return `Settings page titles repeat in the build, and a title names one page: ${pages.map(([title, owner]) => `${title} for ${owner}`).join(", ")}.`;
+  public static formatCatalogSettingsPagesRepeated(pages: readonly string[]): string {
+    return `Settings page titles repeat in the build, and a title names one page: ${pages.join(", ")}.`;
   }
 
-  public static formatCatalogNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Contributed names repeat in the build: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatSettingsPageOwner(title: string, owner: string): string {
+    return `${title} for ${owner}`;
+  }
+
+  public static formatCatalogNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Contributed names repeat in the build: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatCatalogNoldovaDesktopOutside(outside: readonly string[], version: string | null): string {
@@ -3549,12 +3553,12 @@ export class Resources {
     return `gives "${name}" the former name "${former}", which belongs to the shell or a reserved id: ${Resources.moduleReservedIds.join(", ")}`;
   }
 
-  public static formatCatalogFormerNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names repeat in the build, and a former name moves to one command or document: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names repeat in the build, and a former name moves to one command or document: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
-  public static formatCatalogFormerNamesCurrent(current: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names are names a module contributes in the build: ${current.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesCurrent(current: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names are names a module contributes in the build: ${[...current].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatContributionPlace(file: string, kind: string): string {

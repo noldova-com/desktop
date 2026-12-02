@@ -21,6 +21,9 @@ import { RootManifest } from "../../models/packages/root-manifest.ts";
 import type { IFixturePackage } from "../../interfaces/i-fixture-package.ts";
 import type { IListedModule } from "../../interfaces/i-listed-module.ts";
 import { ModuleDeclaration } from "../../models/modules/module-declaration.ts";
+import { ModuleFolder } from "../../models/modules/module-folder.ts";
+import { PackageWalkStep } from "../../models/modules/package-walk-step.ts";
+import { SettingsPageOwner } from "../../models/modules/settings-page-owner.ts";
 import { VersionRange } from "../../models/modules/version-range.ts";
 import { ModuleInventory } from "../../models/modules/module-inventory.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
@@ -38,7 +41,7 @@ export class ModuleCatalog {
 
   public async readAllAsync(): Promise<ModuleInventory> {
     const folders = await this.listFoldersAsync();
-    const results = await Promise.allSettled(folders.map(([folder, isFixture]) => ModuleDeclaration.readAsync(this.root, folder, isFixture)));
+    const results = await Promise.allSettled(folders.map(t => ModuleDeclaration.readAsync(this.root, t.folder, t.isFixture)));
     return new ModuleInventory(
       results.filter(t => t.status === "fulfilled").map(t => t.value),
       results.filter(t => t.status === "rejected").map(t => String(t.reason.message)));
@@ -62,7 +65,7 @@ export class ModuleCatalog {
       declarations.push(await ModuleDeclaration.readAsync(this.root, folder, true));
     }
     if (includeFixtures) {
-      for (const [folder] of (await this.listFoldersAsync()).filter(([, isFixture]) => isFixture))
+      for (const { folder } of (await this.listFoldersAsync()).filter(t => t.isFixture))
         declarations.push(await ModuleDeclaration.readAsync(this.root, folder, true));
       for (const fixture of await this.listFixturePackagesAsync())
         declarations.push(await this.readListedAsync(fixture.id, fixture.packageName, fixture.version, true));
@@ -172,11 +175,11 @@ export class ModuleCatalog {
   }
 
   private static checkSettingsPages(declarations: readonly ModuleDeclaration[]): void {
-    const pages = declarations.flatMap(t => t.settingsPages.map(u => ({ title: u.title, moduleId: t.id, owner: Resources.formatNameInFile(u.name, t.file) })));
+    const pages = declarations.flatMap(t => t.settingsPages.map(u => new SettingsPageOwner(u.title, t.id, Resources.formatNameInFile(u.name, t.file))));
     const repeated = pages.filter((t, index) => Resources.shellSettingsPages.includes(t.title) || pages.findIndex(u => u.title === t.title) !== index
       || declarations.some(u => !u.dependencies.includes(t.moduleId) && u.settings.some(v => String(v[Resources.pageField]) === t.title)));
     if (repeated.length > 0)
-      throw new BuildException(Resources.formatCatalogSettingsPagesRepeated(repeated.map(t => [t.title, t.owner] as const)));
+      throw new BuildException(Resources.formatCatalogSettingsPagesRepeated(repeated.map(t => Resources.formatSettingsPageOwner(t.title, t.owner))));
 
   }
 
@@ -242,8 +245,8 @@ export class ModuleCatalog {
       for (const [kind, names] of declaration.contributions)
         for (const name of names)
           places.set(name, [...places.get(name) ?? [], Resources.formatContributionPlace(declaration.file, kind)]);
-    const repeated = [...places].filter(([, files]) => files.length > 1);
-    if (repeated.length > 0)
+    const repeated = new Map([...places].filter(([, files]) => files.length > 1));
+    if (repeated.size > 0)
       throw new BuildException(Resources.formatCatalogNamesRepeated(repeated));
   }
 
@@ -253,12 +256,12 @@ export class ModuleCatalog {
       for (const formers of declaration.formerNames.values())
         for (const former of formers)
           places.set(former, [...places.get(former) ?? [], Resources.formatContributionPlace(declaration.file, Resources.formerNamesField)]);
-    const repeated = [...places].filter(([, files]) => files.length > 1);
-    if (repeated.length > 0)
+    const repeated = new Map([...places].filter(([, files]) => files.length > 1));
+    if (repeated.size > 0)
       throw new BuildException(Resources.formatCatalogFormerNamesRepeated(repeated));
     const current = new Set(declarations.flatMap(t => [...t.contributions.values()].flat()));
-    const taken = [...places].filter(([name]) => current.has(name));
-    if (taken.length > 0)
+    const taken = new Map([...places].filter(([name]) => current.has(name)));
+    if (taken.size > 0)
       throw new BuildException(Resources.formatCatalogFormerNamesCurrent(taken));
   }
 
@@ -309,9 +312,9 @@ export class ModuleCatalog {
     const start = path.join(this.root, declaration.folder);
     const windowPackage = ModuleCatalog.nameWindowPackage(declaration);
     const visited = new Set<string>();
-    const pending: (readonly [string, boolean])[] = [[start, false]];
+    const pending = [new PackageWalkStep(start, false)];
     for (let item = pending.pop(); !Object.isUndefined(item); item = pending.pop()) {
-      const [folder, isWindowSide] = item;
+      const { folder, isWindowSide } = item;
       const key = Resources.formatWalkKey(folder, isWindowSide);
       if (visited.has(key))
         continue;
@@ -326,7 +329,7 @@ export class ModuleCatalog {
           throw new BuildException(Resources.formatCatalogAngularDependency(
             declaration.id, declaration.packageName, this.describe(folder), name, PackageNaming.nameWindowPackage(String(declaration.packageName))));
         if (!Object.isNull(resolved))
-          pending.push([resolved, isWindowSide || isWindowPart]);
+          pending.push(new PackageWalkStep(resolved, isWindowSide || isWindowPart));
       }
     }
     for (const [name, folder] of await InstalledPackages.listAsync(start))
@@ -452,14 +455,14 @@ export class ModuleCatalog {
     }
   }
 
-  private async listFoldersAsync(): Promise<readonly (readonly [string, boolean])[]> {
-    const folders: (readonly [string, boolean])[] = [];
-    for (const [parent, isFixture] of [[Resources.modulesSourceFolder, false], [Resources.moduleFixtureFolder, true]] as const) {
+  private async listFoldersAsync(): Promise<readonly ModuleFolder[]> {
+    const folders: ModuleFolder[] = [];
+    for (const { folder: parent, isFixture } of [new ModuleFolder(Resources.modulesSourceFolder, false), new ModuleFolder(Resources.moduleFixtureFolder, true)]) {
       const absolute = path.join(this.root, parent);
       const names = existsSync(absolute) ? (await readdir(absolute, { withFileTypes: true })).filter(t => t.isDirectory()).map(t => t.name).sort() : [];
       for (const name of names)
         if (ModuleDeclaration.hasDeclaration(this.root, Resources.formatFolderFile(parent, name)))
-          folders.push([Resources.formatFolderFile(parent, name), isFixture]);
+          folders.push(new ModuleFolder(Resources.formatFolderFile(parent, name), isFixture));
 
     }
     return folders;
