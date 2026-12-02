@@ -7,11 +7,13 @@ Each version's section is written by the pull request that changes the version, 
 ## 0.0.29
 
 Modules must act on one point:
-- A module that declares `Mod+F6` or `Mod+Shift+F6` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds them for `desktop.focusNextRegion` and `desktop.focusPreviousRegion` on every platform, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux, Cmd+F6 and Cmd+Shift+F6 on macOS, where Control+F6 belongs to the system. A command's default key on either of them is a collision the shell keeps, as with the shell's other keys.
+- A module that declares `Mod+F6` or `Mod+Shift+F6` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds them for `desktop.focusNextRegion` and `desktop.focusPreviousRegion` on every platform, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux, Cmd+F6 and Cmd+Shift+F6 on macOS, where Control+F6 belongs to the system.
+  A command's default key on either of them is a collision the shell keeps, as with the shell's other keys.
 
 Nothing else needs a module or app to act: no type in the packages' API changes.
 
-- A module command's default key on F6 or Shift+F6, which the region commands hold, is no longer a collision: it runs that module's command while the focus is in one of its views, and F6 or Shift+F6 moves through the regions everywhere else, as does `Mod+F6` or `Mod+Shift+F6` anywhere. A web view pane keeps its rule: it declares F6 or Shift+F6 in `webViews.json` to take it inside its views.
+- A module command's default key on F6 or Shift+F6, which the region commands hold, is no longer a collision: it runs that module's command while the focus is in one of its views, and F6 or Shift+F6 moves through the regions everywhere else, as does `Mod+F6` or `Mod+Shift+F6` anywhere.
+  A web view pane keeps its rule: it declares F6 or Shift+F6 in `webViews.json` to take it inside its views.
 - The keyboard shortcuts list in Settings shows every key a command holds, such as "F6, Ctrl+F6" ("F6, ⌘F6" on macOS), and notes on the region commands' rows that a focused part that uses F6 or Shift+F6 itself takes it.
 - Changes with no effect on the packages: the macOS volume test of the runtime's folder protection gives creating and attaching its disk image one 30-second budget and detaches it at the test run's end, so it no longer outruns its limits on slower runners.
 
