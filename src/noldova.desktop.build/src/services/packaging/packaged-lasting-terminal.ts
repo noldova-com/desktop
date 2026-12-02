@@ -68,12 +68,11 @@ export class PackagedLastingTerminal {
   }
 
   private static async waitAsync(probe: ILastingTerminalProbe, findAsync: () => Promise<number | null>, failure: string): Promise<number> {
-    const started = probe.now();
-    for (;;) {
+    for (let poll = 1; ; poll++) {
       const found = await findAsync();
       if (!Object.isNull(found))
         return found;
-      if (probe.now() - started >= probe.limit)
+      if (poll >= probe.polls)
         throw new BuildException(failure);
       await probe.pauseAsync();
     }

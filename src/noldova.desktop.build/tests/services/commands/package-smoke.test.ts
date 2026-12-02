@@ -56,6 +56,8 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
 
   private replacementChecks: number = 0;
 
+  public replacementPadding: number = 0;
+
   public attachAnswer: string = JSON.stringify({ processId: LastingSmokeRunner.PROGRAM, replay: "ready\r\ngot:before\r\n", live: "got:after\r\n" });
 
   public constructor() {
@@ -95,12 +97,14 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public override kill(processId: number): void {
     super.kill(processId);
     if (processId === SmokeRunnerFixture.RUNTIME)
-      writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT }));
+      writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"),
+        Buffer.concat([Buffer.from(JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT })), Buffer.alloc(this.replacementPadding, " ")]));
   }
 }
 
 @TestClass
 export class PackageSmokeTests {
+  private static readonly READ_CHUNK: number = 512 * 1024;
   private static readonly APP_IMAGE: string = "_build/package/out/Sample App-1.2.3-linux-x64.AppImage";
   private static readonly ELF: Buffer = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01]);
   private static readonly RENDERER: number = SmokeRunnerFixture.MAIN + 2;
@@ -476,6 +480,20 @@ export class PackageSmokeTests {
       SmokeRunnerFixture.RUNTIME, LastingSmokeRunner.REPLACEMENT))), result.output);
     Assert.areEqual("run clock.startProgram \"lasting\"|run clock.attachProgram|run clock.stopProgram", runner.captured.filter(t => t.includes("clock.")).join("|"));
     Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), runner.killed.join("|"));
+  }
+
+  @TestMethod
+  public async waitsForAReplacementRuntimeByItsPollsHoweverManyEventLoopTurnsEachReadTakesAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.replacementPadding = (Resources.smokeLastingPolls + 8) * PackageSmokeTests.READ_CHUNK;
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatSmokeLastingHeld(LastingSmokeRunner.PROGRAM, LastingSmokeRunner.HOST,
+      SmokeRunnerFixture.RUNTIME, LastingSmokeRunner.REPLACEMENT))), result.output);
   }
 
   @TestMethod

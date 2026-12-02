@@ -1511,6 +1511,7 @@ export class Resources {
   public static readonly smokeKillLimit: number = 10_000;
   public static readonly smokeNamespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
+  public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeFolderPrefix: string = "nol-smoke-";
   public static readonly smokeDataFolder: string = "data";
   public static readonly smokeDeviceFolder: string = "device";

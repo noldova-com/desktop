@@ -198,14 +198,13 @@ export class PackageSmoke {
         await this.checkPowerShellAsync(installed.command, manifest.productVersion, data, folder);
       if (fixtures.includes(Resources.smokeLastingFixture))
         this.output.write(Resources.formatOutputLine(await PackagedLastingTerminal.verifyAsync({
-          limit: Resources.smokeLastingLimit,
+          polls: Resources.smokeLastingPolls,
           runAsync: t => this.runToolsAsync(installed, t, data, folder, Resources.smokeLastingLimit),
           readRuntimeIdAsync: () => PackageSmoke.readDiscoveredIdAsync(data, Resources.runtimeDiscoverySegments),
           readHostIdAsync: () => PackageSmoke.readDiscoveredIdAsync(data, Resources.terminalHostDiscoverySegments),
           isRunning: t => this.runner.isRunning(t),
           kill: t => this.runner.kill(t),
-          pauseAsync: () => timers.setTimeout(Resources.smokePollInterval),
-          now: () => Date.now()
+          pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
         })));
       const found = await PackageSmoke.readRuntimeIdAsync(data);
       if (Object.isNull(found))

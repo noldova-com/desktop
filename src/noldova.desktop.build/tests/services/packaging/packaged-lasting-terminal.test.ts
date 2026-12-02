@@ -21,11 +21,10 @@ const replacement = 21;
 const attached = JSON.stringify({ processId: program, replay: "ready\r\ngot:before\r\n", live: "got:after\r\n" });
 
 class LastingTerminalProbeFixture implements ILastingTerminalProbe {
-  private time: number = 0;
   private runtimeReads: number = 0;
   private hostReads: number = 0;
 
-  public readonly limit: number = 2_000;
+  public readonly polls: number = 5;
   public readonly answers: Map<string, ProcessResult> = new Map<string, ProcessResult>([
     ["clock.startProgram", new ProcessResult(0, JSON.stringify({ processId: program }), String.empty)],
     ["clock.attachProgram", new ProcessResult(0, attached, String.empty)],
@@ -74,12 +73,7 @@ class LastingTerminalProbeFixture implements ILastingTerminalProbe {
 
   public pauseAsync(): Promise<void> {
     this.pauses++;
-    this.time += 500;
     return Promise.resolve();
-  }
-
-  public now(): number {
-    return this.time;
   }
 }
 
