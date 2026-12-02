@@ -20,6 +20,7 @@ import type { ICheck } from "./interfaces/i-check.ts";
 import { Resources as BuildResources } from "../../src/noldova.desktop.build/src/resources.ts";
 import { Resources } from "../resources.ts";
 import { DependencyPinCheckResources } from "./dependency-pin-check.resources.ts";
+import { ShippedPin } from "./shipped-pin.ts";
 
 export class DependencyPinCheck implements ICheck {
   private readonly root: string;
@@ -141,7 +142,7 @@ export class DependencyPinCheck implements ICheck {
     return DependencyPinCheck.isRecord(entries) ? entries : {};
   }
 
-  private static readShipped(file: string, text: string): readonly (readonly [string, string, string, string, string])[] {
+  private static readShipped(file: string, text: string): readonly ShippedPin[] {
     const manifest = DependencyPinCheck.parse(text);
     const packageName = manifest?.[Resources.nameField];
     if (Object.isNull(manifest) || !Object.isString(packageName) || !PackageNaming.isOwn(packageName))
@@ -152,7 +153,7 @@ export class DependencyPinCheck implements ICheck {
     const section = Object.isUndefined(manifest[DependencyPinCheckResources.binField]) ? DependencyPinCheckResources.shippedSection : DependencyPinCheckResources.toolSection;
     return Object.entries(DependencyPinCheck.readRecord(manifest, DependencyPinCheckResources.shippedSection))
       .filter((t): t is [string, string] => !PackageNaming.isOwn(t[0]) && Object.isString(t[1]))
-      .map(([name, version]) => [file, name, version, folder, section] satisfies readonly [string, string, string, string, string]);
+      .map(([name, version]) => new ShippedPin(file, name, version, folder, section));
   }
 
   private static isRecord(value: JsonValue | undefined): value is JsonObject {
@@ -165,7 +166,7 @@ export class DependencyPinCheck implements ICheck {
     if (shipped.length === 0)
       return [];
     const findings: string[] = [];
-    for (const folder of new Set(shipped.map(t => t[3]))) {
+    for (const folder of new Set(shipped.map(t => t.pinFolder))) {
       const manifest = path.posix.join(folder, Resources.manifestFile);
       const lockfile = DependencyPinCheckResources.lockfile;
       const pinned = DependencyPinCheck.parse(texts.get(manifest));
@@ -174,14 +175,14 @@ export class DependencyPinCheck implements ICheck {
       const pinning = isRoot ? DependencyPinCheckResources.formatRootFile(manifest) : manifest;
       const locking = DependencyPinCheckResources.formatRootFile(lockfile);
       const source = isRoot ? DependencyPinCheckResources.rootSource : DependencyPinCheckResources.formatWindowSource(folder, lockfile);
-      findings.push(...shipped.filter(t => t[3] === folder).flatMap(([file, name, version, , section]) => {
-        if (DependencyPinCheck.readRecord(pinned, section)[name] !== version)
-          return section === DependencyPinCheckResources.shippedSection
-            ? [DependencyPinCheckResources.formatUnpinnedShipped(file, name, version, pinning, source)]
-            : [DependencyPinCheckResources.formatUnpinnedTool(file, name, version, pinning)];
-        const entry = locked[`${DependencyPinCheckResources.lockedFolder}${name}`];
+      findings.push(...shipped.filter(t => t.pinFolder === folder).flatMap(t => {
+        if (DependencyPinCheck.readRecord(pinned, t.section)[t.name] !== t.version)
+          return t.section === DependencyPinCheckResources.shippedSection
+            ? [DependencyPinCheckResources.formatUnpinnedShipped(t.file, t.name, t.version, pinning, source)]
+            : [DependencyPinCheckResources.formatUnpinnedTool(t.file, t.name, t.version, pinning)];
+        const entry = locked[`${DependencyPinCheckResources.lockedFolder}${t.name}`];
         const lockedVersion = DependencyPinCheck.isRecord(entry) ? entry[DependencyPinCheckResources.versionField] : undefined;
-        return lockedVersion === version ? [] : [DependencyPinCheckResources.formatLockMismatch(file, name, version, locking, lockedVersion)];
+        return lockedVersion === t.version ? [] : [DependencyPinCheckResources.formatLockMismatch(t.file, t.name, t.version, locking, lockedVersion)];
       }));
     }
     return findings;
