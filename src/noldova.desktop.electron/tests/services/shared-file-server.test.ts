@@ -25,6 +25,7 @@ interface IServing {
   readonly file: string;
   readonly logs: string[];
   readonly asked: string[];
+  readonly answers: readonly boolean[];
   shareAsync(mediaType?: string): Promise<FileGrant>;
   serveAsync(request?: Request): Promise<Response>;
   isCancelledAsync(contents?: number, origin?: string, address?: string): Promise<boolean>;
@@ -175,14 +176,25 @@ export class SharedFileServerTests {
   }
 
   @TestMethod
-  public cancelsARequestWhenTheRuntimeCannotBeAsked(): Promise<void> {
+  public cancelsARequestWhoseShareTheRuntimeAnswersWithAnUnreadableOne(): Promise<void> {
     return SharedFileServerTests.runAsync(async t => {
-      await t.shareAsync("image/png");
-      t.thrown = new Error("The runtime is gone.");
+      t.answer = RuntimeAnswer.success("r", { path: t.file, window: "3" });
 
       const isCancelled = await t.isCancelledAsync(3, "desktop-window://app");
 
-      SharedFileServerTests.expectCancelled(t, [isCancelled], "Error: The runtime is gone.");
+      SharedFileServerTests.expectCancelled(t, [isCancelled], "the runtime's answer was not a share");
+    });
+  }
+
+  @TestMethod
+  public cancelsARequestAndRethrowsAFaultOfTheRuntimeCall(): Promise<void> {
+    return SharedFileServerTests.runAsync(async t => {
+      await t.shareAsync("image/png");
+      t.thrown = new TypeError("A fault.");
+
+      await Assert.throwsAsync(() => t.isCancelledAsync(3, "desktop-window://app"), TypeError);
+
+      Assert.areEqual("true|0", `${t.answers.join(",")}|${t.logs.length}`);
     });
   }
 
@@ -280,11 +292,13 @@ export class SharedFileServerTests {
     try {
       const file = path.join(folder, "photo.png");
       await writeFile(file, SharedFileServerTests.BYTES);
+      const session = new FakeWindowSession();
       const serving: IServing = {
         folder,
         file,
         logs: [],
         asked: [],
+        answers: session.webRequest.answers,
         answer: null,
         thrown: null,
         isLive: true,
@@ -298,7 +312,6 @@ export class SharedFileServerTests {
         serveAsync: request => server.serveAsync(request ?? new Request(SharedFileServerTests.ADDRESS)),
         isCancelledAsync: (contents, origin, address) => session.webRequest.isCancelledAsync(address ?? SharedFileServerTests.ADDRESS, contents, origin)
       };
-      const session = new FakeWindowSession();
       const server = new SharedFileServer(grant => {
         serving.asked.push(grant);
         if (!Object.isNull(serving.thrown))

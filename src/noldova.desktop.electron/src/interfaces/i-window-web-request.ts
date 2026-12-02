@@ -9,5 +9,5 @@
 export interface IWindowWebRequest {
   onBeforeRequest(filter: { readonly urls: string[] },
     listener: (details: { readonly url: string; readonly webContentsId?: number; readonly frame?: { readonly origin: string } | null },
-      callback: (response: { readonly cancel: boolean }) => void) => void): void;
+      callback: (response: { readonly cancel: boolean }) => void) => unknown): void;
 }

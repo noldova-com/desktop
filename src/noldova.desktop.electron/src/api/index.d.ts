@@ -3094,7 +3094,8 @@ export interface IWindowSession {
   readonly protocol: IProtocolHost;
 
   /**
-   * The session's requests, which the main process screens on its own scheme.
+   * The session's requests, which the main process screens on its own scheme; {@link SharedFileServer} owns its
+   * `onBeforeRequest`, as Electron keeps one listener for each event, so nothing else may attach one.
    */
   readonly webRequest: IWindowWebRequest;
 }
@@ -3108,7 +3109,7 @@ export interface IWindowWebRequest {
    *
    * @param filter The address patterns the listener screens.
    * @param listener Receives the request's address, the id of the web contents that sent it and the frame it came from, if any,
-   * and answers whether to cancel it.
+   * and answers whether to cancel it; Electron ignores what it returns.
    * @example
    * ```ts
    * import type { IWindowWebRequest } from "@noldova/desktop.electron";
@@ -3120,7 +3121,7 @@ export interface IWindowWebRequest {
    */
   onBeforeRequest(filter: { readonly urls: string[] },
     listener: (details: { readonly url: string; readonly webContentsId?: number; readonly frame?: { readonly origin: string } | null },
-      callback: (response: { readonly cancel: boolean }) => void) => void): void;
+      callback: (response: { readonly cancel: boolean }) => void) => unknown): void;
 }
 
 /**

@@ -153,6 +153,7 @@ export class Resources {
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
   public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
   public static readonly sharedFileWindowRefused: string = "the request came from a window other than the share's";
+  public static readonly sharedFileGrantUnreadable: string = "the runtime's answer was not a share";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
   public static readonly windowPageScheme: string = "desktop-window";

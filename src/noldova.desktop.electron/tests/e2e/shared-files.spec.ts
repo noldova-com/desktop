@@ -48,6 +48,13 @@ test.describe("shared files", () => {
     expect(await SharedFilesFixture.fetchInPartitionAsync(mainProcess, address)).toBe("refused");
     expect(await SharedFilesFixture.fetchFromOtherOriginAsync(mainProcess, address)).toEqual(["refused", "refused"]);
     expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a page other than the window's\./).length).toBe(2);
+    const opened = mainProcess.application.waitForEvent("window");
+    await window.keyboard.press("ControlOrMeta+Shift+N");
+    const other = await opened;
+    await other.waitForLoadState();
+    expect([await SharedFilesFixture.fetchAsync(other, address, "GET"), await SharedFilesFixture.loadAsync(other, address)]).toEqual(["refused", "refused"]);
+    expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a window other than the share's\./).length).toBe(2);
+    await other.close();
 
     await window.reload();
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();

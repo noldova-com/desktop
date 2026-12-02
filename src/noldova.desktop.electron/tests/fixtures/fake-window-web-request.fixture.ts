@@ -12,6 +12,7 @@ type Listener = Parameters<IWindowWebRequest["onBeforeRequest"]>[1];
 
 export class FakeWindowWebRequest implements IWindowWebRequest {
   public readonly filters: string[] = [];
+  public readonly answers: boolean[] = [];
   private listener: Listener | null = null;
 
   public onBeforeRequest(filter: { readonly urls: string[] }, listener: Listener): void {
@@ -19,10 +20,9 @@ export class FakeWindowWebRequest implements IWindowWebRequest {
     this.listener = listener;
   }
 
-  public isCancelledAsync(url: string, contents?: number, origin?: string): Promise<boolean> {
-    const listener = this.listener;
-    return new Promise(resolve => {
-      listener?.({ url, ...Object.isUndefined(contents) ? {} : { webContentsId: contents }, frame: Object.isUndefined(origin) ? null : { origin } }, t => resolve(t.cancel));
-    });
+  public async isCancelledAsync(url: string, contents?: number, origin?: string): Promise<boolean> {
+    await this.listener?.({ url, ...Object.isUndefined(contents) ? {} : { webContentsId: contents }, frame: Object.isUndefined(origin) ? null : { origin } },
+      t => this.answers.push(t.cancel));
+    return this.answers.at(-1) ?? false;
   }
 }
