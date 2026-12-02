@@ -89,6 +89,8 @@ import { ViewDialogService } from "../../../src/app/services/view-dialog.service
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { AccentEdgeFixture } from "../../fixtures/accent-edge.fixture";
+import { AccentEdgeReadingFixture } from "../../fixtures/accent-edge-reading.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { LayoutMetricsFixture } from "../../fixtures/layout-metrics.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -1195,7 +1197,8 @@ describe("WindowPartHostService", () => {
   });
 
   it("reads the group that holds each instance of a part's document as it opens, splits off, moves to another group and closes", async () => {
-    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
     const part = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
       t.openDocument("notes.note", "1", "Note 1");
@@ -1203,7 +1206,7 @@ describe("WindowPartHostService", () => {
     const { host, layout } = start([source("notes", part)], [status("notes")]);
     layout.setMetrics(LayoutMetricsFixture.standard);
     layout.setViewport(120, 60);
-    await vi.waitFor(() => expect(layout.layout().isOpen(note("1"))).toBe(true));
+    await vi.waitFor(() => expect(layout.layout().isOpen(firstNote)).toBe(true));
     const first = host.documentGroupOf("notes.note", "1");
     const second = host.documentGroupOf("notes.note", "2");
     const documents = layout.layout().documents.id.toString();
@@ -1211,46 +1214,43 @@ describe("WindowPartHostService", () => {
 
     host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false);
     const opened = [first(), second()];
-    layout.place(note("2"), new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
     const split = second();
-    const splitGroup = layout.layout().groupOf(note("2"))?.id ?? expect.unreachable("The second note has no group.");
+    const splitGroup = layout.layout().groupOf(secondNote)?.id ?? expect.unreachable("The second note has no group.");
     const apart = [first(), split === splitGroup.toString(), split === documents];
-    layout.place(note("1"), new TabDropTarget(splitGroup, 0));
+    layout.place(firstNote, new TabDropTarget(splitGroup, 0));
     const moved = first() === split;
     host.closeDocument("notes", "notes.note", "2");
 
-    expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(note("1"))?.id.toString(), errors])
+    expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(firstNote)?.id.toString(), errors])
       .toEqual([[documents, null], [documents, documents], [documents, true, false], true, null, true, []]);
   });
 
   it("asks the accent edge for each instance of a part's document while it is open, and drops the ask when the part ends it or the document moves", async () => {
-    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
+    const thirdNote = new DocumentTab("notes.note", "3");
     const part = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
       t.openDocument("notes.note", "1", "Note 1");
       t.openDocument("notes.note", "2", "Note 2");
     });
     const { host, layout } = start([source("notes", part)], [status("notes")]);
-    const accents = TestBed.inject(AccentEdgeService);
-    const edgeOf = (tab: DocumentTab): readonly [readonly AccentEdgeSide[], AccentEdgeReach] | null => {
-      layout.activate(tab);
-      const group = layout.layout().groupOf(tab);
-      return Object.isNull(group) ? null : [accents.sidesOf(group), accents.reachOf(group)];
-    };
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
     layout.setMetrics(LayoutMetricsFixture.standard);
     layout.setViewport(120, 60);
-    await vi.waitFor(() => expect(layout.layout().isOpen(note("2"))).toBe(true));
+    await vi.waitFor(() => expect(layout.layout().isOpen(secondNote)).toBe(true));
 
     const endFirst = host.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top], AccentEdgeReach.Card);
     host.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
     host.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Bottom], AccentEdgeReach.Card);
-    const asked = [edgeOf(note("1")), edgeOf(note("2")), edgeOf(note("3"))];
+    const asked = [accents.readActive(firstNote), accents.readActive(secondNote), accents.readActive(thirdNote)];
     endFirst();
-    layout.place(note("2"), new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
 
-    expect([asked, edgeOf(note("1")), edgeOf(note("2")), errors]).toEqual([
-      [[[AccentEdgeSide.Top], AccentEdgeReach.Card], [[AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content], null],
-      [[], AccentEdgeReach.Card], [[], AccentEdgeReach.Card], []
+    expect([asked, accents.readActive(firstNote), accents.readActive(secondNote), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content), null],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
     ]);
   });
 
@@ -1276,11 +1276,7 @@ describe("WindowPartHostService", () => {
       t.showView("terminal.panel");
     });
     const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
-    const accents = TestBed.inject(AccentEdgeService);
-    const edgeOf = (tab: Tab): readonly [readonly AccentEdgeSide[], AccentEdgeReach] | null => {
-      const group = layout.layout().groupOf(tab);
-      return Object.isNull(group) ? null : [accents.sidesOf(group), accents.reachOf(group)];
-    };
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
     layout.setMetrics(LayoutMetricsFixture.standard);
     layout.setViewport(120, 60);
     await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
@@ -1289,13 +1285,13 @@ describe("WindowPartHostService", () => {
 
     const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top], AccentEdgeReach.Card);
     const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
-    const asked = [edgeOf(panel), edgeOf(shell)];
+    const asked = [accents.read(panel), accents.read(shell)];
     endPanel();
     endShell();
 
-    expect([asked, edgeOf(panel), edgeOf(shell), errors]).toEqual([
-      [[[AccentEdgeSide.Top], AccentEdgeReach.Card], [[AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content]],
-      [[], AccentEdgeReach.Card], [[], AccentEdgeReach.Card], []
+    expect([asked, accents.read(panel), accents.read(shell), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content)],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
     ]);
   });
 
