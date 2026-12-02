@@ -67,6 +67,8 @@ import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class RuntimeLauncherTests {
+  private static readonly WATCHED: string = "linux";
+  private static readonly MAC: string = "darwin";
   private static readonly PROBE_COUNT: QualifiedName = new QualifiedName("probe", "count");
   private static readonly PROBE_PART: string = [
     "import { Migration } from \"@noldova/desktop.runtime\";",
@@ -867,6 +869,31 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async connectsOnMacOSWithoutStartingOrClosingAWatchOfTheDiscoveryFolder(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    using watches = new WatchPatchFixture();
+    using reads = new FileReadsFixture(fake.dataDirectory.discoveryFile);
+    const read = reads.waitForMoreAsync(1);
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+    const logged: string[] = [];
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.MAC), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+      .attachAsync("main", new ClientListenerFixture());
+
+    await read;
+    await fake.publishAsync();
+    const client = await attaching;
+    const isConnected = client.isConnected;
+    client.close();
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.isTrue(isConnected, "a check tick finds the publication");
+    Assert.areEqual("[]", JSON.stringify(watches.folders), "a macOS folder watch's close blocks the event loop while the system rebuilds its event stream");
+    Assert.areEqual("[]", JSON.stringify(logged));
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
   public async connectsByCheckingTheDiscoveryWhenItsFolderCannotBeWatched(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     using _watches = new WatchPatchFixture(0);
@@ -874,7 +901,7 @@ export class RuntimeLauncherTests {
     const read = reads.waitForMoreAsync(1);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
     const logged: string[] = [];
-    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.WATCHED), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
       .attachAsync("main", new ClientListenerFixture());
 
     await read;
@@ -900,7 +927,7 @@ export class RuntimeLauncherTests {
     const read = reads.waitForMoreAsync(1);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
     const logged: string[] = [];
-    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.WATCHED), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
       .attachAsync("main", new ClientListenerFixture());
 
     await read;
