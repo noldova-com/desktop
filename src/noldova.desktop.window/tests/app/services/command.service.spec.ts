@@ -555,11 +555,11 @@ describe("CommandService", () => {
     await vi.waitFor(() => expect(runs).toEqual(["notes.find null", "notes.toggle null", "tasks.add null"]));
   });
 
-  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere", async () => {
+  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, Shift+F6 among them in a part that binds only F6, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere", async () => {
     const moves: number[] = [];
     TestBed.overrideProvider(RegionFocusService, { useValue: { hasStops: () => true, move: (step: number) => moves.push(step) } });
     const service = start("win32");
-    service.setCommands([command("commander.move", "F6"), command("commander.copy", "Shift+F6")]);
+    service.setCommands([command("files.move", "F6"), command("files.copy", "Shift+F6"), command("viewer.open", "F6")]);
     const part = (owner: string): HTMLInputElement => {
       const element = document.createElement("div");
       element.setAttribute("data-part-owner", owner);
@@ -569,27 +569,28 @@ describe("CommandService", () => {
       added.push(element);
       return input;
     };
-    const commander = part("commander");
+    const filesPart = part("files");
     const notes = part("notes");
+    const viewer = part("viewer");
     const f6 = { key: "F6", code: "F6" };
 
-    const own = [pressIn(commander, f6), pressIn(commander, { ...f6, shiftKey: true })];
-    await vi.waitFor(() => expect(runs).toEqual(["commander.move null", "commander.copy null"]));
-    const regions = [pressIn(commander, { ...f6, ctrlKey: true }), pressIn(commander, { ...f6, ctrlKey: true, shiftKey: true }), pressIn(notes, f6), press({ ...f6, shiftKey: true })];
-    await vi.waitFor(() => expect(moves).toEqual([1, -1, 1, -1]));
+    const own = [pressIn(filesPart, f6), pressIn(filesPart, { ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(runs).toEqual(["files.move null", "files.copy null"]));
+    const regions = [pressIn(filesPart, { ...f6, ctrlKey: true }), pressIn(filesPart, { ...f6, ctrlKey: true, shiftKey: true }), pressIn(notes, f6), press({ ...f6, shiftKey: true }), pressIn(viewer, { ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(moves).toEqual([1, -1, 1, -1, -1]));
 
-    expect([...own, ...regions].map(t => t.defaultPrevented)).toEqual([true, true, true, true, true, true]);
-    expect(runs).toEqual(["commander.move null", "commander.copy null"]);
+    expect([...own, ...regions].map(t => t.defaultPrevented)).toEqual([true, true, true, true, true, true, true]);
+    expect(runs).toEqual(["files.move null", "files.copy null"]);
     const names: (string | null)[] = [];
     const ask = (event: KeyboardEvent): void => {
       names.push(service.findWindowCommand(event));
       event.preventDefault();
     };
-    commander.addEventListener("keydown", ask);
-    pressIn(commander, f6);
-    pressIn(commander, { ...f6, ctrlKey: true });
-    commander.removeEventListener("keydown", ask);
-    expect([names, runs.length, moves.length]).toEqual([["commander.move", "desktop.focusNextRegion"], 2, 4]);
+    filesPart.addEventListener("keydown", ask);
+    pressIn(filesPart, f6);
+    pressIn(filesPart, { ...f6, ctrlKey: true });
+    filesPart.removeEventListener("keydown", ask);
+    expect([names, runs.length, moves.length]).toEqual([["files.move", "desktop.focusNextRegion"], 2, 5]);
   });
 
   it("stops listening when the window closes", () => {

@@ -11,13 +11,14 @@ import type { IKeyStroke, KeyChord } from "@noldova/desktop.protocol";
 
 import type { CommandContribution } from "./command-contribution.js";
 import { ShortcutCollision } from "./shortcut-collision.js";
+import { ShortcutEntry } from "./shortcut-entry.js";
 import type { ShortcutBinding } from "./shortcut-binding.js";
 import { Resources } from "../../resources.js";
 
 export class ShortcutMap {
   private readonly platform: string;
-  private readonly entries: (readonly [KeyChord, string])[] = [];
-  private readonly partEntries: (readonly [KeyChord, string])[] = [];
+  private readonly entries: ShortcutEntry[] = [];
+  private readonly partEntries: ShortcutEntry[] = [];
   private readonly collisionList: ShortcutCollision[] = [];
   private readonly pageKeys: Set<KeyChord> = new Set();
   private readonly partFirstKeys: Set<KeyChord> = new Set();
@@ -45,11 +46,11 @@ export class ShortcutMap {
   }
 
   public get keys(): readonly KeyChord[] {
-    return this.entries.map(t => t[0]);
+    return this.entries.map(t => t.key);
   }
 
   public get pairs(): readonly (readonly [KeyChord, string])[] {
-    return [...this.entries];
+    return this.entries.map(t => [t.key, t.command] as const);
   }
 
   public get viewKeys(): readonly KeyChord[] {
@@ -61,19 +62,19 @@ export class ShortcutMap {
   }
 
   public find(stroke: IKeyStroke): string | undefined {
-    return this.entries.find(t => t[0].matches(stroke, this.platform))?.[1];
+    return this.entries.find(t => t.key.matches(stroke, this.platform))?.command;
   }
 
   public findInPart(stroke: IKeyStroke, owner: string): string | undefined {
-    return this.partEntries.find(t => t[0].matches(stroke, this.platform) && ShortcutMap.ownerOf(t[1]) === owner)?.[1];
+    return this.partEntries.find(t => t.key.matches(stroke, this.platform) && ShortcutMap.ownerOf(t.command) === owner)?.command;
   }
 
   public keyOf(command: string): KeyChord | null {
-    return [...this.entries, ...this.partEntries].find(t => t[1] === command)?.[0] ?? null;
+    return [...this.entries, ...this.partEntries].find(t => t.command === command)?.key ?? null;
   }
 
   public keysOf(command: string): readonly KeyChord[] {
-    return [...this.entries, ...this.partEntries].filter(t => t[1] === command).map(t => t[0]);
+    return [...this.entries, ...this.partEntries].filter(t => t.command === command).map(t => t.key);
   }
 
   public isPartFirst(key: KeyChord): boolean {
@@ -81,7 +82,7 @@ export class ShortcutMap {
   }
 
   public holderOf(key: KeyChord): string | undefined {
-    return this.entries.find(t => t[0].isSameOn(key, this.platform))?.[1];
+    return this.entries.find(t => t.key.isSameOn(key, this.platform))?.command;
   }
 
   private assign(key: KeyChord, command: string, isPageFirst: boolean = false): boolean {
@@ -90,7 +91,7 @@ export class ShortcutMap {
       this.collisionList.push(new ShortcutCollision(key, holder, command));
       return false;
     }
-    this.entries.push([key, command]);
+    this.entries.push(new ShortcutEntry(key, command));
     if (isPageFirst)
       this.pageKeys.add(key);
     return true;
@@ -106,10 +107,10 @@ export class ShortcutMap {
       return;
     }
     const owner = ShortcutMap.ownerOf(command);
-    const holder = this.partEntries.find(t => t[0].isSameOn(key, this.platform) && ShortcutMap.ownerOf(t[1]) === owner);
+    const holder = this.partEntries.find(t => t.key.isSameOn(key, this.platform) && ShortcutMap.ownerOf(t.command) === owner);
     if (Object.isUndefined(holder))
-      this.partEntries.push([key, command]);
+      this.partEntries.push(new ShortcutEntry(key, command));
     else
-      this.collisionList.push(new ShortcutCollision(key, holder[1], command));
+      this.collisionList.push(new ShortcutCollision(key, holder.command, command));
   }
 }

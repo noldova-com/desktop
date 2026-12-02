@@ -307,15 +307,15 @@ describe("ShortcutsComponent", () => {
   it("shows each key of the region commands and notes under them that a focused part using F6 or Shift+F6 itself takes it, naming no module", async () => {
     await renderAsync("linux");
     const own = (name: string, key: string): CommandContribution => new CommandContribution(name, name, null, key, () => Promise.resolve(null));
-    TestBed.inject(CommandService).setCommands([own("commander.move", "F6"), own("commander.copy", "Shift+F6"), own("viewer.move", "F6")]);
+    TestBed.inject(CommandService).setCommands([own("files.move", "F6"), own("files.copy", "Shift+F6"), own("viewer.move", "F6")]);
     await settleAsync();
     const paneNote = "[id^='nol-shortcut-pane-note-']";
     const noteOf = (command: string): string | null => row(command).querySelector(paneNote)?.textContent?.trim() ?? null;
     const [noteBox, keyBox] = [DomFixture.one(row("desktop.focusNextRegion"), paneNote).getBoundingClientRect(), keyOf("desktop.focusNextRegion").getBoundingClientRect()];
 
-    expect(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "commander.move", "commander.copy"].map(t => keyOf(t).textContent?.trim()))
+    expect(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "files.move", "files.copy"].map(t => keyOf(t).textContent?.trim()))
       .toEqual(["F6, Ctrl+F6", "Shift+F6, Ctrl+Shift+F6", "F6", "Shift+F6"]);
-    expect(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "commander.move", "viewer.move"].map(t => noteOf(t)))
+    expect(["desktop.focusNextRegion", "desktop.focusPreviousRegion", "files.move", "viewer.move"].map(t => noteOf(t)))
       .toEqual(["A focused part that uses F6 itself takes it", "A focused part that uses Shift+F6 itself takes it", null, null]);
     expect([noteBox.left - keyBox.left, noteBox.top >= keyBox.bottom, noteBox.width > 0]).toEqual([0, true, true]);
   });
