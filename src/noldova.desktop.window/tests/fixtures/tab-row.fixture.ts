@@ -11,6 +11,7 @@ import type { ComponentFixture } from "@angular/core/testing";
 
 import type { ViewTab } from "../../src/app/models/layout/view-tab";
 import type { LayoutService } from "../../src/app/services/layout.service";
+import { ButtonRowGeometry } from "./button-row-geometry";
 import { DomFixture } from "./dom.fixture";
 
 export class TabRowFixture {
@@ -39,8 +40,42 @@ export class TabRowFixture {
     return DomFixture.one(this.group(tab), selector);
   }
 
+  public scroller(tab: ViewTab): HTMLElement {
+    return this.part(tab, ".nol-tab-group-scroller");
+  }
+
+  public actionsBar(tab: ViewTab): HTMLElement {
+    return this.part(tab, ".nol-tab-group-scroller > .nol-tab-group-actions");
+  }
+
+  public async abuttingActionsWidthAsync(tab: ViewTab): Promise<number> {
+    return await this.settledActionsWidthAsync(tab, (label, bar) => expect(Math.abs(bar.left - label.right)).toBeLessThan(1 / devicePixelRatio));
+  }
+
+  public async fittingActionsWidthAsync(tab: ViewTab): Promise<number> {
+    return await this.settledActionsWidthAsync(tab, (label, bar) => expect(label.right).toBeLessThanOrEqual(bar.left));
+  }
+
+  public measure(tab: ViewTab): ButtonRowGeometry {
+    const rects = this.actions(tab).map(t => t.getBoundingClientRect());
+    const isReversed = document.documentElement.dir === "rtl";
+    return new ButtonRowGeometry(
+      rects.map(t => t.top - (rects[0]?.top ?? Number.NaN)),
+      rects.map(t => t.height - (rects[0]?.height ?? Number.NaN)),
+      rects.slice(1).map((t, index) => isReversed ? (rects[index]?.left ?? Number.NaN) - t.right : t.left - (rects[index]?.right ?? Number.NaN)));
+  }
+
   public async settleAsync(): Promise<void> {
     this.fixture.detectChanges();
     await this.fixture.whenStable();
+  }
+
+  private async settledActionsWidthAsync(tab: ViewTab, place: (label: DOMRect, bar: DOMRect) => void): Promise<number> {
+    await vi.waitFor(() => {
+      const width = this.actionsBar(tab).getBoundingClientRect().width;
+      expect(this.scroller(tab).style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${width}px`);
+      place(this.part(tab, `nol-tab[data-tab-key="${tab.key}"]`).getBoundingClientRect(), this.actionsBar(tab).getBoundingClientRect());
+    });
+    return this.actionsBar(tab).getBoundingClientRect().width;
   }
 }

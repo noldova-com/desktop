@@ -38,6 +38,8 @@ import { DomFixture } from "../../../fixtures/dom.fixture";
 import { ButtonLook } from "../../../fixtures/button-look";
 import { ButtonLookFixture } from "../../../fixtures/button-look.fixture";
 import { TabRowFixture } from "../../../fixtures/tab-row.fixture";
+import { CommandRunsFixture } from "../../../fixtures/command-runs.fixture";
+import { MenuKeysFixture } from "../../../fixtures/menu-keys.fixture";
 
 @Component({
   imports: [TabGroupComponent],
@@ -67,14 +69,14 @@ describe("TabRowActionsComponent", () => {
   const base = Layout.createDefault(registry).openView(second, registry);
   const prepared = new TabDropTarget(base.dock(DockSide.Left).root?.cornerGroup.id ?? -1, 1).place(base, first);
   let bridge: PreloadBridgeFixture;
-  let runs: string[];
+  let commands: CommandRunsFixture;
   let fixture: ComponentFixture<TabGroupHostComponent>;
   let layout: LayoutService;
   let tabRow: TabRowFixture;
 
   beforeEach(async () => {
     bridge = PreloadBridgeFixture.install();
-    runs = [];
+    commands = new CommandRunsFixture();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -96,14 +98,10 @@ describe("TabRowActionsComponent", () => {
         }
       ]
     });
-    const run = async (name: string, value: unknown): Promise<null> => {
-      runs.push(`${name} ${JSON.stringify(value)}`);
-      return null;
-    };
     TestBed.inject(CommandService).setCommands([
-      new CommandContribution("terminal.new", "New terminal", "add", null, t => run("terminal.new", t)),
-      new CommandContribution("terminal.split", "Split terminal", null, null, t => run("terminal.split", t), () => false),
-      new CommandContribution("ssh.connect", "Connect", "lan", null, t => run("ssh.connect", t))
+      new CommandContribution("terminal.new", "New terminal", "add", null, t => commands.runAsync("terminal.new", t)),
+      new CommandContribution("terminal.split", "Split terminal", null, null, t => commands.runAsync("terminal.split", t), () => false),
+      new CommandContribution("ssh.connect", "Connect", "lan", null, t => commands.runAsync("ssh.connect", t))
     ]);
     TestBed.inject(MenuService).setActiveModules(["terminal"]);
     layout = await LayoutServiceFixture.prepareAsync(registry, prepared);
@@ -161,29 +159,17 @@ describe("TabRowActionsComponent", () => {
     layout.resizeDock(DockSide.Left, 16);
     layout.activate(first);
     await tabRow.settleAsync();
-    const scroller = (): HTMLElement => tabRow.part(first, ".nol-tab-group-scroller");
-    const bar = (): HTMLElement => tabRow.part(first, ".nol-tab-group-scroller > .nol-tab-group-actions");
-    const scrollTolerance = 1 / devicePixelRatio;
-    const settledWidthAsync = async (): Promise<number> => {
-      await vi.waitFor(() => {
-        const width = bar().getBoundingClientRect().width;
-        const tab = tabRow.part(first, `nol-tab[data-tab-key="${first.key}"]`).getBoundingClientRect();
-        expect(scroller().style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${width}px`);
-        expect(Math.abs(bar().getBoundingClientRect().left - tab.right)).toBeLessThan(scrollTolerance);
-      });
-      return bar().getBoundingClientRect().width;
-    };
     const before = tabRow.actions(first).length;
-    const widest = await settledWidthAsync();
+    const widest = await tabRow.abuttingActionsWidthAsync(first);
 
     TestBed.inject(MenuService).setActiveModules([]);
     await tabRow.settleAsync();
-    const narrower = await settledWidthAsync();
+    const narrower = await tabRow.abuttingActionsWidthAsync(first);
     const without = tabRow.actions(first).length;
     TestBed.inject(MenuService).setActiveModules(["terminal"]);
     await tabRow.settleAsync();
 
-    expect(await settledWidthAsync()).toBe(widest);
+    expect(await tabRow.abuttingActionsWidthAsync(first)).toBe(widest);
     expect(narrower).toBe(widest);
     expect([before, without, tabRow.actions(first).length]).toEqual([2, 2, 2]);
   });
@@ -193,28 +179,17 @@ describe("TabRowActionsComponent", () => {
     layout.resizeDock(DockSide.Left, 40);
     layout.activate(first);
     await tabRow.settleAsync();
-    const scroller = (): HTMLElement => tabRow.part(first, ".nol-tab-group-scroller");
-    const bar = (): HTMLElement => tabRow.part(first, ".nol-tab-group-scroller > .nol-tab-group-actions");
-    const settledWidthAsync = async (): Promise<number> => {
-      await vi.waitFor(() => {
-        const width = bar().getBoundingClientRect().width;
-        const tab = tabRow.part(first, `nol-tab[data-tab-key="${first.key}"]`).getBoundingClientRect();
-        expect(scroller().style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${width}px`);
-        expect(tab.right).toBeLessThanOrEqual(bar().getBoundingClientRect().left);
-      });
-      return bar().getBoundingClientRect().width;
-    };
     const before = tabRow.actions(first).length;
-    const widest = await settledWidthAsync();
+    const widest = await tabRow.fittingActionsWidthAsync(first);
 
     TestBed.inject(MenuService).setActiveModules([]);
     await tabRow.settleAsync();
-    const narrower = await settledWidthAsync();
+    const narrower = await tabRow.fittingActionsWidthAsync(first);
     const without = tabRow.actions(first).length;
     TestBed.inject(MenuService).setActiveModules(["terminal"]);
     await tabRow.settleAsync();
 
-    expect(await settledWidthAsync()).toBe(widest);
+    expect(await tabRow.fittingActionsWidthAsync(first)).toBe(widest);
     expect(narrower).toBeLessThan(widest);
     expect([tabRow.group(first).querySelector(".nol-tab-group-overflow"), without, tabRow.actions(first).length]).toEqual([null, before - 3, before]);
   });
@@ -240,7 +215,7 @@ describe("TabRowActionsComponent", () => {
 
     expect(folded).toEqual(["Show all tabs", "Hide the left dock"]);
     expect(listed).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Close all"]);
-    expect(runs).toEqual([`terminal.new {"tabGroup":"${id}"}`]);
+    expect(commands.runs).toEqual([`terminal.new {"tabGroup":"${id}"}`]);
     expect(tabRow.actions(first).map(t => t.getAttribute("aria-label"))).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions", "Maximize the left dock", "Hide the left dock"]);
   });
 
@@ -252,20 +227,16 @@ describe("TabRowActionsComponent", () => {
     await vi.waitFor(() => expect(tabRow.group(first).querySelector(".nol-tab-group-overflow")).not.toBeNull());
     TestBed.inject(TabStripService).showList(layout.layout().groupOf(first)?.id ?? -1);
     await tabRow.settleAsync();
-    const label = (): string | undefined => document.activeElement?.querySelector(".nol-menu-item-label")?.textContent?.trim();
-    const press = (key: string, keyCode: number): void => {
-      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true }));
-    };
-    const walked = [label(), ...Array.from({ length: 3 }, () => {
-      press("ArrowDown", 40);
-      return label();
+    const walked = [MenuKeysFixture.focusedLabel(), ...Array.from({ length: 3 }, () => {
+      MenuKeysFixture.press("ArrowDown", 40);
+      return MenuKeysFixture.focusedLabel();
     })];
-    press("End", 35);
+    MenuKeysFixture.press("End", 35);
     const last = document.activeElement;
-    press("Home", 36);
-    const home = label();
-    press("p", 80);
-    await vi.waitFor(() => expect(label()).toBe("Panel actions"));
+    MenuKeysFixture.press("Home", 36);
+    const home = MenuKeysFixture.focusedLabel();
+    MenuKeysFixture.press("p", 80);
+    await vi.waitFor(() => expect(MenuKeysFixture.focusedLabel()).toBe("Panel actions"));
 
     expect(walked).toEqual(["New terminal", "Split terminal", "Choose a shell", "Panel actions"]);
     expect(last).toBe([...document.querySelectorAll(".cdk-overlay-container .nol-tab-group-overflow-tab")].at(-1));
@@ -314,7 +285,7 @@ describe("TabRowActionsComponent", () => {
     expect(tabRow.button(second, "Choose a shell").compareDocumentPosition(connect)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(connect.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(connect.querySelector(".material-symbols-rounded")?.textContent?.trim()).toBe("lan");
-    expect(runs).toEqual([`ssh.connect {"tabGroup":"${id}","host":"build"}`]);
+    expect(commands.runs).toEqual([`ssh.connect {"tabGroup":"${id}","host":"build"}`]);
   });
 
   it("shows a dependent module's group in its dependency's submenu that a tab-row button opens, after the dependency's own rows, and runs the dependent's command with the row's group id", async () => {
@@ -329,7 +300,7 @@ describe("TabRowActionsComponent", () => {
     await tabRow.settleAsync();
 
     expect(labels).toEqual(["bash", "ssh build"]);
-    expect(runs).toEqual([`ssh.connect {"tabGroup":"${id}","host":"build"}`]);
+    expect(commands.runs).toEqual([`ssh.connect {"tabGroup":"${id}","host":"build"}`]);
   });
 
   it("keeps the place out of the toolbar band and the Toolbars list", () => {
@@ -353,7 +324,7 @@ describe("TabRowActionsComponent", () => {
     await tabRow.settleAsync();
 
     expect(tabRow.button(second, "Split terminal").getAttribute("aria-disabled")).toBe("true");
-    expect(runs).toEqual([`terminal.new {"tabGroup":"${id}"}`, `terminal.new {"tabGroup":"${id}","shell":"bash"}`]);
+    expect(commands.runs).toEqual([`terminal.new {"tabGroup":"${id}"}`, `terminal.new {"tabGroup":"${id}","shell":"bash"}`]);
   });
 
   it("names a row's key in its tooltip and reports a command that fails", async () => {
@@ -382,24 +353,15 @@ describe("TabRowActionsComponent", () => {
 
   it("lines its buttons up with the group's own buttons, in a tab strip and a one-view header, in both directions", async () => {
     AppearanceFixture.apply();
-    const measure = (tab: ViewTab): { tops: number[]; heights: number[]; gaps: number[] } => {
-      const rects = tabRow.actions(tab).map(t => t.getBoundingClientRect());
-      const isReversed = document.documentElement.dir === "rtl";
-      return {
-        tops: rects.map(t => t.top - (rects[0]?.top ?? Number.NaN)),
-        heights: rects.map(t => t.height - (rects[0]?.height ?? Number.NaN)),
-        gaps: rects.slice(1).map((t, index) => isReversed ? (rects[index]?.left ?? Number.NaN) - t.right : t.left - (rects[index]?.right ?? Number.NaN))
-      };
-    };
-    const strip = measure(second);
+    const strip = tabRow.measure(second);
     document.documentElement.dir = "rtl";
     await tabRow.settleAsync();
-    const reversed = measure(second);
+    const reversed = tabRow.measure(second);
     document.documentElement.removeAttribute("dir");
     bridge.publishEvent("desktop.settingsChanged", { name: "desktop.leftDockStyle", value: "Icons", isSet: true });
     layout.activate(first);
     await tabRow.settleAsync();
-    const header = Object.isNull(tabRow.group(first).querySelector(".nol-tab-group-header")) ? null : measure(first);
+    const header = Object.isNull(tabRow.group(first).querySelector(".nol-tab-group-header")) ? null : tabRow.measure(first);
     AppearanceFixture.reset();
 
     expect(header).not.toBeNull();
