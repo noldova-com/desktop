@@ -130,7 +130,7 @@ export class PackagedWindowTests {
       "{\"window\":{\"title\":\"Atlas\",\"isVisible\":false,\"isPainted\":false}}",
       "main.log: the window stayed hidden"
     ].join("\n"), error.message);
-    Assert.areEqual("3 2", `${wait.queries} ${wait.pauses}`);
+    Assert.areEqual("4 3", `${wait.queries} ${wait.pauses}`, "One pause for each of its 3 polls, and the last check after the last pause.");
   }
 
   @TestMethod

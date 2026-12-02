@@ -35,6 +35,7 @@ import { MacInstall } from "../packaging/mac-install.ts";
 import { ExtractedCopy } from "../packaging/extracted-copy.ts";
 import { MountedAppImage } from "../packaging/mounted-app-image.ts";
 import { SmokeAnswer } from "../packaging/smoke-answer.ts";
+import { SmokeCopyEnding } from "../packaging/smoke-copy-ending.ts";
 import { SandboxValidator } from "../desktop/sandbox.validator.ts";
 import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
@@ -57,6 +58,7 @@ export class PackageSmoke {
   private readonly processes: string;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
+  private readonly copyEnding: SmokeCopyEnding;
   private slug: string = String.empty;
   private folder: string | null = null;
   private runtime: number | null = null;
@@ -76,6 +78,7 @@ export class PackageSmoke {
     this.processes = processes;
     this.environment = environment;
     this.output = output;
+    this.copyEnding = new SmokeCopyEnding(output, PackageSmoke.readTailAsync);
   }
 
   public async runAsync(smokeArguments: readonly string[]): Promise<number> {
@@ -241,7 +244,7 @@ export class PackageSmoke {
     await this.requireNoRuntimeAsync(installed, data, folder, Resources.smokeMomentAfterRuntimeStopped);
     this.output.write(Resources.smokeRuntimeStopped);
     if (!Object.isNull(copy)) {
-      await this.requireCopyEndedAsync(copy, Resources.smokeMomentStopped, path.join(data, ...Resources.smokeRuntimeLogSegments));
+      await this.copyEnding.requireAsync(copy, Resources.smokeMomentStopped, path.join(data, ...Resources.smokeRuntimeLogSegments));
       await copy.checkKilledAsync({
         installed,
         data,
@@ -251,7 +254,7 @@ export class PackageSmoke {
         readRuntimeIdAsync: PackageSmoke.readRuntimeIdAsync,
         requireCopyAsync: this.requireCopyAsync.bind(this),
         waitForExitAsync: this.waitForExitAsync.bind(this),
-        requireCopyEndedAsync: this.requireCopyEndedAsync.bind(this),
+        requireCopyEndedAsync: this.copyEnding.requireAsync.bind(this.copyEnding),
         track: this.track.bind(this)
       });
     }
@@ -504,15 +507,6 @@ export class PackageSmoke {
     return size;
   }
 
-  private async requireCopyEndedAsync(copy: ISmokeCopy, moment: string, log: string): Promise<void> {
-    for (let poll = 1; await copy.isPresentAsync(); poll++) {
-      if (poll >= Resources.smokeKillPolls)
-        throw new BuildException(Resources.formatSmokeCopyLingered(moment, copy.items, await PackageSmoke.readTailAsync([log])));
-      await timers.setTimeout(Resources.smokePollInterval);
-    }
-    this.output.write(Resources.formatSmokeCopyEnded(moment));
-  }
-
   private track(runtime: number | null): void {
     this.runtime = runtime;
     this.hasRuntimeStopped = Object.isNull(runtime);
@@ -628,7 +622,7 @@ export class PackageSmoke {
         return status.output;
       if (mainProcess.hasExited)
         throw new BuildException(Resources.formatSmokeMainEndedBeforeRuntime(mainProcess.ending, await PackageSmoke.readTailAsync(logs)));
-      if (poll >= Resources.smokeStartPolls)
+      if (poll > Resources.smokeStartPolls)
         throw new BuildException(Resources.formatSmokeRuntimeNoAnswer(this.slug, status.exitCode, status.text, await PackageSmoke.readTailAsync(logs)));
       await timers.setTimeout(Resources.smokePollInterval);
     }
@@ -701,7 +695,7 @@ export class PackageSmoke {
 
   private async waitForExitAsync(runtime: number, polls: number): Promise<boolean> {
     for (let poll = 1; this.runner.isRunning(runtime); poll++) {
-      if (poll >= polls)
+      if (poll > polls)
         return false;
       await timers.setTimeout(Resources.smokePollInterval);
     }

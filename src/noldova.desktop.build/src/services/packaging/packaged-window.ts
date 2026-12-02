@@ -30,7 +30,7 @@ export class PackagedWindow {
         return failure;
       if (wait.mainProcess.hasExited)
         throw new BuildException(Resources.formatWindowMainEnded(wait.mainProcess.ending, failure.message, await wait.readTailAsync()));
-      if (poll >= wait.polls)
+      if (poll > wait.polls)
         throw new BuildException(Resources.formatWindowTimedOut(wait.limit, failure.message, status.exitCode, status.text,
           await wait.readTailAsync()));
       await wait.pauseAsync();
