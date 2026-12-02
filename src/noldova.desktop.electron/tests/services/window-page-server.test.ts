@@ -16,12 +16,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { FakeWindowSession } from "../fixtures/fake-window-session.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
-
-interface IServing {
-  readonly folder: string;
-  readonly logs: string[];
-  serveAsync(address: string, method?: string): Promise<Response>;
-}
+import { WindowPageServing } from "../fixtures/window-page-serving.fixture.js";
 
 @TestClass
 export class WindowPageServerTests {
@@ -142,16 +137,14 @@ export class WindowPageServerTests {
     });
   }
 
-  private static async runAsync(test: (serving: IServing) => Promise<void>): Promise<void> {
+  private static async runAsync(test: (serving: WindowPageServing) => Promise<void>): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-window-pages-");
     try {
       await writeFile(path.join(folder, "index.html"), WindowPageServerTests.PAGE);
       await mkdir(path.join(folder, "assets"));
       await writeFile(path.join(folder, "assets", "main.js"), WindowPageServerTests.SCRIPT);
       await writeFile(path.join(folder, "assets", "data.bin"), "data");
-      const logs: string[] = [];
-      const server = new WindowPageServer(folder, line => logs.push(line));
-      await test({ folder, logs, serveAsync: (address, method) => server.serveAsync(new Request(address, { method: method ?? "GET" })) });
+      await test(new WindowPageServing(folder));
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -162,7 +155,7 @@ export class WindowPageServerTests {
     return [String(answer.status), ...["Content-Type", "X-Content-Type-Options", "Cache-Control"].map(t => answer.headers.get(t))].join("|");
   }
 
-  private static async expectRefusedAsync(serving: IServing, answer: Response, reason: string): Promise<void> {
+  private static async expectRefusedAsync(serving: WindowPageServing, answer: Response, reason: string): Promise<void> {
     Assert.areEqual("404||nosniff|no-cache|0", `${WindowPageServerTests.headers(answer)}|${(await answer.arrayBuffer()).byteLength}`);
     Assert.areEqual(`A window page file was not served: ${reason}.`, serving.logs.join("\n"));
     Assert.isFalse(serving.logs.some(t => t.includes(serving.folder)), serving.logs.join("\n"));

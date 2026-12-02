@@ -378,6 +378,23 @@ export class MainProcessFixture {
     });
   }
 
+  public readFromDataPageAsync(address: string, partition: string | null = null): Promise<readonly string[]> {
+    return this.application.evaluate(async ({ WebContentsView, session }, [style, name]) => {
+      const target = name === null ? session.defaultSession : session.fromPartition(name);
+      const view = new WebContentsView({ webPreferences: { session: target, sandbox: true, contextIsolation: true } });
+      try {
+        await view.webContents.loadURL("data:text/html,<!doctype html><title>Check</title>");
+        return await view.webContents.executeJavaScript(`Promise.all([
+          new Promise(resolve => { const link = document.createElement("link"); link.rel = "stylesheet"; link.onload = () => resolve("loaded"); link.onerror = () => resolve("refused"); link.href = ${JSON.stringify(style)}; document.head.append(link); }),
+          fetch(${JSON.stringify(style)}).then(t => t.status, () => "refused")
+        ])`);
+      }
+      finally {
+        view.webContents.close();
+      }
+    }, [address, partition] as const);
+  }
+
   public breakRuntimeConnectionAsync(): Promise<void> {
     this.acceptRuntimeEnds();
     return this.reachRuntimeConnectionAsync("break its connection to the runtime", null);

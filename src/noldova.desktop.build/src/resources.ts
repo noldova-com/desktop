@@ -460,7 +460,7 @@ export class Resources {
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
     loadBrowserProcessSpecificV8Snapshot: false,
-    grantFileProtocolExtraPrivileges: false
+    grantFileProtocolExtraPrivileges: true
   };
   public static readonly installerTimeout: number = 120_000;
   public static readonly installerTemporaryVariable: string = "TMP";
