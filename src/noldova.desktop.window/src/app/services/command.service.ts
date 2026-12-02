@@ -106,6 +106,11 @@ export class CommandService {
     return this.ask(() => this.find(name).isChecked?.(commandArguments) ?? false);
   }
 
+  public pressedOf(name: string, commandArguments: JsonValue = null): boolean | undefined {
+    const command = this.commands().find(t => t.name === name);
+    return Object.isUndefined(command) || Object.isNull(command.isChecked) ? undefined : this.isChecked(name, commandArguments);
+  }
+
   public isApplicable(name: string, commandArguments: JsonValue = null): boolean {
     return this.ask(() => this.find(name).isApplicable(commandArguments));
   }

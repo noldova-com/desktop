@@ -204,6 +204,37 @@ describe("WindowRowComponent", () => {
   });
 
   for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws a top bar action whose command is checked pressed, and one unchecked or with no checked state unpressed, in the ${theme.id} theme in ${mode} mode`, () => {
+        PreloadBridgeFixture.install("win32");
+        apply(theme, mode);
+        const isOn = signal(true);
+        const action = (name: string, command: string): TopBarAction => new TopBarAction(new TopBarActionContribution(name, new TopBarActionState("cell_tower", name, command)), () => undefined);
+        TestBed.inject(CommandService).setCommands([
+          new CommandContribution("terminal.broadcast", "Broadcast input", null, null, async () => null, () => true, () => isOn()),
+          new CommandContribution("terminal.new", "New terminal", null, null, async () => null)
+        ]);
+        TestBed.inject(BarItemsService).set([], [action("terminal.broadcastAction", "terminal.broadcast"), action("terminal.newAction", "terminal.new")]);
+        const fixture = TestBed.createComponent(WindowRowComponent);
+        fixture.detectChanges();
+        const row: HTMLElement = DomFixture.host(fixture);
+        const look = (name: string): readonly (string | null)[] => {
+          const button = DomFixture.oneOf(row, `button.nol-window-row-action[data-nol-item="${name}"]`, HTMLButtonElement);
+          return [button.getAttribute("aria-pressed"), getComputedStyle(button, "::before").backgroundColor];
+        };
+        const clear = "rgba(0, 0, 0, 0)";
+        const pressed = resolveColor("--nol-toolbar-hover");
+        const checked = [look("terminal.broadcastAction"), look("terminal.newAction")];
+
+        isOn.set(false);
+        fixture.detectChanges();
+
+        expect(pressed).not.toBe(clear);
+        expect(checked).toEqual([["true", pressed], [null, clear]]);
+        expect(look("terminal.broadcastAction")).toEqual(["false", clear]);
+      });
+
+  for (const mode of AppearanceFixture.modes)
     it(`keeps an unavailable top bar action in the tab order, marked unavailable and named by its reason, shows the reason below it on keyboard focus and runs nothing on a click, Enter or Space, in ${mode} mode`, async () => {
       const runs: JsonValue[] = [];
       const errors: unknown[] = [];

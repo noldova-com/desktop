@@ -371,6 +371,18 @@ describe("CommandService", () => {
     expect(errors.map(t => FailureFixture.of(t, Error).message)).toEqual(["The arguments name no note.", "The arguments name no note."]);
   });
 
+  it("gives a command with a check its checked state as its button's pressed state, and none to a command without a check or one that isn't registered", () => {
+    const service = start("win32");
+    service.setCommands([
+      new CommandContribution("notes.wrapLines", "Wrap lines", null, null, () => Promise.resolve(null), () => true, t => !Object.isNull(t)),
+      new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null))
+    ]);
+
+    expect([service.pressedOf("notes.wrapLines"), service.pressedOf("notes.wrapLines", { on: true }), service.pressedOf("notes.newNote"), service.pressedOf("notes.gone")])
+      .toEqual([false, true, undefined, undefined]);
+    expect(errors).toEqual([]);
+  });
+
   it("asks a command whether it is checked, counts one with no check or whose check throws as unchecked and reports the failure", () => {
     const service = start("win32");
     service.setCommands([

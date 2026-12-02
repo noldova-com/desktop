@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, type Signal, computed, inject } from "@angular/core";
+import { Component, ErrorHandler, type Signal, computed, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -109,6 +109,7 @@ describe("TabRowActionsComponent", () => {
   });
 
   afterEach(() => {
+    AppearanceFixture.reset();
     PreloadBridgeFixture.remove();
     document.querySelector(".cdk-overlay-container")?.replaceChildren();
   });
@@ -140,6 +141,14 @@ describe("TabRowActionsComponent", () => {
     return found;
   }
 
+  function resolveColor(token: string): string {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.backgroundColor = `var(${token})`;
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }
+
   async function settleAsync(): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -165,6 +174,32 @@ describe("TabRowActionsComponent", () => {
     expect(others?.querySelectorAll(".nol-tab-group-actions button").length).toBe(3);
     expect(others?.querySelectorAll("nol-tab-row-actions button").length).toBe(0);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws a row command that is checked pressed, and one unchecked or with no checked state unpressed, in the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const isOn = signal(true);
+        TestBed.inject(CommandService).setCommands([
+          new CommandContribution("terminal.new", "New terminal", "add", null, async () => null),
+          new CommandContribution("terminal.split", "Split terminal", null, null, async () => null, () => true, () => isOn())
+        ]);
+        await settleAsync();
+        const clear = "rgba(0, 0, 0, 0)";
+        const pressed = resolveColor("--nol-toolbar-hover");
+        const look = (label: string): readonly (string | null)[] => {
+          const found = button(first, label);
+          return [found.getAttribute("aria-pressed"), getComputedStyle(found, "::before").backgroundColor];
+        };
+        const checked = [look("Split terminal"), look("New terminal")];
+
+        isOn.set(false);
+        await settleAsync();
+
+        expect(pressed).not.toBe(clear);
+        expect(checked).toEqual([["true", pressed], [null, clear]]);
+        expect(look("Split terminal")).toEqual(["false", clear]);
+      });
 
   it("keeps a long selected tab that isn't first ending where the folded buttons start as its row's commands go and come back", async () => {
     TestBed.inject(TabLabelService).setTitle(first, "Terminal of a project with a long name");

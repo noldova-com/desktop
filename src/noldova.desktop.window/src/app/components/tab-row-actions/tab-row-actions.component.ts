@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { IconButtonComponent, MenuTriggerDirective, OverlayAlignment, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.js";
+import { MenuCheck } from "../../enums/menu-check.js";
 import type { CommandRow } from "../../models/command-row.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
 import type { SubmenuRow } from "../../models/submenu-row.js";
@@ -37,6 +38,10 @@ export class TabRowActionsComponent {
 
   protected tooltipOf(row: CommandRow): string {
     return Object.isNull(row.key) ? row.title : Resources.formatShortcutTitle(row.title, row.key);
+  }
+
+  protected pressedOf(row: CommandRow): boolean | undefined {
+    return row.check === MenuCheck.None ? undefined : row.isChecked;
   }
 
   protected run(row: CommandRow): void {
