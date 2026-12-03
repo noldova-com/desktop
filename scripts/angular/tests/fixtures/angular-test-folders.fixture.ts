@@ -46,6 +46,22 @@ export class AngularTestFoldersFixture {
     ].join("\n");
   }
 
+  public static multiLineEvent(): string {
+    return [
+      "const { writeFileSync } = require(\"node:fs\");",
+      "const { inspect } = require(\"node:util\");",
+      "const options = {};",
+      "for (const key of Object.keys(process.env).filter(t => /^debug_/i.test(t))) {",
+      "  const value = process.env[key];",
+      "  options[key.slice(6).toLowerCase().replace(/_([a-z])/g, (_, k) => k.toUpperCase())] = value === \"true\" ? true : Number(value);",
+      "}",
+      "const task = { filepath: \"/home/runner/work/desktop/desktop/src/noldova.desktop.window/tests/app/a.spec.ts\", testLocations: undefined, testNamePattern: undefined,",
+      "  testIds: undefined, testTagsFilter: undefined, fileTags: [], pool: { browser: { page: { orchestrator: { session: \"one\" } } } } };",
+      "writeFileSync(process.argv[process.argv.indexOf(\"--output-file\") + 1], JSON.stringify({ testResults: [] }));",
+      "process.stderr.write(\"2026-12-03T00:00:00.000Z vitest:browser:pool \" + inspect(task, options) + \" finished running\\n\", () => process.exit(0));"
+    ].join("\n");
+  }
+
   public async createAsync(standIn: string = AngularTestFoldersFixture.STAND_IN): Promise<string> {
     const root = await FolderCreation.createTemporaryAsync("angular-test-environment-");
     this.folders.push(root);

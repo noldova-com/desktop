@@ -122,6 +122,7 @@ export class Resources {
   public static readonly angularTestRetryVariable: string = "NOLDOVA_TEST_RETRY";
   public static readonly angularTestDebugVariable: string = "DEBUG";
   public static readonly angularTestLoggedNamespaces: readonly string[] = ["vite:deps", "vitest:browser:pool", "vitest:browser:api", "vitest:browser:playwright"];
+  public static readonly angularTestOneLineDebug: Readonly<Record<string, string>> = { DEBUG_BREAK_LENGTH: "Infinity", DEBUG_COMPACT: "true" };
   public static readonly angularTestProjectFolder: string = "noldova.desktop.window";
   public static readonly angularTestWorkspaceFile: string = "angular.json";
   public static readonly typeScriptProjectFile: string = "tsconfig.json";

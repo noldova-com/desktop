@@ -115,6 +115,19 @@ describe("AngularTestProject", () => {
     assert.ok((await readFile(path.join(failing, Resources.angularTestLogFile), Resources.encoding)).includes("vitest:browser:api [rpc] Browser API connected to orchestrator"));
   });
 
+  it("has Vitest write an object it logs on its event's one line, so none of it reaches the job", async t => {
+    const root = await folders.createAsync(AngularTestFoldersFixture.multiLineEvent());
+    const written = t.mock.method(process.stderr, "write", () => true);
+
+    await new AngularTestProject(root).testAsync([], false);
+
+    const logged = (await readFile(path.join(root, Resources.angularTestLogFile), Resources.encoding)).split("\n").filter(u => u.length > 0);
+    const [line = String.empty] = logged;
+    assert.equal(logged.length, 1, logged.join("\n"));
+    assert.ok(line.includes("vitest:browser:pool { filepath: ") && line.endsWith("} finished running"), line);
+    assert.equal(written.mock.calls.map(u => String(u.arguments[0])).join(String.empty), String.empty);
+  });
+
   it("names Vitest's browser events, or their absence, in the log", () => {
     assert.equal(Resources.formatAngularTestBrowserEvents(["  vitest:browser:pool [session] creating session"]),
       "Vitest's last 1 browser events in _build/angular-tests.log:\n  vitest:browser:pool [session] creating session\n");
