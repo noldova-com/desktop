@@ -311,7 +311,7 @@ export class PackageInstallerTests {
       const error = await Assert.throwsAsync(() => installer(runner).uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.PRODUCT, "1.2.3", folder), BuildException);
 
       Assert.areEqual(`The uninstaller left bin in ${installFolder}.`, error.message);
-      Assert.areEqual(1, runner.calls.length);
+      Assert.areEqual(JSON.stringify(["powershell.exe", "Uninstall"]), JSON.stringify(runner.calls.map(t => t.split(" ")[0])));
     });
   }
 
