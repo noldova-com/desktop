@@ -123,6 +123,7 @@ export class Resources {
   public static readonly dropAxisData: string = "dropAxis";
   public static readonly dropTargetSeparator: string = ":";
   public static readonly tabKeySelector: string = "[data-tab-key]";
+  public static readonly tabContentSelector: string = "[data-tab-content]";
   public static readonly tabKeyData: string = "tabKey";
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";

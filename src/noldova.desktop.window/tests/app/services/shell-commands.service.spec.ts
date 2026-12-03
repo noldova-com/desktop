@@ -12,10 +12,12 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
+import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
+import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -565,15 +567,25 @@ describe("ShellCommandsService", () => {
     expect([layout.layout().documentGroups.map(t => t.id), layout.layout().isOpen(todo), focus.mock.calls]).toEqual([[remaining?.id], false, [[remaining?.active]]]);
   });
 
-  it("gives the focus to the page of the tab that becomes active after Close, where it last had it or else on its first control", async () => {
+  it("gives the focus to the page of the tab that becomes active after Close from a page, where it last had it or else on its first control, and to its tab or remembered element from a tab", async () => {
     const tabFocus = TestBed.inject(TabFocusService);
     const page = vi.spyOn(tabFocus, "focusPage");
     const content = vi.spyOn(tabFocus, "focusContent");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<div data-tab-content='document/notes.note/todo'><input type='text'></div><button type='button'>Tab</button>";
+    try {
+      host.querySelector("input")?.focus();
+      await runAsync("desktop.closeTab", tab(todo.key));
+      const fromPage = layout.currentGroup().active;
+      host.querySelector("button")?.focus();
+      await runAsync("desktop.closeTab", tab(fromPage?.key ?? String.empty));
+      const fromTab = layout.currentGroup().active;
 
-    await runAsync("desktop.closeTab", tab(todo.key));
-
-    const next = layout.currentGroup().active;
-    expect([next?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[next]], [[next]]]);
+      expect([fromPage?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[fromPage], [fromTab]], [[fromPage]]]);
+    }
+    finally {
+      host.remove();
+    }
   });
 
   it("gives the focus to the region that takes the place of the closed tab's region once the last document closes and the focus is lost", async () => {
@@ -585,6 +597,16 @@ describe("ShellCommandsService", () => {
     TestBed.tick();
 
     expect([left, layout.currentGroup().active, indexOf.mock.calls.at(-1), focusAt.mock.calls]).toEqual([0, null, [document.activeElement], [[3]]]);
+  });
+
+  it("leaves the focus to the placeholder when one is registered once the last document closes", async () => {
+    vi.spyOn(TestBed.inject(WindowPartHostService), "placeholder").mockReturnValue(new ContributionMatch(() => new Promise(() => undefined), null, ContentPadding.Default));
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+
+    await closeEveryDocumentAsync();
+    TestBed.tick();
+
+    expect([layout.currentGroup().active, focusAt.mock.calls]).toEqual([null, []]);
   });
 
   it("leaves the focus where something else put it once the last document closes", async () => {
