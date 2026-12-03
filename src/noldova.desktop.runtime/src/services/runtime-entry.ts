@@ -32,6 +32,7 @@ export class RuntimeEntry {
     responsibility: PosixResponsibilityApi | null = PosixResponsibilityApi.create(platform)): Promise<number> {
     RuntimeEntry.guard(error);
     const timeline = StartupTimeline.take(environment);
+    timeline.mark(Resources.startupEntryRun);
     let options: RuntimeOptions;
     try {
       options = RuntimeOptions.parse(entryArguments);

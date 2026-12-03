@@ -347,6 +347,7 @@ export class Resources {
   public static readonly lineBreakPattern: RegExp = /\r?\n/;
   public static readonly logLevelVariable: string = "NOLDOVA_DESKTOP_LOG_LEVEL";
   public static readonly debugLogLevel: string = "debug";
+  public static readonly startupEntryRun: string = "runtime entry run";
   public static readonly startupDeclarationsRead: string = "module declarations read";
   public static readonly startupOwnershipTaken: string = "ownership taken";
   public static readonly startupLogOpened: string = "log opened";

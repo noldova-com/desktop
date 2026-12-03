@@ -121,7 +121,7 @@ export class RuntimeEntryTests {
       Assert.areEqual(0, await running);
       const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("\n").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
         .filter(t => !/^module .+ activated$/u.test(t));
-      Assert.areEqual(JSON.stringify(["module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
+      Assert.areEqual(JSON.stringify(["runtime entry run", "module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
         "database opened", "earlier discovery withdrawn", "staged file grants cleared", "modules activated", "listening", "discovery published"]), JSON.stringify(phases));
       Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
     });
