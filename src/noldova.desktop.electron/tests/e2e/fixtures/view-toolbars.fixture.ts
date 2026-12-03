@@ -25,10 +25,10 @@ export class ViewToolbarsFixture {
   }
 
   public static async lookOfAsync(window: Page, host: string): Promise<BandLook> {
-    const row = await window.locator(`${host} .nol-toolbar-row`).first().boundingBox();
-    const item = await window.locator(`${host} .nol-toolbar-item`).first().boundingBox();
-    const grip = await window.locator(`${host} .nol-toolbar-grip`).first().boundingBox();
-    return new BandLook(row?.height ?? 0, item?.height ?? 0, item?.width ?? 0, grip?.width ?? 0);
+    const row = await ViewToolbarsFixture.partBoxAsync(window, host, ".nol-toolbar-row");
+    const item = await ViewToolbarsFixture.partBoxAsync(window, host, ".nol-toolbar-item");
+    const grip = await ViewToolbarsFixture.partBoxAsync(window, host, ".nol-toolbar-grip");
+    return new BandLook(row.height, item.height, item.width, grip.width);
   }
 
   public static async toolbarsMenuAsync(window: Page, host: string): Promise<Locator> {
@@ -75,5 +75,12 @@ export class ViewToolbarsFixture {
     await expect(field).toBeFocused();
     await window.keyboard.press("Shift+Tab");
     await expect.poll(() => ViewToolbarsFixture.isInBandAsync(window)).toBe(true);
+  }
+
+  private static async partBoxAsync(window: Page, host: string, part: string): Promise<Box> {
+    const box = await window.locator(`${host} ${part}`).first().boundingBox();
+    if (Object.isNull(box))
+      throw new Error(`${part} in ${host} has no box, as it is hidden`);
+    return new Box(box.x, box.y, box.width, box.height);
   }
 }
