@@ -477,15 +477,12 @@ describe("TabContentComponent", () => {
     expect(document.activeElement).toBe(page.first);
   });
 
-  it("gives the focus to the page's first control on Escape in the band when the field it came from is inside an inert container and so takes no focus", async () => {
+  it("gives the focus to the page's first control on Escape in the band when the field it came from gives the focus away as it takes it", async () => {
     const page = await BandPageFixture.renderFieldsAsync(host);
-    const container = document.createElement("div");
 
     page.second.focus();
     page.button.focus();
-    page.second.before(container);
-    container.append(page.second);
-    container.inert = true;
+    page.second.addEventListener("focus", () => page.second.blur());
     BandPageFixture.escape(page.button);
 
     expect(document.activeElement).toBe(page.first);
