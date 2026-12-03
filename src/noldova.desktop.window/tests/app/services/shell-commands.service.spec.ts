@@ -865,7 +865,7 @@ describe("ShellCommandsService", () => {
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(true);
     await runAsync("desktop.toggleBottomDock");
     await runAsync("desktop.toggleRightDock");
-    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, true]);
+    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, false]);
 
     await runAsync("desktop.resetLayout");
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(false);

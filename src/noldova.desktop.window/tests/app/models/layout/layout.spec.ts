@@ -111,11 +111,11 @@ describe("Layout", () => {
     expect(initial.toggleDock(DockSide.Bottom).openView(terminal, registry).dock(DockSide.Bottom).isCollapsed).toBe(false);
   });
 
-  it("brings a view to the front of its group and leaves its collapsed dock collapsed when asked not to reveal it, whether the view was open or new", () => {
+  it("brings a view to the front of its group and leaves its collapsed dock collapsed when asked not to reveal it, whether the view was open or new, and a dock the person collapsed stays so once emptied", () => {
     const collapsed = initial.openView(search, registry).toggleDock(DockSide.Left);
     const fronted = collapsed.openView(files, registry, false);
     const added = initial.toggleDock(DockSide.Left).openView(search, registry, false);
-    const docked = initial.toggleDock(DockSide.Bottom).openView(terminal, registry, false);
+    const docked = initial.openView(terminal, registry).toggleDock(DockSide.Bottom).close(terminal).openView(terminal, registry, false);
 
     expect([fronted.dock(DockSide.Left).isCollapsed, fronted.groupOf(files)?.active]).toEqual([true, files]);
     expect([added.dock(DockSide.Left).isCollapsed, added.groupOf(search)?.active]).toEqual([true, search]);

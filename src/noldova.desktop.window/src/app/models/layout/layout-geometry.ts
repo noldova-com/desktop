@@ -118,7 +118,7 @@ export class LayoutGeometry {
   }
 
   public isCollapsed(side: DockSide): boolean {
-    return this.layout.dock(side).isCollapsed || this.fitOf(side).isCollapsed(side);
+    return this.isShown(side) && (this.layout.dock(side).isCollapsed || this.fitOf(side).isCollapsed(side));
   }
 
   public maximumSize(side: DockSide): number {
