@@ -333,8 +333,7 @@ export class AngularProjectTests {
     const output = await AngularProjectTests.runInAsync(app, { ...app.environment, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }, "install");
 
     Assert.isFalse(app.hasInstalledBrowser, output);
-    Assert.isTrue(output.includes("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.
-"), output);
+    Assert.isTrue(output.includes("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.\n"), output);
   }
 
   @TestMethod
