@@ -113,6 +113,15 @@ describe("LayoutGeometry", () => {
     expect(geometry.frames.map(t => t.group.id)).toEqual([1, 0]);
   });
 
+  it("shows a view opened without revealing its new dock as that dock's strip alone, where a collapsed dock's strip stands, with the docks and the documents placed as they were beside it", () => {
+    const quiet = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry, false), registry, LayoutMetricsFixture.standard);
+    const folded = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry).toggleDock(DockSide.Bottom), registry, LayoutMetricsFixture.standard);
+
+    expect([quiet.isShown(DockSide.Bottom), quiet.isCollapsed(DockSide.Bottom), quiet.dock(DockSide.Bottom).height]).toEqual([true, true, 2.75]);
+    expect([quiet.dock(DockSide.Bottom), quiet.middle, quiet.frames]).toEqual([folded.dock(DockSide.Bottom), folded.middle, folded.frames]);
+    expect(quiet.frames.map(t => t.group.id)).toEqual([1, 2, 0]);
+  });
+
   it("gives a maximized dock the middle's room and its folded docks' room, and places no documents", () => {
     const geometry = new LayoutGeometry(120, 60, initial.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard);
 

@@ -123,6 +123,14 @@ describe("Layout", () => {
     expect([fronted.middle, fronted.documents]).toEqual([collapsed.middle, collapsed.documents]);
   });
 
+  it("opens a view collapsed to its dock's strip when asked not to reveal it and its dock is new or empty, and keeps an expanded dock expanded", () => {
+    const fresh = initial.openView(terminal, registry, false);
+    const shown = initial.openView(search, registry, false);
+
+    expect([initial.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).root]).toEqual([false, true, group(3, terminal)]);
+    expect([shown.dock(DockSide.Left).isCollapsed, shown.groupOf(search)?.active]).toEqual([false, search]);
+  });
+
   it("moves a tab into a collapsed dock's group without revealing the dock when asked, and reveals it by default", () => {
     const collapsed = initial.toggleDock(DockSide.Right);
     const quiet = collapsed.moveTab(search, 2, 1, false);

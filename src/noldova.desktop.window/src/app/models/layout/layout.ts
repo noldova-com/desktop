@@ -122,7 +122,9 @@ export class Layout {
     const dock = this.dock(registry.view(tab.name).defaultSide);
     const root = dock.root;
     const opened = Object.isNull(root) ? new TabGroup(this.nextId, [tab], tab) : root.withGroup(root.cornerGroup.insert(tab, root.cornerGroup.tabs.length));
-    return this.withDock(isRevealing ? dock.withRoot(opened).withCollapsed(false) : dock.withRoot(opened));
+    if (isRevealing)
+      return this.withDock(dock.withRoot(opened).withCollapsed(false));
+    return this.withDock(dock.withRoot(opened).withCollapsed(dock.isCollapsed || Object.isNull(root)));
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): Layout {
