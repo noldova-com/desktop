@@ -48,7 +48,7 @@ export class MainProcessStartupTimelineTests {
     electron.ipcMain.send("desktop:startupPhase", event, 7, 1);
     electron.ipcMain.send("desktop:startupPhase", event, "not a time", "1");
     electron.ipcMain.send("desktop:startupPhase", event, "not finite", Number.POSITIVE_INFINITY);
-    electron.ipcMain.send("desktop:startupPhase", event, `${"a".repeat(100)}left out`, 2);
+    electron.ipcMain.send("desktop:startupPhase", event, `${"part ".repeat(20)}left out`, 2);
     for (let index = 0; index < 200; index++)
       electron.ipcMain.send("desktop:startupPhase", event, "repeated", 3);
     await setImmediate();
@@ -56,7 +56,7 @@ export class MainProcessStartupTimelineTests {
     const lines = MainProcessStartupTimelineTests.windowLines(process);
     Assert.areEqual(200, lines.length);
     Assert.areEqual("Debug: the window reached parts activated at 412.5 ms of its own.", lines[0]);
-    Assert.areEqual(`Debug: the window reached ${"a".repeat(100)} at 2.0 ms of its own.`, lines[1]);
+    Assert.areEqual(`Debug: the window reached ${"part ".repeat(20).trimEnd()} at 2.0 ms of its own.`, lines[1]);
     Assert.areEqual(198, lines.filter(t => t.includes(" repeated ")).length);
   }
 

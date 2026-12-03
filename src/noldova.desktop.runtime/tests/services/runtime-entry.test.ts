@@ -110,12 +110,16 @@ export class RuntimeEntryTests {
   public writesWhenStartupReachesEachStepToItsLogAtDebugLevelAndKeepsTheLevelFromWhatItStarts(): Promise<void> {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
       const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
+      const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
+      const running = RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "60000"], process.platform, environment, signals, error);
+      const endedWith = await Promise.race([listening.then(() => null), running]);
+      Assert.isNull(endedWith, `the runtime ended before it started: ${RuntimeEntryTests.read(error)}`);
 
-      const code = await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
+      signals.emit("SIGTERM");
 
+      Assert.areEqual(0, await running);
       const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("\n").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
         .filter(t => !/^module .+ activated$/u.test(t));
-      Assert.areEqual(1, code);
       Assert.areEqual(JSON.stringify(["module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
         "database opened", "earlier discovery withdrawn", "staged file grants cleared", "modules activated", "listening", "discovery published"]), JSON.stringify(phases));
       Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
