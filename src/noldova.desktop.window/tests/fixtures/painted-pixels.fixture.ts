@@ -11,6 +11,7 @@ import { page } from "vitest/browser";
 
 import { CanvasContextMissingException } from "../exceptions/canvas-context-missing.exception";
 import { PixelOutsideShotException } from "../exceptions/pixel-outside-shot.exception";
+import { PaintedColor } from "./painted-color";
 
 export class PaintedPixelsFixture {
   private readonly pixels: ImageData;
@@ -35,18 +36,19 @@ export class PaintedPixelsFixture {
     return new PaintedPixelsFixture(context.getImageData(0, 0, shot.width, shot.height), shot.width / element.getBoundingClientRect().width);
   }
 
-  public at(x: number, y: number): readonly number[] {
+  public at(x: number, y: number): PaintedColor {
     return this.pixel(Math.floor(x * this.ratio), Math.floor(y * this.ratio));
   }
 
-  public pixel(column: number, row: number): readonly number[] {
+  public pixel(column: number, row: number): PaintedColor {
     if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= this.pixels.width || row >= this.pixels.height)
       throw new PixelOutsideShotException(column, row, this.pixels.width, this.pixels.height);
+    const bytes = new DataView(this.pixels.data.buffer, this.pixels.data.byteOffset);
     const index = (row * this.pixels.width + column) * 4;
-    return Array.from(this.pixels.data.subarray(index, index + 3));
+    return new PaintedColor(bytes.getUint8(index), bytes.getUint8(index + 1), bytes.getUint8(index + 2));
   }
 
-  public static distance(first: readonly number[], second: readonly number[]): number {
-    return Math.max(...first.map((t, i) => Math.abs(t - (second[i] ?? 0))));
+  public static distance(first: PaintedColor, second: PaintedColor): number {
+    return Math.max(Math.abs(first.red - second.red), Math.abs(first.green - second.green), Math.abs(first.blue - second.blue));
   }
 }

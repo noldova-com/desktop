@@ -7,6 +7,7 @@
  */
 
 import { PixelOutsideShotException } from "../exceptions/pixel-outside-shot.exception";
+import { PaintedColor } from "./painted-color";
 import { PaintedPixelsFixture } from "./painted-pixels.fixture";
 
 describe("PaintedPixelsFixture", () => {
@@ -23,8 +24,8 @@ describe("PaintedPixelsFixture", () => {
     try {
       const pixels = await PaintedPixelsFixture.captureAsync(element);
 
-      expect(PaintedPixelsFixture.distance(pixels.at(5, 10), [0, 0, 255])).toBeLessThan(8);
-      expect(PaintedPixelsFixture.distance(pixels.at(39.5, 19.5), [255, 0, 0])).toBeLessThan(8);
+      expect(PaintedPixelsFixture.distance(pixels.at(5, 10), new PaintedColor(0, 0, 255))).toBeLessThan(8);
+      expect(PaintedPixelsFixture.distance(pixels.at(39.5, 19.5), new PaintedColor(255, 0, 0))).toBeLessThan(8);
     }
     finally {
       element.remove();
