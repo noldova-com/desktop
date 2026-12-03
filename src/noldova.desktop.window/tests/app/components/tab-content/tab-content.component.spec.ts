@@ -83,6 +83,14 @@ class TestBandPageComponent {
 }
 
 @Component({
+  selector: "nol-test-fields-band-page",
+  imports: [ViewToolbarBandComponent],
+  template: "<nol-view-toolbar-band /><input class=\"first\" aria-label=\"First\"><input class=\"second\" aria-label=\"Second\">"
+})
+class TestFieldsBandPageComponent {
+}
+
+@Component({
   selector: "nol-test-shell-document",
   template: "<p class=\"shell-document\">settings</p>"
 })
@@ -338,6 +346,56 @@ describe("TabContentComponent", () => {
           AppearanceFixture.reset();
         }
       });
+
+  async function renderFieldsBandAsync(): Promise<readonly [HTMLInputElement, HTMLInputElement, HTMLButtonElement]> {
+    TestBed.overrideProvider(ToolbarService, { useValue: { rowsOf: () => [] } });
+    TestBed.overrideProvider(ToolbarDragService, { useValue: { dragging: signal(null), begin: () => undefined, target: signal(null), band: signal(null) } });
+    const tab = new ViewTab("notes.board");
+    host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestFieldsBandPageComponent), null, ContentPadding.Default));
+    const element = await renderAsync(tab);
+    const button = DomFixture.oneOf(element, "nol-view-toolbar-band", HTMLElement).appendChild(document.createElement("button"));
+    return [DomFixture.oneOf(element, "input.first", HTMLInputElement), DomFixture.oneOf(element, "input.second", HTMLInputElement), button];
+  }
+
+  function escape(target: HTMLElement): boolean {
+    return target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  }
+
+  it("gives the focus back where it was in its page on Escape in the page's toolbar band, and to the page's first control when it had none", async () => {
+    const [first, second, button] = await renderFieldsBandAsync();
+
+    button.focus();
+    const isFreshTaken = !escape(button);
+    const fresh = document.activeElement;
+    second.focus();
+    button.focus();
+    const isTaken = !escape(button);
+
+    expect([isFreshTaken, fresh === first, isTaken]).toEqual([true, true, true]);
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("gives the focus back in one Escape though the band's control stops the key, as its tooltip does to hide itself", async () => {
+    const [, second, button] = await renderFieldsBandAsync();
+    button.addEventListener("keydown", event => event.stopPropagation());
+
+    second.focus();
+    button.focus();
+    escape(button);
+
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("leaves Escape to a band control whose menu is open", async () => {
+    const [, second, button] = await renderFieldsBandAsync();
+    button.setAttribute("aria-expanded", "true");
+
+    second.focus();
+    button.focus();
+    const isTaken = !escape(button);
+
+    expect([isTaken, document.activeElement === button]).toEqual([false, true]);
+  });
 
   it("tells its page whether the page is shown", async () => {
     const tab = new ViewTab("notes.list");

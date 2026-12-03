@@ -164,4 +164,44 @@ test.describe("view toolbar bands", () => {
     await mainProcess.window.keyboard.press("Enter");
     await expect.poll(() => arrangementOf(mainProcess.window, viewBand)).toEqual([["notes.boardMain", "notes.boardMore"]]);
   });
+
+  test("Escape on a control of a view's band, reached with Shift+Tab, gives the focus back where it was in the view", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const field = window.getByRole("textbox", { name: "Board filter" });
+    const isFocusedAsync = (locator: Locator): Promise<boolean> => locator.evaluate(t => t === document.activeElement);
+    await window.locator("nol-tab[data-tab-key=\"view/notes.board\"]").focus();
+    for (let presses = 0; presses < 12 && !await isFocusedAsync(field); presses++)
+      await window.keyboard.press("Tab");
+    await expect(field).toBeFocused();
+
+    await window.keyboard.press("Shift+Tab");
+    await expect.poll(() => window.evaluate(() => document.activeElement?.closest("nol-view-toolbar-band") !== null)).toBe(true);
+    await expect(window.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(1);
+    await window.keyboard.press("Escape");
+
+    await expect(field).toBeFocused();
+    await expect(window.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
+  });
+
+  test("Escape in a menu opened from a control of a view's band closes the menu and keeps the focus in the band, and the next Escape leaves the band", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const field = window.getByRole("textbox", { name: "Board filter" });
+    const isFocusedAsync = (locator: Locator): Promise<boolean> => locator.evaluate(t => t === document.activeElement);
+    const isInBandAsync = (): Promise<boolean> => window.evaluate(() => document.activeElement?.closest("nol-view-toolbar-band") !== null);
+    await window.locator("nol-tab[data-tab-key=\"view/notes.board\"]").focus();
+    for (let presses = 0; presses < 12 && !await isFocusedAsync(field); presses++)
+      await window.keyboard.press("Tab");
+    await window.keyboard.press("Shift+Tab");
+    await expect.poll(isInBandAsync).toBe(true);
+
+    await window.keyboard.press("Shift+F10");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(1);
+    await window.keyboard.press("Escape");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+    await expect.poll(isInBandAsync).toBe(true);
+    await expect.poll(() => window.evaluate(() => document.activeElement?.getAttribute("aria-expanded") ?? "none")).not.toBe("true");
+    await window.keyboard.press("Escape");
+
+    await expect(field).toBeFocused();
+  });
 });
