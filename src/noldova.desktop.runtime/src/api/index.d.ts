@@ -13094,6 +13094,12 @@ export declare class ShellSettings {
   public static readonly trayIcon: QualifiedName;
 
   /**
+   * Whether the main process takes the app out of the Dock and the app switcher once its last window closes while its menu bar icon shows,
+   * a device setting on macOS only, `desktop.hideDockWithoutWindows`.
+   */
+  public static readonly hideDock: QualifiedName;
+
+  /**
    * Whether quitting the whole app, through its own Quit or
    * `noldova-desktop quit`, leaves the lasting pseudo-terminals running, a
    * device setting, `desktop.keepTerminalsOnQuit`; `false` by default. An

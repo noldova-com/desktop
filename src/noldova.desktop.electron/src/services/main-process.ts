@@ -133,6 +133,7 @@ export class MainProcess {
   private readonly laterPaths: string[] = [];
   private readonly policy: SenderPolicy;
   private isReleased: boolean = false;
+  private isDockHidden: boolean = false;
 
   private constructor(options: IMainProcessOptions) {
     const { electron, process, settings, installation, log } = options;
@@ -191,7 +192,8 @@ export class MainProcess {
       restartToUpdate: () => void this.updates.bridge.act(Resources.updateRestartAction),
       quit: () => electron.app.quit(),
       runCommand: t => void this.agents.runCommandAsync(t),
-      followTrayIcon: t => this.followTrayIcon(t)
+      followTrayIcon: t => this.followTrayIcon(t),
+      followHideDock: () => this.followDock()
     });
     this.surface = new AppSurfaceFeed(process.platform, process.processId, (method, payload) => this.runtime.callAsync(method, payload), t => log.write(t));
     this.surface.receiveStopKey(this.trays.stopKey.boundKey);
@@ -244,6 +246,7 @@ export class MainProcess {
       agents: this.agents,
       secrets: this.services.secrets,
       trayIcon: this.trays.icon,
+      hideDock: this.trays.hideDock,
       keyBindings,
       updateChecks: this.updates.checks,
       answerWebView: t => void this.webViews.answerAsync(t),
@@ -606,6 +609,7 @@ export class MainProcess {
     window.webContents.on(Resources.contextMenuEvent, (_event, params) => this.controls.forwardFieldMenu(open, params));
     new WindowRecovery(open, electron.dialog, log, process, () => electron.app.quit(), () => this.services.shellOpener.openLogFolderAsync(), Resources.reloadCrashLimit, Resources.rendererEndLimit);
     this.windows.add(contentsId, open);
+    this.followDock();
     this.surface.openWindow(contentsId, this.isWayland() ? null : window.getMediaSourceId());
     const describe = (title: string): void => this.surface.describeWindow(contentsId, title, window.isVisible(), open.isPagePainted);
     describe(window.getTitle());
@@ -633,6 +637,7 @@ export class MainProcess {
       this.webViews.host.closeWindow(contentsId);
       void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       this.closeToBackground();
+      this.followDock();
     });
     if (Object.isNull(saved))
       open.settleWithin(Resources.connectingShowLimit);
@@ -714,8 +719,22 @@ export class MainProcess {
   }
 
   private followTrayIcon(isShown: boolean): void {
-    if (!isShown && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
+    if (!isShown && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting && (this.isDockHidden || !this.keepsRunningWithoutWindows()))
       this.restore();
+    this.followDock();
+  }
+
+  private followDock(): void {
+    const dock = this.options.electron.app.dock;
+    const isHidden = this.options.settings.platform === Resources.macPlatform && this.trays.hideDock.value === true && this.trays.tray.isShown && this.windows.size === 0
+      && !this.quits.isQuitting && !this.isReleased;
+    if (Object.isUndefined(dock) || isHidden === this.isDockHidden)
+      return;
+    this.isDockHidden = isHidden;
+    if (isHidden)
+      dock.hide();
+    else
+      void dock.show();
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
