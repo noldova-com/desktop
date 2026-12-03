@@ -138,9 +138,9 @@ export class ModuleHostTests {
         "tasks Active",
         "notes Active",
         "journal Blocked It depends on tasks 0.0.2, and the app has tasks 0.0.1. tasks",
-        "diary Blocked It depends on journal, which is not active. journal",
         "planner Active",
-        "agenda Blocked It depends on tasks >=0.0.2 <0.1.0, and the app has tasks 0.0.1. tasks"
+        "agenda Blocked It depends on tasks >=0.0.2 <0.1.0, and the app has tasks 0.0.1. tasks",
+        "diary Blocked It depends on journal, which is not active. journal"
       ].join(","),
       ModuleHostTests.describe(host));
   }
