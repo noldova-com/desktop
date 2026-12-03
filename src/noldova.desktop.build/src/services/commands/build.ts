@@ -82,7 +82,6 @@ export class Build {
       const outputFolder = outputIndex < 0 ? null : path.resolve(String(values[outputIndex]));
       if (!Object.isNull(part.part))
         this.output.write(Resources.formatBuildPart(part.part));
-      await this.build.writeIconsAsync();
       if (part.hasWindowChecks)
         await this.angular.prepareAsync(this.output);
       const packages = await this.build.buildAsync(this.output, variant, part);
@@ -90,6 +89,7 @@ export class Build {
         await this.build.buildAngularAsync(this.output, variant);
       const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded, variant.fixtures);
       await this.build.writeProductAsync(variant, outputFolder);
+      await this.build.writeIconsAsync();
       this.output.write(packages.length === 0 ? Resources.buildNoPackages : Resources.formatPackagesBuilt(packages.length));
       await this.artifacts.writeAsync(declarations, outputFolder, await this.modules.readNoldovaDesktopVersionAsync());
       this.output.write(Resources.formatModulesInBuild(declarations.length));
