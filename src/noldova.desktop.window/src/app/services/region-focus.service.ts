@@ -8,7 +8,7 @@
 
 import { InteractivityChecker } from "@angular/cdk/a11y";
 import { DOCUMENT } from "@angular/common";
-import { Injectable, inject } from "@angular/core";
+import { DestroyRef, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -22,7 +22,9 @@ export class RegionFocusService {
   private readonly lastFocused: WeakMap<Element, HTMLElement> = new WeakMap();
 
   public constructor() {
-    this.document.addEventListener("focusin", event => this.remember(event.target));
+    const listening = new AbortController();
+    this.document.addEventListener(Resources.focusInEvent, event => this.remember(event.target), { signal: listening.signal });
+    inject(DestroyRef).onDestroy(() => listening.abort());
   }
 
   public move(step: number): void {

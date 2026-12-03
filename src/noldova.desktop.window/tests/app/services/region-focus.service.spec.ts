@@ -10,9 +10,29 @@ import { TestBed } from "@angular/core/testing";
 
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 
+class RegionWalkFixture {
+  private readonly regions: RegionFocusService;
+
+  public constructor(regions: RegionFocusService) {
+    this.regions = regions;
+  }
+
+  public focusOn(id: string): void {
+    document.getElementById(id)?.focus();
+  }
+
+  public walk(step: number, count: number): string[] {
+    return Array.from({ length: count }, () => {
+      this.regions.move(step);
+      return document.activeElement?.id ?? "none";
+    });
+  }
+}
+
 describe("RegionFocusService", () => {
   let root: HTMLElement;
   let regions: RegionFocusService;
+  let fixture: RegionWalkFixture;
 
   beforeEach(() => {
     root = document.createElement("div");
@@ -29,35 +49,25 @@ describe("RegionFocusService", () => {
     ].join("");
     document.body.append(root);
     regions = TestBed.inject(RegionFocusService);
+    fixture = new RegionWalkFixture(regions);
   });
 
   afterEach(() => root.remove());
 
-  function focusOn(id: string): void {
-    document.getElementById(id)?.focus();
-  }
-
-  function walk(step: number, count: number): string[] {
-    return Array.from({ length: count }, () => {
-      regions.move(step);
-      return document.activeElement?.id ?? "none";
-    });
-  }
-
   it("moves the focus forward through the regions, a view and the rest of its pane as two stops, past an empty region and a hidden view, and around again", () => {
-    expect(walk(1, 6)).toEqual(["search", "address", "page", "notes", "status", "search"]);
+    expect(fixture.walk(1, 6)).toEqual(["search", "address", "page", "notes", "status", "search"]);
     expect(regions.hasStops()).toBe(true);
   });
 
   it("comes back to the element of a region that last had the focus, rather than its first one, as long as it is still there and focusable", () => {
-    focusOn("filter");
-    const around = walk(1, 5);
-    focusOn("filter");
+    fixture.focusOn("filter");
+    const around = fixture.walk(1, 5);
+    fixture.focusOn("filter");
     regions.move(1);
     document.getElementById("filter")?.remove();
-    const removed = walk(1, 4);
-    focusOn("address");
-    focusOn("search");
+    const removed = fixture.walk(1, 4);
+    fixture.focusOn("address");
+    fixture.focusOn("search");
     document.getElementById("address")?.style.setProperty("display", "none");
     regions.move(1);
 
@@ -74,28 +84,40 @@ describe("RegionFocusService", () => {
     shape.focus();
     const before = document.activeElement === shape;
 
-    expect([before, walk(1, 5)]).toEqual([true, ["search", "address", "page", "notes", "status"]]);
+    expect([before, fixture.walk(1, 5)]).toEqual([true, ["search", "address", "page", "notes", "status"]]);
   });
 
   it("passes over a dock's sash, which has no stop even after it had the focus", () => {
-    focusOn("sash");
+    fixture.focusOn("sash");
     const before = document.activeElement?.id;
 
-    expect([before, walk(1, 6)]).toEqual(["sash", ["search", "address", "page", "notes", "status", "search"]]);
+    expect([before, fixture.walk(1, 6)]).toEqual(["sash", ["search", "address", "page", "notes", "status", "search"]]);
+  });
+
+  it("stops listening for the focus on the page once its injector is destroyed", () => {
+    const adding = vi.spyOn(document, "addEventListener");
+    TestBed.resetTestingModule();
+    TestBed.inject(RegionFocusService);
+    const options = adding.mock.calls.find(t => t[0] === "focusin")?.[2];
+    const signal = typeof options === "object" ? options.signal : undefined;
+    const before = signal?.aborted;
+    TestBed.resetTestingModule();
+
+    expect([before, signal?.aborted]).toEqual([false, true]);
   });
 
   it("moves the focus back through the same stops with a negative step, starting from the last one", () => {
-    expect(walk(-1, 6)).toEqual(["status", "notes", "page", "address", "search", "status"]);
+    expect(fixture.walk(-1, 6)).toEqual(["status", "notes", "page", "address", "search", "status"]);
   });
 
   it("moves on from wherever the focus is in a stop: the tab strip counts as its group, and an element in the view's frame as the view", () => {
-    focusOn("tab");
+    fixture.focusOn("tab");
     regions.move(1);
     const fromTab = document.activeElement?.id;
-    focusOn("inside");
+    fixture.focusOn("inside");
     regions.move(1);
     const fromInside = document.activeElement?.id;
-    focusOn("page");
+    fixture.focusOn("page");
     regions.move(-1);
 
     expect([fromTab, fromInside, document.activeElement?.id]).toEqual(["page", "notes", "address"]);
@@ -124,7 +146,7 @@ describe("RegionFocusService", () => {
       "<nol-status-bar><button id='status'>Status</button></nol-status-bar>"
     ].join("");
 
-    expect(walk(1, 6)).toEqual(["search", "window-item", "band-item", "notes", "status", "search"]);
+    expect(fixture.walk(1, 6)).toEqual(["search", "window-item", "band-item", "notes", "status", "search"]);
   });
 
   it("makes the view a group's only stop when nothing else in the group is in the tab order", () => {
@@ -133,7 +155,7 @@ describe("RegionFocusService", () => {
       "<div class='nol-web-view' style='visibility: hidden'><webview class='nol-web-view-guest' tabindex='-1'></webview></div></nol-tab-slot></nol-tab-group>"
     ].join("");
 
-    expect(walk(1, 2)).toEqual(["page", "page"]);
+    expect(fixture.walk(1, 2)).toEqual(["page", "page"]);
   });
 
   it("does nothing when no region has an element in the tab order", () => {

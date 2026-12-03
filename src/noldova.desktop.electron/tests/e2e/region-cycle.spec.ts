@@ -18,7 +18,8 @@ class RegionCycle {
       if (active === null || region === null)
         return `outside ${active?.tagName ?? "none"}`;
       const side = region.getAttribute("data-side");
-      return `${region.tagName.toLowerCase()}${side === null ? "" : ` ${side}`}${active.hasAttribute("data-region-start") ? " start" : ""}`;
+      const name = active.hasAttribute("data-region-start") ? "start" : active.getAttribute("aria-label") ?? active.getAttribute("data-tab-key") ?? (active.textContent ?? "").trim();
+      return `${region.tagName.toLowerCase()}${side === null ? "" : ` ${side}`}: ${active.tagName.toLowerCase()} ${name}`;
     });
   }
 
@@ -42,10 +43,16 @@ test("Ctrl+F6 from a control in a document's page visits every region, passing o
   const forward = await RegionCycle.pressAsync(window, "ControlOrMeta+F6", 6);
   const isBack = await start.evaluate(t => t === document.activeElement);
   const backward = await RegionCycle.pressAsync(window, "ControlOrMeta+Shift+F6", 6);
+  const right = "nol-tab-group Right: button Step up";
+  const page = "nol-tab-group: input Tag";
+  const status = "nol-status-bar: button timerNo ticks";
+  const row = process.platform === "darwin" ? "nol-window-row: button Hide the left dock" : "nol-window-row: button File";
+  const band = "nol-toolbar-band: button New note";
+  const back = "nol-tab-group Left: button start";
 
   expect([forward, isBack, backward]).toEqual([
-    ["nol-tab-group Right", "nol-tab-group", "nol-status-bar", "nol-window-row", "nol-toolbar-band", "nol-tab-group Left start"],
+    [right, page, status, row, band, back],
     true,
-    ["nol-toolbar-band", "nol-window-row", "nol-status-bar", "nol-tab-group", "nol-tab-group Right", "nol-tab-group Left start"]
+    [band, row, status, page, right, back]
   ]);
 });
