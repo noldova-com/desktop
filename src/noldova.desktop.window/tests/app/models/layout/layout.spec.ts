@@ -133,7 +133,7 @@ describe("Layout", () => {
 
   it("keeps a saved expanded dock expanded when its tabs were closed at startup and a view opens in it without being revealed", () => {
     const saved = LayoutReader.read({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: null, size: null, collapsed: false },
         Right: { root: null, size: null, collapsed: false },
@@ -184,7 +184,7 @@ describe("Layout", () => {
 
   it("keeps the preview of every group as an ordinary tab, and changes nothing when no group has one", () => {
     const previews = LayoutReader.read({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }, { view: "files.search" }], active: 0, preview: 1 }, size: null, collapsed: false },
         Right: { root: null, size: null, collapsed: false },
@@ -210,7 +210,7 @@ describe("Layout", () => {
 
   it("makes a moved, reordered, split or docked preview a normal tab, so a strip never holds two previews", () => {
     const previews = LayoutReader.read({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }, { view: "files.search" }], active: 0, preview: 1 }, size: null, collapsed: false },
         Right: { root: { tabs: [{ view: "git.changes" }, { view: "terminal.shell", instance: "1" }], active: 0, preview: 1 }, size: null, collapsed: false },
@@ -429,7 +429,7 @@ describe("Layout", () => {
 
   it("writes its version, docks and middle", () => {
     expect(initial.openDocument(plan).toggleDock(DockSide.Right).resizeDock(DockSide.Left, 20).toJson()).toEqual({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 20, collapsed: false },
         Right: { root: { tabs: [{ view: "git.changes" }], active: 0 }, size: null, collapsed: true },
