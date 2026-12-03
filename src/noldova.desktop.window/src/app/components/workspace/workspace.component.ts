@@ -90,7 +90,6 @@ export class WorkspaceComponent {
     });
   }
 
-  // Where the focus was before it entered a dock, kept per side, so collapsing the dock gives it back there.
   protected remember(event: FocusEvent): void {
     const target = event.target;
     if (!(target instanceof HTMLElement))
@@ -148,8 +147,6 @@ export class WorkspaceComponent {
     trap.destroy();
   }
 
-  // A dock that collapses with the focus in it gives the focus back where it was before it entered the dock, or to the active page once
-  // that element is gone or hidden, or was on a dock's strip, where the focus would show its button's tooltip over the page.
   private returnDockFocus(): void {
     const document = this.element.ownerDocument;
     const side = this.sideOf(this.focusedGroup);
