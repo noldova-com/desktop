@@ -4932,7 +4932,7 @@ export class Resources {
   }
 
   public static formatNpmInstallRetried(operation: string, isTimedOut: boolean, pause: number): string {
-    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stalled on a network read"}, so it starts again in ${pause / 1000} seconds.\n`;
+    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stopped on a network failure npm doesn't retry"}, so it starts again in ${pause / 1000} seconds.\n`;
   }
 
   public static formatNpmInstallTimedOut(operation: string): string {

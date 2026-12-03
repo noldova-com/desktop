@@ -1296,11 +1296,11 @@ export class Resources {
   }
 
   public static npmCiDropped(requests: readonly string[], pause: number): string {
-    return `npm ci stopped on a read that stalled or a connection that was reset or went idle, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+    return `npm ci stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
   }
 
   public static npmCiOutOfTime(): string {
-    return `npm ci stopped on a read that stalled, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
+    return `npm ci stopped on a network failure npm doesn't retry, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
   }
 
   public static formatScriptTestFileMissing(file: string): string {

@@ -96,7 +96,7 @@ export class NpmCommandTests {
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
-    Assert.areEqual("Installing @app/notes stalled on a network read, so it starts again in 5 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 5 seconds.\n", output);
   }
 
   @TestMethod

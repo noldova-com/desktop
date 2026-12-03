@@ -20,9 +20,13 @@ export class NpmStallTests {
   @TestData("12 error code ETIMEDOUT\n13 error syscall connect", false)
   @TestData("12 error code ECONNRESET", false)
   @TestData("13 error syscall read", false)
+  @TestData("12 error code ENOTFOUND" + "\n" + "13 error syscall getaddrinfo", true)
+  @TestData("12 error code ENOTFOUND" + "\r\n" + "13 error syscall getaddrinfo\r", true)
+  @TestData("12 error code ENOTFOUND" + "\n" + "13 error syscall connect", false)
+  @TestData("13 error syscall getaddrinfo", false)
   @TestData("12 error code E404", false)
   @TestData("", false)
-  public tellsARegistryReadThatStalledFromAnyOtherFailure(log: string, isStalled: boolean): void {
-    Assert.areEqual(isStalled, NpmStall.isStalledRead(log));
+  public tellsANetworkFailureNpmDoesNotRetryFromAnyOtherFailure(log: string, isStalled: boolean): void {
+    Assert.areEqual(isStalled, NpmStall.isPassing(log));
   }
 }

@@ -44,7 +44,7 @@ export class NpmCommand {
       try {
         const result = await this.runner.captureAsync(process.execPath, [npm, ...npmArguments, ...Resources.npmInstallFetchArguments], directory, Resources.npmInstallAttemptTimeout,
           { ...process.env, [Resources.npmLogsVariable]: logs });
-        if (result.isSuccessful || isLast || !NpmStall.isStalledRead(await NpmCommand.readLogsAsync(logs)))
+        if (result.isSuccessful || isLast || !NpmStall.isPassing(await NpmCommand.readLogsAsync(logs)))
           return result;
       }
       catch (error) {
