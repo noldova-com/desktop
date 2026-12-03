@@ -162,6 +162,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
   private isReady: boolean = false;
+  private isTimingStartup: boolean = true;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
   private reloading: Promise<void> = Promise.resolve();
@@ -601,6 +602,7 @@ export class WindowPartHostService implements IWindowPartHost {
     if (!state.isReady)
       this.runtimeStates.set(null);
     if (state.isReady && !this.isReady) {
+      this.markStartup(Resources.startupRuntimeReady);
       const connection = ++this.connection;
       this.reloading = this.reloading.then(() => this.reloadAsync(connection)).catch((error: unknown) => this.errors.handleError(error));
     }
@@ -623,6 +625,7 @@ export class WindowPartHostService implements IWindowPartHost {
     try {
       if (!await (Object.isNull(report) ? this.activateReportedAsync(connection) : this.switchModulesAsync(report, connection)))
         return;
+      this.markStartup(Resources.startupPartsActivated);
     }
     catch (error) {
       if (!this.isConnected(connection) || RuntimeDisconnectedException.isIn(error))
@@ -657,13 +660,23 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    this.markStartup(Resources.startupLayoutRestored);
+    this.isTimingStartup = false;
+  }
+
+  private markStartup(phase: string): void {
+    if (this.isTimingStartup)
+      this.bridge.writeStartupPhase(phase, performance.now());
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
     await this.settings.loadAsync();
+    this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
+    this.markStartup(Resources.startupModulesRead);
     this.statuses.report(report.modules);
     const commands = CommandList.fromJson(await this.bridge.requestAsync(ShellMethods.commands.text, null));
+    this.markStartup(Resources.startupCommandsRead);
     if (this.isConnected(connection))
       this.applyCommands(commands);
     const kept = await this.reconnectPartsAsync(report.modules, connection);
@@ -954,6 +967,7 @@ export class WindowPartHostService implements IWindowPartHost {
     let part: IWindowPart;
     try {
       part = await source.load();
+      this.markStartup(Resources.formatStartupPartLoaded(status.id));
     }
     catch (error) {
       this.errors.handleError(new WindowPartLoadFailedException(status.id, error));
@@ -983,6 +997,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.activatingModules.delete(status.id);
     this.startedModules.add(status.id);
+    this.markStartup(Resources.formatStartupPartActivated(status.id));
     return status;
   }
 

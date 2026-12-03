@@ -107,6 +107,35 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
+  public writesWhenStartupReachesEachStepToItsLogAtDebugLevelAndKeepsTheLevelFromWhatItStarts(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
+
+      const code = await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
+
+      const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("
+").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
+        .filter(t => !/^module .+ activated$/u.test(t));
+      Assert.areEqual(1, code);
+      Assert.areEqual(JSON.stringify(["module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
+        "database opened", "earlier discovery withdrawn", "staged file grants cleared", "modules activated", "listening", "discovery published"]), JSON.stringify(phases));
+      Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+    });
+  }
+
+  @TestMethod
+  public writesNoStartupStepsToItsLogWithoutTheDebugLevel(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_DESKTOP_LOG_LEVEL: "info" };
+
+      await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
+
+      Assert.isFalse((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("Debug:"));
+      Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+    });
+  }
+
+  @TestMethod
   public endsAsAProgramThatNoClientReachesAtItsLaunchTimeout(): Promise<void> {
     return RuntimeEntryTests.runAsync(async fixture => {
       const startedAt = Date.now();

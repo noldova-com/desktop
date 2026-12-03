@@ -274,6 +274,7 @@ export { DiagnosticRedactor } from "../services/diagnostics/diagnostic-redactor.
 export { LogFile } from "../services/diagnostics/log-file.js";
 export { LogText } from "../services/diagnostics/log-text.js";
 export { StandardErrorCap } from "../services/diagnostics/standard-error-cap.js";
+export { StartupTimeline } from "../services/diagnostics/startup-timeline.js";
 export { DiscoveryPublisher } from "../services/discovery/discovery-publisher.js";
 export { DiscoveryReader } from "../services/discovery/discovery.reader.js";
 export { FolderProtectorFactory } from "../services/discovery/folder-protector-factory.js";

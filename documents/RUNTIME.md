@@ -312,6 +312,10 @@ SQLite holds every durable record.
   On an account named after one of the product's words, those keep the word as written, while that word elsewhere, a longer name holding the product's name, such as `Acme2` beside `Acme`, and a path under the home folder still go.
   An account named exactly as the product keeps its name wherever the product's own spelling stands, since the two can't be told apart there.
   Modules log through Noldova Desktop under their id, without secrets and without personal or project data they don't need.
+- `NOLDOVA_DESKTOP_LOG_LEVEL=debug` in the environment an app starts with turns on its startup timings, which are off by default: the main process and the runtime each write to their log when their startup reaches each step, in milliseconds since that process started and since the step before, and the window's page sends its own steps, in milliseconds since the page started, which the main process writes to its log.
+  The main process takes the variable out of its own environment before it starts anything, and passes it on only to the runtime it starts and to itself when it starts itself apart from a terminal; the runtime takes it out of its own environment in turn.
+  So the shells, terminals, tools and programs the app and its modules start never inherit it, and a Noldova app started from inside one of them doesn't write its timings unless its own environment asks.
+  The main process writes at most 200 of the window's steps in a run and takes them only from the window's own page.
 - The data directory's `staged` folder holds the files the main process stages for file grants, each named by its grant; the runtime clears it when it starts.
 
 ## File grants

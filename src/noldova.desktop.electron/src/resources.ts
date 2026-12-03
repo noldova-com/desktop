@@ -51,6 +51,18 @@ export class Resources {
   public static readonly pageChannel: string = "desktop:page";
   public static readonly runtimeEventChannel: string = "desktop:runtimeEvent";
   public static readonly readBuildChannel: string = "desktop:readBuild";
+  public static readonly startupPhaseChannel: string = "desktop:startupPhase";
+  public static readonly startupLogOpened: string = "log opened";
+  public static readonly startupInstanceLockHeld: string = "single-instance lock held";
+  public static readonly startupInstallFolderChecked: string = "install folder checked";
+  public static readonly startupServicesCreated: string = "services created";
+  public static readonly startupBarrierPassed: string = "update barrier passed";
+  public static readonly startupRuntimeStartBegun: string = "runtime start begun";
+  public static readonly startupElectronReady: string = "Electron ready";
+  public static readonly startupWindowsOpened: string = "windows opened";
+  public static readonly startupWindowSource: string = "the window";
+  public static readonly startupPhaseLimit: number = 200;
+  public static readonly startupPhaseLength: number = 100;
   public static readonly copyTextChannel: string = "desktop:copyText";
   public static readonly openLogFolderChannel: string = "desktop:openLogFolder";
   public static readonly openLicensesChannel: string = "desktop:openLicenses";
@@ -787,6 +799,7 @@ export class Resources {
     showInFolder: Resources.showInFolderChannel,
     spelling: Resources.spellingChannel,
     startupAction: Resources.startupActionChannel,
+    startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
@@ -1184,6 +1197,10 @@ export class Resources {
 
   public static get applicationName(): string {
     return ProductInfo.current.name;
+  }
+
+  public static formatStartupStatePhase(kind: string): string {
+    return `runtime startup ${kind}`;
   }
 
   public static formatUpdateNotAuthorized(website: string | null): string {

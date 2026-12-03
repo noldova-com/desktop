@@ -25,7 +25,8 @@ import {
   RuntimeBuild,
   RuntimeEntry,
   ShellCommands,
-  ShellSettings
+  ShellSettings,
+  StartupTimeline
 } from "@noldova/desktop.runtime";
 
 import { UnusableFolderException } from "../exceptions/unusable-folder.exception.js";
@@ -218,7 +219,7 @@ export class MainProcess {
       spelling: options.spelling,
       trayHosts: this.trays.hosts,
       controls: this.controls,
-      textLog: new WindowTextLog(t => log.write(t)),
+      textLog: new WindowTextLog(t => log.write(t), options.timeline),
       startup: this.startup,
       layout: this.layout,
       requests: new RuntimeRequests(this.windows, this.runtime, this.device, this.notifier, t => log.write(t)),
@@ -264,6 +265,7 @@ export class MainProcess {
     createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
     tray: readonly ProductTrayItem[] | null = null,
     isManyWindows: boolean = false): Promise<void> {
+    const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
     process.onUncaughtException(t => recovery.receive(t, MainProcessFailureKind.UncaughtException));
@@ -290,19 +292,23 @@ export class MainProcess {
     else if (!Object.isUndefined(keptProfile))
       MainProcess.keepProfileIn(electron, keptProfile, keptProfile);
     const log = new MainProcessLog(dataDirectory, process.errorOutput, new DiagnosticRedactor(process.homeFolder, [Resources.applicationName]));
+    timeline.attach(t => log.write(t));
+    timeline.mark(Resources.startupLogOpened);
     for (const failure of unread)
       log.write(Resources.formatRestartArgumentsUnread(String(failure)));
     if (!MainProcess.prepareBeforeReady(electron, process, log))
       return;
+    timeline.mark(Resources.startupInstanceLockHeld);
     if (await new InstallFolderMove(electron.app, electron.shell, process, log).runAsync(isPackaged, Resources.applicationName, Resources.installFolder))
       return;
+    timeline.mark(Resources.startupInstallFolderChecked);
     if (isPackaged)
       await restartArguments.removeAsync().catch((failure: unknown) => log.write(Resources.formatRestartArgumentsNotForgotten(String(failure))));
     const launchSettings = new LaunchSettings(
       dataDirectory,
       process.execPath,
       RuntimeEntry.entryPath,
-      { ...process.env, [Resources.runAsNodeVariable]: Resources.runAsNodeValue },
+      timeline.pass({ ...process.env, [Resources.runAsNodeVariable]: Resources.runAsNodeValue }),
       process.platform);
     const presence = process.presence;
     const deviceFolder = MainProcess.locateDeviceFolder(process, argv);
@@ -322,6 +328,7 @@ export class MainProcess {
     const spelling = new SpellChecker(
       () => electron.session.defaultSession, languages, SpellingDictionaries.addressOf(profileFolder), process.platform, () => electron.app.getPreferredSystemLanguages(), t => log.write(t));
     const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log);
+    timeline.mark(Resources.startupServicesCreated);
     const application = new MainProcess({
       electron,
       process,
@@ -333,6 +340,7 @@ export class MainProcess {
       deviceFolder,
       isPackaged,
       log,
+      timeline,
       launcher: createLauncher(launchSettings, installation, t => log.write(t)),
       icons,
       spelling,
@@ -382,7 +390,7 @@ export class MainProcess {
     app.setAppUserModelId(taskbar.appId);
     if (settings.platform === Resources.linuxPlatform)
       app.setDesktopName(`${taskbar.appId}${Resources.mainProcessFileSuffix}`);
-    const relaunch = TerminalRelaunch.find(this.options.process, this.options.argv, this.options.isPackaged);
+    const relaunch = TerminalRelaunch.find(this.options.process, this.options.argv, this.options.isPackaged, this.options.timeline.pass(this.options.process.env));
     if (Object.isNull(relaunch)) {
       this.listen();
       return;
@@ -428,13 +436,17 @@ export class MainProcess {
 
   private async passBarrierAsync(): Promise<boolean> {
     const [isClear] = await Promise.all([this.updates.passAsync(), this.recordSelfAsync()]);
-    if (isClear)
+    this.options.timeline.mark(Resources.startupBarrierPassed);
+    if (isClear) {
+      this.options.timeline.mark(Resources.startupRuntimeStartBegun);
       void this.startup.startAsync();
+    }
     return isClear;
   }
 
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
+    this.options.timeline.mark(Resources.startupElectronReady);
     this.options.spelling.start();
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);
@@ -459,6 +471,7 @@ export class MainProcess {
       this.phase.hasPassedBarrier = true;
       this.trays.start(state);
       this.handOpenPaths(this.restore(saved));
+      this.options.timeline.mark(Resources.startupWindowsOpened);
       this.updates.start(state);
       this.enter(this.startup.current);
       for (const event of this.earlyEvents.splice(0))
@@ -637,6 +650,7 @@ export class MainProcess {
   }
 
   private publish(state: StartupState): void {
+    this.options.timeline.mark(Resources.formatStartupStatePhase(state.kind));
     if (!this.phase.hasPassedBarrier)
       return;
     this.enter(state);

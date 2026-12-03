@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { LogText } from "@noldova/desktop.runtime";
+import { LogText, type StartupTimeline } from "@noldova/desktop.runtime";
 
 import { WindowErrorAdmission } from "../enums/window-error-admission.js";
 import { Resources } from "../resources.js";
@@ -15,9 +15,19 @@ import type { OpenWindow } from "./open-window.js";
 
 export class WindowTextLog {
   private readonly log: (text: string) => void;
+  private readonly timeline: StartupTimeline;
+  private phases: number = 0;
 
-  public constructor(log: (text: string) => void) {
+  public constructor(log: (text: string) => void, timeline: StartupTimeline) {
     this.log = log;
+    this.timeline = timeline;
+  }
+
+  public writeStartupPhase(open: OpenWindow | null, phase: unknown, at: unknown): void {
+    if (Object.isNull(open) || !this.timeline.isOn || !Object.isString(phase) || !Object.isNumber(at) || !Number.isFinite(at) || this.phases >= Resources.startupPhaseLimit)
+      return;
+    this.phases += 1;
+    this.timeline.report(Resources.startupWindowSource, LogText.lines(phase.slice(0, Resources.startupPhaseLength)).join(" "), at);
   }
 
   public writeModuleLog(open: OpenWindow | null, moduleId: unknown, message: unknown): void {

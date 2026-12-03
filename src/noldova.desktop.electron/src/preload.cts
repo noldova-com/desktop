@@ -122,7 +122,8 @@ class Preload {
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
-      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text)
+      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
+      writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)
     });
   }
 

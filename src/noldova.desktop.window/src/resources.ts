@@ -953,6 +953,12 @@ export class Resources {
   public static readonly invalidPreferredWidth: string = "A preferred width is a finite number of rem greater than 0.";
   public static readonly invalidModuleId: string = "A module id is lowercase kebab-case.";
   public static readonly windowPartLoadFailed: string = "Its window part could not be loaded.";
+  public static readonly startupRuntimeReady: string = "runtime ready";
+  public static readonly startupSettingsLoaded: string = "settings loaded";
+  public static readonly startupModulesRead: string = "module report read";
+  public static readonly startupCommandsRead: string = "commands read";
+  public static readonly startupPartsActivated: string = "parts activated";
+  public static readonly startupLayoutRestored: string = "layout restored";
   public static readonly windowPartActivationFailed: string = "Its window part failed to activate.";
   public static readonly fileNotShownWithoutReason: string = "the main process gave no reason.";
   public static readonly windowPartReconnectionFailed: string = "Its window part failed to continue after the runtime started again.";
@@ -1576,6 +1582,14 @@ export class Resources {
 
   public static formatModuleDetails(moduleId: string, version: string, state: string, cause: string | null): string {
     return Object.isNull(cause) ? `${moduleId} ${version}: ${state}` : `${moduleId} ${version}: ${state}: ${cause}`;
+  }
+
+  public static formatStartupPartLoaded(moduleId: string): string {
+    return `part ${moduleId} loaded`;
+  }
+
+  public static formatStartupPartActivated(moduleId: string): string {
+    return `part ${moduleId} activated`;
   }
 
   public static formatModuleBlocked(dependency: string): string {

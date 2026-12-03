@@ -86,4 +86,5 @@ export interface IPreloadBridge {
   pressWebView(moduleId: string, view: string, press: JsonObject): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
+  writeStartupPhase(phase: string, at: number): void;
 }

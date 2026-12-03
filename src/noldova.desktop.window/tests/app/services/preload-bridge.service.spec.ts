@@ -104,7 +104,8 @@ describe("PreloadBridgeService", () => {
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
     logModule: (): void => undefined,
-    logError: (): void => undefined
+    logError: (): void => undefined,
+    writeStartupPhase: (): void => undefined
   };
   const incomplete: readonly [string, unknown][] = [
     ["nothing", undefined],
@@ -181,7 +182,8 @@ describe("PreloadBridgeService", () => {
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
-    ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))]
+    ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
+    ["no writeStartupPhase", { ...complete, writeStartupPhase: null }]
   ];
 
   for (const [name, value] of incomplete)
@@ -644,9 +646,11 @@ describe("PreloadBridgeService", () => {
     const isTaken = await service.answerQuitAsync(QuitChoice.Wait);
     service.logModule("clock", "Ticked");
     service.logError("clock", "Error: It broke.");
+    service.writeStartupPhase("parts activated", 412.5);
 
     expect(questions.map(t => Object.isNull(t) ? null : [t.descriptions, t.isWaiting])).toEqual([[["Indexing the project"], true], null]);
-    expect([isTaken, bridge.quitAnswers, bridge.logged, bridge.errorsLogged]).toEqual([true, ["Wait"], ["clock: Ticked"], [["clock", "Error: It broke."]]]);
+    expect([isTaken, bridge.quitAnswers, bridge.logged, bridge.errorsLogged, bridge.startupPhases]).toEqual([true, ["Wait"], ["clock: Ticked"], [["clock", "Error: It broke."]],
+      [["parts activated", 412.5]]]);
   });
 
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {

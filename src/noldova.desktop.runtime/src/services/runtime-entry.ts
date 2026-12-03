@@ -18,6 +18,7 @@ import { UpdateInProgressException } from "../exceptions/update-in-progress.exce
 import { RuntimeOptions } from "../models/runtime-options.js";
 import { SystemErrorCode } from "../models/system-error-code.js";
 import { Resources } from "../resources.js";
+import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
 import { RuntimeHost } from "./lifetime/runtime-host.js";
 import { PosixResponsibilityApi } from "./process/posix-responsibility-api.js";
@@ -30,6 +31,7 @@ export class RuntimeEntry {
   public static async runAsync(entryArguments: readonly string[], platform: string, environment: NodeJS.ProcessEnv, signals: EventEmitter, error: Writable,
     responsibility: PosixResponsibilityApi | null = PosixResponsibilityApi.create(platform)): Promise<number> {
     RuntimeEntry.guard(error);
+    const timeline = StartupTimeline.take(environment);
     let options: RuntimeOptions;
     try {
       options = RuntimeOptions.parse(entryArguments);
@@ -41,7 +43,7 @@ export class RuntimeEntry {
 
     let host: RuntimeHost;
     try {
-      host = await RuntimeHost.startAsync(options, platform, environment, ProcessPresence.create(platform));
+      host = await RuntimeHost.startAsync(options, platform, environment, ProcessPresence.create(platform), timeline);
     }
     catch (failure) {
       if (failure instanceof DataDirectoryOwnedException)

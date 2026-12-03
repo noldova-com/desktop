@@ -451,6 +451,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.logError(moduleId, text);
   }
 
+  public writeStartupPhase(phase: string, at: number): void {
+    this.bridge.writeStartupPhase(phase, at);
+  }
+
   private listenToEvents(): void {
     this.stopEvents ??= this.bridge.onEvent((name, payload) => this.receiveEvent(name, payload));
   }
@@ -626,7 +630,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError)));
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));
   }
 
   private static memberOf(value: object, name: string): unknown {
