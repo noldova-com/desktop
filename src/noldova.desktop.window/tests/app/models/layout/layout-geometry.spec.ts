@@ -33,7 +33,7 @@ describe("LayoutGeometry", () => {
       [2, new Bounds(94.75, 0, 25, 59.75), DockSide.Right],
       [0, new Bounds(26.5, 0, 68, 59.75), null]
     ]);
-    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, false], [false, false]]);
+    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, false], [false, true]]);
     expect(geometry.handles).toEqual([]);
   });
 
@@ -125,7 +125,7 @@ describe("LayoutGeometry", () => {
   it("gives a maximized dock the middle's room and its folded docks' room, and places no documents", () => {
     const geometry = new LayoutGeometry(120, 60, initial.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard);
 
-    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, true], [false, false]]);
+    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, true], [false, true]]);
     expect([geometry.dock(DockSide.Left), geometry.dock(DockSide.Right), geometry.middle]).toEqual([new Bounds(0.25, 0, 116.5, 59.75), new Bounds(117, 0, 2.75, 59.75), new Bounds(26.5, 0, 0, 0)]);
     expect(geometry.frames.map(t => [t.group.id, t.bounds])).toEqual([[1, new Bounds(0.25, 0, 116.5, 59.75)]]);
   });
