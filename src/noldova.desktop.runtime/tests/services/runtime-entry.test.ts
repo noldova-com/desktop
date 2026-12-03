@@ -109,7 +109,8 @@ export class RuntimeEntryTests {
   @TestMethod
   public writesWhenStartupReachesEachStepToItsLogAtDebugLevelAndKeepsTheLevelFromWhatItStarts(): Promise<void> {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
-      const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
+      const environment = process.env;
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "debug";
       const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
       const running = RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "60000"], process.platform, environment, signals, error);
       const endedWith = await Promise.race([listening.then(() => null), running]);
@@ -129,7 +130,8 @@ export class RuntimeEntryTests {
   @TestMethod
   public writesNoStartupStepsToItsLogWithoutTheDebugLevel(): Promise<void> {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
-      const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_DESKTOP_LOG_LEVEL: "info" };
+      const environment = process.env;
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "info";
 
       await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
 
