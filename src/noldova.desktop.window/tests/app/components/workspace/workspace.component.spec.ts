@@ -656,10 +656,12 @@ describe("WorkspaceComponent", () => {
     expect(gone).toBe(plan.key);
   });
 
-  it("moves the focus to the dock's strip when a narrower window closes the dock that holds it", async () => {
+  it("gives the focus back where it was before it entered the dock when a narrower window closes the dock that holds it", async () => {
     const registry = LayoutFixture.createRegistry();
-    const fixture = await renderAsync(registry);
+    const { plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
     const host = DomFixture.host(fixture);
+    const before = DomFixture.one(host, `nol-tab[data-tab-key="${plan.key}"]`);
     const group = DomFixture.closest(DomFixture.one(host, `[data-tab-key="${LayoutFixture.files.key}"]`), "nol-tab-group");
     const focused = group.appendChild(document.createElement("button"));
     focused.focus();
@@ -670,13 +672,14 @@ describe("WorkspaceComponent", () => {
     fixture.componentInstance.height.set(600);
     await settleAsync(fixture);
     const whileOpen = document.activeElement;
+    before.focus();
     focused.focus();
 
     fixture.componentInstance.width.set(AppearanceFixture.toPixels(40));
     await settleAsync(fixture);
 
     expect([whileFocused, whileOpen === document.body]).toEqual([true, true]);
-    expect(document.activeElement).toBe(host.querySelector(`nol-dock[data-side="Left"] .nol-dock-strip-view[data-view="${LayoutFixture.files.key}"]`));
+    expect(document.activeElement).toBe(before);
   });
 
   it("keeps a dock opened from its strip open beside a dock the person hid while the window resizes", async () => {
@@ -1023,7 +1026,7 @@ describe("WorkspaceComponent", () => {
     expect([loading, focused()]).toEqual([search.key, "late"]);
   });
 
-  it("moves the focus to the strip of a dock a part hides when the dock held it, and leaves it where it is otherwise", async () => {
+  it("gives the focus back where it was before it entered a dock a part hides when the dock held it, and leaves it where it is otherwise", async () => {
     const registry = LayoutFixture.createRegistry();
     const { files, plan } = LayoutFixture;
     const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
@@ -1043,7 +1046,126 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect(outside).toBe(true);
-    expect(document.activeElement).toBe(host.querySelector(`nol-dock[data-side="Left"] .nol-dock-strip-view[data-view="${files.key}"]`));
+    expect(document.activeElement).toBe(tabOf(plan));
+  });
+
+  it("gives the focus back to the field it left when the person collapses the dock that holds it, and to the active document once that field is gone", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group").appendChild(document.createElement("input"));
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+    const returned = document.activeElement;
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    field.remove();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(returned).toBe(field);
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
+  });
+
+  it("gives the focus to the active document, not back to a dock's strip, when the focus entered the dock from its strip", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.leftDockStyle", value: "Icons", isSet: true });
+    await settleAsync(fixture);
+    const layout = TestBed.inject(LayoutService);
+
+    const field = DomFixture.closest(DomFixture.one(host, `[data-tab-content="${files.key}"]`), "nol-tab-group").appendChild(document.createElement("input"));
+    DomFixture.one(host, `nol-dock[data-side="Left"] .nol-dock-strip-view[data-view="${files.key}"]`).focus();
+    field.focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
+  });
+
+  it("leaves the focus on the page when the person collapses the dock that holds it with no document open and no place it came from", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+
+    DomFixture.one(host, `nol-tab[data-tab-key="${files.key}"]`).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives the focus back to the field it left for the page when the focus then enters a dock, and to the place outside the dock after it moved inside the dock", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group").appendChild(document.createElement("input"));
+    const inDock = DomFixture.closest(DomFixture.tabOf(host, files), "nol-tab-group").appendChild(document.createElement("button"));
+
+    field.focus();
+    field.blur();
+    DomFixture.tabOf(host, files).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+    const fromPage = document.activeElement;
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    inDock.focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(fromPage).toBe(field);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("gives the focus to the active document, not to a field behind another tab of its group, when the person collapses the dock the focus entered from that field", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan, todo } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(todo).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.one(host, `[data-tab-content="${plan.key}"]`).appendChild(document.createElement("input"));
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    layout.activate(todo);
+    await settleAsync(fixture);
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, todo));
+  });
+
+  it("gives the focus to the active document when the field the focus entered the dock from is disabled before the person collapses the dock", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group").appendChild(document.createElement("input"));
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    field.disabled = true;
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
   });
 
   it("keeps a part's request for the focus in a view it shows through a held shortcut's repeated keydown on the view's tab, and drops it on a key pressed elsewhere, keeping the person's focus", async () => {
