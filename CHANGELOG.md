@@ -8,6 +8,8 @@ Each version's section is written by the pull request that changes the version, 
 
 No module or app must act: every change to the packages' API is additive.
 
+- A dependency or optional dependency in a module's `module.json` may name a range, `>=<lowest version> <first version refused>`, the form `noldovaDesktop` takes, as well as one exact version, so a module that others name can release without each of them releasing again first; the build's catalog and the runtime accept a version from the lowest up to, but not at, the first refused (#518).
+  An earlier Noldova Desktop refuses a range there, so a module that names one needs this version or later.
 - `desktop.product.icons` in an app's `package.json` names a folder, as before, or an installed package and the app's name in it, such as `{ "package": "@noldova/brand", "app": "<app>", "folder": "assets/icons" }`, so an app can drop its copies of the icons the package holds (#512).
   Before it builds, starts the development binary or packages, `@noldova/desktop.build` writes `_build/icons` from the package's icons and tray files for that app, then every file of the app's own `folder`, which is optional, so a file the app keeps wins; it fails naming the package, the app and the file when one is missing.
 - On macOS, the main process turns macOS's window restoration off for every app, the development binary and packaged apps alike, so a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows; Desktop restores its own windows as before (#515).
