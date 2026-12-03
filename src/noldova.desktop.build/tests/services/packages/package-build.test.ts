@@ -171,7 +171,7 @@ export class PackageBuildTests {
     const first = await PackageBuildTests.collectAsync(t => build.buildAsync(t));
     const second = await PackageBuildTests.collectAsync(t => build.buildAsync(t));
 
-    Assert.areEqual(`${protocol}: built\n${runtime}: built\n${protocol} tests: compiled\n`, first);
+    Assert.areEqual(`${PackageBuildTests.packed(protocol)}${PackageBuildTests.installing(protocol)}${protocol}: built\n${PackageBuildTests.packed(runtime)}${PackageBuildTests.installing(runtime)}${runtime}: built\n${protocol} tests: compiled\n`, first);
     Assert.areEqual(`${protocol}: reused\n${runtime}: reused\n${protocol} tests: reused\n`, second);
     Assert.areEqual(JSON.stringify([
       `compile ${PROTOCOL}/src/tsconfig.json`,
@@ -272,7 +272,7 @@ export class PackageBuildTests {
 
     Assert.areEqual(Resources.formatArtifactsStale([`${protocol} tests`]), testsStale.message);
     Assert.areEqual(Resources.formatArtifactsStale([protocol, runtime, `${protocol} tests`]), allStale.message);
-    Assert.areEqual(`${protocol}: built\n${runtime}: built\n${protocol} tests: compiled\n`, rebuilt);
+    Assert.areEqual(`${PackageBuildTests.packed(protocol)}${PackageBuildTests.installing(protocol)}${protocol}: built\n${PackageBuildTests.packed(runtime)}${PackageBuildTests.installing(runtime)}${runtime}: built\n${protocol} tests: compiled\n`, rebuilt);
   }
 
   @TestMethod
@@ -293,7 +293,7 @@ export class PackageBuildTests {
     await build.requireCurrentAsync(BuildVariant.REGULAR, BuildPart.of(1));
     const whole = await Assert.throwsAsync(() => build.requireCurrentAsync(), BuildException);
 
-    Assert.areEqual(`${protocol}: built\n`, output);
+    Assert.areEqual(`${PackageBuildTests.packed(protocol)}${PackageBuildTests.installing(protocol)}${protocol}: built\n`, output);
     Assert.areEqual(JSON.stringify([`compile ${PROTOCOL}/src/tsconfig.json`, "pack noldova.desktop.protocol", "install"]), JSON.stringify(runner.calls));
     Assert.areEqual(Resources.formatArtifactsStale([`${protocol} tests`]), whole.message);
   }
@@ -325,7 +325,7 @@ export class PackageBuildTests {
 
     const output = await PackageBuildTests.collectAsync(t => PackageBuildTests.create(tree, runner).buildAsync(t));
 
-    Assert.areEqual(`${PackageManifest.formatName(PROTOCOL)}: built\n${PackageManifest.formatName(`${FIXTURES}/runtime`)}: type-checked\n`
+    Assert.areEqual(`${PackageBuildTests.packed(PackageManifest.formatName(PROTOCOL))}${PackageBuildTests.installing(PackageManifest.formatName(PROTOCOL))}${PackageManifest.formatName(PROTOCOL)}: built\n${PackageManifest.formatName(`${FIXTURES}/runtime`)}: type-checked\n`
       + `${PackageManifest.formatName(`${FIXTURES}/view`)}: left to the test build, since it builds on an Angular package\n`, output);
     Assert.areEqual(JSON.stringify([`compile ${PROTOCOL}/src/tsconfig.json`, "pack noldova.desktop.protocol", "install", `type-check ${FIXTURES}/runtime/src/tsconfig.json`]),
       JSON.stringify(runner.calls));
@@ -343,7 +343,7 @@ export class PackageBuildTests {
 
     const output = await PackageBuildTests.collectAsync(t => PackageBuildTests.create(tree, runner).buildAsync(t, PackageBuildTests.TEST));
 
-    Assert.areEqual(`${PackageManifest.formatName(PROTOCOL)}: built\n${PackageManifest.formatName(`${FIXTURES}/runtime`)}: built\n`, output);
+    Assert.areEqual(PackageBuildTests.builtInOrder([PackageManifest.formatName(PROTOCOL), PackageManifest.formatName(`${FIXTURES}/runtime`)]), output);
     Assert.areEqual(JSON.stringify([[PackageBuildTests.archive(PROTOCOL)], [PackageBuildTests.archive(`${FIXTURES}/runtime`), PackageBuildTests.archive(PROTOCOL)]]),
       JSON.stringify(runner.installs));
     Assert.isFalse(runner.calls.some(t => t.startsWith("type-check")), runner.calls.join("\n"));
@@ -363,7 +363,7 @@ export class PackageBuildTests {
 
     const output = await PackageBuildTests.collectAsync(t => PackageBuildTests.create(tree, runner).buildAsync(t, new BuildVariant(false, [], true, null, false, ["clock"])));
 
-    Assert.areEqual(`${PackageManifest.formatName(PROTOCOL)}: built\n${PackageManifest.formatName(`${FIXTURES}/runtime`)}: built\n`
+    Assert.areEqual(PackageBuildTests.builtInOrder([PackageManifest.formatName(PROTOCOL), PackageManifest.formatName(`${FIXTURES}/runtime`)])
       + `${PackageManifest.formatName(other)}: type-checked\n`, output);
     Assert.areEqual(1, runner.calls.filter(t => t.startsWith("type-check")).length, runner.calls.join("\n"));
   }
@@ -390,8 +390,8 @@ export class PackageBuildTests {
     const first = await PackageBuildTests.collectAsync(t => build.buildAngularAsync(t, PackageBuildTests.TEST));
     const second = await PackageBuildTests.collectAsync(t => build.buildAngularAsync(t, PackageBuildTests.TEST));
 
-    Assert.areEqual(`${window}: built\n${panel}: built\n${fixture}: built\n${gallery}: built\nPackages built on Angular packages and installed: 1.\n`, first);
-    Assert.areEqual(`${window}: reused\n${panel}: reused\n${fixture}: reused\n${gallery}: reused\nPackages built on Angular packages and installed: 1.\n`, second);
+    Assert.areEqual(`${PackageBuildTests.packed(window)}${window}: built\n${PackageBuildTests.installing(Resources.angularInstallSubject)}${PackageBuildTests.packed(panel)}${panel}: built\n${PackageBuildTests.packed(fixture)}${fixture}: built\n${PackageBuildTests.installing(Resources.rootInstallSubject)}${PackageBuildTests.packed(gallery)}${gallery}: built\n${PackageBuildTests.installing(Resources.rootInstallSubject)}Packages built on Angular packages and installed: 1.\n`, first);
+    Assert.areEqual(`${window}: reused\n${panel}: reused\n${fixture}: reused\n${gallery}: reused\n${PackageBuildTests.installing(Resources.rootInstallSubject)}Packages built on Angular packages and installed: 1.\n`, second);
     Assert.areEqual(JSON.stringify([
       [protocolArchive, runtimeArchive, windowArchive],
       [protocolArchive, runtimeArchive, windowArchive],
@@ -444,7 +444,8 @@ export class PackageBuildTests {
     outputs.push(await PackageBuildTests.collectAsync(t => build.buildAngularAsync(t)));
 
     const window = PackageManifest.formatName(WINDOW);
-    Assert.areEqual(JSON.stringify([`${window}: built\n`, `${window}: reused\n`, `${window}: built\n`, `${window}: built\n`, `${window}: reused\n`]), JSON.stringify(outputs));
+    const built = `${PackageBuildTests.packed(window)}${window}: built\n`;
+    Assert.areEqual(JSON.stringify([built, `${window}: reused\n`, built, built, `${window}: reused\n`]), JSON.stringify(outputs));
   }
 
   @TestMethod
@@ -503,7 +504,8 @@ export class PackageBuildTests {
     outputs.push(await PackageBuildTests.collectAsync(t => build.buildAsync(t)));
 
     const protocol = PackageManifest.formatName(PackageBuildTests.PROTOCOL);
-    Assert.areEqual(JSON.stringify([`${protocol}: built\n`, `${protocol}: reused\n`, `${protocol}: built\n`]), JSON.stringify(outputs));
+    const built = `${PackageBuildTests.packed(protocol)}${PackageBuildTests.installing(protocol)}${protocol}: built\n`;
+    Assert.areEqual(JSON.stringify([built, `${protocol}: reused\n`, built]), JSON.stringify(outputs));
   }
 
   @TestMethod
@@ -534,8 +536,8 @@ export class PackageBuildTests {
     await tree.writeAsync({ "shared/fonts/face.woff2": "font 2\n" });
     const second = await PackageBuildTests.collectAsync(t => build.buildAsync(t));
 
-    Assert.areEqual(`${styles}: built\n`, first);
-    Assert.areEqual(`${styles}: built\n`, second);
+    Assert.areEqual(`${PackageBuildTests.packed(styles)}${PackageBuildTests.installing(styles)}${styles}: built\n`, first);
+    Assert.areEqual(`${PackageBuildTests.packed(styles)}${PackageBuildTests.installing(styles)}${styles}: built\n`, second);
     const { SCRIPT } = PackageBuildTests;
     Assert.areEqual(JSON.stringify([`inputs ${SCRIPT}`, `build ${SCRIPT}`, "pack noldova.desktop.styles", `inputs ${SCRIPT}`, "install", `inputs ${SCRIPT}`]), JSON.stringify(calls));
     Assert.areEqual("font\n", firstFont);
@@ -550,7 +552,7 @@ export class PackageBuildTests {
 
     const output = await PackageBuildTests.collectAsync(t => PackageBuildTests.create(tree, new PackageToolsRunnerFixture(tree.path)).buildAsync(t));
 
-    Assert.areEqual(`${styles}: built\n`, output);
+    Assert.areEqual(`${PackageBuildTests.packed(styles)}${PackageBuildTests.installing(styles)}${styles}: built\n`, output);
     Assert.areEqual("built\n", await readFile(path.join(tree.path, "node_modules", ...styles.split("/"), "index.js"), "utf8"));
   }
 
@@ -739,6 +741,18 @@ export class PackageBuildTests {
 
   private static archive(directory: string): string {
     return BuildLayout.nameArchive(PackageManifest.formatName(directory), PackageBuildTests.VERSION);
+  }
+
+  private static packed(name: string): string {
+    return `Building ${name}...\nPacking ${name}...\n`;
+  }
+
+  private static installing(subject: string): string {
+    return `Installing ${subject}...\n`;
+  }
+
+  private static builtInOrder(names: readonly string[]): string {
+    return names.map(t => `${PackageBuildTests.packed(t)}${PackageBuildTests.installing(t)}${t}: built\n`).join(String.empty);
   }
 
   private static create(tree: SourceTreeFixture, runner: PackageToolsRunnerFixture, environment: NodeJS.ProcessEnv = {}): PackageBuild {

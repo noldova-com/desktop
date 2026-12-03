@@ -12,6 +12,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NpmStall } from "../src/noldova.desktop.build/src/models/processes/npm-stall.ts";
 import { NpmCiAttempt } from "./npm-ci-attempt.ts";
 import { Resources } from "./resources.ts";
 
@@ -21,7 +22,7 @@ export class NpmCi {
     const start = now();
     let last = NpmCi.attempt(npm, commandArguments, root);
     for (const pause of Resources.npmCiRetryPauses) {
-      if (last.status === Resources.successExitCode || !NpmCi.isStalledRead(last.log))
+      if (last.status === Resources.successExitCode || !NpmStall.isStalledRead(last.log))
         return last.status;
       if (now() - start + pause > Resources.npmCiRetryLimit) {
         report(Resources.npmCiOutOfTime());
@@ -46,10 +47,6 @@ export class NpmCi {
         throw error;
     }
     return folder;
-  }
-
-  public static isStalledRead(log: string): boolean {
-    return Resources.npmCiIdlePattern.test(log) || (Resources.npmCiErrorCodePattern.test(log) && Resources.npmCiReadPattern.test(log));
   }
 
   private static sleep(milliseconds: number): void {

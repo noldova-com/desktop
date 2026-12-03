@@ -89,7 +89,7 @@ export class PackageBuild {
       const artifacts = this.listSourceArtifacts(manifest, versions);
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent)
-        await builder.buildSourceAsync(manifest, packages);
+        await builder.buildSourceAsync(manifest, packages, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
@@ -163,11 +163,11 @@ export class PackageBuild {
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent && manifest.isFixture && !isOwnInstalled) {
         await builder.installAsync(Resources.angularInstallSubject, this.layout.root,
-          [...all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all)), ...packages.slice(0, index).filter(t => !t.isFixture)]);
+          [...all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all)), ...packages.slice(0, index).filter(t => !t.isFixture)], output);
         isOwnInstalled = true;
       }
       if (!isCurrent)
-        await builder.packSourceAsync(manifest);
+        await builder.packSourceAsync(manifest, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
@@ -196,7 +196,7 @@ export class PackageBuild {
     const isCurrent = await record.isRecordedAsync(this.layout.windowInstallRecord) && await this.isInstalledAsync(installed);
     if (!isCurrent) {
       await rm(this.layout.windowInstallRecord, { force: true });
-      await builder.installAsync(Resources.angularInstallSubject, this.layout.root, [...all.filter(t => !t.isAngular), ...packages]);
+      await builder.installAsync(Resources.angularInstallSubject, this.layout.root, [...all.filter(t => !t.isAngular), ...packages], output);
       await record.writeAsync(this.layout.windowInstallRecord);
     }
     await this.tree.checkAsync();
@@ -259,17 +259,17 @@ export class PackageBuild {
       const artifacts = [this.layout.locateArchive(manifest, versions.of(manifest.name))];
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent && !arePartsInstalled) {
-        await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted.filter(t => !packages.includes(t)), ...angularParts]);
+        await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted.filter(t => !packages.includes(t)), ...angularParts], output);
         arePartsInstalled = true;
       }
       if (!isCurrent)
-        await builder.packSourceAsync(manifest);
+        await builder.packSourceAsync(manifest, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
     }
 
-    await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted, ...angularParts]);
+    await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted, ...angularParts], output);
     output.write(Resources.formatRootPackagesInstalled(packages.length));
   }
 
