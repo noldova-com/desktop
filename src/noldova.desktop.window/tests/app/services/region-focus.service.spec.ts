@@ -58,7 +58,7 @@ describe("RegionFocusService", () => {
     const removed = walk(1, 4);
     focusOn("address");
     focusOn("search");
-    (document.getElementById("address") as HTMLElement).style.display = "none";
+    document.getElementById("address")?.style.setProperty("display", "none");
     regions.move(1);
 
     expect([around, removed, document.activeElement?.id]).toEqual([["address", "page", "notes", "status", "filter"], ["page", "notes", "status", "search"], "tab"]);
