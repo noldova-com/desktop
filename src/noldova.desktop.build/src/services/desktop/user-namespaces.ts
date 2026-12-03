@@ -17,7 +17,6 @@ export class UserNamespaces {
     return null;
   }
 
-  // AppArmor allows user namespaces per program, so the probe runs from the program that needs them, started as Node.
   public static canProgramEnterAsync(program: string, environment: NodeJS.ProcessEnv,
     runAsync: (command: string, commandArguments: readonly string[], environment: NodeJS.ProcessEnv) => Promise<number | null>): Promise<boolean> {
     const launched = { ...environment, [Resources.runAsNodeVariable]: Resources.runAsNodeValue };

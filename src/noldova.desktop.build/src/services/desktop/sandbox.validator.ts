@@ -41,7 +41,6 @@ export class SandboxValidator {
   }
 
   public async findProblemAsync(executable: string): Promise<string | null> {
-    // A restricting setting alone doesn't refuse the sandbox: an AppArmor profile may still let the app enter a user namespace, so the app's own executable is asked.
     if (this.platform !== Resources.linuxPlatform || Object.isNull(await UserNamespaces.findRefusalAsync(this.readTextAsync)) || await this.canEnterAsync(executable))
       return null;
     const helper = path.join(path.dirname(executable), Resources.chromeSandboxFile);
