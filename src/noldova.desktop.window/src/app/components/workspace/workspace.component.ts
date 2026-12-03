@@ -49,6 +49,7 @@ export class WorkspaceComponent {
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: HTMLElement | null = null;
   private focusedGroup: number | null = null;
+  private readonly dockEntries: Map<DockSide, HTMLElement> = new Map<DockSide, HTMLElement>();
 
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly layout: LayoutService = inject(LayoutService);
@@ -80,7 +81,7 @@ export class WorkspaceComponent {
     });
     afterRenderEffect(() => {
       this.layout.geometry();
-      untracked(() => this.keepDockFocus());
+      untracked(() => this.returnDockFocus());
     });
     afterRenderEffect(() => {
       const content = this.placeholderContent();
@@ -89,13 +90,28 @@ export class WorkspaceComponent {
     });
   }
 
+  // Where the focus was before it entered a dock, kept per side, so collapsing the dock gives it back there.
   protected remember(event: FocusEvent): void {
     const target = event.target;
     if (!(target instanceof HTMLElement))
       return;
-    const group = target.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
+    const group = WorkspaceComponent.groupOf(target);
+    const side = this.sideOf(group);
+    const before = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : this.focused;
+    if (!Object.isUndefined(side) && !Object.isNull(before) && this.sideOf(WorkspaceComponent.groupOf(before)) !== side)
+      this.dockEntries.set(side, before);
     this.focused = target;
-    this.focusedGroup = Object.isUndefined(group) ? null : Number(group);
+    this.focusedGroup = group;
+  }
+
+  private static groupOf(element: HTMLElement): number | null {
+    const group = element.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
+    return Object.isUndefined(group) ? null : Number(group);
+  }
+
+  private sideOf(group: number | null): DockSide | undefined {
+    const layout = this.layout.layout();
+    return this.sides.find(t => layout.dock(t).root?.groups.some(u => u.id === group) === true);
   }
 
   protected isEmptyDocuments(frame: GroupFrame): boolean {
@@ -132,13 +148,21 @@ export class WorkspaceComponent {
     trap.destroy();
   }
 
-  private keepDockFocus(): void {
+  // A dock that collapses with the focus in it gives the focus back where it was before it entered the dock, or to the active page once
+  // that element is gone or hidden, or was on a dock's strip, where the focus would show its button's tooltip over the page.
+  private returnDockFocus(): void {
     const document = this.element.ownerDocument;
-    const layout = this.layout.layout();
-    const tab = layout.groups.find(t => t.id === this.focusedGroup)?.active;
-    const side = this.sides.find(t => layout.dock(t).root?.groups.some(u => u.id === this.focusedGroup) === true);
-    if (document.activeElement !== document.body || Object.isNullOrUndefined(tab) || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
+    const side = this.sideOf(this.focusedGroup);
+    if (document.activeElement !== document.body || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
       return;
-    this.element.querySelectorAll<HTMLElement>(Resources.formatDockStripView(side, tab.key)).forEach(t => t.focus());
+    const before = this.dockEntries.get(side);
+    this.dockEntries.delete(side);
+    if (!Object.isUndefined(before) && before.isConnected && before.checkVisibility() && Object.isNull(before.closest(Resources.dockStripSelector))) {
+      before.focus({ preventScroll: true });
+      return;
+    }
+    const page = this.layout.layout().documents.active;
+    if (!Object.isNullOrUndefined(page))
+      this.tabFocus.focusIfLost(page);
   }
 }

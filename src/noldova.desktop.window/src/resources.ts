@@ -1635,10 +1635,6 @@ export class Resources {
     return `[data-tab-key="${CSS.escape(key)}"], [data-tab-content="${CSS.escape(key)}"]`;
   }
 
-  public static formatDockStripView(side: DockSide, key: string): string {
-    return `nol-dock[data-side="${side}"] .nol-dock-strip-view[data-view="${CSS.escape(key)}"]`;
-  }
-
   public static formatBadged(label: string, badge: string): string {
     return `${label}, ${badge}`;
   }

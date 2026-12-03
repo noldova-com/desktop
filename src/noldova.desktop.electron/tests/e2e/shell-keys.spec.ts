@@ -76,4 +76,25 @@ test.describe("the shell's keys", () => {
     await expect(row("desktop.previousTab")).toHaveText(isMac ? "⌃⇧⇥" : "Ctrl+Shift+Tab");
     await window.keyboard.press("Escape");
   });
+
+  test("a dock hidden by its key while it holds the focus gives the focus back where it was before, with no strip button's tooltip over the page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const list = window.locator("nol-tab-group").filter({ has: window.locator("nol-tab[data-tab-key=\"view/notes.list\"]") });
+    const isInListAsync = (): Promise<boolean> => list.evaluate(t => t.contains(document.activeElement));
+    for (const [key, side] of [["ControlOrMeta+Alt+KeyB", "Right"], ["ControlOrMeta+KeyJ", "Bottom"]] as const)
+      if (!await isCollapsedAsync(window, side)) {
+        await window.keyboard.press(key);
+        await expect.poll(() => isCollapsedAsync(window, side)).toBe(true);
+      }
+    await note(window, 2).focus();
+    await expect(note(window, 2)).toBeFocused();
+
+    await window.keyboard.press("Shift+F6");
+    await expect.poll(isInListAsync).toBe(true);
+    await window.keyboard.press("ControlOrMeta+KeyB");
+
+    await expect.poll(() => isCollapsedAsync(window, "Left")).toBe(true);
+    await expect(note(window, 2)).toBeFocused();
+    await expect(window.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
+  });
 });
