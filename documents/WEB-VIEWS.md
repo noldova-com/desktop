@@ -298,7 +298,6 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 |---|---|
 | `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory` | They load, replace or rewrite a document; navigation goes through the bridge and the controls, where the origin check runs. |
 | `Page.setInterceptFileChooserDialog`, `Page.disable` | The host refuses file choosers through the page domain, which stays on. |
-| `Runtime.enable` and `Runtime.disable` on Windows and Linux are host-owned, not refused | The host keeps the Runtime domain on for menu access letters: a module's `Runtime.disable` succeeds without reaching the page and only stops the host reporting that module's Runtime events, and a module's `Runtime.enable` reaches the page as `Runtime.disable` then `Runtime.enable`, so the engine replays its contexts and console as before, after which the host adds its access-letter binding again, which reaches every context, a frame made in between included; a module gets Runtime events only while it has the domain on. |
 | `Page.setDownloadBehavior` | The host refuses downloads. |
 | `Page.close`, `Page.crash` | The host owns the view's lifetime. |
 | `Network.setRequestInterception`, `Network.continueInterceptedRequest` | They rewrite requests past the origin check. |

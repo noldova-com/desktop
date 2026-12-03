@@ -123,14 +123,6 @@ export class OpenWebViewTests {
     ],
     events: ["Page.loadEventFired"]
   });
-  private static readonly ACCESS_DECLARATION: WebViewDeclaration = WebViewDeclaration.fromJson({
-    methods: [
-      { name: "Page.captureScreenshot", parameters: { format: { values: ["png"] } } },
-      { name: "Input.dispatchKeyEvent", parameters: { type: { required: true }, key: {}, code: {}, modifiers: {} } },
-      { name: "Runtime.enable" }
-    ],
-    events: ["Page.loadEventFired", "Runtime.bindingCalled"]
-  });
   private static readonly RUNTIME: WebViewDeclaration = WebViewDeclaration.fromJson({
     methods: [{ name: "Runtime.enable", parameters: { maxScriptCacheSize: {} } }, { name: "Runtime.disable" }],
     events: ["Page.loadEventFired", "Runtime.executionContextCreated", "Runtime.consoleAPICalled"]
@@ -180,8 +172,8 @@ export class OpenWebViewTests {
     Assert.areEqual(String.empty, harness.contents.calls.join(","));
     Assert.areEqual("disable_non_proxied_udp", harness.contents.rtcPolicy);
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }], ["Runtime.enable", {}], ["Runtime.addBinding", { name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }]]),
-      JSON.stringify(harness.contents.debugger.sent.slice(0, 4)));
+    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
+      JSON.stringify(harness.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
     Assert.areEqual(1, harness.open.zoom);
@@ -249,7 +241,7 @@ export class OpenWebViewTests {
     ];
 
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -406,111 +398,129 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async turnsRuntimeOffAndOnForAModulesEnableSoTheEngineReplaysThenBindsTheAccessKeyAgainButKeepsItsDisableFromThePage(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
-    const started = harness.contents.debugger.methods().length;
+  public async neverTurnsTheRuntimeDomainOnItselfAndPassesAModulesEnableAndDisableToThePageAsTheyAre(): Promise<void> {
+    const results: string[] = [];
+    for (const platform of ["linux", "darwin"]) {
+      const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME, platform).startAsync();
+      OpenWebViewTests.answerAccessKeys(harness, () => Promise.resolve({ result: { value: JSON.stringify({ key: "f", code: "KeyF" }) } }));
 
-    const enabled = await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
-    const disabled = await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
+      await OpenWebViewTests.pressAltAsync(harness, "f", "KeyF");
+      await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
+      await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
 
-    Assert.areEqual("1 {} none|2 {} none", [enabled, disabled].map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Runtime.disable,Runtime.enable,Runtime.addBinding", OpenWebViewTests.runtimeCalls(harness, started).map(t => t[0]).join(","));
-    Assert.areEqual(JSON.stringify({ name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }), JSON.stringify(harness.contents.debugger.sent.at(-1)?.[1]));
-  }
+      const methods = harness.contents.debugger.methods();
+      const domain = methods.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate");
+      results.push(`${platform} ${domain.join(",")} ${harness.presses.join(",")} ${methods.filter(t => t === "Page.getFrameTree").length}`);
+    }
 
-  @TestMethod
-  public async turnsRuntimeBackOnAndBindsTheAccessKeyAgainWhenAModulesEnableFails(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
-    const started = harness.contents.debugger.methods().length;
-    const replies = [(): Promise<unknown> => Promise.reject(new Error("The cache is too large."))];
-    harness.contents.debugger.replies.set("Runtime.enable", () => (replies.shift() ?? ((): Promise<unknown> => Promise.resolve({})))());
-
-    const answer = await harness.open.sendAsync(1, "Runtime.enable", { maxScriptCacheSize: 1 }, 1000);
-
-    Assert.areEqual("1 null Protocol", OpenWebViewTests.describe(answer));
-    Assert.areEqual(JSON.stringify([["Runtime.disable", {}], ["Runtime.enable", { maxScriptCacheSize: 1 }], ["Runtime.enable", {}], ["Runtime.addBinding", { name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }]]),
-      JSON.stringify(OpenWebViewTests.runtimeCalls(harness, started)));
-  }
-
-  @TestMethod
-  public async reportsRuntimeEventsToAModuleOnlyWhileItHasTheDomainOn(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
-
-    harness.contents.debugger.receive("Runtime.executionContextCreated", { context: { id: 1 } });
-    harness.contents.debugger.receive("Runtime.consoleAPICalled", { type: "log" });
-    await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
-    harness.contents.debugger.receive("Runtime.executionContextCreated", { context: { id: 2 } });
-    await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
-    harness.contents.debugger.receive("Runtime.consoleAPICalled", { type: "info" });
-    harness.contents.debugger.receive("Page.loadEventFired", { timestamp: 1 });
-
-    Assert.areEqual([
-      "Protocol {\"method\":\"Runtime.executionContextCreated\",\"params\":{\"context\":{\"id\":2}},\"isCut\":false}",
-      "Protocol {\"method\":\"Page.loadEventFired\",\"params\":{\"timestamp\":1},\"isCut\":false}"
-    ].join("|"), harness.describe());
-  }
-
-  @TestMethod
-  public async passesAModulesRuntimeEnableAndDisableToThePageAsTheyAreOnMacOS(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME, "darwin").startAsync();
-    const started = harness.contents.debugger.methods().length;
-
-    await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
-    await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
-
-    Assert.areEqual("Runtime.enable,Runtime.disable", OpenWebViewTests.runtimeCalls(harness, started).map(t => t[0]).join(","));
+    Assert.areEqual("linux Runtime.enable,Runtime.disable f 1|darwin Runtime.enable,Runtime.disable  0", results.join("|"));
   }
 
   @TestMethod
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const [method, params] = linux.contents.debugger.sent[4] ?? [String.empty, {}];
+    const [method, params] = linux.contents.debugger.sent[2] ?? [String.empty, {}];
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
-    Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaAccessKey"));
+    Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaTakeAccessKey"));
     Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog", mac.contents.debugger.methods().join(","));
   }
 
   @TestMethod
-  public async passesTheLastAltAndLetterThePersonPressedAndThePageLeftUnhandledToTheWindowAndNoOtherBindingCall(): Promise<void> {
-    const harness = await new OpenWebViewHarness(OpenWebViewTests.ACCESS_DECLARATION).startAsync();
-    const press = (key: string, code: string, isControl: boolean = false): boolean =>
-      harness.contents.prevent("before-input-event", { ...OpenWebViewTests.input(key, code, isControl), alt: true });
-    const call = (name: string, payload: unknown, sessionId?: string): void =>
-      harness.contents.debugger.receive("Runtime.bindingCalled", { name, payload, executionContextId: 3 }, sessionId);
+  public async passesTheAltAndLetterThePersonPressedAndThePageLeftUnhandledToTheWindowOnceFromAnyFrame(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    let reports: Record<string, unknown> = {};
+    OpenWebViewTests.answerAccessKeys(harness, frame => Promise.resolve({ result: { value: reports[frame] } }));
     const report = (key: string, code: string): string => JSON.stringify({ key, code });
-    await harness.open.sendAsync(9, "Runtime.enable", {}, 1000);
-    const before = harness.events.length;
+    const pressAsync = (key: string, code: string, frames: Record<string, unknown>, isControl: boolean = false): Promise<boolean> => {
+      reports = frames;
+      return OpenWebViewTests.pressAltAsync(harness, key, code, isControl);
+    };
+    const started = harness.contents.debugger.sent.length;
 
-    const prevented = [press("f", "KeyF")];
-    call("noldovaAccessKey", report("f", "KeyF"));
-    call("noldovaAccessKey", report("f", "KeyF"));
-    prevented.push(press("e", "KeyE"));
-    call("noldovaAccessKey", "{");
-    call("noldovaAccessKey", 7);
-    call("noldovaAccessKey", JSON.stringify({ key: "e" }));
-    call("other", report("e", "KeyE"));
-    call("noldovaAccessKey", report("e", "KeyE"), "child-session");
-    call("noldovaAccessKey", report("e", "KeyQ"));
-    call("noldovaAccessKey", report("q", "KeyQ"));
-    prevented.push(press("v", "KeyV"));
-    prevented.push(press("h", "KeyH"));
-    call("noldovaAccessKey", report("v", "KeyV"));
-    prevented.push(press("w", "KeyW", true));
-    call("noldovaAccessKey", report("w", "KeyW"));
-    prevented.push(press("n", "KeyN"));
+    const prevented = [await pressAsync("f", "KeyF", { main: null, child: report("f", "KeyF") })];
+    const sent = harness.contents.debugger.sent.slice(started);
+    prevented.push(await pressAsync("e", "KeyE", { main: "{", child: 7 }));
+    prevented.push(await pressAsync("e", "KeyE", { main: JSON.stringify({ key: "e" }), child: report("e", "KeyQ") }));
+    prevented.push(await pressAsync("e", "KeyE", { main: report("q", "KeyQ") }));
+    prevented.push(await pressAsync("d", "KeyD", { main: report("d", "KeyD"), child: report("d", "KeyD") }));
+    prevented.push(await pressAsync("w", "KeyW", { main: report("w", "KeyW") }, true));
+    reports = { main: report("n", "KeyN") };
     const relayed = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
-    prevented.push(press("n", "KeyN"));
+    prevented.push(await OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
     await relayed;
-    call("noldovaAccessKey", report("n", "KeyN"));
-    call("noldovaAccessKey", report("e", "KeyE"));
 
     Assert.areEqual("false,false,false,false,false,false,false", prevented.join(","));
-    Assert.areEqual("f", harness.presses.join(","));
-    const reported = harness.events.slice(before).map(t => JSON.stringify(t.details));
-    Assert.areEqual("1 true", `${reported.length} ${reported.every(t => t.includes("\"other\""))}`);
+    Assert.areEqual("f,d", harness.presses.join(","));
+    Assert.areEqual(5, harness.contents.debugger.methods().filter(t => t === "Page.getFrameTree").length);
+    const evaluate = { expression: "globalThis.noldovaTakeAccessKey?.() ?? null", awaitPromise: true, returnByValue: true };
+    Assert.areEqual(JSON.stringify([
+      ["Page.getFrameTree", {}],
+      ["Page.createIsolatedWorld", { frameId: "main", worldName: "noldova.accessKeys" }],
+      ["Page.createIsolatedWorld", { frameId: "child", worldName: "noldova.accessKeys" }],
+      ["Runtime.evaluate", { contextId: 1, ...evaluate }],
+      ["Runtime.evaluate", { contextId: 2, ...evaluate }]
+    ]), JSON.stringify(sent));
+  }
+
+  @TestMethod
+  public async takesNoAccessKeyFromAFrameTreeWorldOrResultTheEngineCantGive(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const pressed = (): Promise<unknown> => Promise.resolve({ result: { value: JSON.stringify({ key: "f", code: "KeyF" }) } });
+    const failures: [string, () => Promise<unknown>][] = [
+      ["Page.getFrameTree", () => Promise.reject(new Error("Not attached."))],
+      ["Page.getFrameTree", () => Promise.resolve([])],
+      ["Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: 7 }, childFrames: "child" } })],
+      ["Page.getFrameTree", () => Promise.resolve({ frameTree: { childFrames: [3] } })],
+      ["Page.createIsolatedWorld", () => Promise.reject(new Error("No frame with that id."))],
+      ["Page.createIsolatedWorld", () => Promise.resolve([])],
+      ["Runtime.evaluate", () => Promise.reject(new Error("Execution context was destroyed."))],
+      ["Runtime.evaluate", () => Promise.resolve([])],
+      ["Runtime.evaluate", () => Promise.resolve({ result: [] })]
+    ];
+
+    const counts: number[] = [];
+    for (const [method, failure] of failures) {
+      OpenWebViewTests.answerAccessKeys(harness, pressed);
+      harness.contents.debugger.replies.set(method, failure);
+      await OpenWebViewTests.pressAltAsync(harness, "f", "KeyF");
+      counts.push(harness.presses.length);
+    }
+    OpenWebViewTests.answerAccessKeys(harness, pressed);
+    await OpenWebViewTests.pressAltAsync(harness, "f", "KeyF");
+    counts.push(harness.presses.length);
+
+    Assert.areEqual("0,0,0,0,0,0,0,0,0,1", counts.join(","));
+  }
+
+  @TestMethod
+  public async takesOnlyTheLatestPressesAccessKeyAndNoneAfterTheViewCloses(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const asked: PromiseWithResolvers<unknown>[] = [];
+    OpenWebViewTests.answerAccessKeys(harness, frame => {
+      if (frame !== "main")
+        return Promise.resolve({ result: { value: null } });
+      const answer = Promise.withResolvers<unknown>();
+      asked.push(answer);
+      return answer.promise;
+    });
+    const answerAsync = (index: number, key: string, code: string): Promise<void> => {
+      asked[index]?.resolve({ result: { value: JSON.stringify({ key, code }) } });
+      return OpenWebViewTests.drainAsync();
+    };
+
+    await OpenWebViewTests.pressAltAsync(harness, "v", "KeyV");
+    await OpenWebViewTests.pressAltAsync(harness, "h", "KeyH");
+    await answerAsync(0, "v", "KeyV");
+    const afterAnEarlierPress = harness.presses.join(",");
+    await answerAsync(1, "h", "KeyH");
+    await OpenWebViewTests.pressAltAsync(harness, "x", "KeyX");
+    harness.open.close();
+    await answerAsync(2, "x", "KeyX");
+
+    Assert.areEqual("3 |h", `${asked.length} ${afterAnEarlierPress}|${harness.presses.join(",")}`);
   }
 
   @TestMethod
@@ -1659,7 +1669,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, sentBefore);
     Assert.areEqual("4 {\"data\":\"AA==\"} none", OpenWebViewTests.describe(await answering));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
     Assert.areEqual(0, harness.waits.count(1000));
   }
 
@@ -1673,7 +1683,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(harness.contents);
 
     Assert.areEqual("6 null TimedOut", OpenWebViewTests.describe(answer));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -2841,8 +2851,20 @@ export class OpenWebViewTests {
     Assert.areEqual(JSON.stringify(["Start", "End", "Start", "Press", "End", "Start", "End", "Start", "Press", "End"]), JSON.stringify(harness.inputs));
   }
 
-  private static runtimeCalls(harness: OpenWebViewHarness, started: number): readonly (readonly [string, object])[] {
-    return harness.contents.debugger.sent.slice(started).filter(t => t[0].startsWith("Runtime."));
+  private static answerAccessKeys(harness: OpenWebViewHarness, evaluate: (frame: string) => Promise<unknown>): void {
+    const debuggee = harness.contents.debugger;
+    debuggee.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" }, childFrames: [{ frame: { id: "child" } }] } }));
+    debuggee.replies.set("Page.createIsolatedWorld", params => Promise.resolve({ executionContextId: Reflect.get(params, "frameId") === "main" ? 1 : 2 }));
+    debuggee.replies.set("Runtime.evaluate", params => {
+      const frame = ["main", "child"][Number(Reflect.get(params, "contextId")) - 1];
+      return Object.isUndefined(frame) ? Promise.reject(new Error("Cannot find context with specified id")) : evaluate(frame);
+    });
+  }
+
+  private static async pressAltAsync(harness: OpenWebViewHarness, key: string, code: string, isControl: boolean = false): Promise<boolean> {
+    const isPrevented = harness.contents.prevent("before-input-event", { ...OpenWebViewTests.input(key, code, isControl), alt: true });
+    await OpenWebViewTests.drainAsync();
+    return isPrevented;
   }
 
   private static describe(answer: WebViewAnswered): string {

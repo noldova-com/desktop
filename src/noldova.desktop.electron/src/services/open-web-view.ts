@@ -522,7 +522,7 @@ export class OpenWebView {
       this.uncountedInputs += 1;
     if (isPageCall)
       this.startPageCall();
-    const sent = isPageCall ? this.holdFocusAsync(guest).then(() => this.sendModuleCallAsync(guest, method, params)) : this.sendModuleCallAsync(guest, method, params);
+    const sent = isPageCall ? this.holdFocusAsync(guest).then(() => OpenWebView.relayAsync(guest, method, params)) : OpenWebView.relayAsync(guest, method, params);
     if (isInput) {
       const settle = this.untilReleased(() => this.settleInput(guest, press, release, isUncounted));
       void sent.then(settle, settle);
@@ -744,13 +744,11 @@ export class OpenWebView {
       await guest.debugger.sendCommand(Resources.pageEnableMethod, {});
       await guest.debugger.sendCommand(Resources.interceptFileChooserMethod, { [Resources.enabledField]: true });
       if (this.platform !== Resources.macPlatform) {
-        await guest.debugger.sendCommand(Resources.runtimeEnableMethod, {});
-        await OpenWebView.bindAccessKeyAsync(guest);
         await guest.debugger.sendCommand(Resources.addScriptMethod,
           { [Resources.sourceField]: Resources.accessKeyScript, [Resources.worldNameField]: Resources.accessKeyWorld, [Resources.runImmediatelyField]: true });
       }
       for (const enabled of [...this.enabledDomains.values()])
-        await this.sendModuleCallAsync(guest, enabled.method, enabled.params);
+        await guest.debugger.sendCommand(enabled.method, enabled.params);
       if (this.isBound(guest) && this.isAttached) {
         this.isReady = true;
         for (const go of [...this.attachWaits.keys()])
@@ -1271,12 +1269,9 @@ export class OpenWebView {
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;
-    if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.accessKeyBinding)
-      return this.relayAccessKey(fields[Resources.payloadField]);
     if (method === Resources.frameNavigatedEvent)
       this.mainFrameId = OpenWebView.readMainFrameId(fields) ?? this.mainFrameId;
-    const isHeard = !method.startsWith(Resources.runtimeDomainPrefix) || this.enabledDomains.has(Resources.runtimeDomain);
-    const event = isHeard && this.declaration.allowsEvent(method) ? WebViewEventCut.fit(this.info.module, this.info.id, method, fields, Resources.webViewEventLimit) : null;
+    const event = this.declaration.allowsEvent(method) ? WebViewEventCut.fit(this.info.module, this.info.id, method, fields, Resources.webViewEventLimit) : null;
     if (!Object.isNull(event))
       this.report(event);
     if (this.startsMainFrame(method, fields)) {
@@ -1286,7 +1281,7 @@ export class OpenWebView {
   }
 
   private relayAccessKey(payload: JsonValue | undefined): void {
-    if (!Object.isString(payload))
+    if (this.isClosed || !Object.isString(payload))
       return;
     try {
       const reader = JsonReader.parse(payload);
@@ -1340,7 +1335,9 @@ export class OpenWebView {
       return this.forgetRelayKey(relayKey);
     const name = this.declaration.findKey(stroke, this.platform, guest.isLoading());
     if (Object.isNull(name) && !this.isShortcut(stroke)) {
-      this.accessKeyPress = stroke.altKey && !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey ? stroke : null;
+      this.accessKeyPress = this.platform !== Resources.macPlatform && stroke.altKey && !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey ? stroke : null;
+      if (!Object.isNull(this.accessKeyPress))
+        void this.takeAccessKeyAsync(guest);
       return this.judgeZoomKey(event, stroke);
     }
     event.preventDefault();
@@ -1420,26 +1417,29 @@ export class OpenWebView {
     return sent.finally(() => guest.executeJavaScriptInIsolatedWorld(Resources.focusBarrierWorld, [{ code: Resources.focusBarrierScript }]).catch(() => undefined));
   }
 
-  private async sendModuleCallAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {
-    if (this.platform === Resources.macPlatform || (method !== Resources.runtimeEnableMethod && method !== Resources.runtimeDisableMethod))
-      return OpenWebView.relayAsync(guest, method, params);
-    if (method === Resources.runtimeDisableMethod)
-      return {};
-    await guest.debugger.sendCommand(Resources.runtimeDisableMethod, {});
-    try {
-      return await guest.debugger.sendCommand(method, params);
-    }
-    catch (error) {
-      await guest.debugger.sendCommand(Resources.runtimeEnableMethod, {});
-      throw error;
-    }
-    finally {
-      await OpenWebView.bindAccessKeyAsync(guest);
-    }
+  private async takeAccessKeyAsync(guest: IWebViewContents): Promise<void> {
+    const tree = OpenWebView.readObject(await guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}).catch(() => null));
+    const taken = await Promise.all(OpenWebView.readFrameIds(tree?.[Resources.frameTreeField]).map(t => OpenWebView.takeFrameAccessKeyAsync(guest, t)));
+    for (const payload of taken)
+      this.relayAccessKey(payload);
   }
 
-  private static async bindAccessKeyAsync(guest: IWebViewContents): Promise<void> {
-    await guest.debugger.sendCommand(Resources.addBindingMethod, { [Resources.nameField]: Resources.accessKeyBinding, [Resources.executionContextNameField]: Resources.accessKeyWorld });
+  private static readFrameIds(value: JsonValue | undefined): string[] {
+    const node = OpenWebView.readObject(value);
+    const id = OpenWebView.readObject(node?.[Resources.frameField])?.[Resources.idField];
+    const children = node?.[Resources.childFramesField];
+    return [...Object.isString(id) ? [id] : [], ...Array.isArray(children) ? children.flatMap(t => OpenWebView.readFrameIds(t)) : []];
+  }
+
+  private static takeFrameAccessKeyAsync(guest: IWebViewContents, frameId: string): Promise<JsonValue | undefined> {
+    return guest.debugger.sendCommand(Resources.createIsolatedWorldMethod, { [Resources.frameIdField]: frameId, [Resources.worldNameField]: Resources.accessKeyWorld })
+      .then(world => guest.debugger.sendCommand(Resources.evaluateMethod, {
+        [Resources.contextIdField]: OpenWebView.readObject(world)?.[Resources.executionContextIdField],
+        [Resources.expressionField]: Resources.takeAccessKeyExpression,
+        [Resources.awaitPromiseField]: true,
+        [Resources.returnByValueField]: true
+      }))
+      .then(evaluated => OpenWebView.readObject(OpenWebView.readObject(evaluated)?.[Resources.resultField])?.[Resources.valueField], () => undefined);
   }
 
   private static async relayAsync(guest: IWebViewContents, method: string, params: JsonObject): Promise<unknown> {

@@ -661,10 +661,18 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module that turns Runtime off and on gets its contexts replayed and no Runtime events while off, and a frame made while the page's Runtime was off still opens a menu by its access letter", async ({ mainProcess }) => {
+  test("the host never turns a page's Runtime domain on, not for an access letter either, only the page's module does, and a frame in the page opens a menu by its access letter", async ({ mainProcess }) => {
     test.skip(process.platform === "darwin", "macOS has no menu access letters.");
     const window = mainProcess.window;
     const server = await startServerAsync();
+    const takeSentAsync = (): Promise<string[]> => mainProcess.application.evaluate(() => {
+      const sent: unknown = Reflect.get(globalThis, "sentCommands");
+      return Array.isArray(sent) ? sent.splice(0).map(String) : [];
+    });
+    const frameTitleAsync = (): Promise<unknown> => mainProcess.application.evaluate(async ({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first?.executeJavaScript("document.querySelector(\"iframe\")?.contentDocument.title");
+    });
     try {
       const origin = `http://${host}:${portOf(server)}`;
       const file = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"]");
@@ -676,30 +684,23 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/access` })).toEqual({ kind: "Started", origin: null });
       await expect(view(window, 0)).toHaveText("Access");
-
-      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: false });
-      await mainProcess.application.evaluate(async ({ webContents }) => {
-        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-        await first?.executeJavaScript("console.log(\"while off\")");
-      });
-      expect(await requestAsync(window, "pages.protocol", null)).toEqual([]);
-
-      await mainProcess.application.evaluate(({ webContents }, page) => {
+      await mainProcess.application.evaluate(({ webContents }) => {
         const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
         if (first === undefined)
           return;
         const send = first.debugger.sendCommand.bind(first.debugger);
-        first.debugger.sendCommand = async (method, params) => {
-          const reply: unknown = await send(method, params);
-          if (method === "Runtime.disable") {
-            first.debugger.sendCommand = send;
-            await first.executeJavaScript(`new Promise(resolve => { const frame = document.createElement("iframe"); frame.src = ${JSON.stringify(page)}; frame.onload = () => resolve(); document.body.append(frame); })`);
-          }
-          return reply;
+        const sent: string[] = [];
+        Reflect.set(globalThis, "sentCommands", sent);
+        first.debugger.sendCommand = (method, params, sessionId) => {
+          sent.push(method);
+          return send(method, params, sessionId);
         };
+      });
+      await mainProcess.application.evaluate(async ({ webContents }, page) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        await first?.executeJavaScript(`new Promise(resolve => { const frame = document.createElement("iframe"); frame.src = ${JSON.stringify(page)}; frame.onload = () => resolve(); document.body.append(frame); })`);
       }, `${origin}/access`);
-      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: true });
-      expect(await requestAsync(window, "pages.protocol", null)).toContain("Runtime.executionContextCreated");
+      await expect.poll(frameTitleAsync).toBe("Access");
 
       await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
       expect(await mainProcess.application.evaluate(async ({ webContents }) => {
@@ -712,12 +713,20 @@ test.describe("web views", () => {
         return focused;
       })).toBe("IFRAME");
       await expect(file).toBeVisible();
-      await expect.poll(() => mainProcess.application.evaluate(async ({ webContents }) => {
-        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-        return first?.executeJavaScript("document.querySelector(\"iframe\").contentDocument.title");
-      })).toBe("Access KeyF");
+      await expect.poll(frameTitleAsync).toBe("Access KeyF");
       await window.keyboard.press("Escape");
+      await expect(file).toHaveCount(0);
       await window.keyboard.press("Escape");
+      const byTheHost = await takeSentAsync();
+
+      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: true });
+      await expect.poll(() => requestAsync(window, "pages.protocol", null)).toContain("Runtime.executionContextCreated");
+      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: false });
+      const byTheModule = await takeSentAsync();
+
+      expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
+      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate")).toEqual([]);
+      expect(byTheModule.filter(t => t.startsWith("Runtime."))).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
     finally {
       await stopServerAsync(server);
@@ -1968,50 +1977,6 @@ test.describe("web views", () => {
       await expect.poll(async () => (await listAsync(window)).map(t => before.includes(t.readString("id")))).toEqual([false, false]);
       await expect.poll(() => requestAsync(window, "pages.events", null)).toEqual(expect.arrayContaining(before.map(id => `${id} Closed`)));
       expect((await eventsAsync(window)).filter(t => before.some(id => t === `${id} LoadFailed`))).toEqual([]);
-    }
-    finally {
-      await stopServerAsync(server);
-    }
-  });
-
-  test("PROBE named isolated world", async ({ mainProcess }) => {
-    const window = mainProcess.window;
-    const server = await startServerAsync();
-    try {
-      const origin = `http://${host}:${portOf(server)}`;
-      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-      await CommandSearchFixture.searchAsync(window, "Open the page");
-      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-      await window.keyboard.press("Enter");
-      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
-      await requestAsync(window, "pages.allow", [origin]);
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/access` })).toEqual({ kind: "Started", origin: null });
-      await expect(view(window, 0)).toHaveText("Access");
-      const result = await mainProcess.application.evaluate(async ({ webContents }, page) => {
-        const first = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0];
-        if (first === undefined)
-          throw new Error("no view");
-        const send = (method: string, params: object = {}): Promise<any> => first.debugger.sendCommand(method, params);
-        const out: unknown[] = [];
-        await send("Runtime.disable");
-        await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.probeMark = location.pathname; globalThis.probeLater = () => new Promise(r => setTimeout(() => r('later ' + location.pathname), 50));", worldName: "probe.world" });
-        const loaded = new Promise<void>(resolve => first.once("did-finish-load", () => resolve()));
-        first.reload();
-        await loaded;
-        await first.executeJavaScript(`new Promise(r => { const f = document.createElement("iframe"); f.src = "${page}/access"; f.onload = () => r(null); document.body.append(f); })`);
-        const tree = await send("Page.getFrameTree");
-        const frames = [tree.frameTree.frame.id, ...(tree.frameTree.childFrames ?? []).map((t: any) => t.frame.id)];
-        for (const frameId of frames) {
-          const a = await send("Page.createIsolatedWorld", { frameId, worldName: "probe.world" });
-          const b = await send("Page.createIsolatedWorld", { frameId, worldName: "probe.world" });
-          const mark = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "globalThis.probeMark", returnByValue: true });
-          const later = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "globalThis.probeLater()", awaitPromise: true, returnByValue: true });
-          const main = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "typeof document.title", returnByValue: true });
-          out.push({ frameId: frameId.slice(0, 6), same: a.executionContextId === b.executionContextId, mark: mark.result.value, later: later.result.value, main: main.result.value });
-        }
-        return out;
-      }, origin);
-      console.log(`PROBE ${process.platform} ${JSON.stringify(result)}`);
     }
     finally {
       await stopServerAsync(server);
