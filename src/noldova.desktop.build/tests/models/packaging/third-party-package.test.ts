@@ -147,14 +147,18 @@ export class ThirdPartyPackageTests {
   }
 
   @TestMethod
-  public async failsAtOnceWhenItsLimitRunsOutBeforeTheAnswerOrDuringItsBody(): Promise<void> {
+  public async triesAgainWhenItsLimitRunsOutBeforeTheAnswerOrDuringItsBody(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using silent = await ThirdPartyPackageTests.serveInTurnAsync([() => undefined]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
-    const output = new PassThrough();
+    await using server = await ThirdPartyPackageTests.serveInTurnAsync([() => undefined, (_request, response) => ThirdPartyPackageTests.answer(response, 200, tarball)]);
+    await using headersFolder = await ThirdPartyPackageTests.createFolderAsync();
+    await using bodyFolder = await ThirdPartyPackageTests.createFolderAsync();
+    const headersOutput = new PassThrough({ encoding: "utf8" });
+    const bodyOutput = new PassThrough({ encoding: "utf8" });
     let answered = 0;
-    const stalled = (_input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    const stalledOnce = (_input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
       answered++;
+      if (answered > 1)
+        return Promise.resolve(new Response(new Uint8Array(tarball), { status: 200 }));
       const signal = init?.signal ?? null;
       const stream = new ReadableStream<Uint8Array>({
         start: controller => {
@@ -164,18 +168,34 @@ export class ThirdPartyPackageTests {
       });
       return Promise.resolve(new Response(stream, { status: 200 }));
     };
-    const prepare = (resolved: string, download: typeof fetch = fetch): Promise<ThirdPartyPackage> =>
-      ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, resolved), folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), output,
-        ThirdPartyPackageTests.LIMIT, 0, download);
+    const headersUrl = `${server.url}/sample-1.0.0.tgz`;
+    const bodyUrl = "https://registry.example.test/sample-1.0.0.tgz";
 
-    const headers = await Assert.throwsAsync(() => prepare(`${silent.url}/sample-1.0.0.tgz`), BuildException);
-    const body = await Assert.throwsAsync(() => prepare("https://registry.example.test/sample-1.0.0.tgz", stalled), BuildException);
+    await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, headersUrl), headersFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(),
+      headersOutput, ThirdPartyPackageTests.LIMIT, 0);
+    await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, bodyUrl), bodyFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), bodyOutput,
+      ThirdPartyPackageTests.LIMIT, 0, stalledOnce);
 
-    Assert.isTrue(headers.message.startsWith(`sample@1.0.0 could not be downloaded from ${silent.url}/sample-1.0.0.tgz: TimeoutError`), headers.message);
-    Assert.isTrue(body.message.startsWith("sample@1.0.0 could not be downloaded from https://registry.example.test/sample-1.0.0.tgz: TimeoutError"), body.message);
-    Assert.areEqual(1, silent.requests());
-    Assert.areEqual(1, answered);
-    Assert.areEqual(0, output.readableLength);
+    Assert.areEqual(2, server.requests());
+    Assert.areEqual(2, answered);
+    Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", headersUrl), 1), headersOutput.read());
+    Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", bodyUrl), 1), bodyOutput.read());
+  }
+
+  @TestMethod
+  public async givesUpOnATarballWhoseLimitRunsOutAtEveryAttemptWithTheTimeout(): Promise<void> {
+    const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
+    const silent = (): void => undefined;
+    await using server = await ThirdPartyPackageTests.serveInTurnAsync([silent, silent, silent, silent]);
+    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
+
+    const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(),
+      ThirdPartyPackageTests.LIMIT, 0), BuildException);
+
+    Assert.isTrue(error.message.startsWith(`sample@1.0.0 from ${server.url}/sample-1.0.0.tgz could not be installed in 4 attempts; the last failed with TimeoutError`),
+      error.message);
+    Assert.areEqual(Resources.downloadAttempts, server.requests());
   }
 
   @TestMethod

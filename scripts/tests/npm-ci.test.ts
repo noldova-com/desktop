@@ -96,6 +96,13 @@ describe("NpmCi", () => {
     assert.equal(result.calls.length, 2);
   });
 
+  it("runs npm ci again after a registry connection that went idle, which npm logs as EIDLETIMEOUT with no syscall", async () => {
+    const result = await NpmCiOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.IDLE), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
+
+    assert.equal(result.status, 0);
+    assert.equal(result.calls.length, 2);
+  });
+
   it("recognizes the stalled read in a log whose lines end in CRLF", async () => {
     const result = await NpmCiOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)], "\r\n");
 
