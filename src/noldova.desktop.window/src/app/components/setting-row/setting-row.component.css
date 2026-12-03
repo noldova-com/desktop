@@ -84,3 +84,7 @@
 .nol-setting-row-number {
   width: var(--nol-number-field-width);
 }
+
+.nol-setting-row-slider {
+  width: min(100%, var(--nol-select-width));
+}

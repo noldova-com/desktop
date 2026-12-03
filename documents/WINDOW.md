@@ -345,6 +345,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
   On a row too narrow for 10rem of note beside the field, the whole note goes under it.
+- A number setting whose type has `"display": "slider"` is the kit's slider, named by the setting's title, over its range: the arrow keys move it by the type's step, Page Up and Page Down by ten steps, and Home and End to its ends, and Settings saves each new value.
+  It starts at the description's start and is the kit's `--nol-select-width` wide, or the row's width where that is narrower; any other number setting is a typed field.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.

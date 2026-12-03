@@ -29,6 +29,7 @@ describe("SettingRowComponent", () => {
   let resets: number;
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
+  const opacity: SettingDefinition = SettingsFixture.define("clock.opacity", "Opacity", "How much of the face shows.", SettingType.number(0, 1, 0.25, true), 0.5, "Clock", "Face");
 
   function render(definition: SettingDefinition, value?: JsonValue, isSet: boolean = false, query: string = String.empty, theme = DefaultTheme.theme, mode = ThemeMode.Light,
     panelSize?: number): HTMLElement {
@@ -347,6 +348,27 @@ describe("SettingRowComponent", () => {
     expect(row.querySelector("[role=alert]")?.textContent?.trim()).toBe("Enter a number from 0 to 1 in steps of 0.25.");
   });
 
+  it("draws a number that opts into a slider as a slider named by its title, over its range, and a number without the opt-in as a typed field", () => {
+    const slider = render(opacity, 0.75);
+    const thumb = DomFixture.one(slider, "[role=slider]");
+    const drawn = [thumb.getAttribute("aria-label"), thumb.getAttribute("aria-valuemin"), thumb.getAttribute("aria-valuemax"), thumb.getAttribute("aria-valuenow"), slider.querySelector("input")];
+    const shown = (value?: JsonValue): string | null => DomFixture.one(render(opacity, value), "[role=slider]").getAttribute("aria-valuenow");
+    const others = [shown(), shown("half")];
+    const typed = render(SettingsFixture.panelSize, 14);
+
+    expect([drawn, others]).toEqual([["Opacity", "0", "1", "0.75", null], ["0.5", "0"]]);
+    expect([typed.querySelector("[role=slider]"), typed.querySelector("input")?.type]).toEqual([null, "number"]);
+  });
+
+  it("moves an opted-in number's slider by its declared step with the arrow, Page, Home and End keys, saving each new value once", async () => {
+    const row = render(opacity, 0.5);
+    DomFixture.oneOf(row, "[role=slider]", HTMLElement).focus();
+
+    await userEvent.keyboard("{ArrowRight}{ArrowUp}{ArrowRight}{Home}{ArrowLeft}{ArrowUp}{End}{ArrowDown}{PageDown}");
+
+    expect(changes).toEqual([0.75, 1, 0, 0.25, 1, 0.75, 0]);
+  });
+
   it("takes a number, a text or an escape only from its own field", () => {
     const foreign = { target: document.createElement("div"), stopPropagation: () => {
       throw new Error("An escape from another element was handled.");
@@ -602,6 +624,23 @@ describe("SettingRowComponent", () => {
         });
 
         expect(measured).toEqual([[12, 0, 0, true, true], [18, 0, 0, true, true]]);
+      });
+
+      it(`draws an opted-in number's slider the select's width from its description's start, and within a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {
+        const row = render(opacity, 0.5, false, String.empty, theme, mode);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const measure = (): readonly (number | boolean)[] => {
+          const end = row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight);
+          const description = DomFixture.one(row, ".nol-setting-row-description").getBoundingClientRect();
+          const slider = DomFixture.one(row, "nol-slider").getBoundingClientRect();
+          return [Math.round((slider.left - description.left) / rem * 100) / 100, Math.round(slider.width / rem * 100) / 100, slider.right <= end + 0.5, row.scrollWidth <= row.clientWidth];
+        };
+        row.style.width = "40rem";
+        const wide = measure();
+        row.style.width = "14rem";
+        const narrow = measure();
+
+        expect([wide, narrow.slice(2)]).toEqual([[0, AppearanceFixture.measureLook("select-width") / rem, true, true], [true, true]]);
       });
 
       it(`puts a checked text's message under its field, from the field's start, in the ${theme.id} theme in ${mode} mode`, () => {

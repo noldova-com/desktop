@@ -871,6 +871,8 @@ export class Resources {
   public static readonly groupField: string = "group";
   public static readonly stepField: string = "step";
   public static readonly checkedField: string = "checked";
+  public static readonly displayField: string = "display";
+  public static readonly sliderDisplay: string = "slider";
   public static readonly valueField: string = "value";
   public static readonly peerDependenciesField: string = "peerDependencies";
   public static readonly peerDependenciesMetaField: string = "peerDependenciesMeta";
@@ -1007,6 +1009,7 @@ export class Resources {
   ]);
   public static readonly settingDynamicChoiceFields: readonly string[] = [Resources.dynamicField];
   public static readonly settingCheckedTextFields: readonly string[] = [Resources.maxLengthField, Resources.checkedField];
+  public static readonly settingSliderNumberFields: readonly string[] = [Resources.minimumField, Resources.maximumField, Resources.stepField, Resources.displayField];
   public static readonly settingSplitField: string = "split";
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
@@ -1028,6 +1031,7 @@ export class Resources {
   public static readonly settingActionInvalid: string = "must have an action type whose command is one its module declares and whose label is not blank";
   public static readonly settingChoiceInvalid: string =
     "must have a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank";
+  public static readonly settingNumberDisplayInvalid: string = "must have a number type whose display, if it has one, is \"slider\"";
   public static readonly settingNumberInvalid: string = "must have a number type whose minimum is no greater than its maximum and whose step is positive";
   public static readonly modKey: string = "Mod";
   public static readonly ctrlKey: string = "Ctrl";
