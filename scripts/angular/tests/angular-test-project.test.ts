@@ -35,7 +35,13 @@ const UNASKED = (exitCodes: readonly number[]): string => [
   "process.exit(code);"
 ].join("\n");
 
-const LOGGED = "vite:deps,vitest:browser:pool,vitest:browser:api,vitest:browser:playwright";
+const BROWSER_EVENTS = (lines: readonly string[], exitCode: number, isReporting: boolean): string => [
+  "const { writeFileSync } = require(\"node:fs\");",
+  `if (${String(isReporting)}) writeFileSync(process.argv[process.argv.indexOf("--output-file") + 1], JSON.stringify({ testResults: [] }));`,
+  `process.stderr.write(${JSON.stringify(lines.join("\r\n"))} + "\\r\\n", () => process.exit(${String(exitCode)}));`
+].join("\n");
+
+const LOGGED ="vite:deps,vitest:browser:pool,vitest:browser:api,vitest:browser:playwright";
 
 const folders: string[] = [];
 
@@ -124,5 +130,27 @@ describe("AngularTestProject", () => {
 
     assert.equal(run.exitCode, 1);
     assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "x");
+  });
+
+  it("keeps the log's last 200 Vitest browser events when the tests fail without a report, and none when they write one", async () => {
+    const events = Array.from({ length: 201 }, (_, i) => `2026-12-03T00:00:00.000Z vitest:browser:pool [session] event ${String(i)}`);
+    const failing = await createAsync(BROWSER_EVENTS(["  vite:deps scanning", "  vitest:browser:api [rpc] Browser API connected to orchestrator", ...events], 1, false));
+    const reporting = await createAsync(BROWSER_EVENTS(events, 1, true));
+    const passing = await createAsync(BROWSER_EVENTS(events, 0, false));
+    const silent = await createAsync(BROWSER_EVENTS(["  vite:deps scanning"], 1, false));
+
+    const failed = await new AngularTestProject(failing).testAsync([], false);
+    const reported = await new AngularTestProject(reporting).testAsync([], false);
+    const passed = await new AngularTestProject(passing).testAsync([], false);
+    const quiet = await new AngularTestProject(silent).testAsync([], false);
+
+    assert.deepEqual(failed.browserEvents, events.slice(1));
+    assert.deepEqual([reported.browserEvents, passed.browserEvents, quiet.browserEvents], [[], [], []]);
+  });
+
+  it("names Vitest's browser events, or their absence, in the log", () => {
+    assert.equal(Resources.formatAngularTestBrowserEvents(["  vitest:browser:pool [session] creating session"]),
+      "Vitest's last 1 browser events in _build/angular-tests.log:\n  vitest:browser:pool [session] creating session\n");
+    assert.equal(Resources.formatAngularTestBrowserEvents([]), "Vitest logged no browser event in _build/angular-tests.log.\n");
   });
 });

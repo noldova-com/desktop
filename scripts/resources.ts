@@ -139,6 +139,9 @@ export class Resources {
   public static readonly angularTestPassedStatus: string = "passed";
   public static readonly angularTestRetryOn: string = "1";
   public static readonly angularTestUnaskedExitCode: number = 75;
+  public static readonly angularTestBrowserEventPrefix: string = "vitest:browser:";
+  public static readonly angularTestBrowserEventLimit: number = 200;
+  public static readonly angularTestLogLinePattern: RegExp = /\r?\n/;
   public static readonly angularTestOptionsPath: readonly string[] = ["architect", Resources.angularTestTarget, "options"];
   public static readonly angularWorkspaceProjectsField: string = "projects";
   public static readonly angularTestExcludeField: string = "exclude";
@@ -726,6 +729,12 @@ export class Resources {
 
   public static formatAngularTestFieldUnreadable(message: string, reason: string): string {
     return `${message}${Resources.space}${reason}`;
+  }
+
+  public static formatAngularTestBrowserEvents(events: readonly string[]): string {
+    return events.length === 0
+      ? `Vitest logged no browser event in ${Resources.angularTestLogFile}.\n`
+      : `Vitest's last ${String(events.length)} browser events in ${Resources.angularTestLogFile}:\n${events.join("\n")}\n`;
   }
 
   public static formatAngularTestEnded(exitCode: number | null): string {

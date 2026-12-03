@@ -63,11 +63,21 @@ export class AngularTestProject {
       process.stderr,
       AngularTestProject.environment(isRetrying));
     const results = existsSync(report) ? await this.readResultsAsync(report) : null;
+    const browserEvents = Object.isNull(results) && exitCode !== Resources.successExitCode ? await this.readBrowserEventsAsync() : [];
     return new AngularTestRun(
       exitCode,
       Object.isNull(results) ? null : new AngularTestReport(this.describe(report), t => this.specName(path.resolve(t))).read(results),
       existsSync(coverage) ? await this.readCoverageAsync(coverage) : null,
-      Object.isNull(results) ? [] : results.flatMap(t => this.readRetried(t)));
+      Object.isNull(results) ? [] : results.flatMap(t => this.readRetried(t)),
+      browserEvents);
+  }
+
+  private async readBrowserEventsAsync(): Promise<readonly string[]> {
+    const log = path.join(this.root, Resources.angularTestLogFile);
+    if (!existsSync(log))
+      return [];
+    const lines = (await readFile(log, Resources.encoding)).split(Resources.angularTestLogLinePattern);
+    return lines.filter(t => t.includes(Resources.angularTestBrowserEventPrefix)).slice(-Resources.angularTestBrowserEventLimit);
   }
 
   public async specFilesAsync(): Promise<readonly string[]> {
