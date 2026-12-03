@@ -1104,6 +1104,23 @@ describe("WorkspaceComponent", () => {
     expect(document.activeElement).toBe(DomFixture.tabOf(host, todo));
   });
 
+  it("gives the focus to the active document when the field the focus entered the dock from is disabled before the person collapses the dock", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const field = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group").appendChild(document.createElement("input"));
+
+    field.focus();
+    DomFixture.tabOf(host, files).focus();
+    field.disabled = true;
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
+  });
+
   it("keeps a part's request for the focus in a view it shows through a held shortcut's repeated keydown on the view's tab, and drops it on a key pressed elsewhere, keeping the person's focus", async () => {
     const registry = LayoutFixture.createRegistry();
     const { search } = LayoutFixture;
