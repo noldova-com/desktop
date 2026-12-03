@@ -126,10 +126,9 @@ export class FeedSessionTests {
   @TestMethod
   public async answersARefusedResponseForEachOutOfRangeStatusARealSessionFetchesAfterARedirectAsync(): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("feed-session-electron-");
-    const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", folder]);
+    const started = ElectronMainFixture.start("feed-status-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless", "--enable-logging=stderr", folder]);
     try {
-      await started.ended;
-      Assert.areEqual(0, await started.exited, started.text.errors);
+      Assert.areEqual(0, await started.endAsync(35_000, "The fetches"), started.text.errors);
 
       Assert.areEqual(JSON.stringify({
         answers: Array.from({ length: 20 }, () => "false 600 /answer"),

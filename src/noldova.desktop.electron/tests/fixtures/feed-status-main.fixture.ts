@@ -15,10 +15,22 @@ import { app, session } from "electron";
 import "@noldova/context.core";
 import { DailyCheckMark, FeedRequestGuard, FeedSession } from "@noldova/desktop.electron";
 
+class FeedStatusMarks {
+  private readonly begun: number = Date.now();
+
+  public write(text: string): void {
+    process.stderr.write(`feed-status ${String(Date.now() - this.begun)} ms: ${text}\n`);
+  }
+}
+
 const folder = String(process.argv.at(-1));
 const fetches = 20;
+const marks = new FeedStatusMarks();
+marks.write("main loaded");
+process.on("exit", () => marks.write("exit"));
 
 void app.whenReady().then(async () => {
+  marks.write("ready");
   const server = createServer((request, response) => {
     if (request.url === "/latest-linux-x64.yml")
       response.writeHead(302, { Location: "/answer" }).end();
@@ -27,6 +39,7 @@ void app.whenReady().then(async () => {
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  marks.write("listening");
   const address = server.address();
   const port = Object.isNull(address) || Object.isString(address) ? 0 : address.port;
   const feed = `http://127.0.0.1:${String(port)}/`;
@@ -54,9 +67,11 @@ void app.whenReady().then(async () => {
     catch (error) {
       answers.push(String(error));
     }
+    marks.write(`answered ${String(i + 1)} of ${String(fetches)}`);
   }
   server.close();
   process.stdout.write(`${JSON.stringify({ answers, lines: lines.map(t => t.replace(`127.0.0.1:${String(port)}`, "<host>")) })}\n`);
+  marks.write("written, quitting");
   app.quit();
 }).catch((error: unknown) => {
   process.stderr.write(`${String(error)}\n`);

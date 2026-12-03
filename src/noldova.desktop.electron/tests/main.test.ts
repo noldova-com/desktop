@@ -44,24 +44,10 @@ class CommandLineCall {
   public static async runAsync(main: string, folders: CallFolders, commandLine: readonly string[]): Promise<CommandLineCall> {
     const started = ElectronMainFixture.startFile(main, ["--no-sandbox", `--user-data-dir=${folders.profile}`, "--enable-logging=stderr", "--v=1", "--command-line", ...commandLine],
       { ...process.env, HOME: folders.home, XDG_CONFIG_HOME: folders.home, XDG_CACHE_HOME: folders.cache, APPDATA: folders.home, LOCALAPPDATA: folders.home });
-    let isExited = false;
-    let isEnded = false;
-    const deadline = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => deadline.resolve(false), CommandLineCall.LIMIT);
     try {
-      const exited = started.exited.then(t => {
-        isExited = true;
-        return t;
-      });
-      const ended = started.ended.then(() => {
-        isEnded = true;
-      });
-      if (!await Promise.race([Promise.all([exited, ended]).then(() => true), deadline.promise]))
-        Assert.fail(`The call did not end within ${String(CommandLineCall.LIMIT / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}, and its output pipe was ${isEnded ? "closed" : "still open"}. ${started.text.errors}`);
-      return new CommandLineCall(await exited, started.text.errors);
+      return new CommandLineCall(await started.endAsync(CommandLineCall.LIMIT, "The call"), started.text.errors);
     }
     finally {
-      clearTimeout(timer);
       started.process.kill("SIGKILL");
     }
   }
