@@ -24,6 +24,7 @@ import { FileErrors } from "../files/file-errors.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
 import { ByteFile } from "../files/byte-file.ts";
 import { TextFile } from "../files/text-file.ts";
+import { ProductIcons } from "../packages/product-icons.ts";
 import { Resources } from "../../resources.ts";
 
 export class DevelopmentBinary {
@@ -48,6 +49,7 @@ export class DevelopmentBinary {
   }
 
   public async findPreparedAsync(): Promise<string | null> {
+    await new ProductIcons(this.root).writeAsync();
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
     const binary = this.locateBinary(this.output, product);
@@ -55,6 +57,7 @@ export class DevelopmentBinary {
   }
 
   public async prepareAsync(report: Writable): Promise<string> {
+    await new ProductIcons(this.root).writeAsync();
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
     const output = this.output;

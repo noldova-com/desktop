@@ -6,6 +6,7 @@
 
 An app on Noldova Desktop installs `@noldova/desktop.build` as a dev dependency and runs its bin, `noldova-desktop-build`, in the app's own folder.
 It reads the app's identity, version and module list from the `desktop` section of the app's root `package.json`, as [BUILD.md](../../documents/BUILD.md#an-apps-inputs) says, and needs nothing else from the app's repository.
+The app's icons come from the folder `desktop.product.icons` names, or from an installed package, such as `{ "package": "@noldova/brand", "app": "commitline" }`, whose files the build writes to `_build/icons` under the names BUILD.md lists, with the files of the app's own `folder`, if it names one, over them.
 Noldova Desktop builds itself with the same package, run from its source.
 
 ## 2. Use in an app

@@ -1849,6 +1849,12 @@ export class Resources {
   public static readonly productDeviceFoldersField: string = "deviceFolders";
   public static readonly productDataDirectoryVariableField: string = "dataDirectoryVariable";
   public static readonly productIconsField: string = "icons";
+  public static readonly productIconsPackageField: string = "package";
+  public static readonly productIconsAppField: string = "app";
+  public static readonly productIconsFolderField: string = "folder";
+  public static readonly productIconsBuildFolder: string = "_build/icons";
+  public static readonly productPackageIconFiles: ReadonlyMap<string, string> = new Map([
+    ["icon-dark.ico", ".ico"], ["icon-dark-512.png", "-512.png"], ["icon-dark-128.png", "-128.png"], ["icon-dock-512.png", "-dock-512.png"]]);
   public static readonly productReleaseRepositoryField: string = "releaseRepository";
   public static readonly productCategoriesField: string = "categories";
   public static readonly productWindowsSigningField: string = "windowsSigning";
@@ -1857,6 +1863,9 @@ export class Resources {
   public static readonly productWebsiteField: string = "website";
   public static readonly productReleasesField: string = "releases";
   public static readonly productLicensesField: string = "licenses";
+  public static readonly productIconsPackagePath: string = Resources.formatFieldPath(Resources.productIconsField, Resources.productIconsPackageField);
+  public static readonly productIconsAppPath: string = Resources.formatFieldPath(Resources.productIconsField, Resources.productIconsAppField);
+  public static readonly productIconsFolderPath: string = Resources.formatFieldPath(Resources.productIconsField, Resources.productIconsFolderField);
   public static readonly productWindowsDeviceFolderPath: string = Resources.formatFieldPath(Resources.productDeviceFoldersField, Resources.windowsTarget);
   public static readonly productMacosDeviceFolderPath: string = Resources.formatFieldPath(Resources.productDeviceFoldersField, Resources.macosTarget);
   public static readonly productLinuxDeviceFolderPath: string = Resources.formatFieldPath(Resources.productDeviceFoldersField, Resources.linuxTarget);
@@ -1892,6 +1901,12 @@ export class Resources {
   public static readonly productApplicationIdExpected: string = "a lowercase reverse-DNS ID";
   public static readonly productDevelopmentApplicationIdExpected: string = "a lowercase reverse-DNS ID other than applicationId";
   public static readonly productFolderExpected: string = "a relative folder whose segments are separated by /";
+  public static readonly productIconsExpected: string = "a relative folder whose segments are separated by /, or an object naming an installed package and an app in it, "
+    + "such as { \"package\": \"@noldova/brand\", \"app\": \"commitline\" }";
+  public static readonly productIconsPackagePattern: RegExp = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+  public static readonly productIconsPackageExpected: string = "an npm package's name, such as @noldova/brand";
+  public static readonly productIconsAppPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  public static readonly productIconsAppExpected: string = "an app's name in the package, in lowercase letters, digits and hyphens, such as commitline";
   public static readonly productVariableExpected: string = "an uppercase environment variable name";
   public static readonly productRepositoryExpected: string = "a GitHub repository written as owner/name";
   public static readonly productMacCategoryExpected: string = "a macOS app category such as public.app-category.developer-tools";
@@ -4685,6 +4700,23 @@ export class Resources {
   public static formatDebianTemplateUnplaced(template: string, installFolder: string): string {
     return `electron-builder's Debian template ${template} names no ${Resources.debianTemplateProductPath}, so the package can't move its paths into `
       + `${Resources.formatDebianInstallFolder(installFolder)}.`;
+  }
+
+  public static formatProductPackageIcon(app: string, suffix: string): string {
+    return `${app}${suffix}`;
+  }
+
+  public static formatProductPackageIconSpecifier(packageName: string, file: string): string {
+    return `${packageName}/icons/${file}`;
+  }
+
+  public static formatProductPackageIconMissing(packageName: string, app: string, file: string): string {
+    return `The package ${packageName}, which ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.productField, Resources.productIconsField)} names, `
+      + `has no icons/${file} for the app ${app}: install the package, or name an app it has icons for.`;
+  }
+
+  public static formatProductIconsFolderMissing(folder: string): string {
+    return `The folder ${folder}, which ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.productField, Resources.productIconsFolderPath)} names, does not exist.`;
   }
 
   public static formatProductFieldInvalid(field: string, expected: string): string {

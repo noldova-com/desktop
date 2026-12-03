@@ -82,6 +82,7 @@ export class Build {
       const outputFolder = outputIndex < 0 ? null : path.resolve(String(values[outputIndex]));
       if (!Object.isNull(part.part))
         this.output.write(Resources.formatBuildPart(part.part));
+      await this.build.writeIconsAsync();
       if (part.hasWindowChecks)
         await this.angular.prepareAsync(this.output);
       const packages = await this.build.buildAsync(this.output, variant, part);

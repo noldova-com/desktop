@@ -80,6 +80,10 @@ class StepPackageBuild extends PackageBuild {
     return [new PackageCopy("sample-app", "node_modules/@noldova/desktop.cli", "1.2.3")];
   }
 
+  public override async writeIconsAsync(): Promise<void> {
+    await this.record("icons");
+  }
+
   public override async buildAsync(_output: Writable, variant: BuildVariant, part: BuildPart): Promise<readonly PackageManifest[]> {
     await this.record(`packages ${String(variant.isTest)} ${variant.excluded.join(",")} ${String(variant.isPackaged)} ${String(variant.updateFeed)} ${String(part.part)}${BuildStepsFixture.formatFixtures(variant.fixtures)}`);
     return this.packages;
