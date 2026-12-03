@@ -34,6 +34,15 @@ export class VersionRange {
     return new VersionRange(minimum, below);
   }
 
+  public static isVersionOrRange(text: string): boolean {
+    return VersionRange.isVersion(text) || !Object.isNull(VersionRange.parse(text));
+  }
+
+  public static accepts(needed: string, version: string): boolean {
+    const range = VersionRange.parse(needed);
+    return Object.isNull(range) ? needed === version : range.includes(version);
+  }
+
   public static following(lowest: string): VersionRange | null {
     return VersionRange.isVersion(lowest) ? new VersionRange(lowest, VersionRange.firstRefusedAfter(lowest)) : null;
   }
