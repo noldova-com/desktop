@@ -47,6 +47,7 @@ import { MediaFixture } from "../../../fixtures/media.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
+import { PaintedPixelsFixture } from "../../../fixtures/painted-pixels.fixture";
 
 @Component({
   imports: [TabGroupComponent],
@@ -1566,6 +1567,15 @@ describe("TabGroupComponent", () => {
           }
         });
 
+    function lengthOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.borderTopLeftRadius = value;
+      group(groupOfTodo()).append(probe);
+      const length = getComputedStyle(probe).borderTopLeftRadius;
+      probe.remove();
+      return length;
+    }
+
     function contentEdgeLook(): readonly (number | string)[] {
       const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
       const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
@@ -1583,7 +1593,7 @@ describe("TabGroupComponent", () => {
 
     for (const theme of AppearanceFixture.themes)
       for (const mode of AppearanceFixture.modes)
-        it(`starts the sides at the content's top below the tab row, with square top corners, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
+        it(`starts the sides at the content's top below the tab row, with its top corners rounded at the small radius, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
           AppearanceFixture.apply(theme, mode);
           try {
             await renderAsync();
@@ -1593,13 +1603,76 @@ describe("TabGroupComponent", () => {
             const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
             const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
 
+            const small = lengthOf("var(--nol-radius-small)");
+
             expect(tabRow).toBeGreaterThan(1);
-            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, "0px", "0px", "card corners", accent, accent, accent, accent]);
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
           }
           finally {
             AppearanceFixture.reset();
           }
         });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`carries the start and end sides around the content's rounded top corners and clips the top between them, with no top side, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+            expect(getComputedStyle(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent")).clipPath).not.toBe("none");
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`paints each side up its corner's whole curve to the content's top, a small radius in from the side, and nothing past it, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+            const box = edge.getBoundingClientRect();
+            const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+            const pixels = await PaintedPixelsFixture.captureAsync(edge);
+            const side = pixels.at(0.5, box.height / 2);
+            const clear = pixels.at(box.width / 2, 0.5);
+            const isPainted = (x: number, y: number): boolean =>
+              PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+            expect(PaintedPixelsFixture.distance(side, clear)).toBeGreaterThan(32);
+            expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5)]).toEqual([true, true]);
+            expect([isPainted(radius + 1.5, 0.5), isPainted(box.width - radius - 1.5, 0.5)]).toEqual([false, false]);
+            expect([isPainted(0.5, radius + 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, true]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    it("cuts off the top corner of a side it doesn't draw, so only the drawn side's curve shows", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const box = edge.getBoundingClientRect();
+      const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+      const pixels = await PaintedPixelsFixture.captureAsync(edge);
+      const side = pixels.at(0.5, box.height / 2);
+      const clear = pixels.at(box.width / 2, 0.5);
+      const isPainted = (x: number, y: number): boolean =>
+        PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+      expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, false, false]);
+    });
 
     it("goes back to the card's top and its rounded corners when a later ask for the tab names the card's reach", async () => {
       await renderAsync();

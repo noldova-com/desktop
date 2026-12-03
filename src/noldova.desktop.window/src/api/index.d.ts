@@ -55,7 +55,8 @@ export declare enum AccentEdgeReach {
 
   /**
    * The content below the tab row: the sides start at the content's top with
-   * square corners, and `Top` marks the line between the tab row and the
+   * corners rounded at the small radius, so they meet the rounded top a view
+   * draws there, and `Top` marks the line between the tab row and the
    * content, so the four sides frame the content alone.
    */
   Content = "Content"

@@ -16,7 +16,7 @@ export class BrieflyHeldFileFixture implements Disposable {
 
   public readonly removals: number[] = [];
 
-  public constructor(file: string, heldFor: number) {
+  public constructor(file: string, heldFor: number, code: string = "EPERM") {
     const { rm } = this;
     fs.rm = (target, options) => {
       if (String(target) !== file)
@@ -25,7 +25,7 @@ export class BrieflyHeldFileFixture implements Disposable {
       const retriedFor = (options?.retryDelay ?? 100) * retries * (retries + 1) / 2;
       this.removals.push(retriedFor);
       return retriedFor < heldFor
-        ? Promise.reject(Object.assign(new Error(`EPERM: operation not permitted, unlink '${file}'`), { code: "EPERM" }))
+        ? Promise.reject(Object.assign(new Error(`${code}: operation not permitted, unlink '${file}'`), { code }))
         : rm(target, options);
     };
     syncBuiltinESMExports();
