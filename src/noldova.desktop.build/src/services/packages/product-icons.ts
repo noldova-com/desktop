@@ -35,13 +35,16 @@ export class ProductIcons {
     const files = new Map<string, string>();
     for (const [name, suffix] of Resources.productPackageIconFiles)
       files.set(name, this.locate(source, Resources.formatProductPackageIcon(source.app, suffix)));
+    for (const state of Resources.productPackageTrayStates)
+      for (const suffix of Resources.productPackageTraySuffixes)
+        files.set(Resources.formatProductTrayIcon(state, suffix), this.locate(source, Resources.formatProductPackageTrayIcon(source.app, state, suffix)));
     if (!Object.isNull(source.folder) && !existsSync(this.resolve(source.folder)))
       throw new BuildException(Resources.formatProductIconsFolderMissing(source.folder));
     const folder = path.join(this.root, ...product.icons.split(Resources.pathSegmentSeparator));
     await rm(folder, { recursive: true, force: true });
-    await FolderCreation.createAsync(folder);
+    await FolderCreation.createAsync(path.join(folder, Resources.productTrayFolder));
     for (const [name, file] of files)
-      await copyFile(file, path.join(folder, name));
+      await copyFile(file, path.join(folder, ...name.split(Resources.pathSegmentSeparator)));
     if (!Object.isNull(source.folder))
       await cp(this.resolve(source.folder), folder, { recursive: true, force: true });
   }

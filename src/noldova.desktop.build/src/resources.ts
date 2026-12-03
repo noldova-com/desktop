@@ -1855,6 +1855,9 @@ export class Resources {
   public static readonly productIconsBuildFolder: string = "_build/icons";
   public static readonly productPackageIconFiles: ReadonlyMap<string, string> = new Map([
     ["icon-dark.ico", ".ico"], ["icon-dark-512.png", "-512.png"], ["icon-dark-128.png", "-128.png"], ["icon-dock-512.png", "-dock-512.png"]]);
+  public static readonly productTrayFolder: string = "tray";
+  public static readonly productPackageTrayStates: readonly string[] = ["idle", "unread", "running", "both"];
+  public static readonly productPackageTraySuffixes: readonly string[] = [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"];
   public static readonly productReleaseRepositoryField: string = "releaseRepository";
   public static readonly productCategoriesField: string = "categories";
   public static readonly productWindowsSigningField: string = "windowsSigning";
@@ -4704,6 +4707,14 @@ export class Resources {
 
   public static formatProductPackageIcon(app: string, suffix: string): string {
     return `${app}${suffix}`;
+  }
+
+  public static formatProductTrayIcon(state: string, suffix: string): string {
+    return `${Resources.productTrayFolder}/tray-${state}${suffix}`;
+  }
+
+  public static formatProductPackageTrayIcon(app: string, state: string, suffix: string): string {
+    return `${Resources.productTrayFolder}/${app}/tray-${state}${suffix}`;
   }
 
   public static formatProductPackageIconSpecifier(packageName: string, file: string): string {

@@ -37,8 +37,11 @@ export class ProductIconsTests {
     "node_modules/@noldova/brand/icons/commitline-512.png": "brand 512",
     "node_modules/@noldova/brand/icons/commitline-128.png": "brand 128",
     "node_modules/@noldova/brand/icons/commitline-dock-512.png": "brand dock",
-    "node_modules/@noldova/brand/icons/teamrun.ico": "another app"
+    "node_modules/@noldova/brand/icons/teamrun.ico": "another app",
+    ...ProductIconsTests.trayFiles("commitline")
   };
+  private static readonly TRAY: readonly string[] = ["idle", "unread", "running", "both"]
+    .flatMap(t => [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"].map(u => `tray-${t}${u}`));
 
   @TestMethod
   public async writesThePackagesIconsForTheAppUnderTheBuildsNamesWithTheAppsOwnFilesWinning(): Promise<void> {
@@ -54,8 +57,8 @@ export class ProductIconsTests {
 
     Assert.areEqual(JSON.stringify(["icon-dark-128.png", "icon-dark-512.png", "icon-dark.ico", "icon-dock-512.png", "icon-light-512.png", "tray"]),
       JSON.stringify((await readdir(ProductIconsTests.folder(tree))).sort()));
-    Assert.areEqual("brand ico|brand 512|own 128|brand dock|own light|own tray", (await Promise.all(["icon-dark.ico", "icon-dark-512.png", "icon-dark-128.png",
-      "icon-dock-512.png", "icon-light-512.png", "tray/tray-idle.png"].map(t => readFile(path.join(ProductIconsTests.folder(tree), ...t.split("/")), "utf8")))).join("|"));
+    Assert.areEqual("brand ico|brand 512|own 128|brand dock|own light|own tray|brand tray-bothTemplate@2x.png", (await Promise.all(["icon-dark.ico", "icon-dark-512.png",
+      "icon-dark-128.png", "icon-dock-512.png", "icon-light-512.png", "tray/tray-idle.png", "tray/tray-bothTemplate@2x.png"].map(t => readFile(path.join(ProductIconsTests.folder(tree), ...t.split("/")), "utf8")))).join("|"));
   }
 
   @TestMethod
@@ -68,7 +71,9 @@ export class ProductIconsTests {
 
     await new ProductIcons(tree.path).writeAsync();
 
-    Assert.areEqual(JSON.stringify(["icon-dark-128.png", "icon-dark-512.png", "icon-dark.ico", "icon-dock-512.png"]), JSON.stringify((await readdir(ProductIconsTests.folder(tree))).sort()));
+    Assert.areEqual(JSON.stringify(["icon-dark-128.png", "icon-dark-512.png", "icon-dark.ico", "icon-dock-512.png", "tray"]), JSON.stringify((await readdir(ProductIconsTests.folder(tree))).sort()));
+    Assert.areEqual(JSON.stringify([...ProductIconsTests.TRAY].sort()), JSON.stringify((await readdir(path.join(ProductIconsTests.folder(tree), "tray"))).sort()));
+    Assert.areEqual("brand tray-unread@2x.png", await readFile(path.join(ProductIconsTests.folder(tree), "tray", "tray-unread@2x.png"), "utf8"));
   }
 
   @TestMethod
@@ -91,9 +96,9 @@ export class ProductIconsTests {
 
   @TestMethod
   public async failsNamingThePackageTheAppAndTheFileWhenOneIsMissingAndWritesNothing(): Promise<void> {
-    const withoutDock = Object.fromEntries(Object.entries(ProductIconsTests.BRAND).filter(t => !t[0].endsWith("commitline-dock-512.png")));
     const trees = new Map<string, Readonly<Record<string, string>>>()
-      .set("icons/commitline-dock-512.png for the app commitline", withoutDock)
+      .set("icons/commitline-dock-512.png for the app commitline", ProductIconsTests.without("icons/commitline-dock-512.png"))
+      .set("icons/tray/commitline/tray-runningTemplate.png for the app commitline", ProductIconsTests.without("icons/tray/commitline/tray-runningTemplate.png"))
       .set("icons/commitline.ico for the app commitline", {});
 
     for (const [missing, files] of trees) {
@@ -113,6 +118,15 @@ export class ProductIconsTests {
     const refusal = await Assert.throwsAsync(() => new ProductIcons(tree.path).writeAsync(), BuildException);
 
     Assert.areEqual("The folder assets/icons, which desktop.product.icons.folder names, does not exist.", refusal.message);
+  }
+
+  private static trayFiles(app: string): Readonly<Record<string, string>> {
+    return Object.fromEntries(["idle", "unread", "running", "both"].flatMap(t => [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"]
+      .map(u => [`node_modules/@noldova/brand/icons/tray/${app}/tray-${t}${u}`, `brand tray-${t}${u}`])));
+  }
+
+  private static without(file: string): Readonly<Record<string, string>> {
+    return Object.fromEntries(Object.entries(ProductIconsTests.BRAND).filter(t => t[0] !== `node_modules/@noldova/brand/${file}`));
   }
 
   private static manifest(icons: unknown): Readonly<Record<string, string>> {
