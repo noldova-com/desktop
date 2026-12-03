@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.33
+
+No module or app must act: every change to the packages' API is additive.
+
+- `desktop.product.icons` in an app's `package.json` names a folder, as before, or an installed package and the app's name in it, such as `{ "package": "@noldova/brand", "app": "<app>", "folder": "assets/icons" }`, so an app can drop its copies of the icons the package holds (#512).
+  Before it builds, starts the development binary or packages, `@noldova/desktop.build` writes `_build/icons` from the package's icons and tray files for that app, then every file of the app's own `folder`, which is optional, so a file the app keeps wins; it fails naming the package, the app and the file when one is missing.
+- On macOS, the main process turns macOS's window restoration off for every app, the development binary and packaged apps alike, so a start after a crash or a force quit no longer waits on macOS's alert asking to reopen the windows; Desktop restores its own windows as before (#515).
+- The runtime writes windows' bounds and layouts on a worker thread with its own connection to the shell database, in order and flushed to disk as before, so a slow disk no longer holds the runtime's answers to the window (#428).
+- Escape on a control of a view's toolbar band gives the focus back in one press, even while the control's tooltip shows: to where it was in the view before it entered the band, else to the view's first control outside the band, else to the view's tab; a control whose menu is open keeps Escape to close the menu (#495).
+- Closing a tab with Ctrl+W, Close or Close all puts the focus in the page of the tab that becomes active, where it last was, or on the page's first control when the focus was in the closed tab's page; when the last tab closes, the focus moves to the placeholder's first focusable element, or, with no placeholder, to the region that now stands where the closed tab's region stood (#494).
+
 ## 0.0.32
 
 Apps and modules must act on one point:
