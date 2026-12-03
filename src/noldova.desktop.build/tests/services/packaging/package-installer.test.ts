@@ -106,8 +106,10 @@ class MovingRunner extends ProcessRunner {
   public keptEntry: string | null;
   public isOtherRemoved: boolean;
   public waitedUninstaller: string | undefined;
-  public inPlaceAnswer: ProcessResult | null;
+  public inPlaceAnswer: ProcessResult | Error | null;
   public heldFolder: string | undefined;
+  public watchAnswer: ProcessResult | Error;
+  public readonly watches: string[] = [];
 
   public constructor(programs: string, appData: string) {
     super();
@@ -127,6 +129,7 @@ class MovingRunner extends ProcessRunner {
     this.waitedUninstaller = undefined;
     this.inPlaceAnswer = null;
     this.heldFolder = undefined;
+    this.watchAnswer = new ProcessResult(0, "+0 ms: no process holds the app.\r\n", String.empty);
   }
 
   public get app(): string {
@@ -139,6 +142,14 @@ class MovingRunner extends ProcessRunner {
 
   public override async captureAsync(command: string, commandArguments: readonly string[], _directory: string, _timeout: number, environment?: NodeJS.ProcessEnv,
     isVerbatim: boolean = false): Promise<ProcessResult> {
+    const watched = environment?.["NOLDOVA_DESKTOP_WATCHED_FOLDER"];
+    if (path.basename(command) === "powershell.exe" && !Object.isUndefined(watched)) {
+      const stop = environment?.["NOLDOVA_DESKTOP_WATCH_STOP"] ?? String.empty;
+      this.watches.push(`${watched} ${environment?.["NOLDOVA_DESKTOP_WATCHED_PROGRAM"] ?? String.empty} ${path.dirname(stop)} ${String(existsSync(stop))}`);
+      if (this.watchAnswer instanceof Error)
+        throw this.watchAnswer;
+      return this.watchAnswer;
+    }
     this.calls.push([path.basename(command), ...commandArguments, ...isVerbatim ? ["(verbatim)"] : []].join(" "));
     const placed = commandArguments.find(t => t.startsWith("/D="))?.slice("/D=".length);
     const uninstalled = commandArguments.find(t => t.startsWith("_?="))?.slice("_?=".length);
@@ -167,6 +178,8 @@ class MovingRunner extends ProcessRunner {
       await this.updateAsync();
     else if (Object.isNull(this.inPlaceAnswer) || path.dirname(command) !== uninstalled)
       await this.uninstallAsync(command, uninstalled);
+    else if (this.inPlaceAnswer instanceof Error)
+      throw this.inPlaceAnswer;
     else
       return this.inPlaceAnswer;
     return new ProcessResult(0, String.empty, String.empty);
@@ -494,9 +507,58 @@ export class PackageInstallerTests {
       const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
         BuildException);
 
-      Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhat holds them now:\n${program}: MsMpEng.exe (4321).`, error.message);
+      Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhile the uninstaller ran:\n+0 ms: no process holds the app.\n`
+        + `What holds them now:\n${program}: MsMpEng.exe (4321).`, error.message);
       Assert.areEqual(runner.app, runner.heldFolder);
+      Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
+      Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
       Assert.isTrue(existsSync(program));
+    });
+  }
+
+  @TestMethod
+  public async watchesTheAppsFolderWhileItsUninstallerRunsAndLeavesNoStopFile(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      const program = path.join(runner.app, "Sample App.exe");
+
+      await installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+
+      Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
+      Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
+      Assert.isFalse(existsSync(runner.app));
+    });
+  }
+
+  @TestMethod
+  public async saysWhyTheUninstallCouldNotBeWatchedWhenItsUninstallerRefuses(): Promise<void> {
+    for (const answer of [new ProcessResult(1, String.empty, "Get-CimInstance : Access denied.\r\n"), new Error("spawn powershell.exe ENOENT")])
+      await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+        await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+        runner.inPlaceAnswer = new ProcessResult(2, String.empty, String.empty);
+        runner.watchAnswer = answer;
+
+        const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+          BuildException);
+
+        const watched = answer instanceof Error ? "Error: spawn powershell.exe ENOENT" : "powershell.exe exited with 1:\nGet-CimInstance : Access denied.";
+        Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhat ran during the uninstall could not be watched: ${watched}\n`
+          + `What holds them now:\n${path.join(runner.app, "Sample App.exe")}: MsMpEng.exe (4321).`, error.message);
+      });
+  }
+
+  @TestMethod
+  public async stopsTheWatchWhenItsUninstallerCannotBeRun(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      runner.inPlaceAnswer = new BuildException("Uninstall Sample App.exe did not end within 120000 ms.");
+
+      const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+        BuildException);
+
+      Assert.areEqual("Uninstall Sample App.exe did not end within 120000 ms.", error.message);
+      Assert.areEqual(1, runner.watches.length);
+      Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
     });
   }
 

@@ -270,8 +270,7 @@ export class Resources {
   public static readonly fileHoldersFilesVariable: string = "NOLDOVA_DESKTOP_LEFT_FILES";
   public static readonly fileHoldersFolderVariable: string = "NOLDOVA_DESKTOP_HELD_FOLDER";
   public static readonly fileHoldersTimeout: number = 120_000;
-  public static readonly fileHoldersScript: string = [
-    Resources.powershellStopLine,
+  public static readonly fileHoldersType: string = [
     "Microsoft.PowerShell.Utility\\Add-Type -TypeDefinition @'",
     "using System;",
     "using System.Collections.Generic;",
@@ -330,7 +329,11 @@ export class Resources {
     "    }",
     "  }",
     "}",
-    "'@",
+    "'@"
+  ].join(Resources.lineSeparator);
+  public static readonly fileHoldersScript: string = [
+    Resources.powershellStopLine,
+    Resources.fileHoldersType,
     `foreach ($file in $env:${Resources.fileHoldersFilesVariable}.Split([char]10)) {`,
     "  $holders = @([ShellFileHolders]::Describe($file))",
     "  if ($holders.Count -eq 0) { \"${file}: no process holds it now.\" }",
@@ -352,6 +355,50 @@ export class Resources {
     "$records = @(Microsoft.PowerShell.Diagnostics\\Get-WinEvent -MaxEvents 20 -ErrorAction SilentlyContinue -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = $since })",
     "if ($records.Count -eq 0) { 'Defender logged no event in the last 5 minutes.' }",
     "foreach ($record in $records) { \"Defender event $($record.Id) at $($record.TimeCreated.ToString('o')): $(\"$($record.Message)\".Split([char]10)[0].Trim())\" }"
+  ].join(Resources.lineSeparator);
+  public static readonly uninstallWatchFolderVariable: string = "NOLDOVA_DESKTOP_WATCHED_FOLDER";
+  public static readonly uninstallWatchProgramVariable: string = "NOLDOVA_DESKTOP_WATCHED_PROGRAM";
+  public static readonly uninstallWatchStopVariable: string = "NOLDOVA_DESKTOP_WATCH_STOP";
+  public static readonly uninstallWatchStopPrefix: string = "uninstall-watch-";
+  public static readonly uninstallWatchInterval: number = 100;
+  public static readonly uninstallWatchLimit: number = 120_000;
+  public static readonly uninstallWatchTimeout: number = 180_000;
+  public static readonly uninstallWatchScript: string = [
+    Resources.powershellStopLine,
+    Resources.fileHoldersType,
+    `$folder = $env:${Resources.uninstallWatchFolderVariable}`,
+    `$program = $env:${Resources.uninstallWatchProgramVariable}`,
+    `$stop = $env:${Resources.uninstallWatchStopVariable}`,
+    "$prefix = $folder.TrimEnd([char]92) + [char]92",
+    "$watch = [System.Diagnostics.Stopwatch]::StartNew()",
+    "$known = @{}",
+    "$held = $null",
+    "do {",
+    "  $now = $watch.ElapsedMilliseconds",
+    "  $seen = @{}",
+    "  $running = @(CimCmdlets\\Get-CimInstance -ClassName Win32_Process | Microsoft.PowerShell.Core\\Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })",
+    "  foreach ($process in $running) {",
+    "    $seen[$process.ProcessId] = $true",
+    "    if (-not $known.ContainsKey($process.ProcessId)) {",
+    "      $known[$process.ProcessId] = $true",
+    "      $owner = CimCmdlets\\Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue",
+    "      $user = if ($owner -and $owner.ReturnValue -eq 0) { \"$($owner.Domain)\\$($owner.User)\" } else { 'an unknown user' }",
+    "      \"+$now ms: process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started by process $($process.ParentProcessId): $($process.CommandLine)\"",
+    "    }",
+    "  }",
+    "  foreach ($id in @($known.Keys)) {",
+    "    if (-not $seen.ContainsKey($id)) {",
+    "      $known.Remove($id)",
+    "      \"+$now ms: process $id no longer runs.\"",
+    "    }",
+    "  }",
+    "  $holders = @([ShellFileHolders]::Describe($program)) -join '; '",
+    "  if ($holders -ne $held) {",
+    "    $held = $holders",
+    "    if ($holders) { \"+$now ms: what holds ${program}: $holders.\" } else { \"+$now ms: no process holds ${program}.\" }",
+    "  }",
+    `  Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${String(Resources.uninstallWatchInterval)}`,
+    `} while (-not (Microsoft.PowerShell.Management\\Test-Path -LiteralPath $stop) -and $watch.ElapsedMilliseconds -lt ${String(Resources.uninstallWatchLimit)})`
   ].join(Resources.lineSeparator);
   public static readonly addonPrebuildsFolder: string = "prebuilds";
   public static readonly addonBuildFolders: readonly string[] = [Resources.addonOutputFolder, Resources.addonPrebuildsFolder];
@@ -2242,8 +2289,20 @@ export class Resources {
     return `The app has no ${segments.join(Resources.pathSegmentSeparator)}, ${role}; Noldova Desktop brings no default for it, so the package cannot be built.`;
   }
 
-  public static formatUninstallerRefused(failure: string, holders: string): string {
-    return `${failure.trimEnd()}\n${holders}`;
+  public static formatUninstallerRefused(failure: string, watch: string, holders: string): string {
+    return `${failure.trimEnd()}\n${watch}${holders}`;
+  }
+
+  public static formatUninstallWatch(output: string): string {
+    return `While the uninstaller ran:\n${output}\n`;
+  }
+
+  public static formatUninstallWatchFailed(exitCode: number | null, output: string): string {
+    return `What ran during the uninstall could not be watched: ${Resources.windowsPowershellCommand} exited with ${String(exitCode)}:\n${output.trimEnd()}\n`;
+  }
+
+  public static formatUninstallWatchNotRun(error: unknown): string {
+    return `What ran during the uninstall could not be watched: ${String(error)}\n`;
   }
 
   public static formatUninstallerLeft(names: readonly string[], folder: string, holders: string | null): string {

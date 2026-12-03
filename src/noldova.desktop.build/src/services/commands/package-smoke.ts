@@ -88,8 +88,8 @@ export class PackageSmoke {
     const rest = isDebian || isMacInstaller ? smokeArguments.slice(1) : smokeArguments;
     const [option, ...more] = rest;
     const isRunningApp = !isDebian && !isMacInstaller && option === Resources.smokeRunningAppOption;
-    const passes = isRunningApp ? PackageSmoke.readPasses(more) : null;
-    if ((isRunningApp ? Object.isNull(passes) : rest.length > 1)
+    const passes = isRunningApp ? PackageSmoke.readPasses(more) : 1;
+    if (Object.isNull(passes) || (!isRunningApp && rest.length > 1)
       || (!Object.isUndefined(option) && !(isDebian ? Resources.smokeSandboxOptions : isMacInstaller ? [] : Resources.smokeOptions).includes(option))) {
       this.output.write(Resources.smokeUsage);
       return Resources.usageExitCode;
@@ -108,7 +108,7 @@ export class PackageSmoke {
     this.hasRuntimeStopped = false;
     let hasFailed = false;
     try {
-      await (isRunningApp ? this.checkRunningAppWithAccountAsync(more.includes(Resources.smokeOtherUserOption), passes ?? 1) : this.checkAsync());
+      await (isRunningApp ? this.checkRunningAppWithAccountAsync(more.includes(Resources.smokeOtherUserOption), passes) : this.checkAsync());
     }
     catch (error) {
       const isKnown = error instanceof BuildException;

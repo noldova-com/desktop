@@ -30,6 +30,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   private static readonly MACH_HEADER: readonly number[] = [0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01];
 
   public readonly captured: string[] = [];
+  public readonly watched: string[] = [];
   public readonly environments: NodeJS.ProcessEnv[] = [];
   public readonly started: string[] = [];
   public readonly killed: number[] = [];
@@ -77,6 +78,11 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, _timeout: number, environment?: NodeJS.ProcessEnv):
     Promise<ProcessResult> {
     const name = path.basename(command);
+    const watched = environment?.["NOLDOVA_DESKTOP_WATCHED_FOLDER"];
+    if (name === "powershell.exe" && !Object.isUndefined(watched)) {
+      this.watched.push(watched);
+      return SmokeRunnerFixture.succeed(String.empty);
+    }
     this.captured.push([name, ...commandArguments].join(" "));
     if (!Object.isUndefined(environment))
       this.environments.push(environment);

@@ -462,6 +462,7 @@ export class PackageSmokeTests {
     Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, pass, Resources.formatSmokeOtherUserPass(2, 3), pass, Resources.formatSmokeOtherUserPass(3, 3), pass,
       Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
     Assert.areEqual(3, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("\n"));
+    Assert.areEqual(3, runner.watched.length);
     Assert.areEqual(2, accounts.length);
   }
 
@@ -517,6 +518,24 @@ export class PackageSmokeTests {
     Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeOtherAccountNotCreated(PackageSmokeTests.OTHER_USER, 1,
       "The password does not meet the password policy requirements."))), result.output);
+    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
+  }
+
+  @TestMethod
+  public async namesBothFailuresWhenTheOtherAccountCanBeNeitherCreatedNorRemovedAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), accounts,
+      new ProcessResult(1, String.empty, "The account already exists."), new ProcessResult(2, String.empty, "Access is denied."));
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app", "--other-user"], PackageSmokeTests.hostedEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(`${Resources.formatSmokeOtherAccountNotCreated(PackageSmokeTests.OTHER_USER, 1,
+      "The account already exists.")}${Resources.lineSeparator}${Resources.formatSmokeOtherAccountNotRemoved(PackageSmokeTests.OTHER_USER, 2, "Access is denied.")}`)),
+    result.output);
     Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
   }
 

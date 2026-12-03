@@ -24,6 +24,7 @@ import { LeftEntries } from "../../models/packaging/left-entries.ts";
 import { PackageLayout } from "./package-layout.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { StoppedInstaller } from "./stopped-installer.ts";
+import { UninstallWatch } from "./uninstall-watch.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { UserPath } from "./user-path.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
@@ -205,12 +206,21 @@ export class PackageInstaller {
     const uninstaller = PackageInstaller.locateUninstaller(installFolder, product);
     const environment = this.createInstallerEnvironment();
     const uninstallArguments = [...Resources.silentInstallArguments, `${Resources.uninstallerInPlaceOption}${installFolder}`];
-    const uninstall = await this.runner.captureAsync(uninstaller, uninstallArguments, folder, Resources.installerTimeout, environment, true);
+    const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
+    const watch = UninstallWatch.start(this.runner, folder, environment, installFolder, program);
+    let uninstall: ProcessResult;
+    try {
+      uninstall = await this.runner.captureAsync(uninstaller, uninstallArguments, folder, Resources.installerTimeout, environment, true);
+    }
+    catch (error) {
+      await watch.stopAsync();
+      throw error;
+    }
+    const watched = await watch.stopAsync();
     if (!uninstall.isSuccessful) {
-      const holders = await new FileHolders(this.runner, folder, environment).describeAsync([path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`)],
-        installFolder);
+      const holders = await new FileHolders(this.runner, folder, environment).describeAsync([program], installFolder);
       throw new BuildException(Resources.formatUninstallerRefused(Resources.formatProcessFailed(path.basename(uninstaller), uninstallArguments, uninstall.exitCode, uninstall.text),
-        holders));
+        watched, holders));
     }
     try {
       await rm(uninstaller, { maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
