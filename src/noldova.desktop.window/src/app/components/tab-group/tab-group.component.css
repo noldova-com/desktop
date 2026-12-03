@@ -39,8 +39,8 @@
 }
 
 .nol-tab-group-accent[data-accent-reach="Content"] {
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
+  border-start-start-radius: var(--nol-radius-small);
+  border-start-end-radius: var(--nol-radius-small);
 }
 
 .nol-tab-group-accent[data-accent-sides~="Top"] {

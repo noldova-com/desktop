@@ -1546,6 +1546,15 @@ describe("TabGroupComponent", () => {
           }
         });
 
+    function lengthOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.borderTopLeftRadius = value;
+      group(groupOfTodo()).append(probe);
+      const length = getComputedStyle(probe).borderTopLeftRadius;
+      probe.remove();
+      return length;
+    }
+
     function contentEdgeLook(): readonly (number | string)[] {
       const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
       const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
@@ -1563,7 +1572,7 @@ describe("TabGroupComponent", () => {
 
     for (const theme of AppearanceFixture.themes)
       for (const mode of AppearanceFixture.modes)
-        it(`starts the sides at the content's top below the tab row, with square top corners, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
+        it(`starts the sides at the content's top below the tab row, with its top corners rounded at the small radius, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
           AppearanceFixture.apply(theme, mode);
           try {
             await renderAsync();
@@ -1573,8 +1582,29 @@ describe("TabGroupComponent", () => {
             const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
             const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
 
+            const small = lengthOf("var(--nol-radius-small)");
+
             expect(tabRow).toBeGreaterThan(1);
-            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, "0px", "0px", "card corners", accent, accent, accent, accent]);
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`ends the start and end sides where the content's rounded top corners begin, with no top side, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", transparent, accent, accent, accent]);
           }
           finally {
             AppearanceFixture.reset();
