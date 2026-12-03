@@ -167,6 +167,7 @@ export class SerialTestRun {
       const filters = SerialTestRun.parseFilters(this.environment[Resources.serialTestFiltersVariable]);
       const timeout = SerialTestRun.parseTimeout(this.environment[Resources.serialTestTimeoutVariable], Resources.serialTestDefaultTimeout);
       const packagingTimeout = SerialTestRun.parseTimeout(this.environment[Resources.serialTestPackagingTimeoutVariable], Resources.serialTestPackagingTimeout);
+      this.environment[Resources.serialTestPackagingTimeoutVariable] = String(packagingTimeout);
       const executor = new TestExecutor(timeout);
       const parts = TestProcessPart.parseAll(this.environment[Resources.serialTestPartsVariable]);
       const discovered = (await new TestDiscovery().discoverAsync(SerialTestRun.parseProjects(projectArguments))).filter(t => TestProcessPart.selects(parts, t.packageName, t.filePath));

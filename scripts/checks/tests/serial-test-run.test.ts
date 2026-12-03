@@ -118,6 +118,20 @@ const HANGING_PACKAGING_WITH_ITS_OWN_LIMIT = [
   "TestClass(PackagingTests);"
 ].join("\n");
 
+const READING_THE_PACKAGING_LIMIT = [
+  "import \"@noldova/context.core\";",
+  "import { Category, TestClass, TestMethod } from \"@noldova/context.testing\";",
+  "export class PackagingTests {",
+  "  readsTheLimit() {",
+  "    if (process.env.NOLDOVA_TEST_PACKAGING_TIMEOUT_MILLISECONDS !== process.env.EXPECTED_PACKAGING_LIMIT)",
+  "      throw new Error(`The Packaging limit read ${process.env.NOLDOVA_TEST_PACKAGING_TIMEOUT_MILLISECONDS}.`);",
+  "  }",
+  "}",
+  "TestMethod(PackagingTests.prototype.readsTheLimit);",
+  "Category(\"Packaging\")(PackagingTests);",
+  "TestClass(PackagingTests);"
+].join("\n");
+
 const PASSING_SUITES = [
   "import \"@noldova/context.core\";",
   "import { Category, TestClass, TestMethod } from \"@noldova/context.testing\";",
@@ -342,6 +356,15 @@ describe("SerialTestRun", () => {
     assert.match(errors, /The test Hanging\/hanging\.test\.js › PackagingTests\.waitsForATimerThatNeverFires exceeded its time limit of 300 ms while waiting on [^;]*\bTimeout\b[^;]*;/u);
     assert.match(output, /General suite, limit 200 ms:\nSlowest tests:\n {2}\d+ ms {2}Hanging\/hanging\.test\.js — OtherTests\.passes\n/u);
     assert.match(output, /Packaging suite, limit 300 ms:\nSlowest tests:\n {2}\d+ ms {2}Hanging\/hanging\.test\.js — PackagingTests\.waitsForATimerThatNeverFires\n/u);
+  });
+
+  it("gives the tests the Packaging suite's limit it applies, its own or the one it was given", async () => {
+    const outcomes = [
+      await runAsync(READING_THE_PACKAGING_LIMIT, { EXPECTED_PACKAGING_LIMIT: String(Resources.serialTestPackagingTimeout) }),
+      await runAsync(READING_THE_PACKAGING_LIMIT, { [Resources.serialTestPackagingTimeoutVariable]: "300", EXPECTED_PACKAGING_LIMIT: "300" })
+    ];
+
+    assert.deepEqual(outcomes.map(t => t.code), [0, 0], outcomes.map(t => t.errors).join("\n"));
   });
 
   it("keeps a Packaging test's own time limit over the Packaging suite's", async () => {
