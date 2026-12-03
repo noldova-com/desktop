@@ -26,21 +26,17 @@ export class MenuPlace {
       ArgumentException.throwIfNullOrWhitespace(icon, Resources.iconParameter);
 
     this.name = QualifiedName.parse(name, Resources.nameParameter).text;
-    const [shown, accessKey] = MenuPlace.readMarker(title);
-    this.title = shown;
-    this.accessKey = accessKey;
+    this.title = title.replace(Resources.accessKeyMarkerPattern, Resources.accessKeyMarkerReplacement);
+    this.accessKey = MenuPlace.readAccessKey(title);
     this.isMenuBar = isMenuBar;
     this.icon = icon;
     this.toolbar = toolbar;
   }
 
-  private static readMarker(title: string): readonly [string, string | null] {
+  private static readAccessKey(title: string): string | null {
     const keys: string[] = [];
-    const shown = title.replace(Resources.accessKeyMarkerPattern, (_match: string, next: string) => {
-      if (next !== Resources.accessKeyMarker)
-        keys.push(next.toLocaleLowerCase());
-      return next;
-    });
-    return [shown, keys[0] ?? null];
+    for (const match of title.matchAll(Resources.accessKeyMarkerPattern))
+      keys.push(...match.slice(1).filter(t => t !== Resources.accessKeyMarker).map(t => t.toLocaleLowerCase()));
+    return keys[0] ?? null;
   }
 }

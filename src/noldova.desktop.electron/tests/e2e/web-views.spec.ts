@@ -1973,4 +1973,48 @@ test.describe("web views", () => {
       await stopServerAsync(server);
     }
   });
+
+  test("PROBE named isolated world", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/access` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Access");
+      const result = await mainProcess.application.evaluate(async ({ webContents }, page) => {
+        const first = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0];
+        if (first === undefined)
+          throw new Error("no view");
+        const send = (method: string, params: object = {}): Promise<any> => first.debugger.sendCommand(method, params);
+        const out: unknown[] = [];
+        await send("Runtime.disable");
+        await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.probeMark = location.pathname; globalThis.probeLater = () => new Promise(r => setTimeout(() => r('later ' + location.pathname), 50));", worldName: "probe.world" });
+        const loaded = new Promise<void>(resolve => first.once("did-finish-load", () => resolve()));
+        first.reload();
+        await loaded;
+        await first.executeJavaScript(`new Promise(r => { const f = document.createElement("iframe"); f.src = "${page}/access"; f.onload = () => r(null); document.body.append(f); })`);
+        const tree = await send("Page.getFrameTree");
+        const frames = [tree.frameTree.frame.id, ...(tree.frameTree.childFrames ?? []).map((t: any) => t.frame.id)];
+        for (const frameId of frames) {
+          const a = await send("Page.createIsolatedWorld", { frameId, worldName: "probe.world" });
+          const b = await send("Page.createIsolatedWorld", { frameId, worldName: "probe.world" });
+          const mark = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "globalThis.probeMark", returnByValue: true });
+          const later = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "globalThis.probeLater()", awaitPromise: true, returnByValue: true });
+          const main = await send("Runtime.evaluate", { contextId: a.executionContextId, expression: "typeof document.title", returnByValue: true });
+          out.push({ frameId: frameId.slice(0, 6), same: a.executionContextId === b.executionContextId, mark: mark.result.value, later: later.result.value, main: main.result.value });
+        }
+        return out;
+      }, origin);
+      console.log(`PROBE ${process.platform} ${JSON.stringify(result)}`);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 });
