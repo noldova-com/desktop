@@ -49,17 +49,17 @@ export class DevelopmentBinary {
   }
 
   public async findPreparedAsync(): Promise<string | null> {
-    await new ProductIcons(this.root).writeAsync();
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
+    await new ProductIcons(this.root).writeAsync();
     const binary = this.locateBinary(this.output, product);
     return await this.isPreparedAsync(await this.computeStampAsync(manifest, product), binary) ? binary : null;
   }
 
   public async prepareAsync(report: Writable): Promise<string> {
-    await new ProductIcons(this.root).writeAsync();
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
+    await new ProductIcons(this.root).writeAsync();
     const output = this.output;
     const binary = this.locateBinary(output, product);
     const icons = path.join(this.root, product.icons);
