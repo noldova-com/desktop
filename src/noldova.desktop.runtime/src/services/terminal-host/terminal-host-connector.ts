@@ -76,13 +76,15 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     try {
       const processId = await this.starter.startAsync(this.executable, [this.entryPath, ...options.toArguments()], this.environment, this.dataDirectory.terminalHostLog);
       const deadline = Date.now() + this.launchTimeoutMilliseconds;
+      let isLastRead = false;
       for (;;) {
         const discovery = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile, this.platform);
         if (discovery?.processId === processId)
           return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
-        if (Date.now() >= deadline)
+        if (isLastRead)
           throw new TerminalHostUnreachedException();
         await watch.waitAsync(deadline - Date.now(), () => false);
+        isLastRead = Date.now() >= deadline;
       }
     }
     finally {
