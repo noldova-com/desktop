@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { page } from "vitest/browser";
 
 import { CanvasContextMissingException } from "../exceptions/canvas-context-missing.exception";
+import { PixelOutsideShotException } from "../exceptions/pixel-outside-shot.exception";
 
 export class PaintedPixelsFixture {
   private readonly pixels: ImageData;
@@ -35,10 +36,14 @@ export class PaintedPixelsFixture {
   }
 
   public at(x: number, y: number): readonly number[] {
-    const column = Math.min(this.pixels.width - 1, Math.floor(x * this.ratio));
-    const row = Math.min(this.pixels.height - 1, Math.floor(y * this.ratio));
+    return this.pixel(Math.floor(x * this.ratio), Math.floor(y * this.ratio));
+  }
+
+  public pixel(column: number, row: number): readonly number[] {
+    if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= this.pixels.width || row >= this.pixels.height)
+      throw new PixelOutsideShotException(column, row, this.pixels.width, this.pixels.height);
     const index = (row * this.pixels.width + column) * 4;
-    return [0, 1, 2].map(t => this.pixels.data[index + t] ?? 0);
+    return Array.from(this.pixels.data.subarray(index, index + 3));
   }
 
   public static distance(first: readonly number[], second: readonly number[]): number {
