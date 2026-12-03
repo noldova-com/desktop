@@ -117,6 +117,7 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
+import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -148,6 +149,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly environment: NodeJS.ProcessEnv;
   private database: ShellDatabase | null;
   private settings: SettingsService | null = null;
+  private windowStates: WindowStateStore | null = null;
   private processes: ProcessSupervisor | null = null;
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
@@ -474,7 +476,8 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
-    const store = new WindowStateStore(database);
+    const store = new WindowStateStore(database, new WindowStateWriter(this.lock.dataDirectory.shellDatabase), this.log.diagnostics);
+    this.windowStates = store;
     const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
@@ -547,6 +550,7 @@ export class RuntimeHost implements IIdleParticipant {
     }
     finally {
       try {
+        await this.windowStates?.[Symbol.asyncDispose]();
         this.database?.close();
         await RuntimeHost.closeAsync(this.log, this.copyRecord);
       }

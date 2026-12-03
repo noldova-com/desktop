@@ -264,6 +264,10 @@ SQLite holds every durable record.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
   Once a database is open, every commit is flushed before it returns (FULL).
+  A statement on the runtime's own connection runs on its event loop, and while another connection writes to the same database it waits up to 30 seconds for it rather than failing.
+  Windows' bounds and layouts are written off the event loop, flushed the same way, by a thread of the runtime's with its own connection to the shell database, so a slow disk never holds the runtime's answer to a window: a write or forget is answered at once, and a read answers what was last written, saved or not.
+  The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.
+  A write it can't save is logged, with the window, and the window opens next time as it was last saved; that write's failure ends the thread with the writes queued behind it, and the next write starts a new one.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed off the event loop right after it opens, and the open doesn't wait for that flush.
   The new database's first statement waits for its file's flush if that flush hasn't ended, whichever of `run`, `read` and `readAll` runs it, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
