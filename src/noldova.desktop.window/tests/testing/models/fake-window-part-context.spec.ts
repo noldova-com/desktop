@@ -72,6 +72,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   showView: FakeMember.told(t => t.showView("terminal.session")),
   hideViewDock: FakeMember.told(t => t.hideViewDock("terminal.session")),
   growViewDock: FakeMember.tracked(t => t.growViewDock("terminal.session", 10)),
+  requestTranslucentWindow: FakeMember.tracked(t => t.requestTranslucentWindow()),
   showViewAccentEdge: FakeMember.tracked(t => t.showViewAccentEdge("terminal.session", [AccentEdgeSide.Top])),
   showDocumentAccentEdge: FakeMember.tracked(t => t.showDocumentAccentEdge("terminal.session", "1", [AccentEdgeSide.Top])),
   viewDockOf: FakeMember.answered(t => t.viewDockOf("terminal.session", "1")),
@@ -108,6 +109,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   maximizedDock: FakeMember.property(t => t.maximizedDock),
   productName: FakeMember.property(t => t.productName),
   windowKey: FakeMember.property(t => t.windowKey),
+  isWindowTranslucent: FakeMember.property(t => t.isWindowTranslucent),
   openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };
 

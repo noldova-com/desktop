@@ -103,12 +103,16 @@ export class Resources {
   public static readonly addonPosixTargets: readonly string[] = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
   public static readonly addonProcessorSeparator: string = "+";
   public static readonly addonTargetPattern: RegExp = /^(?:aix|android|cygwin|darwin|freebsd|haiku|linux|netbsd|openbsd|sunos|win32)-[a-z0-9]+(?:\+[a-z0-9]+)*$/;
+  public static readonly readingToolCommands: ReadonlySet<string> = new Set(["status", "quit"]);
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
   public static readonly electronMainSegments: readonly string[] = ["node_modules", "@noldova", "desktop.electron", "main.js"];
   public static readonly userNamespacesProbeCommand: string = "unshare";
   public static readonly userNamespacesProbeArguments: readonly string[] = ["-Ur", "true"];
+  public static readonly programProbeScript: string =
+    "const run = require(\"node:child_process\").spawnSync(process.argv[1], process.argv.slice(2), { stdio: \"ignore\" }); process.exit(run.status ?? 1)";
+  public static readonly programProbeArguments: readonly string[] = ["-e", Resources.programProbeScript];
   public static readonly windowsIconFile: string = "icon-dark.ico";
   public static readonly macIconFile: string = "icon-dock-512.png";
   public static readonly linuxIconFile: string = "icon-dark-512.png";
@@ -1511,7 +1515,7 @@ export class Resources {
   public static readonly smokeQuitLimit: number = 30_000;
   public static readonly smokeStopLimit: number = 90_000;
   public static readonly smokeKillLimit: number = 10_000;
-  public static readonly smokeNamespaceProbeLimit: number = 10_000;
+  public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
@@ -2072,6 +2076,7 @@ export class Resources {
   public static readonly missingFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
   public static readonly unreachableFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM"]);
   public static readonly deniedFileCodes: ReadonlySet<string> = new Set(["EPERM"]);
+  public static readonly heldFileCodes: ReadonlySet<string> = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
   public static readonly unsizedFileCodes: ReadonlySet<string> = new Set(["EINVAL"]);
   public static readonly fileStatusCall: string = "fstat";
   public static readonly fileReadChunkSize: number = 65536;
@@ -3719,6 +3724,14 @@ export class Resources {
 
   public static formatDevelopmentPreparing(productName: string): string {
     return `Preparing the ${productName} development binary...\n`;
+  }
+
+  public static formatDevelopmentOutputHeld(output: string, error: unknown): string {
+    return `The old development binary in ${output} could not be removed, because another program still holds it: ${String(error)}${Resources.lineSeparator}Close what holds it and run again.`;
+  }
+
+  public static formatDevelopmentNotPrepared(productName: string, command: string): string {
+    return `The ${productName} development binary isn't prepared, or is being prepared, and ${command} never prepares it; npm start does.\n`;
   }
 
   public static formatDevelopmentCopyright(publisher: string): string {

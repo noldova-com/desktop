@@ -445,7 +445,7 @@ export class PackageSmoke {
     }
     const refusal = await UserNamespaces.findRefusalAsync(t => SandboxValidator.readOptionalTextAsync(path.join(this.processes, t.slice(Resources.procFolder.length))));
     const canEnter = await UserNamespaces.canEnterAsync(async (command, commandArguments) =>
-      (await this.runner.captureAsync(command, commandArguments, folder, Resources.smokeNamespaceProbeLimit)).exitCode);
+      (await this.runner.captureAsync(command, commandArguments, folder, Resources.namespaceProbeLimit)).exitCode);
     if (!canEnter)
       this.output.write(Resources.formatSmokeProbeFails(refusal));
     else if (!Object.isNull(refusal))

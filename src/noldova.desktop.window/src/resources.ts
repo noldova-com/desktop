@@ -848,6 +848,7 @@ export class Resources {
   public static readonly viewToolbarBandSelector: string = "nol-view-toolbar-band";
   public static readonly regionSelector: string = "nol-window-row, nol-toolbar-band:not(nol-view-toolbar-band nol-toolbar-band), nol-dock, nol-tab-group, nol-status-bar";
   public static readonly regionContentSelector: string = "nol-tab-slot";
+  public static readonly regionPassedSelector: string = "nol-sash";
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
@@ -1071,6 +1072,10 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
+  public static readonly translucentWindowClass: string = "nol-window-translucent";
+  public static readonly clearColor: string = "transparent";
+  public static readonly windowColor: string = "var(--nol-window)";
   public static readonly colorChannelPattern: RegExp = /none|-?[\d.]+(?:e[-+]?\d+)?/g;
   public static readonly missingColorComponent: string = "none";
   public static readonly opacityTransition: string = "opacity";

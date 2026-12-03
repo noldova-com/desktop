@@ -89,6 +89,7 @@ import { ViewDialogService } from "../../../src/app/services/view-dialog.service
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { WindowTranslucencyService } from "../../../src/app/services/window-translucency.service";
 import { AccentEdgeFixture } from "../../fixtures/accent-edge.fixture";
 import { AccentEdgeReadingFixture } from "../../fixtures/accent-edge-reading.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
@@ -179,6 +180,7 @@ class EffectCase {
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
       EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
+      EffectCase.swapping("requestTranslucentWindow and its release", t => t.requestTranslucentWindow()),
       EffectCase.swapping("showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
@@ -1265,6 +1267,19 @@ describe("WindowPartHostService", () => {
     releaseShell();
 
     expect([asked, growth.minimumOf(new ViewTab("terminal.panel")), growth.minimumOf(new ViewTab("terminal.shell", "1"))]).toEqual([[12, 20], null, null]);
+  });
+
+  it("keeps the window translucent while any part's request holds, and reads the same answer for every part", () => {
+    const { host } = start([], []);
+
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const notes = host.requestTranslucentWindow("notes");
+    const clock = host.requestTranslucentWindow("clock");
+    notes();
+    const held = [host.isWindowTranslucent(), translucency.isSeeThrough(new ViewTab("notes.list")), translucency.isSeeThrough(new ViewTab("clock.face"))];
+    clock();
+
+    expect([held, host.isWindowTranslucent(), translucency.isTranslucent()]).toEqual([[true, false, true], false, false]);
   });
 
   it("asks the accent edge for a part's view tab, with its instance or without, until the part ends the ask", async () => {

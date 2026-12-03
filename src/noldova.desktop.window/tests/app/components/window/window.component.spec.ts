@@ -25,6 +25,7 @@ import { LayoutStoreService } from "../../../../src/app/services/layout-store.se
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowErrorHandler } from "../../../../src/app/services/window-error-handler";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
@@ -87,6 +88,29 @@ describe("WindowComponent", () => {
     expect(root.querySelector("nol-empty-window")).not.toBeNull();
   });
 
+  it("clears its own background while the window is translucent, keeping the window's color under the window row only, and keeps the toolbar band and the status bar on the window's color", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const root: HTMLElement = DomFixture.host(fixture);
+    const painted = getComputedStyle(root).backgroundColor;
+
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    fixture.detectChanges();
+    const style = getComputedStyle(root);
+    const row = root.querySelector("nol-window-row")?.getBoundingClientRect().height ?? 0;
+    const cleared = [style.backgroundColor, style.backgroundSize, style.backgroundRepeat];
+    const bands = [...root.querySelectorAll("nol-toolbar-band, nol-status-bar")].map(t => getComputedStyle(t).backgroundColor);
+    release();
+    fixture.detectChanges();
+
+    expect(cleared).toEqual(["rgba(0, 0, 0, 0)", `100% ${row}px`, "no-repeat"]);
+    expect(row).toBeGreaterThan(0);
+    expect(painted).not.toBe("rgba(0, 0, 0, 0)");
+    expect(bands).toEqual([painted, painted]);
+    expect(getComputedStyle(root).backgroundColor).toBe(painted);
+  });
+
   for (const [scheme, mode] of [["light", ThemeMode.Light], ["dark", ThemeMode.Dark]] as const)
     it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme}`, async () => {
       await MediaFixture.emulateAsync([new MediaFeature("prefers-color-scheme", scheme)]);
@@ -101,7 +125,8 @@ describe("WindowComponent", () => {
           background: AppearanceFixture.readColor(theme, mode, "window"),
           titleBar: AppearanceFixture.readColor(theme, mode, "title-bar"),
           titleBarText: AppearanceFixture.readColor(theme, mode, "title-bar-text"),
-          titleBarHeight: AppearanceFixture.toPixels(2)
+          titleBarHeight: AppearanceFixture.toPixels(2),
+          translucent: false
         }]);
       }
       finally {

@@ -978,6 +978,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly growViewDock: IWindowPartContext["growViewDock"];
 
   /**
+   * Stands in for {@link IWindowPartContext.requestTranslucentWindow}. Records
+   * each request, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function isAskingForTranslucency(fake: FakeWindowPartContext): boolean {
+   *   return fake.activeCallsOf("requestTranslucentWindow").length > 0;
+   * }
+   * ```
+   */
+  public readonly requestTranslucentWindow: IWindowPartContext["requestTranslucentWindow"];
+
+  /**
    * Stands in for {@link IWindowPartContext.showViewAccentEdge}. Records each
    * ask, which {@link Fake.activeCallsOf} lists until the function it returns
    * runs; it takes no answer.
@@ -1694,6 +1710,25 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public get windowKey(): string;
+
+  /**
+   * Stands in for {@link IWindowPartContext.isWindowTranslucent}. Reads the
+   * value that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerTranslucent(fake: FakeWindowPartContext): void {
+   *   fake.answer("isWindowTranslucent", signal(true));
+   * }
+   * ```
+   */
+  public get isWindowTranslucent(): Signal<boolean>;
 
   /**
    * Stands in for {@link IWindowPartContext.openBelowWindowRowAsync}. Records

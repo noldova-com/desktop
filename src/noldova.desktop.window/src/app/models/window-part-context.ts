@@ -114,6 +114,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly maximizedDock: Signal<DockSide | null>;
   public readonly productName: string;
   public readonly windowKey: string;
+  public readonly isWindowTranslucent: Signal<boolean>;
 
   public constructor(source: WindowPartSource, host: IWindowPartHost) {
     this.moduleId = source.moduleId;
@@ -127,6 +128,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.maximizedDock = host.maximizedDock;
     this.productName = ProductName.current;
     this.windowKey = host.windowKey;
+    this.isWindowTranslucent = host.isWindowTranslucent;
   }
 
   public get views(): readonly ViewContribution[] {
@@ -645,6 +647,16 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.growViewDock(name, instance ?? null, minimum);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public requestTranslucentWindow(): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.requestTranslucentWindow(this.moduleId);
       this.subscriptions.push(release);
       return release;
     }));

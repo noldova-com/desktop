@@ -23,6 +23,10 @@ export class FileErrors {
     return FileErrors.hasCode(error, Resources.deniedFileCodes);
   }
 
+  public static isHeld(error: unknown): boolean {
+    return FileErrors.hasCode(error, Resources.heldFileCodes);
+  }
+
   public static isUnsized(error: unknown): boolean {
     return FileErrors.hasCode(error, Resources.unsizedFileCodes) && FileErrors.callOf(error) === Resources.fileStatusCall;
   }

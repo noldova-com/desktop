@@ -774,6 +774,27 @@ describe("WindowPartContext", () => {
     expect([before, group(), host.calls]).toEqual([null, "5", ["refresh", "viewGroupOf notes.list 1"]]);
   });
 
+  it("asks the host for a translucent window once per request, withdraws only that request at its release, and reads whether the window is translucent", () => {
+    const first = context.requestTranslucentWindow();
+    const second = context.requestTranslucentWindow();
+    host.isWindowTranslucent.set(true);
+
+    first();
+    second();
+
+    expect(context.isWindowTranslucent()).toBe(true);
+    expect(host.calls.filter(t => t.includes("TranslucentWindow"))).toEqual(["requestTranslucentWindow notes", "requestTranslucentWindow notes", "releaseTranslucentWindow notes", "releaseTranslucentWindow notes"]);
+  });
+
+  it("withdraws the translucent window requests it still holds when withdrawn, and asks for none once withdrawn", () => {
+    context.requestTranslucentWindow();
+
+    context.withdraw();
+    context.requestTranslucentWindow()();
+
+    expect(host.calls.filter(t => t.includes("TranslucentWindow"))).toEqual(["requestTranslucentWindow notes", "releaseTranslucentWindow notes"]);
+  });
+
   it("reads no group once withdrawn, without asking the host", () => {
     context.registerView(instanceView());
     host.groups.set("3");

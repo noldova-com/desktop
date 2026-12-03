@@ -16,5 +16,6 @@ export interface IPreloadSettings {
   readonly appearance: JsonObject | null;
   readonly isManyWindows: boolean;
   readonly windowKey: string;
+  readonly canBeTranslucent: boolean;
   readonly channels: IPreloadChannels;
 }
