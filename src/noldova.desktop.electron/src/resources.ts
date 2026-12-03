@@ -646,7 +646,7 @@ export class Resources {
   public static readonly hashPrefix: string = "#";
   public static readonly queryPrefix: string = "?";
   public static readonly macPlatform: string = "darwin";
-  public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true, NSQuitAlwaysKeepsWindows: false };
+  public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
   public static readonly relaunchPlatforms: readonly string[] = [Resources.linuxPlatform, Resources.macPlatform, Resources.windowsPlatform];
