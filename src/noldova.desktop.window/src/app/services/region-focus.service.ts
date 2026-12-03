@@ -8,7 +8,7 @@
 
 import { InteractivityChecker } from "@angular/cdk/a11y";
 import { DOCUMENT } from "@angular/common";
-import { Injectable, inject } from "@angular/core";
+import { DestroyRef, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -19,6 +19,13 @@ import { Resources } from "../../resources.js";
 export class RegionFocusService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly checker: InteractivityChecker = inject(InteractivityChecker);
+  private readonly lastFocused: WeakMap<Element, HTMLElement> = new WeakMap();
+
+  public constructor() {
+    const listening = new AbortController();
+    this.document.addEventListener(Resources.focusInEvent, event => this.remember(event.target), { signal: listening.signal });
+    inject(DestroyRef).onDestroy(() => listening.abort());
+  }
 
   public move(step: number): void {
     const stops = this.stops();
@@ -38,15 +45,32 @@ export class RegionFocusService {
       const guests = [...region.querySelectorAll<HTMLElement>(Resources.webViewGuestSelector)].filter(t => t.checkVisibility(Resources.regionVisibility));
       const isInView = (element: Element, guest: HTMLElement): boolean => element.closest(Resources.webViewFrameSelector)?.contains(guest) === true;
       const isOutside = (element: Element): boolean => !guests.some(t => isInView(element, t));
-      const target = this.firstTabbable(region.querySelector<HTMLElement>(Resources.regionContentSelector), isOutside) ?? this.firstTabbable(region, isOutside);
+      const target = this.lastFocusedIn(region, isOutside)
+        ?? this.firstTabbable(region.querySelector<HTMLElement>(Resources.regionContentSelector), isOutside) ?? this.firstTabbable(region, isOutside);
       const own = Object.isNull(target) ? [] : [new RegionStop(target, t => region.contains(t) && isOutside(t))];
       return [...own, ...guests.map(guest => new RegionStop(guest, t => isInView(t, guest)))];
     });
   }
 
+  private remember(target: EventTarget | null): void {
+    if (!(target instanceof HTMLElement))
+      return;
+    const region = target.closest(Resources.regionSelector);
+    if (!Object.isNull(region))
+      this.lastFocused.set(region, target);
+  }
+
+  private lastFocusedIn(region: Element, isOutside: (element: Element) => boolean): HTMLElement | null {
+    const element = this.lastFocused.get(region);
+    if (Object.isUndefined(element) || !region.contains(element) || !isOutside(element) || element.matches(Resources.regionPassedSelector)
+      || !this.checker.isFocusable(element))
+      return null;
+    return element;
+  }
+
   private firstTabbable(root: HTMLElement | null, isOutside: (element: Element) => boolean): HTMLElement | null {
     if (Object.isNull(root))
       return null;
-    return [...root.querySelectorAll<HTMLElement>(Resources.tabbableSelector)].find(t => isOutside(t) && this.checker.isFocusable(t) && this.checker.isTabbable(t)) ?? null;
+    return [...root.querySelectorAll<HTMLElement>(Resources.tabbableSelector)].find(t => isOutside(t) && !t.matches(Resources.regionPassedSelector) && this.checker.isFocusable(t) && this.checker.isTabbable(t)) ?? null;
   }
 }
