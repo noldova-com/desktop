@@ -743,7 +743,7 @@ export class PackageBuildTests {
     return BuildLayout.nameArchive(PackageManifest.formatName(directory), PackageBuildTests.VERSION);
   }
 
-  private static packed(name: string): string {
+  private static packed(name: string | undefined): string {
     return `Building ${name}...\nPacking ${name}...\n`;
   }
 
