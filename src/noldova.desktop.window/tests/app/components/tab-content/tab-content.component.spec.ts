@@ -386,6 +386,38 @@ describe("TabContentComponent", () => {
     expect(document.activeElement).toBe(second);
   });
 
+  it("gives the focus to its tab on Escape in the page's toolbar band when the page has no control outside the band", async () => {
+    TestBed.overrideProvider(ToolbarService, { useValue: { rowsOf: () => [] } });
+    TestBed.overrideProvider(ToolbarDragService, { useValue: { dragging: signal(null), begin: () => undefined, target: signal(null), band: signal(null) } });
+    const tab = new ViewTab("notes.board");
+    host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestBandPageComponent), null, ContentPadding.Default));
+    const element = await renderAsync(tab);
+    const button = DomFixture.oneOf(element, "nol-view-toolbar-band", HTMLElement).appendChild(document.createElement("button"));
+    const tabElement = document.body.appendChild(document.createElement("button"));
+    tabElement.dataset["tabKey"] = tab.key;
+    onTestFinished(() => tabElement.remove());
+
+    button.focus();
+    escape(button);
+    TestBed.tick();
+
+    expect(document.activeElement).toBe(tabElement);
+  });
+
+  it("leaves Escape pressed with a modifier to the band's control, and gives the focus to the page's first control once the field it came from is gone", async () => {
+    const [first, second, button] = await renderFieldsBandAsync();
+
+    second.focus();
+    button.focus();
+    const isShiftTaken = !button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", shiftKey: true, bubbles: true, cancelable: true }));
+    const afterShift = document.activeElement;
+    second.remove();
+    escape(button);
+
+    expect([isShiftTaken, afterShift === button]).toEqual([false, true]);
+    expect(document.activeElement).toBe(first);
+  });
+
   it("leaves Escape to a band control whose menu is open", async () => {
     const [, second, button] = await renderFieldsBandAsync();
     button.setAttribute("aria-expanded", "true");
