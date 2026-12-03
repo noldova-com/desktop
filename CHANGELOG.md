@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.31
+
+Apps and modules must act on two points:
+- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new member `maximizedDock`, or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has it already (#456).
+- A module that declares `Mod+Shift+Quote` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds it for `desktop.maximizeDock`, Ctrl+Shift+' on Windows and Linux and Cmd+Shift+' on macOS (#456).
+  A command's default key on it is a collision the shell keeps, as with the shell's other keys.
+
+Nothing else needs a module or app to act: every change to the packages' API other than those two is additive.
+
+- `desktop.maximizeDock` has a default key, Mod+Shift+Quote, among the shell's keys, so it shows in the View menu and in search and an app can rebind it, and the View menu's docks group ends with Maximize or restore the dock.
+- Esc restores a maximized dock when nothing inside the dock's tab group handled the key.
+- A module's window part reads the maximized dock's side with `IWindowPartContext.maximizedDock`, a signal of the side or `null`, the member the first point above names, and compares it with its own dock.
+
 ## 0.0.30
 
 Apps and modules must act on two points:
