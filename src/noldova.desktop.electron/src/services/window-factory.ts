@@ -31,10 +31,11 @@ export class WindowFactory {
   private readonly icons: AppIcons;
   private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
+  private readonly isTimingStartup: boolean;
   private readonly clearWindows: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
-    log: (text: string) => void) {
+    log: (text: string) => void, isTimingStartup: boolean) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
@@ -42,6 +43,7 @@ export class WindowFactory {
     this.icons = icons;
     this.pages = pages;
     this.log = log;
+    this.isTimingStartup = isTimingStartup;
   }
 
   public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
@@ -62,7 +64,7 @@ export class WindowFactory {
         webviewTag: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup).toArgument()]
       }
     };
     if (this.settings.isMac)

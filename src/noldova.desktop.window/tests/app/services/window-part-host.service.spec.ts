@@ -293,6 +293,34 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("tells the main process when its startup reaches each phase, with the page's time, and stops once the layout is restored", async () => {
+    bridge.isTimingStartup = true;
+    const { host } = start([source("tasks", new WindowPartFixture("tasks", log)), source("notes", notesPart(log), ["tasks"])],
+      [status("tasks"), status("notes", ModuleState.Active, null, ["tasks"])]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    await vi.waitFor(() => expect(bridge.startupPhases.map(t => t.phase)).toContain("layout restored"));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    const times = bridge.startupPhases.map(t => t.at);
+    expect(bridge.startupPhases.map(t => t.phase)).toEqual(["runtime ready", "settings loaded", "module report read", "commands read", "part tasks loaded", "part tasks activated",
+      "part notes loaded", "part notes activated", "parts activated", "layout restored"]);
+    expect(times).toEqual(times.toSorted((first, second) => first - second));
+    expect(times.every(t => t > 0)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process nothing of its startup's phases when its timings are off", async () => {
+    start([source("tasks", new WindowPartFixture("tasks", log))], [status("tasks")]);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
+
+    expect(bridge.startupPhases).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
     bridge.openPath = "/home/person/notes";
     const opened: string[] = [];

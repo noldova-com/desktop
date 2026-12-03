@@ -29,6 +29,7 @@ class Preload {
   private readonly pastedByteLimit: number;
   private readonly appearance: unknown;
   private readonly isManyWindows: boolean;
+  private readonly isTimingStartup: boolean;
   private readonly windowKey: string;
   private readonly canBeTranslucent: boolean;
   private readonly channels: ReadonlyMap<string, unknown>;
@@ -40,6 +41,7 @@ class Preload {
     this.pastedByteLimit = Preload.readCount(settings, "pastedByteLimit");
     this.appearance = settings.get("appearance" satisfies keyof IPreloadSettings) ?? null;
     this.isManyWindows = settings.get("isManyWindows" satisfies keyof IPreloadSettings) === true;
+    this.isTimingStartup = settings.get("isTimingStartup" satisfies keyof IPreloadSettings) === true;
     this.windowKey = Preload.readKey(settings);
     this.canBeTranslucent = settings.get("canBeTranslucent" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
@@ -54,6 +56,7 @@ class Preload {
       processor: process.arch,
       appearance: this.appearance,
       isManyWindows: this.isManyWindows,
+      isTimingStartup: this.isTimingStartup,
       windowKey: this.windowKey,
       canBeTranslucent: this.canBeTranslucent,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
@@ -126,7 +129,8 @@ class Preload {
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
-      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text)
+      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
+      writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)
     });
   }
 

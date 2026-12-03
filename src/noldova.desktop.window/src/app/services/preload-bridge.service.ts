@@ -68,6 +68,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.isManyWindows;
   }
 
+  public get isTimingStartup(): boolean {
+    return this.bridge.isTimingStartup;
+  }
+
   public get windowKey(): string {
     return this.bridge.windowKey;
   }
@@ -455,6 +459,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.logError(moduleId, text);
   }
 
+  public writeStartupPhase(phase: string, at: number): void {
+    this.bridge.writeStartupPhase(phase, at);
+  }
+
   private listenToEvents(): void {
     this.stopEvents ??= this.bridge.onEvent((name, payload) => this.receiveEvent(name, payload));
   }
@@ -562,6 +570,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.platform))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.processor))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isManyWindows))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isTimingStartup))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.windowKey))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.canBeTranslucent))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
@@ -631,7 +640,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError)));
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));
   }
 
   private static memberOf(value: object, name: string): unknown {
