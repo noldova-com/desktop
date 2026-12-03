@@ -2073,6 +2073,7 @@ export class Resources {
   public static readonly missingFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
   public static readonly unreachableFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM"]);
   public static readonly deniedFileCodes: ReadonlySet<string> = new Set(["EPERM"]);
+  public static readonly heldFileCodes: ReadonlySet<string> = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
   public static readonly unsizedFileCodes: ReadonlySet<string> = new Set(["EINVAL"]);
   public static readonly fileStatusCall: string = "fstat";
   public static readonly fileReadChunkSize: number = 65536;

@@ -20,6 +20,7 @@ import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { ProcessRunner } from "../processes/process-runner.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { FileErrors } from "../files/file-errors.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
 import { ByteFile } from "../files/byte-file.ts";
 import { TextFile } from "../files/text-file.ts";
@@ -111,6 +112,8 @@ export class DevelopmentBinary {
       await rm(output, { recursive: true, force: true, maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
     }
     catch (error) {
+      if (!FileErrors.isHeld(error))
+        throw error;
       throw new BuildException(Resources.formatDevelopmentOutputHeld(output, error), new ExceptionOptions(error));
     }
   }

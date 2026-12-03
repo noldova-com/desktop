@@ -7,7 +7,7 @@
  */
 
 import { realpathSync } from "node:fs";
-import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -85,14 +85,24 @@ export class DevelopmentFolderFixture implements AsyncDisposable {
     await this.writeAsync(["node_modules", "electron", "dist", "electron.exe"], DevelopmentFolderFixture.createWindowsExecutable(hasVersion));
   }
 
-  public async writeMacDistributionAsync(): Promise<void> {
+  public async writeMacDistributionAsync(hasFrameworkLinks: boolean = false): Promise<void> {
     const bundle = ["node_modules", "electron", "dist", "Electron.app", "Contents"];
     await this.writeAsync([...bundle, "MacOS", "Electron"], "electron");
     await this.writeAsync([...bundle, "Info.plist"], "<plist/>");
     await this.writeAsync([...bundle, "Resources", "electron.icns"], "icon");
     await this.writeAsync([...bundle, "Frameworks", "Electron Helper.app", "Contents", "MacOS", "Electron Helper"], "helper");
     await this.writeAsync([...bundle, "Frameworks", "Electron Helper (GPU).app", "Contents", "MacOS", "Electron Helper (GPU)"], "helper");
-    await this.writeAsync([...bundle, "Frameworks", "Electron Framework.framework", "Electron Framework"], "framework");
+    const framework = [...bundle, "Frameworks", "Electron Framework.framework"];
+    if (!hasFrameworkLinks) {
+      await this.writeAsync([...framework, "Electron Framework"], "framework");
+      return;
+    }
+    await this.writeAsync([...framework, "Versions", "A", "Electron Framework"], "framework");
+    await this.writeAsync([...framework, "Versions", "A", "Resources", "Info.plist"], "<plist/>");
+    const root = path.join(this.path, ...framework);
+    await symlink("A", path.join(root, "Versions", "Current"));
+    await symlink("Versions/Current/Electron Framework", path.join(root, "Electron Framework"));
+    await symlink("Versions/Current/Resources", path.join(root, "Resources"));
   }
 
   public async writeAsync(segments: readonly string[], content: string | Buffer): Promise<string> {
