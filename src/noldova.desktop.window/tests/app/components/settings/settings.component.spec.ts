@@ -1240,16 +1240,15 @@ describe("SettingsComponent", () => {
     render();
     await fixture.whenStable();
     await searchAsync("the");
-    const rows = (): readonly (string | null)[] => [...element().querySelectorAll("[data-setting^='desktop.trayIcon'], [data-setting^='desktop.hideDock']")]
-      .map(t => t.getAttribute("data-setting"));
+    const selector = "[data-setting='desktop.trayIcon'], [data-setting='desktop.hideDockWithoutWindows']";
 
-    const off = rows();
+    const off = [...element().querySelectorAll(selector)].map(t => t.getAttribute("data-setting"));
     settings.values.set(new Map([["desktop.trayIcon", true]]));
     fixture.detectChanges();
     await fixture.whenStable();
 
     expect(off).toEqual(["desktop.trayIcon"]);
-    expect(rows()).toEqual(["desktop.trayIcon", "desktop.hideDockWithoutWindows"]);
+    expect([...element().querySelectorAll(selector)].map(t => t.getAttribute("data-setting"))).toEqual(["desktop.trayIcon", "desktop.hideDockWithoutWindows"]);
   });
 
   it("runs an action's command from its row, stores nothing, and finds the row by its label", async () => {
