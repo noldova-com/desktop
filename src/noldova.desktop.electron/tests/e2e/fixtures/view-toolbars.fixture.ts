@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { type Locator, type Page, expect } from "@playwright/test";
 
+import { BandLook } from "./band-look.ts";
 import { Box } from "./box.ts";
 
 export class ViewToolbarsFixture {
@@ -23,13 +24,11 @@ export class ViewToolbarsFixture {
     return window.locator(`${host} .nol-toolbar-row`).evaluateAll(rows => rows.map(row => [...row.querySelectorAll<HTMLElement>("nol-toolbar")].map(t => t.dataset["toolbar"])));
   }
 
-  public static lookOfAsync(window: Page, host: string): Promise<readonly number[]> {
-    return window.evaluate(selector => {
-      const row = document.querySelector(`${selector} .nol-toolbar-row`)?.getBoundingClientRect();
-      const item = document.querySelector(`${selector} .nol-toolbar-item`)?.getBoundingClientRect();
-      const grip = document.querySelector(`${selector} .nol-toolbar-grip`)?.getBoundingClientRect();
-      return [row?.height ?? 0, item?.height ?? 0, item?.width ?? 0, grip?.width ?? 0];
-    }, host);
+  public static async lookOfAsync(window: Page, host: string): Promise<BandLook> {
+    const row = await window.locator(`${host} .nol-toolbar-row`).first().boundingBox();
+    const item = await window.locator(`${host} .nol-toolbar-item`).first().boundingBox();
+    const grip = await window.locator(`${host} .nol-toolbar-grip`).first().boundingBox();
+    return new BandLook(row?.height ?? 0, item?.height ?? 0, item?.width ?? 0, grip?.width ?? 0);
   }
 
   public static async toolbarsMenuAsync(window: Page, host: string): Promise<Locator> {
