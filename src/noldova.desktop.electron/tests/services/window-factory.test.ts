@@ -116,7 +116,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const line = Promise.withResolvers<string>();
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t));
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t), false);
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 

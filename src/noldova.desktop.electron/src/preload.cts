@@ -28,6 +28,7 @@ class Preload {
   private readonly pastedByteLimit: number;
   private readonly appearance: unknown;
   private readonly isManyWindows: boolean;
+  private readonly isTimingStartup: boolean;
   private readonly windowKey: string;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
@@ -38,6 +39,7 @@ class Preload {
     this.pastedByteLimit = Preload.readCount(settings, "pastedByteLimit");
     this.appearance = settings.get("appearance" satisfies keyof IPreloadSettings) ?? null;
     this.isManyWindows = settings.get("isManyWindows" satisfies keyof IPreloadSettings) === true;
+    this.isTimingStartup = settings.get("isTimingStartup" satisfies keyof IPreloadSettings) === true;
     this.windowKey = Preload.readKey(settings);
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
@@ -51,6 +53,7 @@ class Preload {
       processor: process.arch,
       appearance: this.appearance,
       isManyWindows: this.isManyWindows,
+      isTimingStartup: this.isTimingStartup,
       windowKey: this.windowKey,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),

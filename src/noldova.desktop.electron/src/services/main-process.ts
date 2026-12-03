@@ -148,7 +148,7 @@ export class MainProcess {
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.write(t)),
-      t => log.write(t));
+      t => log.write(t), options.timeline.isOn);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost: IUpdateHost = {

@@ -68,6 +68,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.isManyWindows;
   }
 
+  public get isTimingStartup(): boolean {
+    return this.bridge.isTimingStartup;
+  }
+
   public get windowKey(): string {
     return this.bridge.windowKey;
   }
@@ -562,6 +566,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.platform))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.processor))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isManyWindows))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isTimingStartup))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.windowKey))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&

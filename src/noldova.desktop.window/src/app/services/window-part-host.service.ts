@@ -162,7 +162,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
   private isReady: boolean = false;
-  private isTimingStartup: boolean = true;
+  private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
   private reloading: Promise<void> = Promise.resolve();

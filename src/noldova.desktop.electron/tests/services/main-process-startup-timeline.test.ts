@@ -21,11 +21,12 @@ import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
 
 @TestClass
 export class MainProcessStartupTimelineTests {
   @TestMethod
-  public async writesItsStartupPhasesToItsLogAtDebugLevelAndPassesTheLevelOnlyToItsRuntime(): Promise<void> {
+  public async writesItsStartupPhasesAtDebugLevelPassesTheLevelOnlyToItsRuntimeAndTellsItsWindowToTimeItsOwn(): Promise<void> {
     const electron = new FakeElectron();
     const process = new FakeMainProcessEnvironment("linux", [], { HOME: "/home/person", NOLDOVA_DESKTOP_LOG_LEVEL: "debug" });
 
@@ -40,6 +41,7 @@ export class MainProcessStartupTimelineTests {
     Assert.isTrue(phases.some(t => t.startsWith("runtime startup ")), phases.join("|"));
     Assert.isFalse(Object.hasOwn(process.env, "NOLDOVA_DESKTOP_LOG_LEVEL"));
     Assert.areEqual("debug", settings[0]?.environment["NOLDOVA_DESKTOP_LOG_LEVEL"]);
+    Assert.areEqual("true", JSON.stringify(PreloadArgumentFixture.read(MainProcessStartFixture.firstWindow(electron).options.webPreferences?.additionalArguments).readValue("isTimingStartup")));
   }
 
   @TestMethod
@@ -88,7 +90,7 @@ export class MainProcessStartupTimelineTests {
   }
 
   @TestMethod
-  public async writesNoPhasesAndPassesNoLevelWithoutTheDebugLevel(): Promise<void> {
+  public async writesNoPhasesPassesNoLevelAndTellsItsWindowNotToTimeWithoutTheDebugLevel(): Promise<void> {
     const electron = new FakeElectron();
     const process = new FakeMainProcessEnvironment("linux", [], { NOLDOVA_DESKTOP_LOG_LEVEL: "info" });
 
@@ -100,6 +102,7 @@ export class MainProcessStartupTimelineTests {
     Assert.isFalse(process.errors.includes("Debug:"));
     Assert.isFalse(Object.hasOwn(process.env, "NOLDOVA_DESKTOP_LOG_LEVEL"));
     Assert.isFalse(Object.hasOwn(settings[0]?.environment ?? {}, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+    Assert.areEqual("false", JSON.stringify(PreloadArgumentFixture.read(MainProcessStartFixture.firstWindow(electron).options.webPreferences?.additionalArguments).readValue("isTimingStartup")));
   }
 
   @TestMethod

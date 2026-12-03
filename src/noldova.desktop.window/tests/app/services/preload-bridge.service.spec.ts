@@ -25,6 +25,7 @@ import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+import { WrittenStartupPhase } from "../../fixtures/written-startup-phase";
 
 describe("PreloadBridgeService", () => {
   afterEach(() => {
@@ -36,6 +37,7 @@ describe("PreloadBridgeService", () => {
     platform: "linux",
     processor: "x64",
     isManyWindows: false,
+    isTimingStartup: false,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
@@ -113,6 +115,7 @@ describe("PreloadBridgeService", () => {
     ["no platform", { ...complete, platform: 1 }],
     ["no processor", { ...complete, processor: null }],
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
+    ["no isTimingStartup", { ...complete, isTimingStartup: null }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
@@ -650,7 +653,7 @@ describe("PreloadBridgeService", () => {
 
     expect(questions.map(t => Object.isNull(t) ? null : [t.descriptions, t.isWaiting])).toEqual([[["Indexing the project"], true], null]);
     expect([isTaken, bridge.quitAnswers, bridge.logged, bridge.errorsLogged, bridge.startupPhases]).toEqual([true, ["Wait"], ["clock: Ticked"], [["clock", "Error: It broke."]],
-      [["parts activated", 412.5]]]);
+      [new WrittenStartupPhase("parts activated", 412.5)]]);
   });
 
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {
