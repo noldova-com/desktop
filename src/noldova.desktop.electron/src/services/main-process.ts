@@ -727,8 +727,8 @@ export class MainProcess {
   private followDock(): void {
     const dock = this.options.electron.app.dock;
     const isHidden = this.options.settings.platform === Resources.macPlatform && this.trays.hideDock.value === true && this.trays.tray.isShown && this.windows.size === 0
-      && !this.quits.isQuitting && !this.isReleased;
-    if (Object.isUndefined(dock) || isHidden === this.isDockHidden)
+      && !this.quits.isQuitting;
+    if (Object.isUndefined(dock) || this.isReleased || isHidden === this.isDockHidden)
       return;
     this.isDockHidden = isHidden;
     if (isHidden)

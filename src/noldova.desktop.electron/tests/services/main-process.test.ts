@@ -32,6 +32,7 @@ import { FakeDeviceChooserContents } from "../fixtures/fake-device-chooser-conte
 import { HeldCloseFixture } from "../fixtures/held-close.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
+import { HiddenDockFixture } from "../fixtures/hidden-dock.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakePathCommand } from "../fixtures/fake-path-command.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
@@ -538,7 +539,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async hidesTheDockOnceTheLastWindowClosesOnMacOSAndShowsItWhenAWindowOpens(): Promise<void> {
-    const { fixture, dock, window } = await MainProcessTests.closeLastMacWindowAsync(true);
+    const { tray: fixture, dock, window } = await HiddenDockFixture.closeLastMacWindowAsync(true);
 
     const closed = dock.visibility.join();
     fixture.electron.app.emit("activate");
@@ -551,8 +552,8 @@ export class MainProcessTests {
 
   @TestMethod
   public async keepsTheDockWhenTheLastWindowClosesOnMacOSWhileTheSettingOrTheTrayIconIsOff(): Promise<void> {
-    const off = await MainProcessTests.closeLastMacWindowAsync(false);
-    const noTray = await MainProcessTests.closeLastMacWindowAsync(true, "desktop.trayIcon");
+    const off = await HiddenDockFixture.closeLastMacWindowAsync(false);
+    const noTray = await HiddenDockFixture.closeLastMacWindowAsync(true, "desktop.trayIcon");
     const windows = new TrayFixture("win32");
     const winDock = new FakeDockHost();
     windows.electron.app.dock = winDock;
@@ -564,13 +565,13 @@ export class MainProcessTests {
 
     Assert.areEqual(String.empty, off.dock.visibility.join());
     Assert.areEqual(String.empty, noTray.dock.visibility.join());
-    Assert.areEqual(1, noTray.fixture.electron.windows.length);
+    Assert.areEqual(1, noTray.tray.electron.windows.length);
     Assert.areEqual(String.empty, winDock.visibility.join());
   }
 
   @TestMethod
   public async opensAWindowAndShowsTheDockWhenTheMenuBarIconGoesAwayWhileTheDockIsHidden(): Promise<void> {
-    const { fixture, dock } = await MainProcessTests.closeLastMacWindowAsync(true);
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
 
     fixture.send("settingsChanged", { name: "desktop.trayIcon", device: FakeDeviceIdentity.ID, value: false, isSet: true });
 
@@ -581,12 +582,22 @@ export class MainProcessTests {
 
   @TestMethod
   public async showsTheDockWithNoWindowWhenTheSettingTurnsOffWhileTheDockIsHidden(): Promise<void> {
-    const { fixture, dock } = await MainProcessTests.closeLastMacWindowAsync(true);
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
 
     fixture.send("settingsChanged", { name: "desktop.hideDockWithoutWindows", device: FakeDeviceIdentity.ID, value: false, isSet: true });
 
     Assert.areEqual(1, fixture.electron.windows.length);
     Assert.areEqual("hide,show", dock.visibility.join());
+  }
+
+  @TestMethod
+  public async keepsTheDockHiddenWhenItQuitsWithoutAWindow(): Promise<void> {
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
+
+    fixture.electron.app.emit("will-quit");
+
+    Assert.areEqual("hide", dock.visibility.join());
+    Assert.areEqual(1, fixture.electron.windows.length);
   }
 
   @TestMethod
@@ -2597,22 +2608,6 @@ export class MainProcessTests {
 
     Assert.areEqual(JSON.stringify(["The runtime was not told desktop.appWindowsChanged, so it is sent again at the next change: The database is busy."]),
       JSON.stringify([...new Set(MainProcessStartFixture.readErrors(process, "The runtime was not told"))]));
-  }
-
-  private static async closeLastMacWindowAsync(isHiding: boolean, offSetting: string | null = null): Promise<{ fixture: TrayFixture; dock: FakeDockHost; window: FakeMainProcessWindow }> {
-    const fixture = new TrayFixture("darwin");
-    const dock = new FakeDockHost();
-    fixture.electron.app.dock = dock;
-    await fixture.startAsync();
-    const window = MainProcessStartFixture.firstWindow(fixture.electron);
-    if (!isHiding)
-      fixture.send("settingsChanged", { name: "desktop.hideDockWithoutWindows", device: FakeDeviceIdentity.ID, value: false, isSet: true });
-    if (!Object.isNull(offSetting))
-      fixture.send("settingsChanged", { name: offSetting, device: FakeDeviceIdentity.ID, value: false, isSet: true });
-    window.close();
-    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "darwin", window, 1);
-    await Condition.waitAsync(() => window.isGone);
-    return { fixture, dock, window };
   }
 
   private static async startRecordingAsync(answer: boolean | Error): Promise<FakeMainProcessEnvironment> {
