@@ -446,7 +446,7 @@ export class PackageSmokeTests {
     Assert.areEqual(36, started?.[Resources.smokeOtherPasswordVariable]?.length);
     Assert.isFalse(result.output.includes(String(started?.[Resources.smokeOtherPasswordVariable])), result.output);
     Assert.areEqual(1, runner.watched.length);
-    Assert.areEqual("whoami.exe /priv /fo csv /nh", runner.captured[Number(runner.watched[0]?.split(" ")[0])], runner.captured.join("\n"));
+    Assert.areEqual(`${path.basename("C:\\Windows\\System32\\whoami.exe")} /priv /fo csv /nh`, runner.captured[Number(runner.watched[0]?.split(" ")[0])], runner.captured.join("\n"));
   }
 
   @TestMethod
