@@ -19,14 +19,17 @@ export class SandboxValidator {
   private readonly platform: string;
   private readonly readTextAsync: (file: string) => Promise<string | null>;
   private readonly statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>;
+  private readonly canEnterAsync: () => Promise<boolean>;
 
   public constructor(
     platform: string,
     readTextAsync: (file: string) => Promise<string | null>,
-    statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>) {
+    statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>,
+    canEnterAsync: () => Promise<boolean>) {
     this.platform = platform;
     this.readTextAsync = readTextAsync;
     this.statAsync = statAsync;
+    this.canEnterAsync = canEnterAsync;
   }
 
   public static async readOptionalTextAsync(file: string): Promise<string | null> {
@@ -38,7 +41,8 @@ export class SandboxValidator {
   }
 
   public async findProblemAsync(executable: string): Promise<string | null> {
-    if (this.platform !== Resources.linuxPlatform || Object.isNull(await UserNamespaces.findRefusalAsync(this.readTextAsync)))
+    // A restricting setting alone doesn't refuse the sandbox: an AppArmor profile may still let the app enter a user namespace, so the system is asked.
+    if (this.platform !== Resources.linuxPlatform || Object.isNull(await UserNamespaces.findRefusalAsync(this.readTextAsync)) || await this.canEnterAsync())
       return null;
     const helper = path.join(path.dirname(executable), Resources.chromeSandboxFile);
     const status = await this.statAsync(helper);

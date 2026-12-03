@@ -1511,7 +1511,7 @@ export class Resources {
   public static readonly smokeQuitLimit: number = 30_000;
   public static readonly smokeStopLimit: number = 90_000;
   public static readonly smokeKillLimit: number = 10_000;
-  public static readonly smokeNamespaceProbeLimit: number = 10_000;
+  public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
