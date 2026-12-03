@@ -1029,6 +1029,34 @@ describe("WindowRowComponent", () => {
     expect(opened).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
   });
 
+  it("opens the menu button's list and then the menu's row at Alt and its letter while the bar is folded, with the focus in that menu", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const row: HTMLElement = DomFixture.host(fixture);
+    row.style.width = "150px";
+    fixture.detectChanges();
+    await settle(fixture);
+    fixture.detectChanges();
+    const button = DomFixture.one(row, ".nol-window-row-menu");
+
+    field.focus();
+    press(field, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    const file = DomFixture.one(document.body, ".nol-window-row-menu-place[data-place=\"desktop.file\"]");
+    await vi.waitFor(() => expect(file.getAttribute("aria-expanded")).toBe("true"));
+    const menus = [...document.querySelectorAll(".cdk-overlay-container nol-menu")];
+    const focused = DomFixture.present(document.activeElement);
+
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(menus.length).toBe(2);
+    expect([menus[0]?.contains(file), menus[1]?.contains(focused), focused.hasAttribute("nol-menu-item")]).toEqual([true, true, true]);
+  });
+
   it("focuses the menu button instead when the menus are a button, and keeps Escape for an open menu", async () => {
     PreloadBridgeFixture.install("win32");
     useMenuBarStyle("Button");

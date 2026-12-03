@@ -786,6 +786,7 @@ export class Resources {
   public static readonly tabMenu: string = "desktop.tab";
   public static readonly accessKeyMarker: string = "&";
   public static readonly accessKeyCharacter: RegExp = /^[\p{L}\p{N}]$/u;
+  public static readonly accessKeyMarkerPattern: RegExp = /&([&\p{L}\p{N}])/gu;
   public static readonly accessKeyCode: RegExp = /^(?:Key|Digit)([A-Z0-9])$/;
   public static readonly latinKey: RegExp = /^[A-Za-z0-9]$/;
   public static readonly fileMenuTitle: string = "&File";

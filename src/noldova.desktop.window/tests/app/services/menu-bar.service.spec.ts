@@ -65,7 +65,7 @@ describe("MenuBarService", () => {
     expect(bar.shownPlaces().map(t => t.title)).toEqual(["File", "Edit", "View", "Notes", "Help"]);
   });
 
-  it("gives each shown menu its marked access letter, the first in the bar's order keeping one two menus mark, and the rest their title's first free letter", () => {
+  it("gives each shown menu its marked access letter, the first in the bar's order keeping one two menus mark, and the rest their title's first free letter, or none when no letter of it is free", () => {
     const keysOf = (bar: MenuBarService): readonly (readonly [string, string])[] => [...bar.accessKeys()];
 
     expect(keysOf(start())).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["n", "notes.tools"]]);
@@ -73,6 +73,8 @@ describe("MenuBarService", () => {
     expect(keysOf(start(false, null, "&Help desk"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "notes.tools"], ["l", "desktop.help"]]);
     TestBed.resetTestingModule();
     expect(keysOf(start(false, null, "Edits 2"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["d", "notes.tools"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "F.E.V"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"]]);
   });
 
   it("opens a menu by key only through the opener set last, and none once that opener stops, though an earlier one stops after it", () => {

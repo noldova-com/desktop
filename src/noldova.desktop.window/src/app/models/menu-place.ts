@@ -35,20 +35,12 @@ export class MenuPlace {
   }
 
   private static readMarker(title: string): readonly [string, string | null] {
-    const characters = [...title];
-    let shown = String.empty;
-    let accessKey: string | null = null;
-    for (let index = 0; index < characters.length; index++) {
-      const character = characters[index] ?? String.empty;
-      const next = characters[index + 1] ?? String.empty;
-      if (character === Resources.accessKeyMarker && (next === Resources.accessKeyMarker || Resources.accessKeyCharacter.test(next))) {
-        index++;
-        accessKey ??= next === Resources.accessKeyMarker ? null : next.toLocaleLowerCase();
-        shown += next;
-      }
-      else
-        shown += character;
-    }
-    return [shown, accessKey];
+    const keys: string[] = [];
+    const shown = title.replace(Resources.accessKeyMarkerPattern, (_match: string, next: string) => {
+      if (next !== Resources.accessKeyMarker)
+        keys.push(next.toLocaleLowerCase());
+      return next;
+    });
+    return [shown, keys[0] ?? null];
   }
 }
