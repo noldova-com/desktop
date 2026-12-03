@@ -23,6 +23,9 @@ import { LockedPackage } from "../../../src/models/packaging/locked-package.js";
 import { ThirdPartyPackage } from "../../../src/models/packaging/third-party-package.js";
 import { TypeOnlyPeers } from "../../../src/models/packaging/type-only-peers.js";
 import { Resources } from "../../../src/resources.js";
+import { CountingDownloadFixture } from "../../fixtures/counting-download.fixture.js";
+import { SignalledOnceDownloadFixture } from "../../fixtures/signalled-once-download.fixture.js";
+import { StalledOnceDownloadFixture } from "../../fixtures/stalled-once-download.fixture.js";
 import { TarballFixture } from "../../fixtures/tarball.fixture.js";
 import { UnendingAnswerFixture } from "../../fixtures/unending-answer.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
@@ -75,12 +78,10 @@ export class ThirdPartyPackageTests {
     await using changed = await ThirdPartyPackageTests.serveAsync(200, TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST }));
     await using folder = await ThirdPartyPackageTests.createFolderAsync();
     const output = new PassThrough();
-    const prepare = (resolved: string): Promise<ThirdPartyPackage> => ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, resolved), folder.path, [],
-      new AcceptedLicenses(), new TypeOnlyPeers(), output);
 
-    const status = await Assert.throwsAsync(() => prepare(`${missing.url}/sample-1.0.0.tgz`), BuildException);
-    const integrity = await Assert.throwsAsync(() => prepare(`${changed.url}/sample-1.0.0.tgz`), BuildException);
-    const failed = await Assert.throwsAsync(() => prepare(ThirdPartyPackageTests.UNREACHABLE), BuildException);
+    const status = await Assert.throwsAsync(() => ThirdPartyPackageTests.prepareFromAsync(tarball, `${missing.url}/sample-1.0.0.tgz`, folder.path, output), BuildException);
+    const integrity = await Assert.throwsAsync(() => ThirdPartyPackageTests.prepareFromAsync(tarball, `${changed.url}/sample-1.0.0.tgz`, folder.path, output), BuildException);
+    const failed = await Assert.throwsAsync(() => ThirdPartyPackageTests.prepareFromAsync(tarball, ThirdPartyPackageTests.UNREACHABLE, folder.path, output), BuildException);
 
     Assert.areEqual(`sample@1.0.0 could not be downloaded from ${missing.url}/sample-1.0.0.tgz: HTTP 404.`, status.message);
     Assert.areEqual(`The tarball of sample@1.0.0 from ${changed.url}/sample-1.0.0.tgz does not match the SHA-512 integrity in package-lock.json, so it cannot ship.`,
@@ -130,10 +131,8 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async givesUpOnATarballWhoseConnectionIsCutAtEveryAttemptWithTheCauseOfTheLast(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    const cut = (request: IncomingMessage): void => {
-      request.socket.destroy();
-    };
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([cut, cut, cut, cut]);
+    await using server = await ThirdPartyPackageTests.serveInTurnAsync([ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut,
+      ThirdPartyPackageTests.cut]);
     await using folder = await ThirdPartyPackageTests.createFolderAsync();
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
 
@@ -154,36 +153,19 @@ export class ThirdPartyPackageTests {
     await using bodyFolder = await ThirdPartyPackageTests.createFolderAsync();
     const headersOutput = new PassThrough({ encoding: "utf8" });
     const bodyOutput = new PassThrough({ encoding: "utf8" });
-    let answered = 0;
-    let fetched = 0;
-    const signalledOnce = (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-      fetched++;
-      return fetch(input, fetched > 1 ? { ...init, signal: null } : init);
-    };
-    const stalledOnce = (_input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-      answered++;
-      if (answered > 1)
-        return Promise.resolve(new Response(new Uint8Array(tarball), { status: 200 }));
-      const signal = init?.signal ?? null;
-      const stream = new ReadableStream<Uint8Array>({
-        start: controller => {
-          if (!Object.isNull(signal))
-            signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
-        }
-      });
-      return Promise.resolve(new Response(stream, { status: 200 }));
-    };
+    const signalledOnce = new SignalledOnceDownloadFixture();
+    const stalledOnce = new StalledOnceDownloadFixture(tarball);
     const headersUrl = `${server.url}/sample-1.0.0.tgz`;
     const bodyUrl = "https://registry.example.test/sample-1.0.0.tgz";
 
     await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, headersUrl), headersFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(),
-      headersOutput, ThirdPartyPackageTests.LIMIT, 0, signalledOnce);
+      headersOutput, ThirdPartyPackageTests.LIMIT, 0, (input, init) => signalledOnce.fetchAsync(input, init));
     await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, bodyUrl), bodyFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), bodyOutput,
-      ThirdPartyPackageTests.LIMIT, 0, stalledOnce);
+      ThirdPartyPackageTests.LIMIT, 0, (input, init) => stalledOnce.fetchAsync(input, init));
 
     Assert.areEqual(2, server.requests());
-    Assert.areEqual(2, fetched);
-    Assert.areEqual(2, answered);
+    Assert.areEqual(2, signalledOnce.attempts);
+    Assert.areEqual(2, stalledOnce.attempts);
     Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", headersUrl), 1), headersOutput.read());
     Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", bodyUrl), 1), bodyOutput.read());
   }
@@ -191,22 +173,18 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async givesUpOnATarballWhoseLimitRunsOutAtEveryAttemptWithTheTimeout(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    const silent = (): void => undefined;
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([silent, silent, silent, silent]);
+    await using server = await ThirdPartyPackageTests.serveInTurnAsync([ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent,
+      ThirdPartyPackageTests.silent]);
     await using folder = await ThirdPartyPackageTests.createFolderAsync();
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
-    let attempts = 0;
-    const counted = (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
-      attempts++;
-      return fetch(input, init);
-    };
+    const download = new CountingDownloadFixture();
 
     const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(),
-      ThirdPartyPackageTests.LIMIT, 0, counted), BuildException);
+      ThirdPartyPackageTests.LIMIT, 0, (input, init) => download.fetchAsync(input, init)), BuildException);
 
     Assert.isTrue(error.message.startsWith(`sample@1.0.0 from ${server.url}/sample-1.0.0.tgz could not be installed in 4 attempts; the last failed with TimeoutError`),
       error.message);
-    Assert.areEqual(Resources.downloadAttempts, attempts);
+    Assert.areEqual(Resources.downloadAttempts, download.attempts);
   }
 
   @TestMethod
@@ -336,6 +314,18 @@ export class ThirdPartyPackageTests {
 
   private static lock(tarball: Buffer, resolved: string = ThirdPartyPackageTests.UNREACHABLE): LockedPackage {
     return new LockedPackage("node_modules/sample", { version: "1.0.0", resolved, integrity: `sha512-${createHash("sha512").update(tarball).digest("base64")}` });
+  }
+
+  private static prepareFromAsync(tarball: Buffer, resolved: string, folder: string, output: PassThrough): Promise<ThirdPartyPackage> {
+    return ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, resolved), folder, [], new AcceptedLicenses(), new TypeOnlyPeers(), output);
+  }
+
+  private static cut(request: IncomingMessage): void {
+    request.socket.destroy();
+  }
+
+  private static silent(): void {
+    return undefined;
   }
 
   private static async prepareKeptAsync(tarball: Buffer, accepted: AcceptedLicenses = new AcceptedLicenses(), typeOnly: TypeOnlyPeers = new TypeOnlyPeers(),
