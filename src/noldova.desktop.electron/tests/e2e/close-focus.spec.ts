@@ -21,9 +21,9 @@ class CloseFocus {
     return window.locator(`[data-tab-content="document/notes.note/${id}"]`).getByRole("textbox", { name });
   }
 
-  public static async reachAsync(window: Page, field: Locator): Promise<void> {
+  public static async reachAsync(window: Page, field: Locator, key: string): Promise<void> {
     await expect(async () => {
-      await window.keyboard.press("F6");
+      await window.keyboard.press(key);
       await expect(field).toBeFocused({ timeout: 1_000 });
     }).toPass();
   }
@@ -42,7 +42,7 @@ class CloseFocus {
 
 test("Ctrl+W puts the focus on the first control of the page of the tab that becomes active when that page never had it", async ({ mainProcess }) => {
   const window = mainProcess.window;
-  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"));
+  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"), "F6");
 
   await window.keyboard.press("ControlOrMeta+KeyW");
 
@@ -52,9 +52,10 @@ test("Ctrl+W puts the focus on the first control of the page of the tab that bec
 
 test("Ctrl+W puts the focus back where the page of the tab that becomes active last had it, and, once no tab is left, in the region Ctrl+F6 reaches next past the empty group", async ({ mainProcess }) => {
   const window = mainProcess.window;
-  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"));
+  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"), "F6");
   await window.keyboard.press(isMac ? "Meta+Alt+ArrowLeft" : "Control+PageUp");
-  await expect(CloseFocus.field(window, 1, "Tag")).toBeFocused();
+  await expect(CloseFocus.note(window, 1)).toBeFocused();
+  await CloseFocus.reachAsync(window, CloseFocus.field(window, 1, "Tag"), "Tab");
   await window.keyboard.press("Tab");
   await expect(CloseFocus.field(window, 1, "Summary")).toBeFocused();
   await window.keyboard.press(isMac ? "Meta+Alt+ArrowRight" : "Control+PageDown");
