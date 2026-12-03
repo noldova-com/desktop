@@ -138,6 +138,7 @@ export class Resources {
   public static readonly angularTestTarget: string = "test";
   public static readonly angularTestPassedStatus: string = "passed";
   public static readonly angularTestRetryOn: string = "1";
+  public static readonly angularTestUnaskedExitCode: number = 75;
   public static readonly angularTestOptionsPath: readonly string[] = ["architect", Resources.angularTestTarget, "options"];
   public static readonly angularWorkspaceProjectsField: string = "projects";
   public static readonly angularTestExcludeField: string = "exclude";
@@ -258,6 +259,7 @@ export class Resources {
   public static readonly angularTestTotalsTitle: string = "Angular tests";
   public static readonly angularTestNoReport: string = "The Angular tests passed but wrote no report of the spec files they ran.\n";
   public static readonly angularTestLogHint: string = `The Angular tests' full output is in ${Resources.angularTestLogFile}.\n`;
+  public static readonly angularTestUnaskedRetry: string = "The Angular tests' browser never asked for its first file, so it did not start or did not connect; running the Angular tests once more.\n";
   public static readonly angularTestEndedBySignal: string = "The Angular tests were ended by a signal and wrote no report.\n";
   public static readonly angularTestCheckTitle: string = "Angular tests and coverage";
   public static readonly testWaitContractFile: string = "README.md";

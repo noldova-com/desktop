@@ -21,14 +21,14 @@ const file = (relativeModuleId: string): IReportedModule => ({ relativeModuleId 
 
 const test = (name: string, fullName: string): IReportedTest => ({ module: file(name), fullName });
 
-const watch = (files: number = 2): { guard: TestHangGuard; reporters: unknown[]; errors: string[]; ends: () => number } => {
+const watch = (files: number = 2): { guard: TestHangGuard; reporters: unknown[]; errors: string[]; ends: () => number; codes: number[] } => {
   const reporters: unknown[] = [];
   const errors: string[] = [];
-  let ended = 0;
-  const guard = new TestHangGuard(LIMIT, () => ended++);
+  const codes: number[] = [];
+  const guard = new TestHangGuard(LIMIT, code => codes.push(code));
   guard.configureVitest({ vitest: { config: { reporters }, logger: { error: message => errors.push(message) } } });
   guard.onTestRunStart(Array.from({ length: files }, (_, i) => `tests/${i}.spec.ts`));
-  return { guard, reporters, errors, ends: () => ended };
+  return { guard, reporters, errors, ends: () => codes.length, codes };
 };
 
 describe("TestHangGuard", () => {
@@ -44,7 +44,7 @@ describe("TestHangGuard", () => {
   });
 
   it("names the test a file was running when it reported nothing within the limit, and ends the run once", () => {
-    const { guard, errors, ends } = watch();
+    const { guard, errors, codes } = watch();
 
     guard.onTestModuleQueued(file("tests/a.spec.ts"));
     guard.onTestModuleStart(file("tests/a.spec.ts"));
@@ -57,7 +57,7 @@ describe("TestHangGuard", () => {
 
     assert.deepEqual(early, []);
     assert.deepEqual(errors, ["The Angular tests stopped: tests/a.spec.ts reported nothing for 60 s while its test \"A > closes\" ran, past Vitest's own limits."]);
-    assert.equal(ends(), 1);
+    assert.deepEqual(codes, [1]);
   });
 
   it("names only the file that stalls while another keeps reporting, whose reports don't reset its watch", () => {
@@ -145,8 +145,20 @@ describe("TestHangGuard", () => {
     assert.equal(ends(), 0);
   });
 
+  it("ends the run with its own code when the browser never asks for its first file", () => {
+    const { errors, codes } = watch();
+
+    mock.timers.tick(LIMIT - 1);
+    const early = [...errors];
+    mock.timers.tick(1);
+
+    assert.deepEqual(early, []);
+    assert.deepEqual(errors, ["The Angular tests stopped: Vitest reported nothing for 60 s before any file started: the browser never asked for its first file, so it did not start or did not connect."]);
+    assert.deepEqual(codes, [TestHangGuard.UNASKED_EXIT_CODE]);
+  });
+
   it("ends the run when Vitest reports nothing between files", () => {
-    const { guard, errors, ends } = watch();
+    const { guard, errors, codes } = watch();
 
     guard.onTestModuleQueued(file("tests/a.spec.ts"));
     guard.onTestModuleStart(file("tests/a.spec.ts"));
@@ -157,7 +169,7 @@ describe("TestHangGuard", () => {
 
     assert.deepEqual(early, []);
     assert.deepEqual(errors, ["The Angular tests stopped: Vitest reported nothing for 60 s between files, with every file that started ended."]);
-    assert.equal(ends(), 1);
+    assert.deepEqual(codes, [1]);
   });
 
   it("stops watching the run once its last file ends, so the coverage that follows without reports never ends it", () => {

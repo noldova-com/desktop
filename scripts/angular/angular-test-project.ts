@@ -40,6 +40,14 @@ export class AngularTestProject {
   }
 
   public async testAsync(include: readonly string[], isRetrying: boolean): Promise<AngularTestRun> {
+    const run = await this.testOnceAsync(include, isRetrying);
+    if (run.exitCode !== Resources.angularTestUnaskedExitCode)
+      return run;
+    process.stderr.write(Resources.angularTestUnaskedRetry);
+    return await this.testOnceAsync(include, isRetrying);
+  }
+
+  private async testOnceAsync(include: readonly string[], isRetrying: boolean): Promise<AngularTestRun> {
     const report = path.join(this.root, ...Resources.angularTestReportSegments);
     const coverage = path.join(this.root, ...Resources.angularTestCoverageSegments, Resources.angularTestCoverageSummaryFile);
     await rm(report, { force: true });

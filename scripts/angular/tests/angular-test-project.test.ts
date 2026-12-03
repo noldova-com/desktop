@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 import "@noldova/context.core";
 
@@ -24,15 +24,26 @@ const STAND_IN = [
   "process.stderr.write(JSON.stringify([process.env.DEBUG ?? null, process.env.NOLDOVA_TEST_RETRY ?? null]));"
 ].join("\n");
 
+const UNASKED = (exitCodes: readonly number[]): string => [
+  "const { appendFileSync, existsSync, readFileSync, writeFileSync } = require(\"node:fs\");",
+  "const path = require(\"node:path\");",
+  "const counter = path.join(process.cwd(), \"runs.txt\");",
+  "const run = existsSync(counter) ? readFileSync(counter, \"utf8\").length : 0;",
+  "appendFileSync(counter, \"x\");",
+  `const code = ${JSON.stringify(exitCodes)}[run];`,
+  "if (code === 0) writeFileSync(process.argv[process.argv.indexOf(\"--output-file\") + 1], JSON.stringify({ testResults: [] }));",
+  "process.exit(code);"
+].join("\n");
+
 const folders: string[] = [];
 
-const createAsync = async (): Promise<string> => {
+const createAsync = async (standIn: string = STAND_IN): Promise<string> => {
   const root = await FolderCreation.createTemporaryAsync("angular-test-environment-");
   folders.push(root);
   const cli = path.join(root, "node_modules", "@angular", "cli", "bin", "ng.js");
   await mkdir(path.dirname(cli), { recursive: true });
   await mkdir(path.join(root, "src", "noldova.desktop.window"), { recursive: true });
-  await writeFile(cli, STAND_IN);
+  await writeFile(cli, standIn);
   return root;
 };
 
@@ -78,5 +89,39 @@ describe("AngularTestProject", () => {
     }
 
     assert.deepEqual(logged, ["express:*,vite:deps", "express:*,vite:deps", "vite:deps", "vite:deps"].map(t => JSON.stringify([t, null])));
+  });
+
+  it("runs the tests once more, saying why, when their browser never asked for its first file", async () => {
+    const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, 0]));
+    const written = mock.method(process.stderr, "write", () => true);
+
+    const run = await new AngularTestProject(root).testAsync([], false);
+
+    written.mock.restore();
+    assert.equal(run.exitCode, 0);
+    assert.notEqual(run.result, null);
+    assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "xx");
+    assert.ok(written.mock.calls.some(t => t.arguments[0] === Resources.angularTestUnaskedRetry));
+  });
+
+  it("runs the tests no third time when their browser never asks for its first file again", async () => {
+    const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, Resources.angularTestUnaskedExitCode, 0]));
+    const written = mock.method(process.stderr, "write", () => true);
+
+    const run = await new AngularTestProject(root).testAsync([], false);
+
+    written.mock.restore();
+    assert.equal(run.exitCode, Resources.angularTestUnaskedExitCode);
+    assert.equal(run.result, null);
+    assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "xx");
+  });
+
+  it("runs the tests once when they fail for any other reason", async () => {
+    const root = await createAsync(UNASKED([1, 0]));
+
+    const run = await new AngularTestProject(root).testAsync([], false);
+
+    assert.equal(run.exitCode, 1);
+    assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "x");
   });
 });

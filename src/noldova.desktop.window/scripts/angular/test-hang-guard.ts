@@ -15,12 +15,13 @@ import type { IVitestReporterContext } from "./interfaces/i-vitest-reporter-cont
 
 export class TestHangGuard {
   public static readonly LIMIT_MILLISECONDS: number = 60_000;
+  public static readonly UNASKED_EXIT_CODE: number = 75;
 
   private static readonly NAME: string = "noldova-test-hang-guard";
   private static readonly FAILED: number = 1;
 
   private readonly limit: number;
-  private readonly end: () => void;
+  private readonly end: (code: number) => void;
   private readonly watches: Map<string, NodeJS.Timeout> = new Map();
   private readonly running: Map<string, string> = new Map();
   private readonly finished: Map<string, string> = new Map();
@@ -29,6 +30,7 @@ export class TestHangGuard {
   private run: NodeJS.Timeout | undefined = undefined;
   private unfinished: number = 0;
   private isStopped: boolean = false;
+  private isAnyFileReported: boolean = false;
   private report: (message: string) => void = () => undefined;
 
   public readonly name: string = TestHangGuard.NAME;
@@ -77,7 +79,7 @@ export class TestHangGuard {
     this.endRun();
   };
 
-  public constructor(limit: number = TestHangGuard.LIMIT_MILLISECONDS, end: () => void = TestHangGuard.exit) {
+  public constructor(limit: number = TestHangGuard.LIMIT_MILLISECONDS, end: (code: number) => void = TestHangGuard.exit) {
     this.limit = limit;
     this.end = end;
   }
@@ -85,14 +87,15 @@ export class TestHangGuard {
   private watch(file: string): void {
     if (this.ended.has(file))
       return;
+    this.isAnyFileReported = true;
     clearTimeout(this.watches.get(file));
-    this.watches.set(file, setTimeout(() => this.stop(this.describeFile(file)), this.limit).unref());
+    this.watches.set(file, setTimeout(() => this.stop(this.describeFile(file), TestHangGuard.FAILED), this.limit).unref());
     this.touchRun();
   }
 
   private watchRun(): void {
     clearTimeout(this.run);
-    this.run = setTimeout(() => this.stop(this.describeRun()), this.limit).unref();
+    this.run = setTimeout(() => this.isAnyFileReported ? this.stop(this.describeRun(), TestHangGuard.FAILED) : this.stop(this.describeUnasked(), TestHangGuard.UNASKED_EXIT_CODE), this.limit).unref();
   }
 
   private touchRun(): void {
@@ -113,17 +116,21 @@ export class TestHangGuard {
     this.hooks.delete(file);
   }
 
-  private stop(message: string): void {
+  private stop(message: string, code: number): void {
     if (this.isStopped)
       return;
     this.isStopped = true;
     this.report(message);
     this.onTestRunEnd();
-    this.end();
+    this.end(code);
   }
 
   private describeFile(file: string): string {
     return `The Angular tests stopped: ${file} reported nothing for ${this.limit / 1_000} s ${this.phaseOf(file)}.`;
+  }
+
+  private describeUnasked(): string {
+    return `The Angular tests stopped: Vitest reported nothing for ${this.limit / 1_000} s before any file started: the browser never asked for its first file, so it did not start or did not connect.`;
   }
 
   private describeRun(): string {
@@ -151,8 +158,8 @@ export class TestHangGuard {
     return "module" in hook.entity ? hook.entity.module.relativeModuleId : hook.entity.relativeModuleId;
   }
 
-  private static exit(): void {
-    process.exitCode = TestHangGuard.FAILED;
-    process.stderr.write(String.empty, () => process.exit(TestHangGuard.FAILED));
+  private static exit(code: number): void {
+    process.exitCode = code;
+    process.stderr.write(String.empty, () => process.exit(code));
   }
 }
