@@ -18,7 +18,10 @@ import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { DevelopmentBinary } from "../../../src/services/desktop/development-binary.js";
+import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { DevelopmentFolderFixture } from "../../fixtures/development-folder.fixture.js";
+import { HeldFileFixture } from "../../fixtures/held-file.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramRunFixture } from "../../fixtures/program-run.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
@@ -118,6 +121,53 @@ export class DevelopmentBinaryTests {
     const error = await Assert.throwsAsync(() => new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "win32", "x64").prepareAsync(new PassThrough()), BuildException);
 
     Assert.areEqual("Electron's executable carries no version information to relabel.", error.message);
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async preparesAgainWhileAnotherProgramStillHoldsAFileInTheOldFolderAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeWindowsDistributionAsync(true);
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "win32", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    await using _held = await HeldFileFixture.holdAsync(path.join(folder.output, "Sample App.exe"), 1500);
+
+    const result = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.areEqual(`${path.join(folder.output, "Sample App.exe")} ${DevelopmentBinaryTests.PREPARING}`, result);
+    Assert.areNotEqual("stale", await readFile(path.join(folder.output, "development-app.sha256"), "utf8"));
+  }
+
+  @TestMethod
+  public async retriesRemovingTheOldFolderWhileSomethingHoldsItForAMomentAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    using held = new BrieflyHeldFileFixture(folder.output, 5000);
+
+    const result = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.areEqual(`${path.join(folder.output, "sample-app")} ${DevelopmentBinaryTests.PREPARING}`, result);
+    Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+  }
+
+  @TestMethod
+  public async namesTheOldFolderWhenSomethingHoldsItLongerThanItsRetriesWaitAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    using held = new BrieflyHeldFileFixture(folder.output, 11_000);
+
+    const error = await Assert.throwsAsync(() => binary.prepareAsync(new PassThrough()), BuildException);
+
+    Assert.areEqual(`The old development binary in ${folder.output} could not be removed, because another program still holds it: Error: EPERM: operation not permitted, unlink '${folder.output}'
+Close what holds it and run again.`, error.message);
+    Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
   }
 
   @TestMethod

@@ -103,6 +103,7 @@ export class Resources {
   public static readonly addonPosixTargets: readonly string[] = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
   public static readonly addonProcessorSeparator: string = "+";
   public static readonly addonTargetPattern: RegExp = /^(?:aix|android|cygwin|darwin|freebsd|haiku|linux|netbsd|openbsd|sunos|win32)-[a-z0-9]+(?:\+[a-z0-9]+)*$/;
+  public static readonly readingToolCommands: ReadonlySet<string> = new Set(["status", "quit"]);
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
@@ -3719,6 +3720,14 @@ export class Resources {
 
   public static formatDevelopmentPreparing(productName: string): string {
     return `Preparing the ${productName} development binary...\n`;
+  }
+
+  public static formatDevelopmentOutputHeld(output: string, error: unknown): string {
+    return `The old development binary in ${output} could not be removed, because another program still holds it: ${String(error)}${Resources.lineSeparator}Close what holds it and run again.`;
+  }
+
+  public static formatDevelopmentNotPrepared(productName: string, command: string): string {
+    return `The ${productName} development binary isn't prepared, or is being prepared, and ${command} never prepares it; npm start does.\n`;
   }
 
   public static formatDevelopmentCopyright(publisher: string): string {

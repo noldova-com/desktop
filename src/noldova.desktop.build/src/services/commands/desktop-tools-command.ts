@@ -26,8 +26,14 @@ export class DesktopToolsCommand {
   }
 
   public async runAsync(commandArguments: readonly string[], environment: NodeJS.ProcessEnv, report: Writable): Promise<number> {
-    const executable = await this.binary.prepareAsync(report);
+    const [command] = commandArguments;
+    const isReading = !Object.isUndefined(command) && Resources.readingToolCommands.has(command);
+    const executable = isReading ? await this.binary.findPreparedAsync() : await this.binary.prepareAsync(report);
     const product = await ProductIdentity.readAsync(this.root);
+    if (Object.isNull(executable)) {
+      report.write(Resources.formatDevelopmentNotPrepared(product.name, command ?? String.empty));
+      return Resources.failureExitCode;
+    }
     const launched = { ...environment, [Resources.runAsNodeVariable]: Resources.runAsNodeValue, [product.checkoutVariable]: this.root };
     const folder = environment[Resources.npmStartingFolderVariable] ?? this.root;
     const exitCode = await this.runner.runAsync(executable, [path.join(this.root, ...Resources.desktopToolsEntrySegments), ...commandArguments], folder, launched);
