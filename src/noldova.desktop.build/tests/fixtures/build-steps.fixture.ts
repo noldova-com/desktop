@@ -45,8 +45,8 @@ export class BuildStepsFixture {
       new StepProductFile(root, record), new StepGalleryFile(root, record), new StepAngularProject(root, runner, record), new StepElectronBinary(root, runner, record), output);
   }
 
-  public createInstall(root: string, output: Writable): Install {
-    return new Install(new StepAngularProject(root, new ProcessRunner(), step => this.recordAsync(step)), output);
+  public createInstall(root: string, output: Writable, environment: NodeJS.ProcessEnv = {}): Install {
+    return new Install(new StepAngularProject(root, new ProcessRunner(), step => this.recordAsync(step)), output, environment);
   }
 
   public static formatFixtures(fixtures: readonly string[]): string {
@@ -167,8 +167,8 @@ class StepAngularProject extends AngularProject {
     this.record = record;
   }
 
-  public override async installAsync(_output: Writable, part: BuildPart): Promise<void> {
-    await this.record(`angular-install ${String(part.part)}`);
+  public override async installAsync(_output: Writable, part: BuildPart, environment: NodeJS.ProcessEnv): Promise<void> {
+    await this.record(`angular-install ${String(part.part)}${Object.keys(environment).map(t => ` ${t}=${String(environment[t])}`).join(String.empty)}`);
   }
 
   public override async prepareAsync(): Promise<void> {

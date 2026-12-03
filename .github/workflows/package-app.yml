@@ -293,6 +293,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           npm_config_ignore_scripts: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
           PREPARE: ${{ inputs.prepare }}
           APP_FOLDER: ${{ inputs.app-folder }}
           TARGET_PLATFORM: ${{ matrix.platform }}
