@@ -109,6 +109,9 @@ export class Resources {
   public static readonly electronMainSegments: readonly string[] = ["node_modules", "@noldova", "desktop.electron", "main.js"];
   public static readonly userNamespacesProbeCommand: string = "unshare";
   public static readonly userNamespacesProbeArguments: readonly string[] = ["-Ur", "true"];
+  public static readonly programProbeScript: string =
+    "const run = require(\"node:child_process\").spawnSync(process.argv[1], process.argv.slice(2), { stdio: \"ignore\" }); process.exit(run.status ?? 1)";
+  public static readonly programProbeArguments: readonly string[] = ["-e", Resources.programProbeScript];
   public static readonly windowsIconFile: string = "icon-dark.ico";
   public static readonly macIconFile: string = "icon-dock-512.png";
   public static readonly linuxIconFile: string = "icon-dark-512.png";

@@ -44,17 +44,17 @@ export class SandboxValidatorTests {
   @TestMethod
   public async findsNoProblemWhereTheSettingRestrictsUserNamespacesButAProfileLetsTheAppEnterOneAsync(): Promise<void> {
     const stats: string[] = [];
-    let probes = 0;
+    const probed: string[] = [];
     const validator = new SandboxValidator("linux", SandboxValidatorTests.read(SandboxValidatorTests.RESTRICTED), t => {
       stats.push(t);
       return Promise.resolve({ uid: 1000, mode: 0o100755 });
-    }, () => {
-      probes += 1;
+    }, t => {
+      probed.push(t);
       return Promise.resolve(true);
     });
 
     Assert.isNull(await validator.findProblemAsync(SandboxValidatorTests.EXECUTABLE));
-    Assert.areEqual("1 0", `${probes} ${stats.length}`);
+    Assert.areEqual(`${SandboxValidatorTests.EXECUTABLE} 0`, `${probed.join(",")} ${stats.length}`);
   }
 
   @TestMethod

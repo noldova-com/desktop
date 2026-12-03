@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -55,6 +57,34 @@ export class UserNamespacesTests {
 
     Assert.areEqual("true,false,false,false", results.join(","));
     Assert.areEqual("unshare -Ur true", [...new Set(calls)].join("|"));
+  }
+
+  @TestMethod
+  public async asksFromTheProgramStartedAsNodeAsync(): Promise<void> {
+    const calls: string[] = [];
+
+    const entered = await UserNamespaces.canProgramEnterAsync("/app/sample-app", { PATH: "/usr/bin" }, (command, commandArguments, environment) => {
+      calls.push(`${command} ${commandArguments.slice(2).join(" ")} ${environment["ELECTRON_RUN_AS_NODE"] ?? "unset"} ${environment["PATH"] ?? "unset"}`);
+      return Promise.resolve(0);
+    });
+
+    Assert.isTrue(entered);
+    Assert.areEqual("/app/sample-app unshare -Ur true 1 /usr/bin", calls.join("|"));
+  }
+
+  @TestMethod
+  public async passesOnTheProbesExitCodeOrOneWhenTheProbeCannotStartAsync(): Promise<void> {
+    const probes: readonly (readonly string[])[] = [[process.execPath, "-e", "process.exit(3)"], [process.execPath, "-e", "process.exit(0)"], ["no-such-namespace-probe"]];
+    const codes: (number | null)[] = [];
+
+    for (const probe of probes)
+      await UserNamespaces.canProgramEnterAsync(process.execPath, process.env, (command, commandArguments, environment) => {
+        const run = spawnSync(command, [...commandArguments.slice(0, 2), ...probe], { env: { ...environment } });
+        codes.push(run.status);
+        return Promise.resolve(run.status);
+      });
+
+    Assert.areEqual("3,0,1", codes.join(","));
   }
 
   @TestMethod

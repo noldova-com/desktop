@@ -72,8 +72,8 @@ export class BuildCommandLine {
       }
       case Resources.startCommand: {
         const root = realpathSync(this.folder);
-        const sandbox = new SandboxValidator(this.platform, SandboxValidator.readOptionalTextAsync, SandboxValidator.statOptionalAsync, () => UserNamespaces.canEnterAsync(
-          async (command, commandArguments) => (await runner.captureAsync(command, commandArguments, root, Resources.namespaceProbeLimit)).exitCode));
+        const sandbox = new SandboxValidator(this.platform, SandboxValidator.readOptionalTextAsync, SandboxValidator.statOptionalAsync, executable => UserNamespaces.canProgramEnterAsync(executable, this.environment,
+          async (command, commandArguments, environment) => (await runner.captureAsync(command, commandArguments, root, Resources.namespaceProbeLimit, environment)).exitCode));
         return new Start(root, runner, new DevelopmentBinary(root, runner, this.platform, this.architecture), sandbox).runAsync(rest, this.environment, this.output);
       }
       case Resources.desktopToolsCommand: {
