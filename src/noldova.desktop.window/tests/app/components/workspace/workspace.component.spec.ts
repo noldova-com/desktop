@@ -1047,6 +1047,20 @@ describe("WorkspaceComponent", () => {
     expect(document.activeElement).toBe(tabOf(plan));
   });
 
+  it("leaves the focus on the page when the person collapses the dock that holds it with no document open and no place it came from", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+
+    DomFixture.one(host, `nol-tab[data-tab-key="${files.key}"]`).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("keeps a part's request for the focus in a view it shows through a held shortcut's repeated keydown on the view's tab, and drops it on a key pressed elsewhere, keeping the person's focus", async () => {
     const registry = LayoutFixture.createRegistry();
     const { search } = LayoutFixture;

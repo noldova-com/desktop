@@ -159,7 +159,7 @@ test.describe("docks giving way", () => {
     await expect(dock(window, "Left").locator("nol-sash")).toBeVisible();
   });
 
-  test("when a narrower window closes the dock that holds the focus, the focus moves to that dock's strip", async ({ mainProcess }) => {
+  test("when a narrower window closes the dock that holds the focus, neither the focus nor a tooltip goes to that dock's strip", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await mainProcess.useViewportAsync(1000, 600);
     await TabDragFixture.tab(window, notes).click();
@@ -168,7 +168,8 @@ test.describe("docks giving way", () => {
     await mainProcess.useViewportAsync(640, 480);
 
     await expect(dock(window, "Left")).toHaveClass(collapsed);
-    await expect(dock(window, "Left").locator(`.nol-dock-strip-view[data-view="${notes}"]`)).toBeFocused();
+    await expect(dock(window, "Left").locator(":focus")).toHaveCount(0);
+    await expect(window.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
   });
 
   test("a dragged dock stops at the document's own minimum, the docks give way to the middle the drag left, also after a restart, and a drag back past 30rem widens the middle without moving the other dock", async ({ mainProcess }) => {
