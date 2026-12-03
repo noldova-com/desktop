@@ -110,10 +110,10 @@ export class TabContentComponent {
           untracked(() => this.growDock());
       }
     });
-    const leave = (event: KeyboardEvent): void => this.leaveBand(event);
-    this.element.addEventListener(Resources.keyDownEvent, leave, { capture: true });
+    const listening = new AbortController();
+    this.element.addEventListener(Resources.keyDownEvent, event => this.leaveBand(event), { capture: true, signal: listening.signal });
     inject(DestroyRef).onDestroy(() => {
-      this.element.removeEventListener(Resources.keyDownEvent, leave, { capture: true });
+      listening.abort();
       this.changes.disconnect();
       this.tabFocus.forgetPage(this.element);
     });
@@ -135,9 +135,10 @@ export class TabContentComponent {
       return;
     event.preventDefault();
     const before = this.beforeBand;
-    if (!Object.isNull(before) && this.element.contains(before) && !TabContentComponent.isInBand(before) && before.checkVisibility()) {
+    if (!Object.isNull(before) && this.element.contains(before) && !TabContentComponent.isInBand(before) && this.checker.isFocusable(before)) {
       before.focus({ preventScroll: true });
-      return;
+      if (this.element.ownerDocument.activeElement === before)
+        return;
     }
     const first = [...this.element.querySelectorAll<HTMLElement>(Resources.tabbableSelector)]
       .find(t => !TabContentComponent.isInBand(t) && this.checker.isFocusable(t) && this.checker.isTabbable(t));
