@@ -273,11 +273,12 @@ export class MainProcessCheckTests {
       delete environment["ELECTRON_RUN_AS_NODE"];
     const child = spawn(program, ["-e", `require("node:net").connect(${JSON.stringify(address)}); setTimeout(() => undefined, 30000);`],
       { env: environment, stdio: "ignore", windowsHide: true });
-    const exited = once(child, "exit");
+    const exited: Promise<unknown[]> = once(child, "exit");
     try {
-      const socket = await Promise.race([accepted.promise, exited]);
-      if (!(socket instanceof Socket))
-        throw new RuntimeException(`The child exited with code ${String(socket[0])} and signal ${String(socket[1])} before it connected.`);
+      const connectedOrExited = await Promise.race([accepted.promise, exited]);
+      if (!(connectedOrExited instanceof Socket))
+        throw new RuntimeException(`The child exited with code ${String(connectedOrExited[0])} and signal ${String(connectedOrExited[1])} before it connected.`);
+      const socket = connectedOrExited;
       try {
         check.accept(socket);
         const isMainProcess = await check.isMainProcessAsync(socket);
