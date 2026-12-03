@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import type { IReportedModule } from "../interfaces/i-reported-module.ts";
 import type { IReportedTest } from "../interfaces/i-reported-test.ts";
+import type { IVitestProject } from "../interfaces/i-vitest-project.ts";
 import { TestHangGuard } from "../test-hang-guard.ts";
 
 const LIMIT = TestHangGuard.LIMIT_MILLISECONDS;
@@ -21,12 +22,12 @@ const file = (relativeModuleId: string): IReportedModule => ({ relativeModuleId 
 
 const test = (name: string, fullName: string): IReportedTest => ({ module: file(name), fullName });
 
-const watch = (files: number = 2): { guard: TestHangGuard; reporters: unknown[]; errors: string[]; ends: () => number; codes: number[] } => {
+const watch = (files: number = 2, projects: readonly IVitestProject[] = []): { guard: TestHangGuard; reporters: unknown[]; errors: string[]; ends: () => number; codes: number[] } => {
   const reporters: unknown[] = [];
   const errors: string[] = [];
   const codes: number[] = [];
   const guard = new TestHangGuard(LIMIT, code => codes.push(code));
-  guard.configureVitest({ vitest: { config: { reporters }, logger: { error: message => errors.push(message) } } });
+  guard.configureVitest({ vitest: { config: { reporters }, logger: { error: message => errors.push(message) }, projects } });
   guard.onTestRunStart(Array.from({ length: files }, (_, i) => `tests/${i}.spec.ts`));
   return { guard, reporters, errors, ends: () => codes.length, codes };
 };
@@ -145,16 +146,31 @@ describe("TestHangGuard", () => {
     assert.equal(ends(), 0);
   });
 
-  it("ends the run with its own code when the browser never asks for its first file", () => {
-    const { errors, codes } = watch();
+  it("ends the run with its own code when the browser never asks for its first file, naming each project's browser sessions", () => {
+    const { errors, codes } = watch(2, [
+      { name: "window", browser: { provider: { name: "playwright" }, state: { orchestrators: new Map([["session", {}]]) } } },
+      { name: "starting", browser: { provider: undefined, state: { orchestrators: new Map() } } },
+      { name: "node" }
+    ]);
 
     mock.timers.tick(LIMIT - 1);
     const early = [...errors];
     mock.timers.tick(1);
 
     assert.deepEqual(early, []);
-    assert.deepEqual(errors, ["The Angular tests stopped: Vitest reported nothing for 60 s before any file started: the browser never asked for its first file, so it did not start or did not connect."]);
+    assert.deepEqual(errors, ["The Angular tests stopped: Vitest reported nothing for 60 s before any file started: the browser never asked for its first file. Its browser sessions: "
+      + "project \"window\" has started its playwright provider, pages: 1 connected; project \"starting\" has not started its browser provider, pages: 0 connected; "
+      + "project \"node\" has no browser."]);
     assert.deepEqual(codes, [TestHangGuard.UNASKED_EXIT_CODE]);
+  });
+
+  it("says Vitest has no project when the browser never asks for its first file in a run without one", () => {
+    const { errors } = watch(2, []);
+
+    mock.timers.tick(LIMIT);
+
+    assert.deepEqual(errors, ["The Angular tests stopped: Vitest reported nothing for 60 s before any file started: the browser never asked for its first file. "
+      + "Its browser sessions: none, as Vitest has no project."]);
   });
 
   it("ends the run when Vitest reports nothing between files", () => {

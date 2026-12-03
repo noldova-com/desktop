@@ -141,7 +141,7 @@ export class AngularTestProject {
 
   private static environment(isRetrying: boolean): NodeJS.ProcessEnv {
     const namespaces = (process.env[Resources.angularTestDebugVariable] ?? String.empty).split(Resources.angularTestDebugNamespaceSeparator).map(t => t.trim()).filter(t => t.length > 0);
-    const logged = namespaces.includes(Resources.angularTestLoggedNamespaces) ? namespaces : [...namespaces, Resources.angularTestLoggedNamespaces];
+    const logged = [...namespaces, ...Resources.angularTestLoggedNamespaces.filter(t => !namespaces.includes(t))];
     const environment = { ...process.env, [Resources.angularTestDebugVariable]: logged.join(Resources.angularTestDebugNamespaceSeparator) };
     return isRetrying ? { ...environment, [Resources.angularTestRetryVariable]: Resources.angularTestRetryOn } : environment;
   }

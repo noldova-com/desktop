@@ -121,7 +121,7 @@ export class Resources {
   public static readonly angularTestLogFile: string = "_build/angular-tests.log";
   public static readonly angularTestRetryVariable: string = "NOLDOVA_TEST_RETRY";
   public static readonly angularTestDebugVariable: string = "DEBUG";
-  public static readonly angularTestLoggedNamespaces: string = "vite:deps";
+  public static readonly angularTestLoggedNamespaces: readonly string[] = ["vite:deps", "vitest:browser:pool", "vitest:browser:api", "vitest:browser:playwright"];
   public static readonly angularTestProjectFolder: string = "noldova.desktop.window";
   public static readonly angularTestWorkspaceFile: string = "angular.json";
   public static readonly typeScriptProjectFile: string = "tsconfig.json";
@@ -259,7 +259,7 @@ export class Resources {
   public static readonly angularTestTotalsTitle: string = "Angular tests";
   public static readonly angularTestNoReport: string = "The Angular tests passed but wrote no report of the spec files they ran.\n";
   public static readonly angularTestLogHint: string = `The Angular tests' full output is in ${Resources.angularTestLogFile}.\n`;
-  public static readonly angularTestUnaskedRetry: string = "The Angular tests' browser never asked for its first file, so it did not start or did not connect; running the Angular tests once more.\n";
+  public static readonly angularTestUnaskedRetry: string = "The Angular tests' browser never asked for its first file; running the Angular tests once more.\n";
   public static readonly angularTestEndedBySignal: string = "The Angular tests were ended by a signal and wrote no report.\n";
   public static readonly angularTestCheckTitle: string = "Angular tests and coverage";
   public static readonly testWaitContractFile: string = "README.md";

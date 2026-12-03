@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
@@ -34,6 +34,8 @@ const UNASKED = (exitCodes: readonly number[]): string => [
   "if (code === 0) writeFileSync(process.argv[process.argv.indexOf(\"--output-file\") + 1], JSON.stringify({ testResults: [] }));",
   "process.exit(code);"
 ].join("\n");
+
+const LOGGED = "vite:deps,vitest:browser:pool,vitest:browser:api,vitest:browser:playwright";
 
 const folders: string[] = [];
 
@@ -63,7 +65,7 @@ describe("AngularTestProject", () => {
       await rm(folder, { recursive: true, force: true });
   });
 
-  it("logs Vite's dependency optimizer events in every run and asks for the retry only when retrying", async () => {
+  it("logs Vite's dependency optimizer and Vitest's browser events in every run and asks for the retry only when retrying", async () => {
     const root = await createAsync();
     delete process.env["DEBUG"];
     const project = new AngularTestProject(root);
@@ -74,43 +76,42 @@ describe("AngularTestProject", () => {
       logged.push(await readFile(path.join(root, Resources.angularTestLogFile), Resources.encoding));
     }
 
-    assert.deepEqual(logged, [JSON.stringify(["vite:deps", null]), JSON.stringify(["vite:deps", "1"])]);
+    assert.deepEqual(logged, [JSON.stringify([LOGGED, null]), JSON.stringify([LOGGED, "1"])]);
   });
 
-  it("adds Vite's dependency optimizer events to the namespaces the caller already logs, once", async () => {
+  it("adds Vite's dependency optimizer and Vitest's browser events to the namespaces the caller already logs, once each", async () => {
     const root = await createAsync();
     const project = new AngularTestProject(root);
     const logged: string[] = [];
 
-    for (const debug of ["express:*", "express:*, vite:deps", "vite:deps,", String.empty]) {
+    for (const debug of ["express:*", "express:*, vite:deps", "vitest:browser:api, vite:deps,", String.empty]) {
       process.env["DEBUG"] = debug;
       await project.testAsync([], false);
       logged.push(await readFile(path.join(root, Resources.angularTestLogFile), Resources.encoding));
     }
 
-    assert.deepEqual(logged, ["express:*,vite:deps", "express:*,vite:deps", "vite:deps", "vite:deps"].map(t => JSON.stringify([t, null])));
+    assert.deepEqual(logged, [`express:*,${LOGGED}`, `express:*,${LOGGED}`, "vitest:browser:api,vite:deps,vitest:browser:pool,vitest:browser:playwright", LOGGED]
+      .map(t => JSON.stringify([t, null])));
   });
 
-  it("runs the tests once more, saying why, when their browser never asked for its first file", async () => {
+  it("runs the tests once more, saying why, when their browser never asked for its first file", async t => {
     const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, 0]));
-    const written = mock.method(process.stderr, "write", () => true);
+    const written = t.mock.method(process.stderr, "write", () => true);
 
     const run = await new AngularTestProject(root).testAsync([], false);
 
-    written.mock.restore();
     assert.equal(run.exitCode, 0);
     assert.notEqual(run.result, null);
     assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "xx");
-    assert.ok(written.mock.calls.some(t => t.arguments[0] === Resources.angularTestUnaskedRetry));
+    assert.ok(written.mock.calls.some(u => u.arguments[0] === Resources.angularTestUnaskedRetry));
   });
 
-  it("runs the tests no third time when their browser never asks for its first file again", async () => {
+  it("runs the tests no third time when their browser never asks for its first file again", async t => {
     const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, Resources.angularTestUnaskedExitCode, 0]));
-    const written = mock.method(process.stderr, "write", () => true);
+    t.mock.method(process.stderr, "write", () => true);
 
     const run = await new AngularTestProject(root).testAsync([], false);
 
-    written.mock.restore();
     assert.equal(run.exitCode, Resources.angularTestUnaskedExitCode);
     assert.equal(run.result, null);
     assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "xx");
