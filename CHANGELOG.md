@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.32
+
+Apps and modules must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.57 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.57 and peers on it at `>=0.0.57 <0.1.0` (#475).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A tab group's accent edge with the content's reach rounds its top corners at the small radius, so its sides follow the rounded top a view draws and no longer stick out 1px past each corner; a corner whose side isn't drawn shows no part of a curve (#473).
+- Ctrl+F6 and Ctrl+Shift+F6 bring the focus back to the element of a region that last had it, such as a list row in a document's page, rather than the region's first element, and a dock's sash is no longer a stop of its own (#486).
+- A dock that has never held a group starts collapsed to its strip, so a view a module opens there without revealing it, such as on an app's first start, shows only its tab; a dock whose tabs were closed keeps the state the person left it in (#476).
+  The saved layout's format moves to version 2: this version reads a layout saved before it and collapses its docks that hold no group once, and an earlier version can't read a layout this one saved.
+- Collapsing a dock that holds the focus, with its key, from a part or because the window got too narrow, gives the focus back to where it was before it entered the dock, or to the active document, never to the dock's strip, so no strip tooltip shows (#489).
+- `@noldova/desktop.build` tries a third-party tarball whose download runs past its 2-minute limit again, up to 4 attempts 15 seconds apart, like a dropped connection, and the packaging workflow's install runs `npm ci` again when npm reports a registry connection that went idle (#496).
+- `@noldova/desktop.build`'s install leaves out the Angular tests' browser when `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` is set to anything but empty, `0` or `false`, as Playwright's own installer does, and the packaging workflow sets it while it builds the app (#498).
+- `NOLDOVA_DESKTOP_LOG_LEVEL=debug` in the environment an app starts with turns on startup timings, off by default: the main process, the runtime and the window's page log each startup step in milliseconds since their process started and since the step before; the shells, terminals and tools the app starts don't inherit the variable.
+  The runtime's package exports `StartupTimeline`, and `RuntimeHost.startAsync` and `ModuleHost.activateAsync` take an optional timeline (#469).
+- The runtime waits out the time left for a terminal host it started and reads its discovery once more before giving up, so a host that publishes right at the deadline, or on a slow machine, is still reached (#480).
+- `npm start` on Linux no longer refuses to start when a system setting restricts user namespaces but an AppArmor profile lets the development binary enter one: it asks the binary itself before refusing, and refuses only when that fails too and `chrome-sandbox` isn't root setuid (#491).
+- Preparing an app's development binary no longer fails while `desktop-tools status` is polled during `npm start` (EEXIST in the Electron framework on macOS, EEXIST, EPERM or EBUSY on Windows): `desktop-tools status` and `quit` never prepare it, and say that `npm start` does when it isn't prepared; removing the old binary retries for up to 10.5 s while another program still holds a file in it (#493).
+
 ## 0.0.31
 
 Apps and modules must act on three points:
