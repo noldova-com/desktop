@@ -46,7 +46,7 @@ test.describe("the shell's keys", () => {
 
     await window.keyboard.press("ControlOrMeta+KeyW");
     await expect(note(window, 2)).toHaveCount(0);
-    await expect(note(window, 1)).toBeFocused();
+    await expect(tag(window, 1)).toBeFocused();
 
     for (const [key, side] of [["ControlOrMeta+KeyB", "Left"], ["ControlOrMeta+KeyJ", "Bottom"], ["ControlOrMeta+Alt+KeyB", "Right"]] as const) {
       const collapsed = await isCollapsedAsync(window, side);

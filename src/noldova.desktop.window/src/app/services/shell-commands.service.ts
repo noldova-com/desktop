@@ -408,17 +408,29 @@ export class ShellCommandsService {
   }
 
   private close(target: TabTarget): void {
-    this.checks.close([target.tab], () => this.focusAfterClose(target));
+    const region = this.regions.indexOf(this.document.activeElement);
+    this.checks.close([target.tab], () => this.focusAfterClose(target, region));
   }
 
   private closeAll(target: TabTarget): void {
-    this.checks.close(target.group.tabs, () => this.focusAfterClose(target));
+    const region = this.regions.indexOf(this.document.activeElement);
+    this.checks.close(target.group.tabs, () => this.focusAfterClose(target, region));
   }
 
-  private focusAfterClose(target: TabTarget): void {
+  private focusAfterClose(target: TabTarget, region: number): void {
     const next = this.layout.layout().group(target.group.id)?.active ?? this.layout.currentGroup().active;
-    if (!Object.isNull(next))
-      this.tabFocus.focusPage(next);
+    if (Object.isNull(next)) {
+      afterNextRender(() => this.focusRegionIfLost(region), { injector: this.environment });
+      return;
+    }
+    this.tabFocus.focusPage(next);
+    this.tabFocus.focusContent(next);
+  }
+
+  private focusRegionIfLost(region: number): void {
+    const active = this.document.activeElement;
+    if (Object.isNull(active) || active === this.document.body)
+      this.regions.focusAt(region);
   }
 
   private show(target: TabTarget, step: number): void {

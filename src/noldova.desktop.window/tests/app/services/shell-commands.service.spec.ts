@@ -24,6 +24,7 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SearchPaletteService } from "../../../src/app/services/search-palette.service";
@@ -84,6 +85,13 @@ describe("ShellCommandsService", () => {
   }
 
   const tab = (key: string): JsonValue => ({ tab: key });
+
+  async function closeEveryDocumentAsync(): Promise<number> {
+    await runAsync("desktop.closeTab", tab(todo.key));
+    await runAsync("desktop.closeTab", tab(settings.key));
+    await runAsync("desktop.closeTab", tab(plan.key));
+    return layout.layout().documents.tabs.length;
+  }
 
   it("replaces the misspelled word in the field that had focus and adds a word to the dictionary, each enabled only with its word", async () => {
     const host = document.createElement("div");
@@ -555,6 +563,43 @@ describe("ShellCommandsService", () => {
     await runAsync("desktop.closeAllTabs", tab(todo.key));
 
     expect([layout.layout().documentGroups.map(t => t.id), layout.layout().isOpen(todo), focus.mock.calls]).toEqual([[remaining?.id], false, [[remaining?.active]]]);
+  });
+
+  it("gives the focus to the page of the tab that becomes active after Close, where it last had it or else on its first control", async () => {
+    const tabFocus = TestBed.inject(TabFocusService);
+    const page = vi.spyOn(tabFocus, "focusPage");
+    const content = vi.spyOn(tabFocus, "focusContent");
+
+    await runAsync("desktop.closeTab", tab(todo.key));
+
+    const next = layout.currentGroup().active;
+    expect([next?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[next]], [[next]]]);
+  });
+
+  it("gives the focus to the region that takes the place of the closed tab's region once the last document closes and the focus is lost", async () => {
+    const regions = TestBed.inject(RegionFocusService);
+    const indexOf = vi.spyOn(regions, "indexOf").mockReturnValue(3);
+    const focusAt = vi.spyOn(regions, "focusAt").mockImplementation(() => undefined);
+
+    const left = await closeEveryDocumentAsync();
+    TestBed.tick();
+
+    expect([left, layout.currentGroup().active, indexOf.mock.calls.at(-1), focusAt.mock.calls]).toEqual([0, null, [document.activeElement], [[3]]]);
+  });
+
+  it("leaves the focus where something else put it once the last document closes", async () => {
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+    const other = document.body.appendChild(document.createElement("button"));
+    try {
+      other.focus();
+      await closeEveryDocumentAsync();
+      TestBed.tick();
+
+      expect([document.activeElement, focusAt.mock.calls]).toEqual([other, []]);
+    }
+    finally {
+      other.remove();
+    }
   });
 
   it("closes a group's only tab, which closes the group and leaves no tab of it to focus", async () => {
