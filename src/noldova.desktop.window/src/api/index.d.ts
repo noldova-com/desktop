@@ -3068,9 +3068,10 @@ export interface IWindowPartContext {
    * `desktop.toggleBottomDock` hide it: the dock keeps its tabs, so
    * {@link showView}, {@link openView} or the person shows the view again
    * where it was. A focus inside the dock goes back where it was before it
-   * entered the dock, or to the active document, as when the person hides it. The person may have moved the tab to any dock. Nothing
-   * happens when the tab is not open, is outside a dock, such as among the
-   * documents, or its dock is already hidden.
+   * entered the dock, or to the active document, as when the person hides
+   * it. The person may have moved the tab to any dock. Nothing happens when
+   * the tab is not open, is outside a dock, such as among the documents, or
+   * its dock is already hidden.
    *
    * @param name The view's name.
    * @param instance Which instance's tab, for a view with instances; left

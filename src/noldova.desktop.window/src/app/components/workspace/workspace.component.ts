@@ -154,9 +154,10 @@ export class WorkspaceComponent {
       return;
     const before = this.dockEntries.get(side);
     this.dockEntries.delete(side);
-    if (!Object.isUndefined(before) && before.isConnected && before.checkVisibility() && Object.isNull(before.closest(Resources.dockStripSelector))) {
+    if (!Object.isUndefined(before) && before.isConnected && before.checkVisibility(Resources.regionVisibility) && Object.isNull(before.closest(Resources.dockStripSelector))) {
       before.focus({ preventScroll: true });
-      return;
+      if (document.activeElement === before)
+        return;
     }
     const page = this.layout.layout().documents.active;
     if (!Object.isNullOrUndefined(page))
