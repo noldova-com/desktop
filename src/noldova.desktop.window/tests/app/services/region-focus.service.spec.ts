@@ -52,7 +52,10 @@ describe("RegionFocusService", () => {
     fixture = new RegionWalkFixture(regions);
   });
 
-  afterEach(() => root.remove());
+  afterEach(() => {
+    root.remove();
+    vi.restoreAllMocks();
+  });
 
   it("moves the focus forward through the regions, a view and the rest of its pane as two stops, past an empty region and a hidden view, and around again", () => {
     expect(fixture.walk(1, 6)).toEqual(["search", "address", "page", "notes", "status", "search"]);
