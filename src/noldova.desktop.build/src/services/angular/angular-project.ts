@@ -47,7 +47,7 @@ export class AngularProject {
     this.npm = npm;
   }
 
-  public async installAsync(output: Writable, part: BuildPart = BuildPart.WHOLE): Promise<void> {
+  public async installAsync(output: Writable, part: BuildPart = BuildPart.WHOLE, environment: NodeJS.ProcessEnv = {}): Promise<void> {
     if (!this.hasProject()) {
       output.write(Resources.angularNoProject);
       return;
@@ -70,6 +70,10 @@ export class AngularProject {
       return;
     if (!await this.hasTestTargetAsync()) {
       output.write(Resources.angularNoBrowser);
+      return;
+    }
+    if (!Resources.skipBrowserDownloadOffValues.includes(environment[Resources.skipBrowserDownloadVariable]?.trim().toLowerCase() ?? String.empty)) {
+      output.write(Resources.angularBrowserSkipped);
       return;
     }
     output.write(Resources.angularInstallingBrowser);

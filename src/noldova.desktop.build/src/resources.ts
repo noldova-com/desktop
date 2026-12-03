@@ -1139,6 +1139,9 @@ export class Resources {
   public static readonly angularNotInstalled: string = `The app isn't installed for its package-lock.json; run ${Resources.commandName} ${Resources.installCommand} first, `
     + "with the token for the registry its packages come from.";
   public static readonly angularNoBrowser: string = `No test target in an angular.json of a folder in ${Resources.sourceFolder}/, so no browser for the Angular tests.\n`;
+  public static readonly skipBrowserDownloadVariable: string = "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD";
+  public static readonly skipBrowserDownloadOffValues: readonly string[] = [String.empty, "0", "false"];
+  public static readonly angularBrowserSkipped: string = `${Resources.skipBrowserDownloadVariable} is set, so no browser for the Angular tests.\n`;
   public static readonly angularBrowserSubject: string = "The browser for the Angular tests";
   public static readonly angularBuilding: string = "Building the window...\n";
   public static readonly generatedFolder: string = "generated";

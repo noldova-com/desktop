@@ -13,7 +13,7 @@ import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildCommandLine } from "@noldova/desktop.build";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -300,6 +300,43 @@ export class AngularProjectTests {
   }
 
   @TestMethod
+  @TestData("1")
+  @TestData(" True ")
+  public async installsNoBrowserWhenPlaywrightIsToldToSkipItsDownload(value: string): Promise<void> {
+    await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty, [AngularProjectTests.WORKSPACE]: AngularProjectTests.WITH_TEST }, true);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t, undefined, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: value }));
+
+    Assert.areEqual("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.\n", output);
+    Assert.areEqual(0, runner.captured.filter(t => t.endsWith(AngularProjectTests.BROWSER)).length);
+  }
+
+  @TestMethod
+  @TestData("")
+  @TestData("0")
+  @TestData("False")
+  public async installsTheBrowserWhenPlaywrightsSkipIsOff(value: string): Promise<void> {
+    await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty, [AngularProjectTests.WORKSPACE]: AngularProjectTests.WITH_TEST }, true);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t, undefined, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: value }));
+
+    Assert.areEqual(Resources.angularInstallingBrowser, output);
+    Assert.areEqual(1, runner.captured.filter(t => t.endsWith(AngularProjectTests.BROWSER)).length);
+  }
+
+  @TestMethod
+  public async installsNoBrowserThroughTheCommandLineWhenPlaywrightIsToldToSkipItsDownload(): Promise<void> {
+    await using app = await AppFolderFixture.createAsync(true, [], []);
+
+    const output = await AngularProjectTests.runInAsync(app, { ...app.environment, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }, "install");
+
+    Assert.isFalse(app.hasInstalledBrowser, output);
+    Assert.isTrue(output.includes("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.\n"), output);
+  }
+
+  @TestMethod
   public async failsTheBrowserInstallAtOnceWhenItsFailureIsNotANetworkOne(): Promise<void> {
     await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty, [AngularProjectTests.WORKSPACE]: AngularProjectTests.WITH_TEST }, true);
     const failure = "Download failed: server returned code 404 body 'Not Found'. URL: https://example.com/chromium.zip";
@@ -461,10 +498,14 @@ export class AngularProjectTests {
   }
 
   private static async runAsync(app: AppFolderFixture, ...commandArguments: readonly string[]): Promise<string> {
+    return await AngularProjectTests.runInAsync(app, app.environment, ...commandArguments);
+  }
+
+  private static async runInAsync(app: AppFolderFixture, environment: NodeJS.ProcessEnv, ...commandArguments: readonly string[]): Promise<string> {
     const output = new PassThrough();
     const chunks: string[] = [];
     output.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
-    await new BuildCommandLine(app.path, app.environment, process.platform, process.arch, output, new PassThrough()).runAsync(commandArguments);
+    await new BuildCommandLine(app.path, environment, process.platform, process.arch, output, new PassThrough()).runAsync(commandArguments);
     return chunks.join(String.empty);
   }
 }

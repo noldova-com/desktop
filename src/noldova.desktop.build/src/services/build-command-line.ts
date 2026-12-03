@@ -62,7 +62,7 @@ export class BuildCommandLine {
     const runner = new ProcessRunner();
     switch (command) {
       case Resources.installCommand:
-        return new Install(new AngularProject(this.folder, runner, new NpmCommand(runner, this.environment)), this.output).runAsync(rest);
+        return new Install(new AngularProject(this.folder, runner, new NpmCommand(runner, this.environment)), this.output, this.environment).runAsync(rest);
       case Resources.buildCommand: {
         const root = this.folder;
         const angular = new AngularProject(root, runner, new NpmCommand(runner, this.environment));
