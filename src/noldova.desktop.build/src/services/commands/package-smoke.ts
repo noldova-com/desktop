@@ -20,6 +20,7 @@ import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import type { InstalledPackage } from "../../models/packaging/installed-package.ts";
 import type { ISmokeCopy } from "../../interfaces/i-smoke-copy.ts";
+import { OtherUserAccount } from "../packaging/other-user-account.ts";
 import { PackageInstaller } from "../packaging/package-installer.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
@@ -85,15 +86,17 @@ export class PackageSmoke {
     const isDebian = smokeArguments[0] === Resources.smokeDebianOption;
     const isMacInstaller = smokeArguments[0] === Resources.smokeMacInstallerOption;
     const rest = isDebian || isMacInstaller ? smokeArguments.slice(1) : smokeArguments;
-    const [option] = rest;
-    if (rest.length > 1 || (!Object.isUndefined(option) && !(isDebian ? Resources.smokeSandboxOptions : isMacInstaller ? [] : Resources.smokeOptions).includes(option))) {
+    const [option, ...more] = rest;
+    const isRunningApp = !isDebian && !isMacInstaller && option === Resources.smokeRunningAppOption;
+    const passes = isRunningApp ? PackageSmoke.readPasses(more) : null;
+    if ((isRunningApp ? Object.isNull(passes) : rest.length > 1)
+      || (!Object.isUndefined(option) && !(isDebian ? Resources.smokeSandboxOptions : isMacInstaller ? [] : Resources.smokeOptions).includes(option))) {
       this.output.write(Resources.smokeUsage);
       return Resources.usageExitCode;
     }
     if (option === Resources.smokeRemoveLeftoverOption)
       return this.removeLeftoverAsync();
 
-    const isRunningApp = option === Resources.smokeRunningAppOption;
     this.sandboxOption = isRunningApp ? null : option ?? null;
     this.isDebian = isDebian;
     this.isMacInstaller = isMacInstaller;
@@ -105,7 +108,7 @@ export class PackageSmoke {
     this.hasRuntimeStopped = false;
     let hasFailed = false;
     try {
-      await (isRunningApp ? this.checkRunningAppAsync() : this.checkAsync());
+      await (isRunningApp ? this.checkRunningAppWithAccountAsync(more.includes(Resources.smokeOtherUserOption), passes ?? 1) : this.checkAsync());
     }
     catch (error) {
       const isKnown = error instanceof BuildException;
@@ -120,6 +123,21 @@ export class PackageSmoke {
       return Resources.failureExitCode;
     await PackageReport.markStartedAsync(new PackageLayout(this.root).report);
     return 0;
+  }
+
+  private static readPasses(options: readonly string[]): number | null {
+    let passes = 1;
+    let rest = options;
+    if (rest[0] === Resources.smokeOtherUserOption)
+      rest = rest.slice(1);
+    if (rest[0] === Resources.smokePassesOption) {
+      const count = rest[1] ?? String.empty;
+      if (!Resources.smokePassesPattern.test(count) || Number(count) > Resources.smokePassesLimit)
+        return null;
+      passes = Number(count);
+      rest = rest.slice(2);
+    }
+    return rest.length === 0 ? passes : null;
   }
 
   private get extractsAndRuns(): boolean {
@@ -274,7 +292,30 @@ export class PackageSmoke {
     this.output.write(Resources.smokeUninstalled);
   }
 
-  private async checkRunningAppAsync(): Promise<void> {
+  private async checkRunningAppWithAccountAsync(isOtherUser: boolean, passes: number): Promise<void> {
+    if (!isOtherUser)
+      return this.checkRunningAppAsync(this.environment, passes);
+    if (this.environment[Resources.runnerEnvironmentVariable] !== Resources.githubHostedRunner) {
+      this.output.write(Resources.smokeOtherAccountNotHosted);
+      return this.checkRunningAppAsync(this.environment, passes);
+    }
+    const account = await OtherUserAccount.createAsync(this.runner, this.root, this.environment);
+    this.output.write(Resources.formatSmokeOtherAccountCreated(account.name));
+    try {
+      await this.checkRunningAppAsync(account.environment, passes);
+    }
+    catch (error) {
+      const failure = await account.removeAsync();
+      this.output.write(Object.isNull(failure) ? Resources.formatSmokeOtherAccountRemoved(account.name) : Resources.formatOutputLine(failure));
+      throw error;
+    }
+    const failure = await account.removeAsync();
+    if (!Object.isNull(failure))
+      throw new BuildException(failure);
+    this.output.write(Resources.formatSmokeOtherAccountRemoved(account.name));
+  }
+
+  private async checkRunningAppAsync(environment: NodeJS.ProcessEnv, passes: number): Promise<void> {
     const running = PackageTarget.fromProcess(this.platform, this.architecture);
     if (running.platform !== Resources.windowsTarget)
       throw new BuildException(Resources.smokeRunningAppNotWindows);
@@ -284,7 +325,7 @@ export class PackageSmoke {
     this.slug = product.slug;
     const folder = await this.temporaryFolder.createAsync(this.platform, Resources.smokeFolderPrefix);
     this.folder = folder;
-    const installer = new PackageInstaller(this.root, this.runner, this.environment);
+    const installer = new PackageInstaller(this.root, this.runner, environment);
     this.output.write(Resources.formatOutputLine(await installer.removeWindowsLeftoverAsync(product, folder, new UserPath(this.runner, folder)) ?? Resources.smokeNothingLeft));
     const installed = await installer.installAsync(target, product, manifest.productVersion, folder);
     const data = path.join(folder, Resources.smokeDataFolder);
@@ -322,14 +363,21 @@ export class PackageSmoke {
       if (!heldProcess.hasExited)
         heldProcess.signal(Resources.killSignal);
     }
-    await this.checkOtherUserAsync(installer, installed, target, product, manifest.productVersion, folder);
+    await this.checkOtherUserAsync(installer, installed, target, product, manifest.productVersion, folder, environment);
     await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
     this.output.write(Resources.smokeUninstalled);
+    for (let pass = 2; pass <= passes; pass++) {
+      this.output.write(Resources.formatSmokeOtherUserPass(pass, passes));
+      const again = await installer.installAsync(target, product, manifest.productVersion, folder);
+      await this.checkOtherUserAsync(installer, again, target, product, manifest.productVersion, folder, environment);
+      await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
+      this.output.write(Resources.smokeUninstalled);
+    }
   }
 
   private async checkOtherUserAsync(installer: PackageInstaller, installed: InstalledPackage, target: PackageTarget, product: ProductIdentity, version: string,
-    folder: string): Promise<void> {
-    const user = this.environment[Resources.smokeOtherUserVariable] ?? String.empty;
+    folder: string, environment: NodeJS.ProcessEnv): Promise<void> {
+    const user = environment[Resources.smokeOtherUserVariable] ?? String.empty;
     if (user.length === 0) {
       this.output.write(Resources.smokeOtherUserSkipped);
       return;

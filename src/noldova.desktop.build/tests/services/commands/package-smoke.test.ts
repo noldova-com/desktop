@@ -107,6 +107,8 @@ export class PackageSmokeTests {
   private static readonly RENDERER: number = SmokeRunnerFixture.MAIN + 2;
   private static readonly OTHER_USER: string = "noldova-smoke";
   private static readonly OTHER_APP: number = 5150;
+  private static readonly SUCCEEDED: ProcessResult = new ProcessResult(0, String.empty, String.empty);
+  private static readonly ACCOUNT: string = "noldova-smoke 36";
   private static readonly DEBUG_ENABLED: string = "Enabled";
   private static readonly DEBUG_DISABLED: string = "Disabled";
   private static readonly RESTRICTION: string = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
@@ -115,7 +117,9 @@ export class PackageSmokeTests {
   public async answersAnotherOptionOrMoreThanOneWithItsUsageAsync(): Promise<void> {
     for (const smokeArguments of [["--quick"], ["--remove-leftover", "--remove-leftover"], ["--deb", "--remove-leftover"], ["--deb", "--no-sandbox", "--require-sandbox"],
       ["--no-sandbox", "--deb"], ["--pkg", "--no-sandbox"], ["--pkg", "--deb"], ["--deb", "--pkg"],
-      ["--running-app", "--no-sandbox"], ["--deb", "--running-app"], ["--pkg", "--running-app"]]) {
+      ["--running-app", "--no-sandbox"], ["--deb", "--running-app"], ["--pkg", "--running-app"], ["--other-user"], ["--passes", "2"], ["--deb", "--running-app", "--other-user"],
+      ["--running-app", "--passes"], ["--running-app", "--passes", "0"], ["--running-app", "--passes", "21"], ["--running-app", "--passes", "02"], ["--running-app", "--passes", "x"],
+      ["--running-app", "--other-user", "--other-user"], ["--running-app", "--passes", "2", "--other-user"], ["--running-app", "--other-user", "--passes", "2", "3"]]) {
       const result = await PackageSmokeTests.runAsync(tmpdir(), smokeArguments);
 
       Assert.areEqual(2, result.exitCode);
@@ -420,6 +424,116 @@ export class PackageSmokeTests {
     Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER),
       Resources.smokeUninstalled].join(String.empty)), result.output);
     Assert.isFalse(runner.running.has(PackageSmokeTests.OTHER_APP));
+  }
+
+  @TestMethod
+  public async createsTheOtherAccountOnAHostedRunnerStartsTheAppAsItAndRemovesItAfterwardsAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), accounts);
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app", "--other-user"],
+      PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
+    Assert.isTrue(result.output.includes(Resources.formatSmokeOtherAccountCreated(PackageSmokeTests.OTHER_USER)), result.output);
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER), Resources.smokeUninstalled,
+      Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
+    const started = runner.environments.find(t => !Object.isUndefined(t[Resources.smokeOtherProgramVariable]));
+    Assert.areEqual(PackageSmokeTests.OTHER_USER, started?.[Resources.smokeOtherUserVariable]);
+    Assert.areEqual(36, started?.[Resources.smokeOtherPasswordVariable]?.length);
+    Assert.isFalse(result.output.includes(String(started?.[Resources.smokeOtherPasswordVariable])), result.output);
+  }
+
+  @TestMethod
+  public async repeatsTheOtherUserPassAsManyTimesAsItIsToldAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), accounts);
+    const pass = Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER) + Resources.smokeUninstalled;
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner,
+      ["--running-app", "--other-user", "--passes", "3"], PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, pass, Resources.formatSmokeOtherUserPass(2, 3), pass, Resources.formatSmokeOtherUserPass(3, 3), pass,
+      Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
+    Assert.areEqual(3, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("\n"));
+    Assert.areEqual(2, accounts.length);
+  }
+
+  @TestMethod
+  public async removesTheOtherAccountWhenThePassFailsAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, true, false, false, PackageSmokeTests.DEBUG_ENABLED), accounts);
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app", "--other-user"],
+      PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
+    Assert.isTrue(result.output.endsWith(Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)
+      + Resources.formatOutputLine(Resources.formatSmokeOtherUserNotClosed(PackageSmokeTests.OTHER_USER, 2))), result.output);
+  }
+
+  @TestMethod
+  public async namesAnOtherAccountItCouldNotRemoveAfterAPassOrAFailureAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const refused = new ProcessResult(1, String.empty, "Access is denied.");
+    const kept = Resources.formatOutputLine(Resources.formatSmokeOtherAccountNotRemoved(PackageSmokeTests.OTHER_USER, 1, "Access is denied."));
+    const passing = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), [],
+      PackageSmokeTests.SUCCEEDED, refused);
+    const failing = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, true, false, false, PackageSmokeTests.DEBUG_ENABLED), [],
+      PackageSmokeTests.SUCCEEDED, refused);
+
+    const passed = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", passing, ["--running-app", "--other-user"],
+      PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
+    const failed = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", failing, ["--running-app", "--other-user"],
+      PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
+
+    Assert.areEqual(1, passed.exitCode, passed.output);
+    Assert.isTrue(passed.output.endsWith(Resources.smokeUninstalled + kept), passed.output);
+    Assert.areEqual(1, failed.exitCode, failed.output);
+    Assert.isTrue(failed.output.endsWith(kept + Resources.formatOutputLine(Resources.formatSmokeOtherUserNotClosed(PackageSmokeTests.OTHER_USER, 2))), failed.output);
+  }
+
+  @TestMethod
+  public async failsBeforeInstallingWhenTheOtherAccountCannotBeCreatedAndRemovesWhatWasMadeAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), accounts,
+      new ProcessResult(1, String.empty, "The password does not meet the password policy requirements."));
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app", "--other-user"], PackageSmokeTests.hostedEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeOtherAccountNotCreated(PackageSmokeTests.OTHER_USER, 1,
+      "The password does not meet the password policy requirements."))), result.output);
+    Assert.isFalse(runner.captured.some(t => t.startsWith(`${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe`)), runner.captured.join("\n"));
+  }
+
+  @TestMethod
+  public async createsNoAccountAndStartsNoOtherUsersAppOffAHostedRunnerAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const accounts: string[] = [];
+    const runner = PackageSmokeTests.withAccount(PackageSmokeTests.createOtherUserRunner(true, true, false, false, true, PackageSmokeTests.DEBUG_ENABLED), accounts);
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app", "--other-user"],
+      { ...PackageSmokeTests.windowsEnvironment(parent.path), RUNNER_ENVIRONMENT: "self-hosted" }), Resources.smokePollInterval);
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual(0, accounts.length);
+    Assert.isTrue(result.output.includes(Resources.smokeOtherAccountNotHosted), result.output);
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
   }
 
   @TestMethod
@@ -1546,6 +1660,29 @@ export class PackageSmokeTests {
       return null;
     };
     return runner;
+  }
+
+  private static withAccount(runner: SmokeRunnerFixture, accounts: string[], created: ProcessResult = PackageSmokeTests.SUCCEEDED,
+    removed: ProcessResult = PackageSmokeTests.SUCCEEDED): SmokeRunnerFixture {
+    const answer = runner.answer;
+    runner.answer = (name, commandArguments, environment) => {
+      const script = Buffer.from(commandArguments.at(-1) ?? String.empty, "base64").toString("utf16le");
+      const account = `${environment?.[Resources.smokeOtherUserVariable] ?? String.empty} ${String(environment?.[Resources.smokeOtherPasswordVariable]?.length ?? 0)}`;
+      if (name === "powershell.exe" && script === Resources.smokeOtherAccountCreateScript) {
+        accounts.push(`created ${account}`);
+        return created;
+      }
+      if (name === "powershell.exe" && script === Resources.smokeOtherAccountRemoveScript) {
+        accounts.push(`removed ${account}`);
+        return removed;
+      }
+      return answer(name, commandArguments, environment);
+    };
+    return runner;
+  }
+
+  private static hostedEnvironment(parent: string): NodeJS.ProcessEnv {
+    return { ...PackageSmokeTests.windowsEnvironment(parent), RUNNER_ENVIRONMENT: "github-hosted" };
   }
 
   private static async checkOtherUserFailsAsync(app: InstalledAppFixture, parent: string, runner: SmokeRunnerFixture, message: string, isEnded: boolean): Promise<void> {

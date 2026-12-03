@@ -1428,10 +1428,21 @@ export class Resources {
   public static readonly smokeRunningAppOption: string = "--running-app";
   public static readonly smokeSandboxOptions: readonly string[] = [Resources.smokeRequireSandboxOption, Resources.smokeRequireFallbackOption, Resources.chromiumNoSandboxOption];
   public static readonly smokeOptions: readonly string[] = [Resources.smokeRemoveLeftoverOption, Resources.smokeRunningAppOption, ...Resources.smokeSandboxOptions];
+  public static readonly smokeOtherUserOption: string = "--other-user";
+  public static readonly smokePassesOption: string = "--passes";
+  public static readonly smokePassesLimit: number = 20;
+  public static readonly smokePassesPattern: RegExp = /^[1-9]\d?$/;
+  public static readonly runnerEnvironmentVariable: string = "RUNNER_ENVIRONMENT";
+  public static readonly githubHostedRunner: string = "github-hosted";
+  public static readonly smokeOtherUserName: string = "noldova-smoke";
+  public static readonly smokeOtherPasswordBytes: number = 24;
+  public static readonly smokeOtherPasswordSuffix: string = "aA1!";
+  public static readonly smokeOtherAccountLimit: number = 60_000;
   public static readonly smokeUsage: string = `Usage: ${Resources.commandName} ${Resources.packageSmokeCommand} [${Resources.smokeDebianOption}] [${Resources.smokeSandboxOptions.join(" | ")}]\n`
     + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeMacInstallerOption}\n`
-    + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRunningAppOption}\n`
+    + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRunningAppOption} [${Resources.smokeOtherUserOption}] [${Resources.smokePassesOption} <1-${String(Resources.smokePassesLimit)}>]\n`
     + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRemoveLeftoverOption}\n`;
+  public static readonly smokeOtherAccountNotHosted: string = `${Resources.smokeOtherUserOption} creates a local account only on a GitHub-hosted runner, where ${Resources.runnerEnvironmentVariable} is ${Resources.githubHostedRunner}, and this runner is not one.\n`;
   public static readonly smokeRunningAppNotWindows: string = `${Resources.smokeRunningAppOption} installs over the running app, which only a Windows package's installer does, so it runs on Windows alone.`;
   public static readonly smokeHeldFolder: string = "smoke-held";
   public static readonly smokeHeldScript: string = "setTimeout(() => undefined, 600000)";
@@ -1449,6 +1460,18 @@ export class Resources {
   public static readonly smokeOtherOutputFile: string = "other-user-output.log";
   public static readonly smokeOtherErrorFile: string = "other-user-errors.log";
   public static readonly smokeOtherUserSkipped: string = `No other user's app was started, since ${Resources.smokeOtherUserVariable} names no account.\n`;
+  public static readonly smokeOtherAccountCreateScript: string = [
+    Resources.powershellStopLine,
+    `$account = ([ADSI]"WinNT://$env:COMPUTERNAME").Create('User', $env:${Resources.smokeOtherUserVariable})`,
+    `$account.SetPassword($env:${Resources.smokeOtherPasswordVariable})`,
+    "$account.SetInfo()"
+  ].join(Resources.lineSeparator);
+  public static readonly smokeOtherAccountRemoveScript: string = [
+    Resources.powershellStopLine,
+    `if ([ADSI]::Exists("WinNT://$env:COMPUTERNAME/$($env:${Resources.smokeOtherUserVariable}),user")) {`,
+    `  ([ADSI]"WinNT://$env:COMPUTERNAME").Delete('User', $env:${Resources.smokeOtherUserVariable})`,
+    "}"
+  ].join(Resources.lineSeparator);
   public static readonly smokeMomentBeforeReinstall: string = "before the installer ran";
   public static readonly smokeMomentAfterReinstall: string = "after the installer refused";
   public static readonly smokeMacInstallerNotFoldered: string = `Only an app that names an install folder makes a macOS installer package, so ${Resources.smokeMacInstallerOption} `
@@ -4187,6 +4210,26 @@ export class Resources {
 
   public static formatSmokeOtherUserReinstalled(user: string): string {
     return `The installer installed over ${user}'s app while it still ran, rather than ending it or refusing.`;
+  }
+
+  public static formatSmokeOtherAccountCreated(user: string): string {
+    return `Created the local account ${user} for the other user's app, with a password the smoke generated and never writes.\n`;
+  }
+
+  public static formatSmokeOtherAccountNotCreated(user: string, exitCode: number | null, text: string): string {
+    return `The local account ${user} could not be created: powershell.exe exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeOtherAccountRemoved(user: string): string {
+    return `Removed the local account ${user}.\n`;
+  }
+
+  public static formatSmokeOtherAccountNotRemoved(user: string, exitCode: number | null, text: string): string {
+    return `The local account ${user} could not be removed: powershell.exe exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeOtherUserPass(pass: number, passes: number): string {
+    return `Pass ${String(pass)} of ${String(passes)} over the other user's running app:\n`;
   }
 
   public static formatSmokeOtherUserClosed(user: string): string {
