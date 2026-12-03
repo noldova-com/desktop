@@ -466,12 +466,26 @@ describe("TabContentComponent", () => {
     expect(document.activeElement).toBe(page.first);
   });
 
-  it("gives the focus to the page's first control on Escape in the band when the field it came from takes no focus, as a field hidden by visibility doesn't", async () => {
+  it("gives the focus to the page's first control on Escape in the band when the field it came from was hidden by visibility while the focus was in the band", async () => {
     const page = await BandPageFixture.renderFieldsAsync(host);
 
     page.second.focus();
     page.button.focus();
     page.second.style.visibility = "hidden";
+    BandPageFixture.escape(page.button);
+
+    expect(document.activeElement).toBe(page.first);
+  });
+
+  it("gives the focus to the page's first control on Escape in the band when the field it came from is inside an inert container and so takes no focus", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    const container = document.createElement("div");
+
+    page.second.focus();
+    page.button.focus();
+    page.second.before(container);
+    container.append(page.second);
+    container.inert = true;
     BandPageFixture.escape(page.button);
 
     expect(document.activeElement).toBe(page.first);

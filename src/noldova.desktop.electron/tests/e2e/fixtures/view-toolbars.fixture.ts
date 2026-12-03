@@ -23,6 +23,15 @@ export class ViewToolbarsFixture {
     return window.locator(`${host} .nol-toolbar-row`).evaluateAll(rows => rows.map(row => [...row.querySelectorAll<HTMLElement>("nol-toolbar")].map(t => t.dataset["toolbar"])));
   }
 
+  public static lookOfAsync(window: Page, host: string): Promise<readonly number[]> {
+    return window.evaluate(selector => {
+      const row = document.querySelector(`${selector} .nol-toolbar-row`)?.getBoundingClientRect();
+      const item = document.querySelector(`${selector} .nol-toolbar-item`)?.getBoundingClientRect();
+      const grip = document.querySelector(`${selector} .nol-toolbar-grip`)?.getBoundingClientRect();
+      return [row?.height ?? 0, item?.height ?? 0, item?.width ?? 0, grip?.width ?? 0];
+    }, host);
+  }
+
   public static async toolbarsMenuAsync(window: Page, host: string): Promise<Locator> {
     await ViewToolbarsFixture.bandOf(window, host).click({ button: "right", position: { x: 2, y: 2 } });
     const menu = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.toolbars\"]");

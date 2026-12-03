@@ -21,16 +21,7 @@ test.describe("view toolbar bands", () => {
 
     await expect.poll(() => ViewToolbarsFixture.arrangementOf(window, ViewToolbarsFixture.viewBand)).toEqual([["notes.boardMain", "notes.boardMore"]]);
     await expect.poll(() => ViewToolbarsFixture.arrangementOf(window, ViewToolbarsFixture.windowBand)).toEqual([["notes.main"], ["notes.second"]]);
-    const look = await window.evaluate(({ outer, inner }) => {
-      const measure = (selector: string): readonly number[] => {
-        const row = document.querySelector(`${selector} .nol-toolbar-row`)?.getBoundingClientRect();
-        const item = document.querySelector(`${selector} .nol-toolbar-item`)?.getBoundingClientRect();
-        const grip = document.querySelector(`${selector} .nol-toolbar-grip`)?.getBoundingClientRect();
-        return [row?.height ?? 0, item?.height ?? 0, item?.width ?? 0, grip?.width ?? 0];
-      };
-      return [measure(outer), measure(inner)];
-    }, { outer: ViewToolbarsFixture.windowBand, inner: ViewToolbarsFixture.viewBand });
-    expect(look[1]).toEqual(look[0]);
+    expect(await ViewToolbarsFixture.lookOfAsync(window, ViewToolbarsFixture.viewBand)).toEqual(await ViewToolbarsFixture.lookOfAsync(window, ViewToolbarsFixture.windowBand));
 
     const menu = await ViewToolbarsFixture.toolbarsMenuAsync(window, ViewToolbarsFixture.windowBand);
     await expect(menu.getByRole("menuitemcheckbox", { name: "Board" })).toHaveCount(0);
