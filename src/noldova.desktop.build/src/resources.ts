@@ -268,6 +268,7 @@ export class Resources {
   public static readonly electronVersionFile: string = "version";
   public static readonly windowsPowershellCommand: string = "powershell.exe";
   public static readonly fileHoldersFilesVariable: string = "NOLDOVA_DESKTOP_LEFT_FILES";
+  public static readonly fileHoldersFolderVariable: string = "NOLDOVA_DESKTOP_HELD_FOLDER";
   public static readonly fileHoldersTimeout: number = 120_000;
   public static readonly fileHoldersScript: string = [
     Resources.powershellStopLine,
@@ -334,6 +335,18 @@ export class Resources {
     "  $holders = @([ShellFileHolders]::Describe($file))",
     "  if ($holders.Count -eq 0) { \"${file}: no process holds it now.\" }",
     "  foreach ($holder in $holders) { \"${file}: $holder.\" }",
+    "}",
+    `$folder = $env:${Resources.fileHoldersFolderVariable}`,
+    "if ($folder) {",
+    "  $prefix = $folder.TrimEnd([char]92) + [char]92",
+    "  $running = @(CimCmdlets\\Get-CimInstance -ClassName Win32_Process | Microsoft.PowerShell.Core\\Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })",
+    "  if ($running.Count -eq 0) { \"No process runs from ${folder}.\" }",
+    "  foreach ($process in $running) {",
+    "    $owner = CimCmdlets\\Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue",
+    "    $user = if ($owner -and $owner.ReturnValue -eq 0) { \"$($owner.Domain)\\$($owner.User)\" } else { 'an unknown user' }",
+    "    $started = if ($process.CreationDate) { $process.CreationDate.ToString('o') } else { 'at an unknown time' }",
+    "    \"Process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started $started by process $($process.ParentProcessId).\"",
+    "  }",
     "}",
     "$since = (Microsoft.PowerShell.Utility\\Get-Date).AddMinutes(-5)",
     "$records = @(Microsoft.PowerShell.Diagnostics\\Get-WinEvent -MaxEvents 20 -ErrorAction SilentlyContinue -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = $since })",
@@ -2204,6 +2217,10 @@ export class Resources {
 
   public static formatPackageAssetMissing(segments: readonly string[], role: string): string {
     return `The app has no ${segments.join(Resources.pathSegmentSeparator)}, ${role}; Noldova Desktop brings no default for it, so the package cannot be built.`;
+  }
+
+  public static formatUninstallerRefused(failure: string, holders: string): string {
+    return `${failure.trimEnd()}\n${holders}`;
   }
 
   public static formatUninstallerLeft(names: readonly string[], folder: string, holders: string | null): string {

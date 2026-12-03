@@ -204,8 +204,14 @@ export class PackageInstaller {
   private async uninstallInPlaceAsync(installFolder: string, product: ProductIdentity, folder: string): Promise<void> {
     const uninstaller = PackageInstaller.locateUninstaller(installFolder, product);
     const environment = this.createInstallerEnvironment();
-    await this.runner.requireAsync(uninstaller, [...Resources.silentInstallArguments, `${Resources.uninstallerInPlaceOption}${installFolder}`], folder,
-      Resources.installerTimeout, environment, true);
+    const uninstallArguments = [...Resources.silentInstallArguments, `${Resources.uninstallerInPlaceOption}${installFolder}`];
+    const uninstall = await this.runner.captureAsync(uninstaller, uninstallArguments, folder, Resources.installerTimeout, environment, true);
+    if (!uninstall.isSuccessful) {
+      const holders = await new FileHolders(this.runner, folder, environment).describeAsync([path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`)],
+        installFolder);
+      throw new BuildException(Resources.formatUninstallerRefused(Resources.formatProcessFailed(path.basename(uninstaller), uninstallArguments, uninstall.exitCode, uninstall.text),
+        holders));
+    }
     try {
       await rm(uninstaller, { maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
     }

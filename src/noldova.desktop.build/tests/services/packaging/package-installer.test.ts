@@ -106,6 +106,8 @@ class MovingRunner extends ProcessRunner {
   public keptEntry: string | null;
   public isOtherRemoved: boolean;
   public waitedUninstaller: string | undefined;
+  public inPlaceAnswer: ProcessResult | null;
+  public heldFolder: string | undefined;
 
   public constructor(programs: string, appData: string) {
     super();
@@ -123,6 +125,8 @@ class MovingRunner extends ProcessRunner {
     this.keptEntry = null;
     this.isOtherRemoved = false;
     this.waitedUninstaller = undefined;
+    this.inPlaceAnswer = null;
+    this.heldFolder = undefined;
   }
 
   public get app(): string {
@@ -149,8 +153,10 @@ class MovingRunner extends ProcessRunner {
       }
       return new ProcessResult(0, String.empty, String.empty);
     }
-    if (path.basename(command) === "powershell.exe" && !Object.isUndefined(held))
+    if (path.basename(command) === "powershell.exe" && !Object.isUndefined(held)) {
+      this.heldFolder = environment?.["NOLDOVA_DESKTOP_HELD_FOLDER"];
       return new ProcessResult(0, `${held}: MsMpEng.exe (4321).\r\n`, String.empty);
+    }
     if (path.basename(command) === "powershell.exe") {
       this.shortcutVariable = environment?.["NOLDOVA_DESKTOP_SHORTCUT"];
       return this.shortcutAnswer ?? new ProcessResult(0, `${path.join(this.app, "Sample App.exe").toUpperCase()}\r\n`, String.empty);
@@ -159,8 +165,10 @@ class MovingRunner extends ProcessRunner {
       await this.installAsync(placed, this.isOldProgramWritten);
     else if (Object.isUndefined(uninstalled))
       await this.updateAsync();
-    else
+    else if (Object.isNull(this.inPlaceAnswer) || path.dirname(command) !== uninstalled)
       await this.uninstallAsync(command, uninstalled);
+    else
+      return this.inPlaceAnswer;
     return new ProcessResult(0, String.empty, String.empty);
   }
 
@@ -473,6 +481,22 @@ export class PackageInstallerTests {
 
       Assert.isTrue(error.message.startsWith(`The copy of the uninstaller ${copy} could not be removed after it and every process it started had exited: Error: EPERM`), error.message);
       Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+    });
+  }
+
+  @TestMethod
+  public async namesWhatHoldsTheAppAndRunsFromItsFolderWhenItsUninstallerRefuses(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      runner.inPlaceAnswer = new ProcessResult(2, String.empty, String.empty);
+      const program = path.join(runner.app, "Sample App.exe");
+
+      const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+        BuildException);
+
+      Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhat holds them now:\n${program}: MsMpEng.exe (4321).`, error.message);
+      Assert.areEqual(runner.app, runner.heldFolder);
+      Assert.isTrue(existsSync(program));
     });
   }
 
