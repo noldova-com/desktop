@@ -1688,7 +1688,11 @@ export class Resources {
     "for (;;) {",
     "  $held = @(Microsoft.PowerShell.Management\\Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id })",
     "  if ($held.Count -gt 0) { break }",
-    `  if ($shell.HasExited) { throw "${Resources.windowsCommandShell} exited with $($shell.ExitCode) before the app started." }`,
+    "  if ($shell.HasExited) {",
+    `    $output = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath ${Resources.smokeOtherOutputFile} -ErrorAction SilentlyContinue`,
+    `    $errors = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath ${Resources.smokeOtherErrorFile} -ErrorAction SilentlyContinue`,
+    `    throw "${Resources.windowsCommandShell} exited with $($shell.ExitCode) before the app started. Its output: [$output] Its errors: [$errors]"`,
+    "  }",
     `  if ((Microsoft.PowerShell.Utility\\Get-Date) -gt $deadline) { throw "The app did not start within ${String(Resources.smokeOtherUserStartLimit)} ms." }`,
     `  Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${String(Resources.smokePollInterval)}`,
     "}",
@@ -2300,7 +2304,7 @@ export class Resources {
   }
 
   public static formatUninstallWatch(output: string): string {
-    return `What the watch saw, in UTC, from its start to the uninstaller's end:\n${output}\n`;
+    return `What the watch saw, in UTC, from its start until it stopped:\n${output}\n`;
   }
 
   public static formatUninstallWatchFailed(exitCode: number | null, output: string): string {

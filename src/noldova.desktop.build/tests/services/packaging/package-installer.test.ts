@@ -508,7 +508,7 @@ export class PackageInstallerTests {
         BuildException);
 
       Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nThe uninstaller ran from T to T UTC.\n`
-        + "What the watch saw, in UTC, from its start to the uninstaller's end:\n18:54:47.123: no process holds the app.\n"
+        + "What the watch saw, in UTC, from its start until it stopped:\n18:54:47.123: no process holds the app.\n"
         + `What holds them now:\n${program}: MsMpEng.exe (4321).`, PackageInstallerTests.withoutTimes(error.message));
       Assert.areEqual(runner.app, runner.heldFolder);
       Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
@@ -561,7 +561,7 @@ export class PackageInstallerTests {
         watch), BuildException);
 
       Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
-      Assert.isTrue(error.message.includes("What the watch saw, in UTC, from its start to the uninstaller's end:\n18:54:47.123: no process holds the app.\n"), error.message);
+      Assert.isTrue(error.message.includes("What the watch saw, in UTC, from its start until it stopped:\n18:54:47.123: no process holds the app.\n"), error.message);
       Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
     });
   }
@@ -804,7 +804,10 @@ export class PackageInstallerTests {
       Assert.isTrue(Resources.otherUserStartScript.includes("Start-Process -FilePath cmd.exe -ArgumentList '/c', $hold -WorkingDirectory $env:NOLDOVA_SMOKE_OTHER_FOLDER "
         + "-RedirectStandardOutput other-user-output.log -RedirectStandardError other-user-errors.log -Credential $credential -LoadUserProfile -PassThru\n"));
       Assert.isTrue(Resources.otherUserStartScript.includes("Where-Object { $before -notcontains $_.Id })\n  if ($held.Count -gt 0) { break }\n"));
-      Assert.isTrue(Resources.otherUserStartScript.includes("if ($shell.HasExited) { throw \"cmd.exe exited with $($shell.ExitCode) before the app started.\" }"));
+      Assert.isTrue(Resources.otherUserStartScript.includes("  if ($shell.HasExited) {\n"
+        + "    $output = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath other-user-output.log -ErrorAction SilentlyContinue\n"
+        + "    $errors = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath other-user-errors.log -ErrorAction SilentlyContinue\n"
+        + "    throw \"cmd.exe exited with $($shell.ExitCode) before the app started. Its output: [$output] Its errors: [$errors]\"\n  }\n"));
       Assert.isTrue(Resources.otherUserStartScript.includes("AddMilliseconds(30000)"));
       Assert.areEqual("120000", runner.timeouts.join("|"));
       Assert.isTrue(Resources.otherUserStartScript.includes("if ($LASTEXITCODE -ne 0) { throw \"icacls exited with $LASTEXITCODE.\" }\n"

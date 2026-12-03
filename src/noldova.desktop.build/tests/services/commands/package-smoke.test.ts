@@ -1712,7 +1712,7 @@ export class PackageSmokeTests {
       PackageSmokeTests.otherUserEnvironment(parent)), Resources.smokePollInterval);
 
     Assert.areEqual(1, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(message)), result.output);
+    Assert.isTrue(result.output.endsWith(`What the watch saw, in UTC, from its start until it stopped:\n\n${Resources.formatOutputLine(message)}`), result.output);
     Assert.areEqual(isEnded, runner.captured.includes(`taskkill.exe /T /F /PID ${String(PackageSmokeTests.OTHER_APP)}`), runner.captured.join("\n"));
   }
 

@@ -378,7 +378,7 @@ export class PackageSmoke {
       await this.checkOtherUserAsync(installer, installed, target, product, version, folder, environment);
     }
     catch (error) {
-      await watch.stopAsync();
+      this.output.write(await watch.stopAsync());
       throw error;
     }
     await installer.uninstallWindowsAsync(target, product, version, folder, watch);
