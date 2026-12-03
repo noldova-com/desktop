@@ -710,6 +710,18 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async refusesAnOptionalDependencyTheBuildIncludesOutsideItsRange(): Promise<void> {
+    await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
+    await app.writeDeclarationAsync({ optionalDependencies: { clock: ">=0.0.2 <0.1.0" } }, ["runtime", "window"]);
+    await app.writeTreeModuleAsync("clock", ["runtime"], {});
+
+    const output = await ModuleCatalogTests.runAsync(app);
+
+    Assert.isTrue(output.endsWith(`sample optionally depends on clock >=0.0.2 <0.1.0, but the build includes clock ${ModuleAppFixture.MODULE_VERSION}.
+`), output);
+  }
+
+  @TestMethod
   public async refusesACycleThroughAnOptionalDependencyTheBuildIncludes(): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeDeclarationAsync({ optionalDependencies: { clock: ModuleAppFixture.MODULE_VERSION } }, ["runtime", "window"]);
@@ -733,11 +745,13 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
-  @TestData("[]", "must list its optional dependencies as an object from each module's id to the one exact version of it that it needs, such as 1.2.3")
+  @TestData("[]", "must list its optional dependencies as an object from each module's id to the one exact version of it that it needs, such as 1.2.3, or the range of its versions it accepts, such as >=1.2.0 <2.0.0")
   @TestData("{\"sample\":\"0.0.1\"}", "optionally depends on \"sample\", which is not another module's id")
   @TestData("{\"Clock\":\"0.0.1\"}", "optionally depends on \"Clock\", which is not another module's id")
-  @TestData("{\"clock\":\"^0.0.1\"}", "names \"^0.0.1\" for clock, which is not one exact version such as 1.2.3; a dependency names no range")
-  public async refusesOptionalDependenciesThatAreNotOtherModulesAtOneExactVersion(value: string, problem: string): Promise<void> {
+  @TestData("{\"clock\":\"^0.0.1\"}", "names \"^0.0.1\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  @TestData("{\"clock\":\">=0.0.1\"}", "names \">=0.0.1\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  @TestData("{\"clock\":\">=0.0.2 <0.0.2\"}", "names \">=0.0.2 <0.0.2\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  public async refusesOptionalDependenciesThatAreNotOtherModulesAtOneExactVersionOrARange(value: string, problem: string): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeDeclarationAsync({ optionalDependencies: JSON.parse(value) }, ["runtime", "window"]);
 
@@ -833,6 +847,36 @@ export class ModuleCatalogTests {
     const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
 
     Assert.areEqual(`notes depends on tasks ${ModuleCatalogTests.OTHER}, but the build includes tasks ${ModuleCatalogTests.VERSION}.`, error.message);
+  }
+
+  @TestMethod
+  @TestData(">=0.0.1 <0.1.0")
+  @TestData(">=0.0.0 <0.0.2")
+  public async acceptsADependencyTheBuildIncludesInsideItsRange(needed: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes", "tasks"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { dependencies: { tasks: needed } }),
+      "src/modules/tasks/module.json": ModuleCatalogTests.declare("tasks", [])
+    });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual(`notes:${needed},tasks`, listed.map(t => t.id === "notes" ? `notes:${String(t.dependencyVersions.get("tasks"))}` : t.id).sort().join());
+  }
+
+  @TestMethod
+  @TestData(">=0.0.0 <0.0.1")
+  @TestData(">=0.0.2 <0.1.0")
+  public async refusesADependencyTheBuildIncludesOutsideItsRange(needed: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes", "tasks"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { dependencies: { tasks: needed } }),
+      "src/modules/tasks/module.json": ModuleCatalogTests.declare("tasks", [])
+    });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual(`notes depends on tasks ${needed}, but the build includes tasks ${ModuleCatalogTests.VERSION}.`, error.message);
   }
 
   @TestMethod

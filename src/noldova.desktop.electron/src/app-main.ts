@@ -14,7 +14,10 @@ import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { promisify } from "node:util";
 
-import { BrowserWindow, Menu, Notification, Tray, app, autoUpdater, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell, utilityProcess } from "electron";
+import {
+  BrowserWindow, Menu, Notification, Tray, app, autoUpdater, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell,
+  systemPreferences, utilityProcess
+} from "electron";
 import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-updater";
 
 import "@noldova/context.core";
@@ -53,6 +56,9 @@ import { ShipItProcess } from "./services/ship-it-process.js";
 import { SquirrelHandoff } from "./services/squirrel-handoff.js";
 import { UpdateCheckLock } from "./services/update-check-lock.js";
 import { UtilityProcessStarter } from "./services/utility-process-starter.js";
+
+if (process.platform === Resources.macPlatform)
+  systemPreferences.registerDefaults(Resources.macWindowRestorationDefaults);
 
 const starter = process.platform === Resources.windowsPlatform ? new ReadyProcessStarter(new UtilityProcessStarter(utilityProcess, process.env), () => app.whenReady()) : new ChildProcessStarter();
 const programs = new ChildProgramHost(process.platform, Resources.programTimeout);

@@ -118,7 +118,7 @@ export class ModuleHostTests {
   }
 
   @TestMethod
-  public async blocksAModuleWhoseDependencyIsAtAnotherVersionAndSaysWhy(): Promise<void> {
+  public async blocksAModuleWhoseDependencyIsAtAVersionItDoesNotAcceptAndSaysWhy(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const needing = (id: string, dependency: string, version: string): ModuleDeclaration =>
       new ModuleDeclaration(id, "0.0.1", id, id, new Map([[dependency, version]]), null, new Map());
@@ -126,7 +126,9 @@ export class ModuleHostTests {
       ModuleHostFixture.declare("tasks", [], null),
       needing("notes", "tasks", "0.0.1"),
       needing("journal", "tasks", "0.0.2"),
-      needing("diary", "journal", "0.0.1")
+      needing("diary", "journal", "0.0.1"),
+      needing("planner", "tasks", ">=0.0.1 <0.1.0"),
+      needing("agenda", "tasks", ">=0.0.2 <0.1.0")
     ], new Map());
 
     await host.activateAsync(settings.service, settings.processes);
@@ -136,6 +138,8 @@ export class ModuleHostTests {
         "tasks Active",
         "notes Active",
         "journal Blocked It depends on tasks 0.0.2, and the app has tasks 0.0.1. tasks",
+        "planner Active",
+        "agenda Blocked It depends on tasks >=0.0.2 <0.1.0, and the app has tasks 0.0.1. tasks",
         "diary Blocked It depends on journal, which is not active. journal"
       ].join(","),
       ModuleHostTests.describe(host));

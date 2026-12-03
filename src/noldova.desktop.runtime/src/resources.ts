@@ -90,7 +90,7 @@ export class Resources {
   public static readonly rootNotAbsolute: string = "The data directory must be an absolute path.";
   public static readonly migrationIdInvalid: string = "A migration id is lowercase letters and digits separated by single hyphens.";
   public static readonly moduleIdInvalid: string = "A module id is lowercase kebab-case and is not \"desktop\".";
-  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
+  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>, three whole numbers of up to nine digits without leading zeros, such as 0.0.1, or >=<lowest version> <first version refused>, with the lowest below the first refused, such as >=0.0.1 <0.1.0.";
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
@@ -137,7 +137,7 @@ export class Resources {
   ];
   public static readonly shellSettingsPages: readonly string[] = ["Keyboard shortcuts", "About"];
   public static readonly moduleVersionPattern: RegExp = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
-  public static readonly noldovaDesktopRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
+  public static readonly versionRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
   public static readonly movedFolderInfix: string = "-before-shell-";
   public static readonly timestampSeparatorPattern: RegExp = /[-:]|\.\d+/g;
   public static readonly acquireOwnershipStatement: string = "BEGIN EXCLUSIVE";
