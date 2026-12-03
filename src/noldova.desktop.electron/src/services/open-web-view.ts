@@ -1335,7 +1335,8 @@ export class OpenWebView {
       return this.forgetRelayKey(relayKey);
     const name = this.declaration.findKey(stroke, this.platform, guest.isLoading());
     if (Object.isNull(name) && !this.isShortcut(stroke)) {
-      this.accessKeyPress = this.platform !== Resources.macPlatform && stroke.altKey && !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey ? stroke : null;
+      this.accessKeyPress = this.platform !== Resources.macPlatform && stroke.altKey && !stroke.ctrlKey && !stroke.shiftKey && !stroke.metaKey
+        && Resources.accessKeyCodePattern.test(stroke.code) ? stroke : null;
       if (!Object.isNull(this.accessKeyPress))
         void this.takeAccessKeyAsync(guest);
       return this.judgeZoomKey(event, stroke);
@@ -1419,9 +1420,8 @@ export class OpenWebView {
 
   private async takeAccessKeyAsync(guest: IWebViewContents): Promise<void> {
     const tree = OpenWebView.readObject(await guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}).catch(() => null));
-    const taken = await Promise.all(OpenWebView.readFrameIds(tree?.[Resources.frameTreeField]).map(t => OpenWebView.takeFrameAccessKeyAsync(guest, t)));
-    for (const payload of taken)
-      this.relayAccessKey(payload);
+    for (const frameId of OpenWebView.readFrameIds(tree?.[Resources.frameTreeField]))
+      void OpenWebView.takeFrameAccessKeyAsync(guest, frameId).then(payload => this.relayAccessKey(payload));
   }
 
   private static readFrameIds(value: JsonValue | undefined): string[] {

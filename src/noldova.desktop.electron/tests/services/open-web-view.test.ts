@@ -446,13 +446,14 @@ export class OpenWebViewTests {
     prevented.push(await pressAsync("e", "KeyE", { main: JSON.stringify({ key: "e" }), child: report("e", "KeyQ") }));
     prevented.push(await pressAsync("e", "KeyE", { main: report("q", "KeyQ") }));
     prevented.push(await pressAsync("d", "KeyD", { main: report("d", "KeyD"), child: report("d", "KeyD") }));
+    prevented.push(await pressAsync("Alt", "AltLeft", { main: report("d", "KeyD") }));
     prevented.push(await pressAsync("w", "KeyW", { main: report("w", "KeyW") }, true));
     reports = { main: report("n", "KeyN") };
     const relayed = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
     prevented.push(await OpenWebViewTests.pressAltAsync(harness, "n", "KeyN"));
     await relayed;
 
-    Assert.areEqual("false,false,false,false,false,false,false", prevented.join(","));
+    Assert.areEqual("false,false,false,false,false,false,false,false", prevented.join(","));
     Assert.areEqual("f,d", harness.presses.join(","));
     Assert.areEqual(5, harness.contents.debugger.methods().filter(t => t === "Page.getFrameTree").length);
     const evaluate = { expression: "globalThis.noldovaTakeAccessKey?.() ?? null", awaitPromise: true, returnByValue: true };
@@ -493,6 +494,17 @@ export class OpenWebViewTests {
     counts.push(harness.presses.length);
 
     Assert.areEqual("0,0,0,0,0,0,0,0,0,1", counts.join(","));
+  }
+
+  @TestMethod
+  public async relaysAFramesAccessKeyAsItAnswersWithoutWaitingForAFrameThatNeverDoes(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    OpenWebViewTests.answerAccessKeys(harness, frame =>
+      frame === "main" ? new Promise(() => undefined) : Promise.resolve({ result: { value: JSON.stringify({ key: "f", code: "KeyF" }) } }));
+
+    await OpenWebViewTests.pressAltAsync(harness, "f", "KeyF");
+
+    Assert.areEqual("f", harness.presses.join(","));
   }
 
   @TestMethod

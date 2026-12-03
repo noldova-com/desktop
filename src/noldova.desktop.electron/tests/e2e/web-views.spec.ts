@@ -661,7 +661,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("the host never turns a page's Runtime domain on, not for an access letter either, only the page's module does, and a frame in the page opens a menu by its access letter", async ({ mainProcess }) => {
+  test("the host never turns a page's Runtime domain on, not for an access letter either, only the page's module does, and a frame in the page opens a menu by its access letter pressed right after Alt", async ({ mainProcess }) => {
     test.skip(process.platform === "darwin", "macOS has no menu access letters.");
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -708,8 +708,10 @@ test.describe("web views", () => {
         if (first === undefined)
           return "no view";
         const focused = String(await first.executeJavaScript("document.querySelector(\"iframe\").contentWindow.focus(); document.activeElement?.tagName"));
-        for (const type of ["keyDown", "keyUp"] as const)
-          first.sendInputEvent({ type, keyCode: "F", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyDown", keyCode: "Alt", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyDown", keyCode: "F", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyUp", keyCode: "F", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyUp", keyCode: "Alt" });
         return focused;
       })).toBe("IFRAME");
       await expect(file).toBeVisible();

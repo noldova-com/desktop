@@ -281,6 +281,7 @@ export class Resources {
   public static readonly worldNameField: string = "worldName";
   public static readonly runImmediatelyField: string = "runImmediately";
   public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
   public static readonly accessKeyScript: string = `(() => {
   let decided = null;
   let waiting = null;
@@ -299,6 +300,10 @@ export class Resources {
     }
   });
   globalThis.noldovaTakeAccessKey = () => {
+    if (waiting !== null) {
+      waiting(null);
+      waiting = null;
+    }
     const taken = decided ?? new Promise(resolve => {
       waiting = resolve;
       setTimeout(() => {
