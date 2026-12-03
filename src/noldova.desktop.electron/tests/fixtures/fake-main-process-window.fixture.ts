@@ -27,6 +27,8 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public servedAtLoad: readonly string[] = [];
   public backgroundColor: string | null = null;
   public overlay: TitleBarOverlayOptions | null = null;
+  public readonly materials: string[] = [];
+  public readonly vibrancies: (string | null)[] = [];
   public appDetails: AppDetailsOptions | null = null;
   public readonly icons: string[] = [];
   public isShown: boolean = false;
@@ -69,6 +71,15 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
 
   public setTitleBarOverlay(options: TitleBarOverlayOptions): void {
     this.overlay = options;
+  }
+
+  public setBackgroundMaterial(material: "acrylic" | "none"): void {
+    this.materials.push(material);
+    this.backgroundColor = "#FFFFFF";
+  }
+
+  public setVibrancy(type: "under-window" | null): void {
+    this.vibrancies.push(type);
   }
 
   public getNormalBounds(): Rectangle {

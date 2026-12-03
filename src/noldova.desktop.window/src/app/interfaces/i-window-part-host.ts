@@ -42,6 +42,7 @@ export interface IWindowPartHost {
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
+  readonly isWindowTranslucent: Signal<boolean>;
 
   requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
 
@@ -80,6 +81,7 @@ export interface IWindowPartHost {
   hideViewDock(moduleId: string, name: string, instance: string | null): void;
 
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
+  requestTranslucentWindow(moduleId: string): () => void;
   showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
 
   showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;

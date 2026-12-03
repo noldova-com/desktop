@@ -58,6 +58,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
   public windowKey: string = "main";
+  public readonly isWindowTranslucent: WritableSignal<boolean> = signal(false);
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
   public readonly listeners: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set();
   public readonly registered: Set<string> = new Set(["notes.taken"]);
@@ -177,6 +178,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public growViewDock(name: string, instance: string | null, minimum: number): () => void {
     this.calls.push(`growViewDock ${name} ${instance ?? "-"} ${minimum}`);
     return () => this.calls.push(`releaseViewDock ${name} ${instance ?? "-"}`);
+  }
+
+  public requestTranslucentWindow(moduleId: string): () => void {
+    this.calls.push(`requestTranslucentWindow ${moduleId}`);
+    return () => this.calls.push(`releaseTranslucentWindow ${moduleId}`);
   }
 
   public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {

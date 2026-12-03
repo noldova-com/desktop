@@ -37,6 +37,7 @@ import { TabLabelService } from "../../../../src/app/services/tab-label.service"
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
@@ -189,6 +190,25 @@ describe("TabGroupComponent", () => {
     layout.closeTabs(layout.layout().documents.tabs);
     update();
     expect(group(0).querySelector("[role=tabpanel]")?.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("clears a group's card behind its content and paints its tab row in the view surface only while its shown tab belongs to a module that asks for a translucent window", async () => {
+    await renderAsync();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const shell = colorOf(group(1), "var(--nol-window)");
+    const panel = colorOf(group(0), "var(--nol-panel)");
+    const surfaces = [colorOf(group(1), "var(--nol-view-surface)"), colorOf(group(0), "var(--nol-view-surface)")];
+
+    const release = translucency.request("files");
+    update();
+    const asked = [getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor, getComputedStyle(find(group(1), ".nol-tab-group-bar")).backgroundColor,
+      getComputedStyle(find(group(0), "nol-panel-card")).backgroundColor, group(0).classList.contains("nol-tab-group-see-through")];
+    release();
+    update();
+
+    expect(surfaces).toEqual([shell, panel]);
+    expect(asked).toEqual(["rgba(0, 0, 0, 0)", shell, panel, false]);
+    expect(getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor).toBe(shell);
   });
 
   function tabOf(key: string): HTMLElement {

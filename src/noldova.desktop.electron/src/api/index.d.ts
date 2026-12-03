@@ -1864,6 +1864,11 @@ export interface IMainProcessEnvironment {
   readonly platform: string;
 
   /**
+   * The operating system's version, as `os.release()` gives it, such as `10.0.26100` on Windows 11.
+   */
+  readonly systemVersion: string;
+
+  /**
    * The program the main process runs from, which also runs the runtime in Node mode.
    */
   readonly execPath: string;
@@ -5310,6 +5315,36 @@ export interface IMainProcessWindow {
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
 
   /**
+   * Sets the material Windows 11 draws behind the window's clear areas.
+   *
+   * @param material `acrylic` while the window is translucent, `none` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setBackgroundMaterial("acrylic");
+   * }
+   * ```
+   */
+  setBackgroundMaterial(material: "acrylic" | "none"): void;
+
+  /**
+   * Sets the material macOS draws behind the window's clear areas.
+   *
+   * @param type `under-window` while the window is translucent, `null` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setVibrancy("under-window");
+   * }
+   * ```
+   */
+  setVibrancy(type: "under-window" | null): void;
+
+  /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
    *
    * @param options The taskbar details.
@@ -6284,12 +6319,19 @@ export declare class MainProcessSettings {
   public readonly isManyWindows: boolean;
 
   /**
+   * Whether the system can draw the window translucent: Windows 11 from build 22621 with acrylic, macOS with vibrancy, and a
+   * Wayland session on Linux, whose compositor shows a transparent window; false where the window stays opaque.
+   */
+  public readonly canBeTranslucent: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
    * @param windowIndexPath The built window's `index.html`; not whitespace only.
    * @param preloadPath The compiled preload script; not whitespace only.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -6298,7 +6340,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
@@ -6306,6 +6348,7 @@ export declare class MainProcessSettings {
    * @param moduleDirectory The folder of the main process's compiled entry point.
    * @param platform The operating system.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6314,7 +6357,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean): MainProcessSettings;
 
   /**
    * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
@@ -6623,12 +6666,19 @@ export declare class WindowAppearance {
   public readonly titleBarHeight: number;
 
   /**
+   * Whether a window part asks for a translucent window; the main process then clears the window's background over the
+   * system's material where the system can draw one.
+   */
+  public readonly isTranslucent: boolean;
+
+  /**
    * Creates the appearance.
    *
    * @param background A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBar A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarText A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarHeight A positive whole number of pixels.
+   * @param isTranslucent Whether a window part asks for a translucent window; false when left out.
    * @throws ArgumentException synchronously for a color in another form.
    * @throws ArgumentOutOfRangeException synchronously for a height that is not a positive integer.
    * @example
@@ -6638,13 +6688,13 @@ export declare class WindowAppearance {
    * export const appearance: WindowAppearance = new WindowAppearance("#181818", "#181818", "#CCCCCC", 32);
    * ```
    */
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number);
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean);
 
   /**
    * Reads an appearance received from the window.
    *
    * @param value The untrusted message payload.
-   * @returns The appearance.
+   * @returns The appearance; an opaque one when the payload has no `translucent` field.
    * @throws JsonException synchronously when the payload is not an appearance, naming the field.
    * @example
    * ```ts
