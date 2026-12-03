@@ -457,7 +457,22 @@ export class PackageInstallerTests {
       await installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
 
       Assert.isFalse(existsSync(copy));
-      Assert.areEqual(JSON.stringify([Resources.removeRetries * Resources.removeRetryDelay]), JSON.stringify(held.removals));
+      Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+    });
+  }
+
+  @TestMethod
+  public async stillFailsOnACopiedUninstallerHeldLongerThanItsRetriesWait(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, _runner, installer) => {
+      const copy = path.join(folder, "Uninstall Sample App.exe");
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      using held = new BrieflyHeldFileFixture(copy, 11_000);
+
+      const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+        BuildException);
+
+      Assert.isTrue(error.message.startsWith(`The copy of the uninstaller ${copy} could not be removed after it and every process it started had exited: Error: EPERM`), error.message);
+      Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
     });
   }
 

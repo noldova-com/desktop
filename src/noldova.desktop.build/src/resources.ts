@@ -482,7 +482,7 @@ export class Resources {
   public static readonly silentInstallArguments: readonly string[] = ["/S"];
   public static readonly uninstallerPrefix: string = "Uninstall ";
   public static readonly uninstallerInPlaceOption: string = "_?=";
-  public static readonly removeRetries: number = 20;
+  public static readonly removeRetries: number = 6;
   public static readonly removeRetryDelay: number = 500;
   public static readonly powershellModulePathVariable: string = "PSModulePath";
   public static readonly systemRootVariable: string = "SystemRoot";

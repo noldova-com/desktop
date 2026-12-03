@@ -21,7 +21,8 @@ export class BrieflyHeldFileFixture implements Disposable {
     fs.rm = (target, options) => {
       if (String(target) !== file)
         return rm(target, options);
-      const retriedFor = (options?.maxRetries ?? 0) * (options?.retryDelay ?? 100);
+      const retries = options?.maxRetries ?? 0;
+      const retriedFor = (options?.retryDelay ?? 100) * retries * (retries + 1) / 2;
       this.removals.push(retriedFor);
       return retriedFor < heldFor
         ? Promise.reject(Object.assign(new Error(`EPERM: operation not permitted, unlink '${file}'`), { code: "EPERM" }))
