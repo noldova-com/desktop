@@ -15,7 +15,9 @@ import type { WebViewDeclaration } from "@noldova/desktop.protocol";
 import { ProcessPresence } from "@noldova/desktop.runtime";
 import type { IMainProcessEnvironment, IMainProcessFiles } from "@noldova/desktop.electron";
 
+import { DetachedStart } from "./detached-start.fixture.js";
 import { FakeProgramHost } from "./fake-program-host.fixture.js";
+import { RelaunchCall } from "./relaunch-call.fixture.js";
 
 export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   private written: string = String.empty;
@@ -39,8 +41,8 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
     }
   });
   public readonly started: (readonly string[])[] = [];
-  public readonly relaunched: { readonly command: readonly string[]; readonly environment: NodeJS.ProcessEnv; readonly workingDirectory: string }[] = [];
-  public readonly startedApart: { readonly command: readonly string[]; readonly environment: NodeJS.ProcessEnv }[] = [];
+  public readonly relaunched: RelaunchCall[] = [];
+  public readonly startedApart: DetachedStart[] = [];
   public readonly ended: number[] = [];
   public readonly probed: number[] = [];
   public processId: number = 1000;
@@ -73,12 +75,12 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   }
 
   public startDetachedAsync(executablePath: string, args: readonly string[], environment: NodeJS.ProcessEnv, workingDirectory: string): Promise<void> {
-    this.relaunched.push({ command: [executablePath, ...args], environment, workingDirectory });
+    this.relaunched.push(new RelaunchCall([executablePath, ...args], environment, workingDirectory));
     return Object.isNull(this.relaunchFailure) ? Promise.resolve() : Promise.reject(this.relaunchFailure);
   }
 
   public startApartAsync(executablePath: string, args: readonly string[], environment: NodeJS.ProcessEnv): Promise<void> {
-    this.startedApart.push({ command: [executablePath, ...args], environment });
+    this.startedApart.push(new DetachedStart([executablePath, ...args], environment));
     return Object.isNull(this.relaunchFailure) ? Promise.resolve() : Promise.reject(this.relaunchFailure);
   }
 

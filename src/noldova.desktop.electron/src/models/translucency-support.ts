@@ -13,12 +13,12 @@ export class TranslucencySupport {
     if (platform === Resources.macPlatform)
       return true;
     if (platform === Resources.windowsPlatform)
-      return TranslucencySupport.readBuild(systemVersion) >= Resources.acrylicFirstBuild;
+      return TranslucencySupport.hasAcrylic(systemVersion);
     return platform === Resources.linuxPlatform && env[Resources.sessionTypeVariable] === Resources.waylandSession;
   }
 
-  private static readBuild(systemVersion: string): number {
-    const build = Number(systemVersion.split(".")[Resources.windowsBuildIndex]);
-    return Number.isInteger(build) ? build : 0;
+  private static hasAcrylic(systemVersion: string): boolean {
+    const build = Number(systemVersion.split(Resources.versionSeparator)[Resources.windowsBuildIndex]);
+    return Number.isInteger(build) && build >= Resources.acrylicFirstBuild;
   }
 }

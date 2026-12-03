@@ -156,6 +156,8 @@ export class WindowRowComponent {
       host.ownerDocument.removeEventListener(Resources.transitionEndEvent, ended);
       showing.disconnect();
       leaving.disconnect();
+      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass);
+      host.ownerDocument.body.style.backgroundColor = String.empty;
     });
     let isReported = false;
     afterNextRender(() => {

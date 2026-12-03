@@ -495,6 +495,21 @@ describe("WindowRowComponent", () => {
     expect(bridge.changes[0]?.["background"]).toBe(bridge.appearances[0]?.["background"]);
   });
 
+  it("takes its marks off the page when it goes, though a part still asks for a translucent window", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+    const marked = [document.documentElement.classList.contains("nol-window-translucent"), document.body.style.backgroundColor];
+
+    fixture.destroy();
+
+    expect(marked).toEqual([true, "transparent"]);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    expect(document.body.style.backgroundColor).toBe("");
+    release();
+  });
+
   it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {
     const bridge = PreloadBridgeFixture.install();
     bridge.canBeTranslucent = false;

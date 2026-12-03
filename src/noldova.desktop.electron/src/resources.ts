@@ -823,6 +823,7 @@ export class Resources {
   public static readonly hiddenTitleBarStyle: "hidden" = "hidden";
   public static readonly acrylicFirstBuild: number = 22621;
   public static readonly windowsBuildIndex: number = 2;
+  public static readonly versionSeparator: string = ".";
   public static readonly sessionTypeVariable: string = "XDG_SESSION_TYPE";
   public static readonly waylandSession: string = "wayland";
   public static readonly acrylicMaterial: "acrylic" = "acrylic";

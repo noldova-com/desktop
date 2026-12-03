@@ -23,6 +23,7 @@ class Preload {
   private static readonly HEX_RADIX: number = 16;
   private static readonly HEX_WIDTH: number = 2;
   private static readonly HEX_PAD: string = "0";
+  private static readonly NO_SEPARATOR: string = "";
 
   private readonly bridge: string;
   private readonly pastedByteLimit: number;
@@ -43,7 +44,7 @@ class Preload {
     this.canBeTranslucent = settings.get("canBeTranslucent" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
-      t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join("");
+      t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
   }
 
   public expose(): void {
