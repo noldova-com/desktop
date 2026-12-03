@@ -445,6 +445,8 @@ export class PackageSmokeTests {
     Assert.areEqual(PackageSmokeTests.OTHER_USER, started?.[Resources.smokeOtherUserVariable]);
     Assert.areEqual(36, started?.[Resources.smokeOtherPasswordVariable]?.length);
     Assert.isFalse(result.output.includes(String(started?.[Resources.smokeOtherPasswordVariable])), result.output);
+    Assert.areEqual(1, runner.watched.length);
+    Assert.areEqual("whoami.exe /priv /fo csv /nh", runner.captured[Number(runner.watched[0]?.split(" ")[0])], runner.captured.join("\n"));
   }
 
   @TestMethod
@@ -480,6 +482,7 @@ export class PackageSmokeTests {
     Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
     Assert.isTrue(result.output.endsWith(Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)
       + Resources.formatOutputLine(Resources.formatSmokeOtherUserNotClosed(PackageSmokeTests.OTHER_USER, 2))), result.output);
+    Assert.areEqual(1, runner.watched.length);
   }
 
   @TestMethod

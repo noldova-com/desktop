@@ -361,8 +361,10 @@ export class Resources {
   public static readonly uninstallWatchStopVariable: string = "NOLDOVA_DESKTOP_WATCH_STOP";
   public static readonly uninstallWatchStopPrefix: string = "uninstall-watch-";
   public static readonly uninstallWatchInterval: number = 100;
-  public static readonly uninstallWatchLimit: number = 120_000;
-  public static readonly uninstallWatchTimeout: number = 180_000;
+  public static readonly uninstallWatchLimit: number = 600_000;
+  public static readonly uninstallWatchTimeout: number = 660_000;
+  public static readonly clockTimeStart: number = 11;
+  public static readonly clockTimeEnd: number = 23;
   public static readonly uninstallWatchScript: string = [
     Resources.powershellStopLine,
     Resources.fileHoldersType,
@@ -374,7 +376,7 @@ export class Resources {
     "$known = @{}",
     "$held = $null",
     "do {",
-    "  $now = $watch.ElapsedMilliseconds",
+    "  $now = [DateTime]::UtcNow.ToString('HH:mm:ss.fff')",
     "  $seen = @{}",
     "  $running = @(CimCmdlets\\Get-CimInstance -ClassName Win32_Process | Microsoft.PowerShell.Core\\Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })",
     "  foreach ($process in $running) {",
@@ -383,19 +385,19 @@ export class Resources {
     "      $known[$process.ProcessId] = $true",
     "      $owner = CimCmdlets\\Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue",
     "      $user = if ($owner -and $owner.ReturnValue -eq 0) { \"$($owner.Domain)\\$($owner.User)\" } else { 'an unknown user' }",
-    "      \"+$now ms: process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started by process $($process.ParentProcessId): $($process.CommandLine)\"",
+    "      \"$($now): process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started by process $($process.ParentProcessId): $($process.CommandLine)\"",
     "    }",
     "  }",
     "  foreach ($id in @($known.Keys)) {",
     "    if (-not $seen.ContainsKey($id)) {",
     "      $known.Remove($id)",
-    "      \"+$now ms: process $id no longer runs.\"",
+    "      \"$($now): process $id no longer runs.\"",
     "    }",
     "  }",
     "  $holders = @([ShellFileHolders]::Describe($program)) -join '; '",
     "  if ($holders -ne $held) {",
     "    $held = $holders",
-    "    if ($holders) { \"+$now ms: what holds ${program}: $holders.\" } else { \"+$now ms: no process holds ${program}.\" }",
+    "    if ($holders) { \"$($now): what holds ${program}: $holders.\" } else { \"$($now): no process holds ${program}.\" }",
     "  }",
     `  Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${String(Resources.uninstallWatchInterval)}`,
     `} while (-not (Microsoft.PowerShell.Management\\Test-Path -LiteralPath $stop) -and $watch.ElapsedMilliseconds -lt ${String(Resources.uninstallWatchLimit)})`
@@ -2289,12 +2291,16 @@ export class Resources {
     return `The app has no ${segments.join(Resources.pathSegmentSeparator)}, ${role}; Noldova Desktop brings no default for it, so the package cannot be built.`;
   }
 
-  public static formatUninstallerRefused(failure: string, watch: string, holders: string): string {
-    return `${failure.trimEnd()}\n${watch}${holders}`;
+  public static formatUninstallerRefused(failure: string, started: Date, ended: Date, watch: string, holders: string): string {
+    return `${failure.trimEnd()}\nThe uninstaller ran from ${Resources.formatClockTime(started)} to ${Resources.formatClockTime(ended)} UTC.\n${watch}${holders}`;
+  }
+
+  public static formatClockTime(time: Date): string {
+    return time.toISOString().slice(Resources.clockTimeStart, Resources.clockTimeEnd);
   }
 
   public static formatUninstallWatch(output: string): string {
-    return `While the uninstaller ran:\n${output}\n`;
+    return `What the watch saw, in UTC, from its start to the uninstaller's end:\n${output}\n`;
   }
 
   public static formatUninstallWatchFailed(exitCode: number | null, output: string): string {

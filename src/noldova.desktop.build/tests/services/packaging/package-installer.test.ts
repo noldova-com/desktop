@@ -129,7 +129,7 @@ class MovingRunner extends ProcessRunner {
     this.waitedUninstaller = undefined;
     this.inPlaceAnswer = null;
     this.heldFolder = undefined;
-    this.watchAnswer = new ProcessResult(0, "+0 ms: no process holds the app.\r\n", String.empty);
+    this.watchAnswer = new ProcessResult(0, "18:54:47.123: no process holds the app.\r\n", String.empty);
   }
 
   public get app(): string {
@@ -507,8 +507,9 @@ export class PackageInstallerTests {
       const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
         BuildException);
 
-      Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhile the uninstaller ran:\n+0 ms: no process holds the app.\n`
-        + `What holds them now:\n${program}: MsMpEng.exe (4321).`, error.message);
+      Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nThe uninstaller ran from T to T UTC.\n`
+        + "What the watch saw, in UTC, from its start to the uninstaller's end:\n18:54:47.123: no process holds the app.\n"
+        + `What holds them now:\n${program}: MsMpEng.exe (4321).`, PackageInstallerTests.withoutTimes(error.message));
       Assert.areEqual(runner.app, runner.heldFolder);
       Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
       Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
@@ -542,9 +543,33 @@ export class PackageInstallerTests {
           BuildException);
 
         const watched = answer instanceof Error ? "Error: spawn powershell.exe ENOENT" : "powershell.exe exited with 1:\nGet-CimInstance : Access denied.";
-        Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nWhat ran during the uninstall could not be watched: ${watched}\n`
-          + `What holds them now:\n${path.join(runner.app, "Sample App.exe")}: MsMpEng.exe (4321).`, error.message);
+        Assert.areEqual(`Uninstall Sample App.exe /S _?=${runner.app} failed with exit code 2:\nThe uninstaller ran from T to T UTC.\n`
+          + `What ran during the uninstall could not be watched: ${watched}\nWhat holds them now:\n${path.join(runner.app, "Sample App.exe")}: MsMpEng.exe (4321).`,
+          PackageInstallerTests.withoutTimes(error.message));
       });
+  }
+
+  @TestMethod
+  public async usesAWatchStartedBeforeTheUninstallInsteadOfStartingOne(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, runner, installer) => {
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      runner.inPlaceAnswer = new ProcessResult(2, String.empty, String.empty);
+      const watch = installer.watchWindowsUninstall(PackageInstallerTests.foldered("Sample Makers"), folder);
+      const program = path.join(runner.app, "Sample App.exe");
+
+      const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder,
+        watch), BuildException);
+
+      Assert.areEqual(JSON.stringify([`${runner.app} ${program} ${folder} false`]), JSON.stringify(runner.watches));
+      Assert.isTrue(error.message.includes("What the watch saw, in UTC, from its start to the uninstaller's end:\n18:54:47.123: no process holds the app.\n"), error.message);
+      Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
+    });
+  }
+
+  @TestMethod
+  public namesTheUninstallersTimesToTheMillisecondInUtc(): void {
+    Assert.areEqual("Failed.\nThe uninstaller ran from 18:54:47.123 to 18:54:51.640 UTC.\nWatched.\nHeld.",
+      Resources.formatUninstallerRefused("Failed.\n", new Date("2026-12-03T18:54:47.123Z"), new Date("2026-12-03T18:54:51.640Z"), "Watched.\n", "Held."));
   }
 
   @TestMethod
@@ -1052,6 +1077,10 @@ export class PackageInstallerTests {
       await run(folder, runner, new PackageInstaller(folder, runner, { LOCALAPPDATA: path.dirname(path.dirname(installFolder)), APPDATA: path.join(folder, "roaming"),
         SystemRoot: "C:\\Windows" }));
     });
+  }
+
+  private static withoutTimes(message: string): string {
+    return message.replace(/ran from \d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} UTC/, "ran from T to T UTC");
   }
 
   private static foldered(installFolder: string): ProductIdentity {

@@ -80,7 +80,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
     const name = path.basename(command);
     const watched = environment?.["NOLDOVA_DESKTOP_WATCHED_FOLDER"];
     if (name === "powershell.exe" && !Object.isUndefined(watched)) {
-      this.watched.push(watched);
+      this.watched.push(`${String(this.captured.length)} ${watched}`);
       return SmokeRunnerFixture.succeed(String.empty);
     }
     this.captured.push([name, ...commandArguments].join(" "));

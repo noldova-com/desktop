@@ -363,16 +363,26 @@ export class PackageSmoke {
       if (!heldProcess.hasExited)
         heldProcess.signal(Resources.killSignal);
     }
-    await this.checkOtherUserAsync(installer, installed, target, product, manifest.productVersion, folder, environment);
-    await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
-    this.output.write(Resources.smokeUninstalled);
+    await this.checkOtherUserAndUninstallAsync(installer, installed, target, product, manifest.productVersion, folder, environment);
     for (let pass = 2; pass <= passes; pass++) {
       this.output.write(Resources.formatSmokeOtherUserPass(pass, passes));
       const again = await installer.installAsync(target, product, manifest.productVersion, folder);
-      await this.checkOtherUserAsync(installer, again, target, product, manifest.productVersion, folder, environment);
-      await installer.uninstallWindowsAsync(target, product, manifest.productVersion, folder);
-      this.output.write(Resources.smokeUninstalled);
+      await this.checkOtherUserAndUninstallAsync(installer, again, target, product, manifest.productVersion, folder, environment);
     }
+  }
+
+  private async checkOtherUserAndUninstallAsync(installer: PackageInstaller, installed: InstalledPackage, target: PackageTarget, product: ProductIdentity, version: string,
+    folder: string, environment: NodeJS.ProcessEnv): Promise<void> {
+    const watch = installer.watchWindowsUninstall(product, folder);
+    try {
+      await this.checkOtherUserAsync(installer, installed, target, product, version, folder, environment);
+    }
+    catch (error) {
+      await watch.stopAsync();
+      throw error;
+    }
+    await installer.uninstallWindowsAsync(target, product, version, folder, watch);
+    this.output.write(Resources.smokeUninstalled);
   }
 
   private async checkOtherUserAsync(installer: PackageInstaller, installed: InstalledPackage, target: PackageTarget, product: ProductIdentity, version: string,

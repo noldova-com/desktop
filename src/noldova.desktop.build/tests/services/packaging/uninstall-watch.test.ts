@@ -34,7 +34,8 @@ export class UninstallWatchTests {
       try {
         const watched = await UninstallWatch.start(new ProcessRunner(), folder, process.env, folder, program).stopAsync();
 
-        Assert.isTrue(watched.startsWith("While the uninstaller ran:\n"), watched);
+        Assert.isTrue(watched.startsWith("What the watch saw, in UTC, from its start to the uninstaller's end:\n"), watched);
+        Assert.isTrue(new RegExp(`\\n\\d{2}:\\d{2}:\\d{2}\\.\\d{3}: process ${String(held.pid)} runs `).test(watched), watched);
         Assert.isTrue(watched.includes(`process ${String(held.pid)} runs ${program} as `), watched);
         Assert.isFalse((await readdir(folder)).some(t => t.startsWith("uninstall-watch-")));
       }
