@@ -20,6 +20,7 @@ import { UpdateFeed } from "../../services/packages/update-feed.ts";
 import { ProductAbout } from "./product-about.ts";
 import { ProductCategories } from "./product-categories.ts";
 import { ProductDeviceFolders } from "./product-device-folders.ts";
+import { ProductIconsPackage } from "./product-icons-package.ts";
 import { ProductTitleBar } from "./product-title-bar.ts";
 import { ProductTrayItem } from "./product-tray-item.ts";
 import { Resources } from "../../resources.ts";
@@ -49,6 +50,7 @@ export class ProductIdentity {
   public readonly isTitleBarDocumentTabs: boolean;
   public readonly tray: readonly ProductTrayItem[] | null;
   public readonly isManyWindows: boolean;
+  public readonly iconsPackage: ProductIconsPackage | null;
 
   public constructor(
     name: string,
@@ -69,7 +71,8 @@ export class ProductIdentity {
     installFolder: string | null = null,
     titleBar: ProductTitleBar = ProductTitleBar.NONE,
     tray: readonly ProductTrayItem[] | null = null,
-    isManyWindows: boolean = false) {
+    isManyWindows: boolean = false,
+    iconsPackage: ProductIconsPackage | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -83,6 +86,12 @@ export class ProductIdentity {
     ProductIdentity.requireRelativeFolder(deviceFolders.macos, Resources.productMacosDeviceFolderPath);
     ProductIdentity.requireRelativeFolder(deviceFolders.linux, Resources.productLinuxDeviceFolderPath);
     ProductIdentity.requireRelativeFolder(icons, Resources.productIconsField);
+    if (!Object.isNull(iconsPackage)) {
+      ProductIdentity.require(Resources.productIconsPackagePattern.test(iconsPackage.name), Resources.productIconsPackagePath, Resources.productIconsPackageExpected);
+      ProductIdentity.require(Resources.productIconsAppPattern.test(iconsPackage.app), Resources.productIconsAppPath, Resources.productIconsAppExpected);
+      if (!Object.isNull(iconsPackage.folder))
+        ProductIdentity.requireRelativeFolder(iconsPackage.folder, Resources.productIconsFolderPath);
+    }
     ProductIdentity.require(Resources.productVariablePattern.test(dataDirectoryVariable), Resources.productDataDirectoryVariableField, Resources.productVariableExpected);
     ProductIdentity.require(Resources.productRepositoryPattern.test(releaseRepository), Resources.productReleaseRepositoryField, Resources.productRepositoryExpected);
     ProductIdentity.require(Resources.productMacCategoryPattern.test(categories.macos), Resources.productMacCategoryPath, Resources.productMacCategoryExpected);
@@ -124,6 +133,7 @@ export class ProductIdentity {
     this.isTitleBarDocumentTabs = titleBar.isDocumentTabs;
     this.tray = tray;
     this.isManyWindows = isManyWindows;
+    this.iconsPackage = iconsPackage;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -150,6 +160,7 @@ export class ProductIdentity {
     const permissionsModule = product.hasField(Resources.productPermissionsModuleField) ? product.readValue(Resources.productPermissionsModuleField) : null;
     const tray = ProductIdentity.readTray(product);
     const isManyWindows = ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected);
+    const iconsPackage = ProductIdentity.readIconsPackage(product);
     ProductIdentity.requireNewWindowItem(tray, isManyWindows);
     return new ProductIdentity(
       ProductIdentity.readText(product, Resources.productNameField),
@@ -161,7 +172,7 @@ export class ProductIdentity {
       new ProductDeviceFolders(ProductIdentity.readText(folders, Resources.windowsTarget), ProductIdentity.readText(folders, Resources.macosTarget),
         ProductIdentity.readText(folders, Resources.linuxTarget)),
       ProductIdentity.readText(product, Resources.productDataDirectoryVariableField),
-      ProductIdentity.readText(product, Resources.productIconsField),
+      Object.isNull(iconsPackage) ? ProductIdentity.readText(product, Resources.productIconsField) : Resources.productIconsBuildFolder,
       ProductIdentity.readText(product, Resources.productReleaseRepositoryField),
       new ProductCategories(ProductIdentity.readText(categories, Resources.macosTarget, Resources.productDefaultMacCategory),
         ProductIdentity.readText(categories, Resources.linuxTarget, Resources.productDefaultLinuxCategory)),
@@ -174,7 +185,8 @@ export class ProductIdentity {
       new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
         ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
       tray,
-      isManyWindows);
+      isManyWindows,
+      iconsPackage);
   }
 
   public get updateFeed(): string {
@@ -275,6 +287,15 @@ export class ProductIdentity {
 
   private static isSecureAddress(address: string): boolean {
     return URL.canParse(address) && new URL(address).protocol === Resources.secureProtocol && !Resources.productWhitespacePattern.test(address);
+  }
+
+  private static readIconsPackage(product: JsonReader): ProductIconsPackage | null {
+    if (!product.hasField(Resources.productIconsField) || Object.isString(product.readValue(Resources.productIconsField)))
+      return null;
+    const icons = ProductIdentity.readRecord(product, Resources.productIconsField);
+    ProductIdentity.require(!Object.isNull(icons), Resources.productIconsField, Resources.productIconsExpected);
+    return new ProductIconsPackage(ProductIdentity.readText(icons, Resources.productIconsPackageField), ProductIdentity.readText(icons, Resources.productIconsAppField),
+      ProductIdentity.readOptionalText(icons, Resources.productIconsFolderField));
   }
 
   private static readRecord(value: JsonReader | null, field: string): JsonReader | null {

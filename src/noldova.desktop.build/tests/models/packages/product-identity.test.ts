@@ -221,6 +221,37 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsAnIconsPackageAndItsAppWithTheAppsOwnFolderIntoTheBuildsIconsFolder(): void {
+    const own = ProductIdentityTests.read({ icons: { package: "@noldova/brand", app: "commitline", folder: "assets/icons" } });
+    const bare = ProductIdentityTests.read({ icons: { package: "brand-icons", app: "teamrun-2" } });
+    const folder = ProductIdentityTests.read({});
+
+    Assert.areEqual(JSON.stringify([["_build/icons", "@noldova/brand", "commitline", "assets/icons"], ["_build/icons", "brand-icons", "teamrun-2", null], ["assets/icons", null]]),
+      JSON.stringify([[own.icons, own.iconsPackage?.name, own.iconsPackage?.app, own.iconsPackage?.folder], [bare.icons, bare.iconsPackage?.name, bare.iconsPackage?.app,
+        bare.iconsPackage?.folder], [folder.icons, folder.iconsPackage]]));
+  }
+
+  @TestMethod
+  public refusesIconsThatNameNoFolderOrPackageAndNamesTheFieldThatIsWrong(): void {
+    const refusals = new Map<unknown, string>()
+      .set(42, "icons must be a relative folder whose segments are separated by /, or an object naming an installed package and an app in it, such as "
+        + "{ \"package\": \"@noldova/brand\", \"app\": \"commitline\" }")
+      .set(["assets/icons"], "icons must be a relative folder whose segments are separated by /, or an object naming an installed package and an app in it, such as "
+        + "{ \"package\": \"@noldova/brand\", \"app\": \"commitline\" }")
+      .set({ app: "commitline" }, "icons.package must be an npm package's name, such as @noldova/brand")
+      .set({ package: "@Noldova/Brand", app: "commitline" }, "icons.package must be an npm package's name, such as @noldova/brand")
+      .set({ package: "@noldova/brand" }, "icons.app must be an app's name in the package, in lowercase letters, digits and hyphens, such as commitline")
+      .set({ package: "@noldova/brand", app: "../commitline" }, "icons.app must be an app's name in the package, in lowercase letters, digits and hyphens, such as commitline")
+      .set({ package: "@noldova/brand", app: "commitline", folder: "../icons" }, "icons.folder must be a relative folder whose segments are separated by /")
+      .set({ package: "@noldova/brand", app: "commitline", folder: "assets\\icons" }, "icons.folder must be a relative folder whose segments are separated by /");
+
+    for (const [icons, expected] of refusals) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ icons }), BuildException);
+      Assert.areEqual(`The root package.json's desktop.product.${expected}.`, refusal.message, JSON.stringify(icons));
+    }
+  }
+
+  @TestMethod
   public async readsTheProductFromTheRootsManifestOrRefusesWithoutOneAsync(): Promise<void> {
     const root = await FolderCreation.createTemporaryAsync("product-identity-");
     try {

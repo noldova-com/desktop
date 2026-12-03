@@ -25,6 +25,7 @@ import { NpmCommand } from "../toolchain/npm-command.ts";
 import { AddonBuilder } from "./addon-builder.ts";
 import { BuildLayout } from "./build-layout.ts";
 import { BuildProduct } from "./build-product.ts";
+import { ProductIcons } from "./product-icons.ts";
 import { BuildRecord } from "../../models/packages/build-record.ts";
 import { PackageCopy } from "../../models/packages/package-copy.ts";
 import { ContentHash } from "./content-hash.ts";
@@ -51,6 +52,7 @@ export class PackageBuild {
   private readonly windowImports: ModuleWindowImports;
   private readonly tree: InstalledTreeCheck;
   private readonly product: BuildProduct;
+  private readonly icons: ProductIcons;
   private readonly modules: ModuleCatalog;
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
@@ -64,6 +66,7 @@ export class PackageBuild {
     this.windowImports = new ModuleWindowImports(this.layout);
     this.tree = new InstalledTreeCheck(this.layout);
     this.product = new BuildProduct(root);
+    this.icons = new ProductIcons(root);
     this.modules = new ModuleCatalog(root);
     this.runner = runner;
     this.environment = environment;
@@ -130,6 +133,10 @@ export class PackageBuild {
       for (const [file, entry] of await builder.listCopiedFilesAsync(manifest))
         copies.push(new PackageCopy(path.relative(this.layout.root, file).split(path.sep).join(path.posix.sep), manifest.name, entry));
     return copies;
+  }
+
+  public async writeIconsAsync(): Promise<void> {
+    await this.icons.writeAsync();
   }
 
   public async writeProductAsync(variant: BuildVariant, outputFolder: string | null): Promise<void> {

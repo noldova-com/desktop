@@ -34,7 +34,7 @@ export class BuildTests {
     const result = await BuildTests.runAsync(steps, root.path, [], declarations, [BuildStepsFixture.createPackage("one"), BuildStepsFixture.createPackage("two")]);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.areEqual(["prepare", "packages false  false null null", "angular-packages", "modules false ", "product null", "desktop-version", "artifacts 2 null 1.2.3",
+    Assert.areEqual(["prepare", "packages false  false null null", "angular-packages", "modules false ", "product null", "icons", "desktop-version", "artifacts 2 null 1.2.3",
       "product-file", "gallery false", "install-angular clock,notes", "electron", "window null"].join("|"), steps.steps.join("|"));
     Assert.areEqual("Packages built and installed: 2.\nModules in the build: 2.\nnotes runs without tasks, optional for it and left out of the build.\n", result.output);
   }
@@ -48,7 +48,7 @@ export class BuildTests {
 
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual(Resources.buildNoPackages, result.output.split("Modules in the build")[0]);
-    Assert.areEqual(["prepare", `packages true clock,tasks false ${BuildTests.FEED} null`, "angular-packages", "modules true clock,tasks", `product ${output}`, "desktop-version",
+    Assert.areEqual(["prepare", `packages true clock,tasks false ${BuildTests.FEED} null`, "angular-packages", "modules true clock,tasks", `product ${output}`, "icons", "desktop-version",
       `artifacts 0 ${output} 1.2.3`, "product-file", "gallery false", "install-angular ", "electron", `window ${path.join(output, "window")}`].join("|"), steps.steps.join("|"));
   }
 
@@ -60,7 +60,7 @@ export class BuildTests {
     const result = await BuildTests.runAsync(steps, tmpdir(), ["--test", "--document-tabs", "--output", "out"]);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.areEqual(["prepare", "packages true  false null null", "angular-packages", "modules true ", `product ${output}`, "desktop-version",
+    Assert.areEqual(["prepare", "packages true  false null null", "angular-packages", "modules true ", `product ${output}`, "icons", "desktop-version",
       `artifacts 0 ${output} 1.2.3`, "product-file document-tabs", "gallery false", "install-angular ", "electron", `window ${path.join(output, "window")}`].join("|"), steps.steps.join("|"));
   }
 
@@ -71,7 +71,7 @@ export class BuildTests {
     const result = await BuildTests.runAsync(steps, tmpdir(), ["--shard=2/2"], [], [BuildStepsFixture.createPackage("one")]);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.areEqual(["packages false  false null 2", "modules false ", "product null", "desktop-version", "artifacts 0 null 1.2.3", "product-file", "gallery false", "electron"].join("|"),
+    Assert.areEqual(["packages false  false null 2", "modules false ", "product null", "icons", "desktop-version", "artifacts 0 null 1.2.3", "product-file", "gallery false", "electron"].join("|"),
       steps.steps.join("|"));
     Assert.areEqual("Part 2 of 2: building the packages and their tests, without the window.\nPackages built and installed: 1.\nModules in the build: 0.\n", result.output);
   }
@@ -83,7 +83,7 @@ export class BuildTests {
     const result = await BuildTests.runAsync(steps, tmpdir(), ["--shard=1/2"]);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.areEqual(["prepare", "packages false  false null 1", "angular-packages", "modules false ", "product null", "desktop-version", "artifacts 0 null 1.2.3",
+    Assert.areEqual(["prepare", "packages false  false null 1", "angular-packages", "modules false ", "product null", "icons", "desktop-version", "artifacts 0 null 1.2.3",
       "product-file", "gallery false", "install-angular ", "electron", "window null"].join("|"), steps.steps.join("|"));
     Assert.isTrue(result.output.startsWith("Part 1 of 2: building the packages and the window, without the packages' tests.\n"), result.output);
   }
@@ -95,7 +95,7 @@ export class BuildTests {
     const result = await BuildTests.runAsync(steps, tmpdir(), ["--packaged"]);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.areEqual("gallery true", steps.steps[8]);
+    Assert.areEqual("gallery true", steps.steps[9]);
     Assert.areEqual(`window null|verify null ${Resources.galleryMarkers.length}`, steps.steps.slice(-2).join("|"));
   }
 

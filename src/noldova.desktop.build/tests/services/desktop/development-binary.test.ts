@@ -52,6 +52,35 @@ export class DevelopmentBinaryTests {
   }
 
   @TestMethod
+  public async writesTheIconsAPackageNamesBeforeItLooksForTheBinaryAndBeforeItPreparesItAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    await folder.writeAsync(["package.json"], JSON.stringify({
+      name: "sample-app", version: "1.2.3", desktop: { protocolVersion: 1, modules: [], product: { ...DevelopmentFolderFixture.PRODUCT, icons: { package: "sample-brand", app: "sample" } } }
+    }));
+    const dock = await readFile(path.join(process.cwd(), "assets", "icons", "icon-dock-512.png"));
+    await folder.writeAsync(["node_modules", "sample-brand", "package.json"], JSON.stringify({ name: "sample-brand", exports: { "./icons/*": "./icons/*" } }));
+    await folder.writeAsync(["node_modules", "sample-brand", "icons", "sample.ico"], await readFile(path.join(process.cwd(), "assets", "icons", "icon-dark.ico")));
+    for (const [file, content] of [["sample-512.png", "512"], ["sample-128.png", "128"], ["sample-dock-512.png", dock]] as const)
+      await folder.writeAsync(["node_modules", "sample-brand", "icons", file], content);
+    for (const state of ["idle", "unread", "running", "both"])
+      for (const suffix of [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"])
+        await folder.writeAsync(["node_modules", "sample-brand", "icons", "tray", "sample", `tray-${state}${suffix}`], suffix);
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    const icon = path.join(folder.path, "_build", "icons", "icon-dock-512.png");
+
+    const found = await binary.findPreparedAsync();
+    const writtenToLook = existsSync(icon);
+    await rm(path.join(folder.path, "_build", "icons"), { recursive: true, force: true });
+    const prepared = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.isNull(found);
+    Assert.isTrue(writtenToLook);
+    Assert.areEqual(`${path.join(folder.output, "sample-app")} ${DevelopmentBinaryTests.PREPARING}`, prepared);
+    Assert.isTrue(dock.equals(await readFile(icon)));
+  }
+
+  @TestMethod
   public async writesThePackageThatStartsTheMainScriptWithTheProductsNameAndVersionAsync(): Promise<void> {
     await using folder = await DevelopmentFolderFixture.createAsync();
     await folder.writeLinuxDistributionAsync();

@@ -168,6 +168,23 @@ export class PackageTests {
   }
 
   @TestMethod
+  public async writesTheIconsAPackageNamesAndPointsTheConfigurationAtThemWithoutABuildBefore(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ icons: { package: "sample-brand", app: "sample" } });
+    await app.writeAppFileAsync("node_modules/sample-brand/package.json", JSON.stringify({ name: "sample-brand", exports: { "./icons/*": "./icons/*" } }));
+    for (const file of ["sample.ico", "sample-512.png", "sample-128.png", "sample-dock-512.png"])
+      await app.writeAppFileAsync(`node_modules/sample-brand/icons/${file}`, `brand ${file}`);
+    for (const state of ["idle", "unread", "running", "both"])
+      for (const suffix of [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"])
+        await app.writeAppFileAsync(`node_modules/sample-brand/icons/tray/sample/tray-${state}${suffix}`, suffix);
+
+    await app.packageAsync("linux");
+
+    const icon = path.join(app.path, "_build", "icons", "icon-dark-512.png");
+    Assert.areEqual(icon, (await app.readConfigurationAsync()).readObject("linux").readString("icon"));
+    Assert.areEqual("brand sample-512.png", await readFile(icon, "utf8"));
+  }
+
+  @TestMethod
   public async refusesAnInvalidCategoryBeforePackaging(): Promise<void> {
     await using app = await InstalledAppFixture.createAsync({ categories: { macos: "Developer Tools" } });
 

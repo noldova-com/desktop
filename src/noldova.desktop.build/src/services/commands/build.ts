@@ -89,6 +89,7 @@ export class Build {
         await this.build.buildAngularAsync(this.output, variant);
       const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded, variant.fixtures);
       await this.build.writeProductAsync(variant, outputFolder);
+      await this.build.writeIconsAsync();
       this.output.write(packages.length === 0 ? Resources.buildNoPackages : Resources.formatPackagesBuilt(packages.length));
       await this.artifacts.writeAsync(declarations, outputFolder, await this.modules.readNoldovaDesktopVersionAsync());
       this.output.write(Resources.formatModulesInBuild(declarations.length));
