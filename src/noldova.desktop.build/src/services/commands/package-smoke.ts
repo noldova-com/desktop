@@ -373,15 +373,8 @@ export class PackageSmoke {
 
   private async checkOtherUserAndUninstallAsync(installer: PackageInstaller, installed: InstalledPackage, target: PackageTarget, product: ProductIdentity, version: string,
     folder: string, environment: NodeJS.ProcessEnv): Promise<void> {
-    const watch = installer.watchWindowsUninstall(product, folder);
-    try {
-      await this.checkOtherUserAsync(installer, installed, target, product, version, folder, environment);
-    }
-    catch (error) {
-      this.output.write(await watch.stopAsync());
-      throw error;
-    }
-    await installer.uninstallWindowsAsync(target, product, version, folder, watch);
+    await this.checkOtherUserAsync(installer, installed, target, product, version, folder, environment);
+    await installer.uninstallWindowsAsync(target, product, version, folder);
     this.output.write(Resources.smokeUninstalled);
   }
 

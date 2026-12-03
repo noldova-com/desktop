@@ -356,52 +356,8 @@ export class Resources {
     "if ($records.Count -eq 0) { 'Defender logged no event in the last 5 minutes.' }",
     "foreach ($record in $records) { \"Defender event $($record.Id) at $($record.TimeCreated.ToString('o')): $(\"$($record.Message)\".Split([char]10)[0].Trim())\" }"
   ].join(Resources.lineSeparator);
-  public static readonly uninstallWatchFolderVariable: string = "NOLDOVA_DESKTOP_WATCHED_FOLDER";
-  public static readonly uninstallWatchProgramVariable: string = "NOLDOVA_DESKTOP_WATCHED_PROGRAM";
-  public static readonly uninstallWatchStopVariable: string = "NOLDOVA_DESKTOP_WATCH_STOP";
-  public static readonly uninstallWatchStopPrefix: string = "uninstall-watch-";
-  public static readonly uninstallWatchInterval: number = 100;
-  public static readonly uninstallWatchLimit: number = 600_000;
-  public static readonly uninstallWatchTimeout: number = 660_000;
   public static readonly clockTimeStart: number = 11;
   public static readonly clockTimeEnd: number = 23;
-  public static readonly uninstallWatchScript: string = [
-    Resources.powershellStopLine,
-    Resources.fileHoldersType,
-    `$folder = $env:${Resources.uninstallWatchFolderVariable}`,
-    `$program = $env:${Resources.uninstallWatchProgramVariable}`,
-    `$stop = $env:${Resources.uninstallWatchStopVariable}`,
-    "$prefix = $folder.TrimEnd([char]92) + [char]92",
-    "$watch = [System.Diagnostics.Stopwatch]::StartNew()",
-    "$known = @{}",
-    "$held = $null",
-    "do {",
-    "  $now = [DateTime]::UtcNow.ToString('HH:mm:ss.fff')",
-    "  $seen = @{}",
-    "  $running = @(CimCmdlets\\Get-CimInstance -ClassName Win32_Process | Microsoft.PowerShell.Core\\Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })",
-    "  foreach ($process in $running) {",
-    "    $seen[$process.ProcessId] = $true",
-    "    if (-not $known.ContainsKey($process.ProcessId)) {",
-    "      $known[$process.ProcessId] = $true",
-    "      $owner = CimCmdlets\\Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue",
-    "      $user = if ($owner -and $owner.ReturnValue -eq 0) { \"$($owner.Domain)\\$($owner.User)\" } else { 'an unknown user' }",
-    "      \"$($now): process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started by process $($process.ParentProcessId): $($process.CommandLine)\"",
-    "    }",
-    "  }",
-    "  foreach ($id in @($known.Keys)) {",
-    "    if (-not $seen.ContainsKey($id)) {",
-    "      $known.Remove($id)",
-    "      \"$($now): process $id no longer runs.\"",
-    "    }",
-    "  }",
-    "  $holders = @([ShellFileHolders]::Describe($program)) -join '; '",
-    "  if ($holders -ne $held) {",
-    "    $held = $holders",
-    "    if ($holders) { \"$($now): what holds ${program}: $holders.\" } else { \"$($now): no process holds ${program}.\" }",
-    "  }",
-    `  Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${String(Resources.uninstallWatchInterval)}`,
-    `} while (-not (Microsoft.PowerShell.Management\\Test-Path -LiteralPath $stop) -and $watch.ElapsedMilliseconds -lt ${String(Resources.uninstallWatchLimit)})`
-  ].join(Resources.lineSeparator);
   public static readonly addonPrebuildsFolder: string = "prebuilds";
   public static readonly addonBuildFolders: readonly string[] = [Resources.addonOutputFolder, Resources.addonPrebuildsFolder];
   public static readonly conptyFolderSegments: readonly string[] = ["third_party", "conpty"];
@@ -2295,24 +2251,12 @@ export class Resources {
     return `The app has no ${segments.join(Resources.pathSegmentSeparator)}, ${role}; Noldova Desktop brings no default for it, so the package cannot be built.`;
   }
 
-  public static formatUninstallerRefused(failure: string, started: Date, ended: Date, watch: string, holders: string): string {
-    return `${failure.trimEnd()}\nThe uninstaller ran from ${Resources.formatClockTime(started)} to ${Resources.formatClockTime(ended)} UTC.\n${watch}${holders}`;
+  public static formatUninstallerRefused(failure: string, started: Date, ended: Date, holders: string): string {
+    return `${failure.trimEnd()}\nThe uninstaller ran from ${Resources.formatClockTime(started)} to ${Resources.formatClockTime(ended)} UTC.\n${holders}`;
   }
 
   public static formatClockTime(time: Date): string {
     return time.toISOString().slice(Resources.clockTimeStart, Resources.clockTimeEnd);
-  }
-
-  public static formatUninstallWatch(output: string): string {
-    return `What the watch saw, in UTC, from its start until it stopped:\n${output}\n`;
-  }
-
-  public static formatUninstallWatchFailed(exitCode: number | null, output: string): string {
-    return `What ran during the uninstall could not be watched: ${Resources.windowsPowershellCommand} exited with ${String(exitCode)}:\n${output.trimEnd()}\n`;
-  }
-
-  public static formatUninstallWatchNotRun(error: unknown): string {
-    return `What ran during the uninstall could not be watched: ${String(error)}\n`;
   }
 
   public static formatUninstallerLeft(names: readonly string[], folder: string, holders: string | null): string {

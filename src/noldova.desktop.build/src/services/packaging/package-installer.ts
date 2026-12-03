@@ -24,7 +24,6 @@ import { LeftEntries } from "../../models/packaging/left-entries.ts";
 import { PackageLayout } from "./package-layout.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
 import { StoppedInstaller } from "./stopped-installer.ts";
-import { UninstallWatch } from "./uninstall-watch.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { UserPath } from "./user-path.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
@@ -68,15 +67,9 @@ export class PackageInstaller {
     return this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.smokeOtherUserCommandLimit, environment);
   }
 
-  public watchWindowsUninstall(product: ProductIdentity, folder: string): UninstallWatch {
+  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<void> {
     const installFolder = this.locateWindowsFolder(product);
-    return UninstallWatch.start(this.runner, folder, this.createInstallerEnvironment(), installFolder,
-      path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`));
-  }
-
-  public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string, watch: UninstallWatch | null = null): Promise<void> {
-    const installFolder = this.locateWindowsFolder(product);
-    await this.uninstallInPlaceAsync(installFolder, product, folder, watch);
+    await this.uninstallInPlaceAsync(installFolder, product, folder);
     const neighbour = this.locateWindowsNeighbour(product);
     if (Object.isNull(neighbour))
       return;
@@ -208,27 +201,18 @@ export class PackageInstaller {
     return path.join(installFolder, `${Resources.uninstallerPrefix}${product.name}${Resources.windowsProgramExtension}`);
   }
 
-  private async uninstallInPlaceAsync(installFolder: string, product: ProductIdentity, folder: string, startedWatch: UninstallWatch | null = null): Promise<void> {
+  private async uninstallInPlaceAsync(installFolder: string, product: ProductIdentity, folder: string): Promise<void> {
     const uninstaller = PackageInstaller.locateUninstaller(installFolder, product);
     const environment = this.createInstallerEnvironment();
     const uninstallArguments = [...Resources.silentInstallArguments, `${Resources.uninstallerInPlaceOption}${installFolder}`];
-    const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
-    const watch = startedWatch ?? UninstallWatch.start(this.runner, folder, environment, installFolder, program);
     const started = new Date();
-    let uninstall: ProcessResult;
-    try {
-      uninstall = await this.runner.captureAsync(uninstaller, uninstallArguments, folder, Resources.installerTimeout, environment, true);
-    }
-    catch (error) {
-      await watch.stopAsync();
-      throw error;
-    }
+    const uninstall = await this.runner.captureAsync(uninstaller, uninstallArguments, folder, Resources.installerTimeout, environment, true);
     const ended = new Date();
-    const watched = await watch.stopAsync();
     if (!uninstall.isSuccessful) {
+      const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
       const holders = await new FileHolders(this.runner, folder, environment).describeAsync([program], installFolder);
       throw new BuildException(Resources.formatUninstallerRefused(Resources.formatProcessFailed(path.basename(uninstaller), uninstallArguments, uninstall.exitCode, uninstall.text),
-        started, ended, watched, holders));
+        started, ended, holders));
     }
     try {
       await rm(uninstaller, { maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });

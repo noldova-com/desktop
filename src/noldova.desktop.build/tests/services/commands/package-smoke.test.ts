@@ -445,8 +445,6 @@ export class PackageSmokeTests {
     Assert.areEqual(PackageSmokeTests.OTHER_USER, started?.[Resources.smokeOtherUserVariable]);
     Assert.areEqual(36, started?.[Resources.smokeOtherPasswordVariable]?.length);
     Assert.isFalse(result.output.includes(String(started?.[Resources.smokeOtherPasswordVariable])), result.output);
-    Assert.areEqual(1, runner.watched.length);
-    Assert.areEqual(`${path.basename("C:\\Windows\\System32\\whoami.exe")} /priv /fo csv /nh`, runner.captured[Number(runner.watched[0]?.split(" ")[0])], runner.captured.join("\n"));
   }
 
   @TestMethod
@@ -464,7 +462,6 @@ export class PackageSmokeTests {
     Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, pass, Resources.formatSmokeOtherUserPass(2, 3), pass, Resources.formatSmokeOtherUserPass(3, 3), pass,
       Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
     Assert.areEqual(3, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("\n"));
-    Assert.areEqual(3, runner.watched.length);
     Assert.areEqual(2, accounts.length);
   }
 
@@ -482,7 +479,6 @@ export class PackageSmokeTests {
     Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
     Assert.isTrue(result.output.endsWith(Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)
       + Resources.formatOutputLine(Resources.formatSmokeOtherUserNotClosed(PackageSmokeTests.OTHER_USER, 2))), result.output);
-    Assert.areEqual(1, runner.watched.length);
   }
 
   @TestMethod
@@ -1712,7 +1708,7 @@ export class PackageSmokeTests {
       PackageSmokeTests.otherUserEnvironment(parent)), Resources.smokePollInterval);
 
     Assert.areEqual(1, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith(`What the watch saw, in UTC, from its start until it stopped:\n\n${Resources.formatOutputLine(message)}`), result.output);
+    Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(message)), result.output);
     Assert.areEqual(isEnded, runner.captured.includes(`taskkill.exe /T /F /PID ${String(PackageSmokeTests.OTHER_APP)}`), runner.captured.join("\n"));
   }
 
