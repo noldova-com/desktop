@@ -5410,6 +5410,14 @@ export declare class SettingType {
   public readonly isChecked: boolean;
 
   /**
+   * Whether Settings draws a number as a slider from its minimum to its
+   * maximum, moving by its step; `false` for a number Settings draws as a
+   * typed field, the default, and for the other kinds. A module asks for
+   * the slider with `"display": "slider"` in the number's type.
+   */
+  public readonly isSlider: boolean;
+
+  /**
    * A number's minimum; `null` for the other kinds.
    */
   public readonly minimum: number | null;
@@ -5502,6 +5510,8 @@ export declare class SettingType {
    * @param minimum The smallest value; finite.
    * @param maximum The largest value; finite and not below the minimum.
    * @param step The distance between values; finite and positive.
+   * @param isSlider Whether Settings draws the number as a slider rather
+   * than a typed field, the default; JSON gives it as `"display": "slider"`.
    * @returns The number type.
    * @throws ArgumentException synchronously when a limit is not finite, the
    * maximum is below the minimum or the step is not positive.
@@ -5511,9 +5521,10 @@ export declare class SettingType {
    * import { SettingType } from "@noldova/desktop.protocol";
    *
    * export const type: SettingType = SettingType.number(12, 18, 1);
+   * export const opacity: SettingType = SettingType.number(0, 100, 5, true);
    * ```
    */
-  public static number(minimum: number, maximum: number, step: number): SettingType;
+  public static number(minimum: number, maximum: number, step: number, isSlider?: boolean): SettingType;
 
   /**
    * Creates the type of a setting that holds a string up to a length.
@@ -5620,8 +5631,9 @@ export declare class SettingType {
 
   /**
    * Reads a type from its wire form: `kind` and the fields of that kind; a
-   * choice has either `options` or `dynamic: true`, a text may have
-   * `checked: true`, and a list has `maxLength` and may have
+   * choice has either `options` or `dynamic: true`, a number may have
+   * `display: "slider"`, a text may have `checked: true`, and a list has
+   * `maxLength` and may have
    * `checked: true` and `split`, its separators.
    *
    * @param value The untrusted value.
@@ -5629,8 +5641,9 @@ export declare class SettingType {
    * @returns The type.
    * @throws JsonException synchronously when the kind is unknown, a field of
    * the kind is missing or invalid, a choice has both `options` and
-   * `dynamic` or a `dynamic` other than `true`, a text or a list has a
-   * `checked` other than `true`, a list's `split` holds an empty or
+   * `dynamic` or a `dynamic` other than `true`, a number has a `display`
+   * other than `"slider"`, a text or a list has a `checked` other than
+   * `true`, a list's `split` holds an empty or
    * repeated separator, or a field of another kind is present.
    *
    * @example

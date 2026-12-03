@@ -36,9 +36,14 @@ LICENSE file in the root directory of this source tree.
       }
     }
     @case (kinds.Number) {
-      <input nol-text-field type="number" class="nol-setting-row-number" [attr.aria-label]="definition().title" [min]="definition().type.minimum" [max]="definition().type.maximum"
-        [step]="definition().type.step" [value]="current()" [attr.aria-invalid]="error() ? true : null" [attr.aria-describedby]="describedBy()"
-        (change)="commitNumber($event)" (keydown.escape)="revertNumber($event)" />
+      @if (definition().type.isSlider) {
+        <nol-slider class="nol-setting-row-slider" [label]="definition().title" [min]="definition().type.minimum ?? undefined"
+          [max]="definition().type.maximum ?? undefined" [step]="definition().type.step ?? 1" [value]="asNumber(current())" (valueChange)="choose($event)" />
+      } @else {
+        <input nol-text-field type="number" class="nol-setting-row-number" [attr.aria-label]="definition().title" [min]="definition().type.minimum" [max]="definition().type.maximum"
+          [step]="definition().type.step" [value]="current()" [attr.aria-invalid]="error() ? true : null" [attr.aria-describedby]="describedBy()"
+          (change)="commitNumber($event)" (keydown.escape)="revertNumber($event)" />
+      }
     }
     @case (kinds.Text) {
       <input nol-text-field type="text" [attr.aria-label]="definition().title" [attr.aria-invalid]="message() ? true : null" [attr.aria-describedby]="describedBy()" [attr.maxlength]="definition().type.maxLength" [value]="fieldText()" (input)="draftText($event)" (change)="commitText($event)" (keydown.escape)="revertText($event)" />
