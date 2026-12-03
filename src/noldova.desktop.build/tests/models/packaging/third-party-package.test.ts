@@ -195,13 +195,18 @@ export class ThirdPartyPackageTests {
     await using server = await ThirdPartyPackageTests.serveInTurnAsync([silent, silent, silent, silent]);
     await using folder = await ThirdPartyPackageTests.createFolderAsync();
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
+    let attempts = 0;
+    const counted = (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      attempts++;
+      return fetch(input, init);
+    };
 
     const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(),
-      ThirdPartyPackageTests.LIMIT, 0), BuildException);
+      ThirdPartyPackageTests.LIMIT, 0, counted), BuildException);
 
     Assert.isTrue(error.message.startsWith(`sample@1.0.0 from ${server.url}/sample-1.0.0.tgz could not be installed in 4 attempts; the last failed with TimeoutError`),
       error.message);
-    Assert.areEqual(Resources.downloadAttempts, server.requests());
+    Assert.areEqual(Resources.downloadAttempts, attempts);
   }
 
   @TestMethod
