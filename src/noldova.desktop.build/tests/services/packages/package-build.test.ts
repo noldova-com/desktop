@@ -54,7 +54,7 @@ export class PackageBuildTests {
     "node_modules/@angular/common": { version: "22.2.6" }
   } });
   private static readonly SCRIPT: string = "src/noldova.desktop.styles/scripts/build.ts";
-  private static readonly INSTALLED: string = "Angular packages built and installed: 1.\n";
+  private static readonly INSTALLED: string = "Installing the Angular packages...\nAngular packages built and installed: 1.\n";
   private static readonly REUSED_INSTALL: string = "Angular packages built: 1; the app's install already holds them, unchanged since the last build.\n";
 
   @TestMethod
