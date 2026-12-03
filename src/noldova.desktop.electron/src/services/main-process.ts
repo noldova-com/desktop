@@ -292,7 +292,7 @@ export class MainProcess {
     else if (!Object.isUndefined(keptProfile))
       MainProcess.keepProfileIn(electron, keptProfile, keptProfile);
     const log = new MainProcessLog(dataDirectory, process.errorOutput, new DiagnosticRedactor(process.homeFolder, [Resources.applicationName]));
-    timeline.attach(t => log.write(t));
+    timeline.attach(t => log.writeKept(t));
     timeline.mark(Resources.startupLogOpened);
     for (const failure of unread)
       log.write(Resources.formatRestartArgumentsUnread(String(failure)));

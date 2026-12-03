@@ -6,12 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
@@ -35,6 +40,28 @@ export class MainProcessStartupTimelineTests {
     Assert.isTrue(phases.some(t => t.startsWith("runtime startup ")), phases.join("|"));
     Assert.isFalse(Object.hasOwn(process.env, "NOLDOVA_DESKTOP_LOG_LEVEL"));
     Assert.areEqual("debug", settings[0]?.environment["NOLDOVA_DESKTOP_LOG_LEVEL"]);
+  }
+
+  @TestMethod
+  public async writesTheStartupPhasesFromBeforeItsLogOpenedToItsLogFile(): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-startup-timeline-");
+    try {
+      const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`], { NOLDOVA_DESKTOP_LOG_LEVEL: "debug" });
+      const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+      const file = join(data, "logs", "main.log");
+      await Condition.waitAsync(() => existsSync(file) && readFileSync(file, "utf8").includes(" reached windows opened "));
+
+      const logged = readFileSync(file, "utf8");
+      for (const phase of ["log opened", "single-instance lock held", "install folder checked", "services created"])
+        Assert.isTrue(logged.includes(`Debug: startup reached ${phase} at `), phase);
+      electron.dialog.answers.splice(0, electron.dialog.answers.length, 2);
+      for (const listener of process.exceptionListeners)
+        listener(new Error("The test is over."));
+      await Condition.waitAsync(() => electron.app.calls.some(t => t.startsWith("exit ")));
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
   }
 
   @TestMethod
