@@ -113,8 +113,7 @@ export class RuntimeEntryTests {
 
       const code = await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
 
-      const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("
-").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
+      const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("\n").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
         .filter(t => !/^module .+ activated$/u.test(t));
       Assert.areEqual(1, code);
       Assert.areEqual(JSON.stringify(["module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
