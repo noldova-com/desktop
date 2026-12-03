@@ -14,7 +14,7 @@ import { ProcessTimeoutException } from "../../src/exceptions/process-timeout.ex
 import { ProcessResult } from "../../src/models/processes/process-result.js";
 import { ProcessRunner } from "../../src/services/processes/process-runner.js";
 
-export type NpmAnswer = "never" | "unstarted" | "stalled" | "failed" | "done";
+export type NpmAnswer = "never" | "unstarted" | "stalled" | "unresolved" | "failed" | "done";
 
 export class ScriptedNpmRunnerFixture extends ProcessRunner {
   private readonly answers: readonly NpmAnswer[];
@@ -39,6 +39,10 @@ export class ScriptedNpmRunnerFixture extends ProcessRunner {
     if (answer === "stalled") {
       await writeFile(path.join(logs, "debug-0.log"), "11 http fetch GET https://registry.npmjs.org/left-pad\r\n12 error code EIDLETIMEOUT\r\n");
       return new ProcessResult(1, "", "npm error code EIDLETIMEOUT");
+    }
+    if (answer === "unresolved") {
+      await writeFile(path.join(logs, "debug-0.log"), "11 http fetch GET https://registry.npmjs.org/left-pad\r\n12 error code ENOTFOUND\r\n13 error syscall getaddrinfo\r\n14 error errno ENOTFOUND\r\n");
+      return new ProcessResult(1, "", "npm error code ENOTFOUND");
     }
     if (answer === "failed")
       return new ProcessResult(1, "", "npm error code E404");
