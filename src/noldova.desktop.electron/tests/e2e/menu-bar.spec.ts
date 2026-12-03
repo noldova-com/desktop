@@ -120,6 +120,7 @@ test.describe("the window row's menus on Windows and Linux", () => {
     await expect(menu("notes.tools")).toBeVisible();
     await expect(menu("notes.tools").locator("button[nol-menu-item][aria-checked=\"true\"]")).toBeFocused();
     await window.keyboard.press("Escape");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
     await window.keyboard.press("Escape");
     await expect(tag).toBeFocused();
 

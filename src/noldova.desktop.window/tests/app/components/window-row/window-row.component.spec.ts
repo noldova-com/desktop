@@ -37,6 +37,7 @@ import { BarItemsService } from "../../../../src/app/services/bar-items.service"
 import { CommandService } from "../../../../src/app/services/command.service";
 import { DocumentHistoryService } from "../../../../src/app/services/document-history.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { MenuBarService } from "../../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SearchPaletteService } from "../../../../src/app/services/search-palette.service";
 import { SearchService } from "../../../../src/app/services/search.service";
@@ -1027,6 +1028,21 @@ describe("WindowRowComponent", () => {
     opened.push(file.getAttribute("aria-expanded") === "true");
 
     expect(opened).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
+  });
+
+  it("opens a menu for an Alt and letter that a web view's page left unhandled, which the menu bar passes to the window row", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+
+    const opened = TestBed.inject(MenuBarService).openByKey(new KeyboardEvent("keydown", { key: "f", altKey: true, code: "KeyF" }));
+    await settle(fixture);
+
+    expect([opened, file.getAttribute("aria-expanded")]).toEqual([true, "true"]);
   });
 
   it("opens the menu button's list and then the menu's row at Alt and its letter while the bar is folded, with the focus in that menu", async () => {
