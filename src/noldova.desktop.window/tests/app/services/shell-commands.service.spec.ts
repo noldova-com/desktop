@@ -12,10 +12,12 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
+import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
+import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -24,6 +26,7 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SearchPaletteService } from "../../../src/app/services/search-palette.service";
@@ -40,6 +43,7 @@ import { UndoService } from "../../../src/app/services/undo.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { ClosingDocumentsFixture } from "../../fixtures/closing-documents.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
@@ -555,6 +559,84 @@ describe("ShellCommandsService", () => {
     await runAsync("desktop.closeAllTabs", tab(todo.key));
 
     expect([layout.layout().documentGroups.map(t => t.id), layout.layout().isOpen(todo), focus.mock.calls]).toEqual([[remaining?.id], false, [[remaining?.active]]]);
+  });
+
+  it("gives the focus to the page of the tab that becomes active after Close from a page, where it last had it or else on its first control, and to its tab or remembered element from a tab", async () => {
+    const tabFocus = TestBed.inject(TabFocusService);
+    const page = vi.spyOn(tabFocus, "focusPage");
+    const content = vi.spyOn(tabFocus, "focusContent");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<div data-tab-content='document/notes.note/todo'><input type='text'></div><button type='button'>Tab</button>";
+    try {
+      host.querySelector("input")?.focus();
+      await runAsync("desktop.closeTab", tab(todo.key));
+      const fromPage = layout.currentGroup().active;
+      host.querySelector("button")?.focus();
+      await runAsync("desktop.closeTab", tab(fromPage?.key ?? String.empty));
+      const fromTab = layout.currentGroup().active;
+
+      expect([fromPage?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[fromPage], [fromTab]], [[fromPage]]]);
+    }
+    finally {
+      host.remove();
+    }
+  });
+
+  it("gives the focus to the region that takes the place of the closed tab's region once the last document closes and the focus is lost", async () => {
+    const regions = TestBed.inject(RegionFocusService);
+    const indexOf = vi.spyOn(regions, "indexOf").mockReturnValue(3);
+    const focusAt = vi.spyOn(regions, "focusAt").mockImplementation(() => undefined);
+
+    const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([left, layout.currentGroup().active, indexOf.mock.calls.at(-1), focusAt.mock.calls]).toEqual([0, null, [document.activeElement], [[3]]]);
+  });
+
+  it("gives the focus to the closed group's own region, not to the region after its web view, once the last document closes from a module's web view", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<nol-window-row><button type='button' id='row'>Row</button></nol-window-row><nol-tab-group><button type='button' id='group'>Tab</button>"
+      + "<div class='nol-web-view'><button type='button' id='inside'>Inside</button><webview class='nol-web-view-guest' tabindex='-1'></webview></div></nol-tab-group>"
+      + "<nol-status-bar><button type='button' id='status'>Status</button></nol-status-bar>";
+    const stop = layout.onChange((_from, to) => {
+      if (to.documents.tabs.length === 0)
+        host.querySelector(".nol-web-view")?.remove();
+    });
+    try {
+      host.querySelector<HTMLElement>("#inside")?.focus();
+      const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+
+      expect([left, document.activeElement?.id]).toEqual([0, "group"]);
+    }
+    finally {
+      stop();
+      host.remove();
+    }
+  });
+
+  it("leaves the focus to the placeholder when one is registered once the last document closes", async () => {
+    vi.spyOn(TestBed.inject(WindowPartHostService), "placeholder").mockReturnValue(new ContributionMatch(() => new Promise(() => undefined), null, ContentPadding.Default));
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+
+    await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([layout.currentGroup().active, focusAt.mock.calls]).toEqual([null, []]);
+  });
+
+  it("leaves the focus where something else put it once the last document closes", async () => {
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+    const other = document.body.appendChild(document.createElement("button"));
+    try {
+      other.focus();
+      await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+      TestBed.tick();
+
+      expect([document.activeElement, focusAt.mock.calls]).toEqual([other, []]);
+    }
+    finally {
+      other.remove();
+    }
   });
 
   it("closes a group's only tab, which closes the group and leaves no tab of it to focus", async () => {

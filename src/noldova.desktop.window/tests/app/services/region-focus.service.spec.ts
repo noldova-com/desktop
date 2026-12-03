@@ -62,6 +62,23 @@ describe("RegionFocusService", () => {
     expect(regions.hasStops()).toBe(true);
   });
 
+  it("finds the first stop of the region that holds an element, its group's own stop for one in a web view, none for no element or one in no region, and focuses a stop by its place, going around past the last, and none for no place or when there is no stop", () => {
+    const places = [regions.indexOf(document.getElementById("notes")), regions.indexOf(document.getElementById("inside")), regions.indexOf(document.getElementById("page")), regions.indexOf(root), regions.indexOf(null)];
+    regions.focusAt(3);
+    const atNotes = document.activeElement?.id;
+    document.getElementById("notes")?.parentElement?.remove();
+    regions.focusAt(3);
+    const afterRemoval = document.activeElement?.id;
+    regions.focusAt(5);
+    const around = document.activeElement?.id;
+    regions.focusAt(-1);
+    const atNoPlace = document.activeElement?.id;
+    root.replaceChildren();
+    regions.focusAt(0);
+
+    expect([places, atNotes, afterRemoval, around, atNoPlace, document.activeElement?.tagName.toLowerCase()]).toEqual([[3, 1, 1, -1, -1], "notes", "status", "address", "address", "body"]);
+  });
+
   it("comes back to the element of a region that last had the focus, rather than its first one, as long as it is still there and focusable", () => {
     fixture.focusOn("filter");
     const around = fixture.walk(1, 5);

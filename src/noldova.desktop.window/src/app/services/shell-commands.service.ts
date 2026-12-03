@@ -32,6 +32,7 @@ import { SearchRequest } from "../models/search-request.js";
 import { ShellDocuments } from "../models/shell-documents.js";
 import { TabTarget } from "../models/tab-target.js";
 import { TabMove } from "../models/tab-move.js";
+import { ClosingFocus } from "../models/closing-focus.js";
 import { FocusableGroup } from "../models/focusable-group.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
@@ -408,17 +409,35 @@ export class ShellCommandsService {
   }
 
   private close(target: TabTarget): void {
-    this.checks.close([target.tab], () => this.focusAfterClose(target));
+    const focus = this.closingFocus();
+    this.checks.close([target.tab], () => this.focusAfterClose(target, focus));
   }
 
   private closeAll(target: TabTarget): void {
-    this.checks.close(target.group.tabs, () => this.focusAfterClose(target));
+    const focus = this.closingFocus();
+    this.checks.close(target.group.tabs, () => this.focusAfterClose(target, focus));
   }
 
-  private focusAfterClose(target: TabTarget): void {
+  private closingFocus(): ClosingFocus {
+    const active = this.document.activeElement;
+    return new ClosingFocus(this.regions.indexOf(active), !Object.isNull(active?.closest(Resources.tabContentSelector) ?? null));
+  }
+
+  private focusAfterClose(target: TabTarget, focus: ClosingFocus): void {
     const next = this.layout.layout().group(target.group.id)?.active ?? this.layout.currentGroup().active;
-    if (!Object.isNull(next))
-      this.tabFocus.focusPage(next);
+    if (Object.isNull(next)) {
+      afterNextRender(() => this.focusRegionIfLost(focus.region), { injector: this.environment });
+      return;
+    }
+    this.tabFocus.focusPage(next);
+    if (focus.isInPage)
+      this.tabFocus.focusContent(next);
+  }
+
+  private focusRegionIfLost(region: number): void {
+    const active = this.document.activeElement;
+    if ((Object.isNull(active) || active === this.document.body) && Object.isNull(this.environment.get(WindowPartHostService).placeholder()))
+      this.regions.focusAt(region);
   }
 
   private show(target: TabTarget, step: number): void {

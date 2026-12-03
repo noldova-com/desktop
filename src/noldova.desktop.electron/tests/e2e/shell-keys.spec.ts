@@ -31,7 +31,7 @@ test.describe("the shell's keys", () => {
 
     await window.keyboard.press("ControlOrMeta+KeyW");
     await expect(ShellKeysFixture.note(window, 2)).toHaveCount(0);
-    await expect(ShellKeysFixture.note(window, 1)).toBeFocused();
+    await expect(ShellKeysFixture.tag(window, 1)).toBeFocused();
 
     for (const dock of [ShellKeysFixture.left, ShellKeysFixture.bottom, ShellKeysFixture.right]) {
       const collapsed = await ShellKeysFixture.isCollapsedAsync(window, dock.side);

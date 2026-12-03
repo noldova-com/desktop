@@ -36,6 +36,17 @@ export class RegionFocusService {
     stops.slice(next, next + 1).forEach(t => t.target.focus());
   }
 
+  public indexOf(element: Element | null): number {
+    const region = element?.closest(Resources.regionSelector) ?? null;
+    return Object.isNull(region) ? -1 : this.stops().findIndex(t => region.contains(t.target));
+  }
+
+  public focusAt(index: number): void {
+    const stops = this.stops();
+    const at = index < 0 || stops.length === 0 ? -1 : index % stops.length;
+    stops.slice(at, at + 1).forEach(t => t.target.focus());
+  }
+
   public hasStops(): boolean {
     return this.stops().length > 0;
   }
