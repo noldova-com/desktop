@@ -7,16 +7,14 @@
  */
 
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
-import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { AcceptedLicenses } from "../../../src/models/packaging/accepted-licenses.js";
 import { LockedPackage } from "../../../src/models/packaging/locked-package.js";
@@ -27,6 +25,8 @@ import { CountingDownloadFixture } from "../../fixtures/counting-download.fixtur
 import { SignalledOnceDownloadFixture } from "../../fixtures/signalled-once-download.fixture.js";
 import { StalledOnceDownloadFixture } from "../../fixtures/stalled-once-download.fixture.js";
 import { TarballFixture } from "../../fixtures/tarball.fixture.js";
+import { TarballServerFixture } from "../../fixtures/tarball-server.fixture.js";
+import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
 import { UnendingAnswerFixture } from "../../fixtures/unending-answer.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -60,8 +60,8 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async downloadsATarballThatIsNotKeptOrNoLongerMatchesAndKeepsIt(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveAsync(200, tarball);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using server = await TarballServerFixture.answeringAsync(200, tarball);
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
     await writeFile(path.join(folder.path, locked.fileName), "changed");
 
@@ -74,9 +74,9 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async refusesATarballThatCannotBeDownloadedOrDoesNotMatch(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using missing = await ThirdPartyPackageTests.serveAsync(404, Buffer.alloc(0));
-    await using changed = await ThirdPartyPackageTests.serveAsync(200, TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST }));
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using missing = await TarballServerFixture.answeringAsync(404, Buffer.alloc(0));
+    await using changed = await TarballServerFixture.answeringAsync(200, TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST }));
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const output = new PassThrough();
 
     const status = await Assert.throwsAsync(() => ThirdPartyPackageTests.prepareFromAsync(tarball, `${missing.url}/sample-1.0.0.tgz`, folder.path, output), BuildException);
@@ -93,7 +93,7 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async downloadsATarballOnceAServerErrorADroppedConnectionAndACutDownloadGiveWay(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([
+    await using server = await TarballServerFixture.inTurnAsync([
       (_request, response) => ThirdPartyPackageTests.answer(response, 503, Buffer.alloc(0)),
       request => request.socket.destroy(),
       (_request, response) => {
@@ -102,7 +102,7 @@ export class ThirdPartyPackageTests {
       },
       (_request, response) => ThirdPartyPackageTests.answer(response, 200, tarball)
     ]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
     const output = new PassThrough();
 
@@ -117,8 +117,8 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async givesUpOnATarballWhoseServerIsStillBusyAtTheLastAttempt(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using server = await TarballServerFixture.inTurnAsync([]);
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
 
     const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(),
@@ -131,9 +131,9 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async givesUpOnATarballWhoseConnectionIsCutAtEveryAttemptWithTheCauseOfTheLast(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut,
+    await using server = await TarballServerFixture.inTurnAsync([ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut, ThirdPartyPackageTests.cut,
       ThirdPartyPackageTests.cut]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
 
     const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(),
@@ -148,9 +148,9 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async triesAgainWhenItsLimitRunsOutBeforeTheAnswerOrDuringItsBody(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([() => undefined, (_request, response) => ThirdPartyPackageTests.answer(response, 200, tarball)]);
-    await using headersFolder = await ThirdPartyPackageTests.createFolderAsync();
-    await using bodyFolder = await ThirdPartyPackageTests.createFolderAsync();
+    await using server = await TarballServerFixture.inTurnAsync([() => undefined, (_request, response) => ThirdPartyPackageTests.answer(response, 200, tarball)]);
+    await using headersFolder = await TemporaryFolderFixture.createAsync("third-party-package-");
+    await using bodyFolder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const headersOutput = new PassThrough({ encoding: "utf8" });
     const bodyOutput = new PassThrough({ encoding: "utf8" });
     const signalledOnce = new SignalledOnceDownloadFixture();
@@ -173,9 +173,9 @@ export class ThirdPartyPackageTests {
   @TestMethod
   public async givesUpOnATarballWhoseLimitRunsOutAtEveryAttemptWithTheTimeout(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent,
+    await using server = await TarballServerFixture.inTurnAsync([ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent, ThirdPartyPackageTests.silent,
       ThirdPartyPackageTests.silent]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
     const download = new CountingDownloadFixture();
 
@@ -191,7 +191,7 @@ export class ThirdPartyPackageTests {
   public async cancelsTheBodyOfAnAnswerItTriesAgain(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
     const busy = Promise.withResolvers<void>();
-    await using server = await ThirdPartyPackageTests.serveInTurnAsync([
+    await using server = await TarballServerFixture.inTurnAsync([
       (_request, response) => {
         response.once("close", () => busy.resolve());
         response.writeHead(503, { "content-length": "1024" });
@@ -199,7 +199,7 @@ export class ThirdPartyPackageTests {
       },
       (_request, response) => ThirdPartyPackageTests.answer(response, 200, tarball)
     ]);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball, `${server.url}/sample-1.0.0.tgz`);
 
     await ThirdPartyPackage.prepareAsync(locked, folder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), new PassThrough(), Resources.thirdPartyDownloadTimeout, 0);
@@ -263,7 +263,7 @@ export class ThirdPartyPackageTests {
 
   @TestMethod
   public async takesTheFirstReviewedLicenseTextForATarballWithoutALicenseFile(): Promise<void> {
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const own = path.join(folder.path, "own");
     const fallback = path.join(folder.path, "fallback");
     await mkdir(fallback, { recursive: true });
@@ -302,7 +302,7 @@ export class ThirdPartyPackageTests {
   public async letsGoOfAFailedDownloadsAnswerBeforeItRefusesTheTarball(): Promise<void> {
     const tarball = TarballFixture.create({ "package.json": ThirdPartyPackageTests.MANIFEST, "LICENSE": "License\n" });
     await using failing = await UnendingAnswerFixture.startAsync(404);
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const resolved = `${failing.url}/sample-1.0.0.tgz`;
 
     const error = await Assert.throwsAsync(() => ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, resolved), folder.path, [], new AcceptedLicenses(),
@@ -330,7 +330,7 @@ export class ThirdPartyPackageTests {
 
   private static async prepareKeptAsync(tarball: Buffer, accepted: AcceptedLicenses = new AcceptedLicenses(), typeOnly: TypeOnlyPeers = new TypeOnlyPeers(),
     reviewed: readonly string[] = []): Promise<ThirdPartyPackage> {
-    await using folder = await ThirdPartyPackageTests.createFolderAsync();
+    await using folder = await TemporaryFolderFixture.createAsync("third-party-package-");
     const locked = ThirdPartyPackageTests.lock(tarball);
     await writeFile(path.join(folder.path, locked.fileName), tarball);
     return await ThirdPartyPackage.prepareAsync(locked, folder.path, reviewed, accepted, typeOnly, new PassThrough());
@@ -342,55 +342,8 @@ export class ThirdPartyPackageTests {
     return error.message;
   }
 
-  private static async serveAsync(status: number, body: Buffer): Promise<{ url: string } & AsyncDisposable> {
-    const server = createServer((_request, response) => {
-      response.statusCode = status;
-      response.end(body);
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    const port = Object.isNull(address) || Object.isString(address) ? 0 : address.port;
-    return {
-      url: `http://127.0.0.1:${port}`,
-      [Symbol.asyncDispose]: async () => {
-        server.closeAllConnections();
-        server.close();
-        await once(server, "close");
-      }
-    };
-  }
-
-  private static async serveInTurnAsync(answers: readonly ((request: IncomingMessage, response: ServerResponse) => void)[]):
-    Promise<{ url: string; requests: () => number } & AsyncDisposable> {
-    let requests = 0;
-    const server = createServer((request, response) => {
-      const answer = answers[requests] ?? ((_request: IncomingMessage, busy: ServerResponse): void => ThirdPartyPackageTests.answer(busy, 429, Buffer.alloc(0)));
-      requests++;
-      answer(request, response);
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    const port = Object.isNull(address) || Object.isString(address) ? 0 : address.port;
-    return {
-      url: `http://127.0.0.1:${port}`,
-      requests: () => requests,
-      [Symbol.asyncDispose]: async () => {
-        server.closeAllConnections();
-        server.close();
-        await once(server, "close");
-      }
-    };
-  }
-
   private static answer(response: ServerResponse, status: number, body: Buffer): void {
     response.statusCode = status;
     response.end(body);
-  }
-
-  private static async createFolderAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await FolderCreation.createTemporaryAsync("third-party-package-");
-    return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true }) };
   }
 }
