@@ -884,7 +884,9 @@ export interface IViewInstanceOptions {
    * instance's tab comes to the front of its group, whether it was open or
    * is new, and a collapsed dock stays collapsed, so the person finds the
    * tab in front when they open the dock, such as a commit's details opened
-   * as a person clicks through a history. {@link IWindowPartContext.showView}
+   * as a person clicks through a history; a dock that has never held a
+   * group starts collapsed to its strip, and one whose tabs were closed
+   * keeps the state the person left it in. {@link IWindowPartContext.showView}
    * and the opens the person asks for still expand the dock.
    *
    * @example
@@ -3087,10 +3089,11 @@ export interface IWindowPartContext {
    * `desktop.toggleLeftDock`, `desktop.toggleRightDock` and
    * `desktop.toggleBottomDock` hide it: the dock keeps its tabs, so
    * {@link showView}, {@link openView} or the person shows the view again
-   * where it was. A focus inside the dock moves to its strip, as when the
-   * person hides it. The person may have moved the tab to any dock. Nothing
-   * happens when the tab is not open, is outside a dock, such as among the
-   * documents, or its dock is already hidden.
+   * where it was. A focus inside the dock goes back where it was before it
+   * entered the dock, or to the active document, as when the person hides
+   * it. The person may have moved the tab to any dock. Nothing happens when
+   * the tab is not open, is outside a dock, such as among the documents, or
+   * its dock is already hidden.
    *
    * @param name The view's name.
    * @param instance Which instance's tab, for a view with instances; left

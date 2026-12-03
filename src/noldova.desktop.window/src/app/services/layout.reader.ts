@@ -87,10 +87,10 @@ export class LayoutReader {
 
   private readLayout(json: JsonReader): Layout {
     const version = json.readInteger(Resources.versionField);
-    if (version !== Resources.layoutFormatVersion)
+    if (version !== Resources.layoutFormatVersion && version !== Resources.layoutEmptyDocksExpandedVersion)
       throw new JsonException(Resources.formatUnsupportedVersion(version), json.path);
     const docks = json.readObject(Resources.docksField);
-    const read = Object.values(DockSide).map(t => this.readDock(t, docks.readObject(t)));
+    const read = Object.values(DockSide).map(t => this.readDock(t, docks.readObject(t), version === Resources.layoutEmptyDocksExpandedVersion));
     const middle = this.readNode(json.readObject(Resources.middleField));
     const documents = middle.groups.filter(t => t.isDocuments);
     const index = json.hasField(Resources.activeDocumentsField) ? json.readInteger(Resources.activeDocumentsField) : 0;
@@ -101,11 +101,11 @@ export class LayoutReader {
     return LayoutReader.construct(json, () => new Layout(read, middle, span, toolbars, documents[index]?.id, middleSize, viewToolbars));
   }
 
-  private readDock(side: DockSide, json: JsonReader): Dock {
+  private readDock(side: DockSide, json: JsonReader, isEmptyCollapsing: boolean): Dock {
     const root = json.readNullableObject(Resources.rootField);
     const node = Object.isNull(root) ? null : this.readNode(root);
     const size = Object.isNull(json.readValue(Resources.sizeField)) ? null : json.readNumber(Resources.sizeField);
-    const collapsed = json.readBoolean(Resources.collapsedField);
+    const collapsed = json.readBoolean(Resources.collapsedField) || (isEmptyCollapsing && Object.isNull(node));
     const maximized = json.hasField(Resources.maximizedField) && json.readBoolean(Resources.maximizedField);
     const folded = json.hasField(Resources.foldedField) && json.readBoolean(Resources.foldedField);
     return LayoutReader.construct(json, () => new Dock(side, node, size, collapsed, maximized, folded));

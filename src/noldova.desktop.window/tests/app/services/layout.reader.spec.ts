@@ -26,7 +26,7 @@ describe("LayoutReader", () => {
   const gone = new ViewTab("gone.view");
   const documents = { tabs: [], active: null, documents: true };
   const dock = (root: unknown = null, size: unknown = null, collapsed: unknown = false): Record<string, unknown> => ({ root, size, collapsed });
-  const saved = (docks: Record<string, unknown> = {}, middle: unknown = documents, version: unknown = 1, bottomSpan: unknown = "Full"): Record<string, unknown> => ({
+  const saved = (docks: Record<string, unknown> = {}, middle: unknown = documents, version: unknown = 2, bottomSpan: unknown = "Full"): Record<string, unknown> => ({
     version,
     docks: { Left: dock(), Right: dock(), Bottom: dock(), ...docks },
     middle,
@@ -61,7 +61,7 @@ describe("LayoutReader", () => {
       { tabs: [{ document: "notes.note", instance: "plan" }, { view: "git.changes" }], active: 0, documents: true, weight: 0.5 },
       { tabs: [{ view: "terminal.shell", instance: "2" }], active: 0, weight: 0.5 }
     ]
-  }, 1, "Between");
+  }, 2, "Between");
 
   it("reads every dock and the middle, numbering groups and splits in reading order", () => {
     expect(LayoutReader.read(full)).toEqual(new Layout([
@@ -75,7 +75,7 @@ describe("LayoutReader", () => {
     const { bottomSpan, ...older } = saved();
 
     expect([bottomSpan, LayoutReader.read(older).bottomSpan]).toEqual(["Full", BottomDockSpan.Full]);
-    expect(failure(saved({}, documents, 1, "Wide")).path).toBe("$.bottomSpan");
+    expect(failure(saved({}, documents, 2, "Wide")).path).toBe("$.bottomSpan");
   });
 
   it("reads the toolbar arrangement when the layout has one, and refuses one that is not valid", () => {
@@ -177,14 +177,22 @@ describe("LayoutReader", () => {
   });
 
   it("refuses older and newer format versions and a missing version", () => {
-    expect(failure(saved({}, documents, 2)).message).toBe("$: Layout format version 2 is not supported; this build reads version 1.");
+    expect(failure(saved({}, documents, 3)).message).toBe("$: Layout format version 3 is not supported; this build reads versions 1 and 2.");
     expect(failure(saved({}, documents, 0)).path).toBe("$");
     expect(failure(saved({}, documents, 1.5)).path).toBe("$.version");
     expect(failure({ docks: saved()["docks"], middle: documents }).path).toBe("$.version");
   });
 
+  it("collapses every empty dock of a layout saved before empty docks started collapsed, keeps a dock with a group as saved, and writes the new version", () => {
+    const old = LayoutReader.read(saved({ Right: dock(null, 20, true), Bottom: dock(group({ view: "terminal.shell", instance: "1" })) }, documents, 1));
+    const current = LayoutReader.read(saved({}, documents, 2));
+
+    expect([Object.values(DockSide).map(t => old.dock(t).isCollapsed), old.dock(DockSide.Right).size, old.toJson()["version"]]).toEqual([[true, true, false], 20, 2]);
+    expect(Object.values(DockSide).map(t => current.dock(t).isCollapsed)).toEqual([false, false, false]);
+  });
+
   it("names the dock that is missing or has invalid fields", () => {
-    expect(failure({ version: 1, docks: { Left: dock(), Right: dock() }, middle: documents }).path).toBe("$.docks.Bottom");
+    expect(failure({ version: 2, docks: { Left: dock(), Right: dock() }, middle: documents }).path).toBe("$.docks.Bottom");
     expect(failure(saved({ Left: dock(null, "wide") })).path).toBe("$.docks.Left.size");
     expect(failure(saved({ Left: { root: null, size: null } })).path).toBe("$.docks.Left.collapsed");
     expect(failure(saved({ Left: dock(null, -5) })).path).toBe("$.docks.Left");

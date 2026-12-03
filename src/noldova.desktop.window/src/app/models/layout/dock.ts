@@ -38,7 +38,7 @@ export class Dock {
   }
 
   public static createEmpty(side: DockSide): Dock {
-    return new Dock(side, null, null, false);
+    return new Dock(side, null, null, true);
   }
 
   public get axis(): SplitAxis {

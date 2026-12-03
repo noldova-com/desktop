@@ -115,8 +115,6 @@ export class ThirdPartyPackage {
         data = Buffer.from(await response.arrayBuffer());
       }
       catch (error) {
-        if (signal.aborted)
-          throw new BuildException(Resources.formatDownloadFailed(locked.id, locked.resolved, String(error)), new ExceptionOptions(error));
         return ThirdPartyPackage.describe(error);
       }
       return null;
@@ -131,7 +129,7 @@ export class ThirdPartyPackage {
       return await download(locked.resolved, { signal });
     }
     catch (error) {
-      if (!Object.isNull(ThirdPartyPackage.codeOf(error)))
+      if (signal.aborted || !Object.isNull(ThirdPartyPackage.codeOf(error)))
         return ThirdPartyPackage.describe(error);
       throw new BuildException(Resources.formatDownloadFailed(locked.id, locked.resolved, ThirdPartyPackage.describe(error)), new ExceptionOptions(error));
     }

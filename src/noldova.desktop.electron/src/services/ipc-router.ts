@@ -51,6 +51,7 @@ export class IpcRouter {
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
     ipc.on(Resources.windowErrorChannel, (event, moduleId, text) => owners.textLog.writeWindowError(this.findTrusted(event), moduleId, text));
+    ipc.on(Resources.startupPhaseChannel, (event, phase, at) => owners.textLog.writeStartupPhase(this.findTrusted(event), phase, at));
     ipc.handle(Resources.readStartupChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.startup.current.toJson());
     ipc.handle(Resources.startupActionChannel, (event, action) => Object.isNull(this.findTrusted(event)) ? false : owners.startup.actAsync(action));
     ipc.handle(Resources.readLayoutChannel, event => owners.layout.readAsync(event));

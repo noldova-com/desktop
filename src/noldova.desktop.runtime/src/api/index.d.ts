@@ -2179,6 +2179,80 @@ export declare class StandardErrorCap implements AsyncDisposable {
 }
 
 /**
+ * Writes how long a process's startup takes to reach each of its phases, at debug level: only when the process started with
+ * `NOLDOVA_DESKTOP_LOG_LEVEL` set to `debug`. A process takes the variable out of its own environment, so the shells, terminals
+ * and tools it starts don't inherit it, and passes it on only to the processes whose startup it measures, such as its runtime.
+ */
+export declare class StartupTimeline {
+  /**
+   * Whether the timeline writes its phases.
+   */
+  public readonly isOn: boolean;
+
+  /**
+   * Creates a timeline.
+   *
+   * @param isOn Whether it writes its phases.
+   * @param now Reads the milliseconds since the process started; `performance.now()` when omitted.
+   */
+  public constructor(isOn: boolean, now?: () => number);
+
+  /**
+   * A timeline that writes nothing.
+   */
+  public static get off(): StartupTimeline;
+
+  /**
+   * Takes `NOLDOVA_DESKTOP_LOG_LEVEL` out of an environment and creates a timeline that is on when it was `debug`, in any case and
+   * with any surrounding white space.
+   *
+   * @param environment The environment, such as `process.env`, which loses the variable.
+   * @param now Reads the milliseconds since the process started; `performance.now()` when omitted.
+   * @returns The timeline.
+   * @example
+   * ```ts
+   * import { StartupTimeline } from "@noldova/desktop.runtime";
+   *
+   * export const timeline: StartupTimeline = StartupTimeline.take(process.env);
+   * ```
+   */
+  public static take(environment: NodeJS.ProcessEnv, now?: () => number): StartupTimeline;
+
+  /**
+   * Gives an environment for a process whose startup is measured too.
+   *
+   * @param environment The environment the process would start with.
+   * @returns A copy with `NOLDOVA_DESKTOP_LOG_LEVEL` set to `debug` when the timeline is on; otherwise the same environment.
+   */
+  public pass(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+
+  /**
+   * Writes that startup reached a phase, with the milliseconds since the process started and since the phase before it.
+   * Nothing is written when the timeline is off.
+   *
+   * @param phase The phase, such as `log opened`.
+   */
+  public mark(phase: string): void;
+
+  /**
+   * Writes a phase another process reached, at the milliseconds it measured since its own start, such as a window's page.
+   * Nothing is written when the timeline is off.
+   *
+   * @param source What reached it, such as `the main window`.
+   * @param phase The phase.
+   * @param at The milliseconds since that process started.
+   */
+  public report(source: string, phase: string, at: number): void;
+
+  /**
+   * Sends the phases to a log: those kept until now first, then each one as it is reached.
+   *
+   * @param write Writes one line to the log.
+   */
+  public attach(write: (text: string) => void): void;
+}
+
+/**
  * Publishes and withdraws a runtime's discovery metadata.
  */
 export declare class DiscoveryPublisher {
@@ -12326,6 +12400,7 @@ export declare class RuntimeHost implements IIdleParticipant {
    * @param environment The environment the discovery folder's protection uses.
    * @param presence Looks up the processes of an update: the launch barrier's holder and the clients it stamps while
    * preparing; {@link ProcessPresence.create} for the platform.
+   * @param timeline Writes, at debug level, when startup reaches each of its steps to the runtime's log; {@link StartupTimeline.off} when omitted.
    * @returns A promise of the running host.
    * @throws {DeclarationsFormatException} Rejected, before taking ownership, when the build's module declarations cannot be read.
    * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, or still owns it once the options' takeover time has passed.
@@ -12340,7 +12415,7 @@ export declare class RuntimeHost implements IIdleParticipant {
    * }
    * ```
    */
-  public static startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence): Promise<RuntimeHost>;
+  public static startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence, timeline?: StartupTimeline): Promise<RuntimeHost>;
 
   /**
    * Stops the runtime because it stayed idle.
@@ -13572,6 +13647,7 @@ export declare class ModuleHost {
    *
    * @param settings The shell's settings, which the modules read and write.
    * @param processes The runtime's programs, which the modules' programs join.
+   * @param timeline Writes, at debug level, when each module has activated; {@link StartupTimeline.off} when omitted.
    * @returns A promise that resolves once every module is active, failed or
    * blocked.
    * @example
@@ -13584,7 +13660,7 @@ export declare class ModuleHost {
    * }
    * ```
    */
-  public activateAsync(settings: SettingsService, processes: ProcessSupervisor): Promise<void>;
+  public activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline?: StartupTimeline): Promise<void>;
 
   /**
    * The definitions of the settings every declared module declares, in
@@ -14290,7 +14366,7 @@ export declare class RuntimeEntry {
    *
    * @param entryArguments The entry arguments, as {@link RuntimeOptions.parse} reads them.
    * @param platform The platform, as in `process.platform`.
-   * @param environment The environment.
+   * @param environment The environment, which loses `NOLDOVA_DESKTOP_LOG_LEVEL` before the runtime starts, so the programs it and its modules start don't inherit it; when it was `debug`, the runtime writes when startup reaches each of its steps to its log, as {@link StartupTimeline} does.
    * @param signals Emits `SIGINT`, `SIGTERM` and `SIGHUP`, which stop the runtime.
    * @param error Receives usage and failure messages, as does every module's console in the runtime's process. A failure of the stream, a write that throws, such as on a full disk or quota, or a later `error` event, such as a broken pipe, never ends the runtime: a write that throws fails like any other failed write, so the stream keeps no later write in memory.
    * @param responsibility On macOS, reads whether the runtime is its own

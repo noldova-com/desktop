@@ -345,6 +345,21 @@ export class Resources {
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly lineSeparator: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r?\n/;
+  public static readonly logLevelVariable: string = "NOLDOVA_DESKTOP_LOG_LEVEL";
+  public static readonly debugLogLevel: string = "debug";
+  public static readonly startupEntryRun: string = "runtime entry run";
+  public static readonly startupDeclarationsRead: string = "module declarations read";
+  public static readonly startupOwnershipTaken: string = "ownership taken";
+  public static readonly startupLogOpened: string = "log opened";
+  public static readonly startupInstallationJoined: string = "installation joined";
+  public static readonly startupAppImageCopiesRemoved: string = "AppImage copies removed";
+  public static readonly startupDataDirectoryInspected: string = "data directory inspected";
+  public static readonly startupDatabaseOpened: string = "database opened";
+  public static readonly startupEarlierDiscoveryWithdrawn: string = "earlier discovery withdrawn";
+  public static readonly startupStagedGrantsCleared: string = "staged file grants cleared";
+  public static readonly startupModulesActivated: string = "modules activated";
+  public static readonly startupListening: string = "listening";
+  public static readonly startupDiscoveryPublished: string = "discovery published";
   public static readonly logLineBreakPattern: RegExp = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u;
   public static readonly logControlPattern: RegExp = /[^\P{Cc}\t]/gu;
   public static readonly permissionLineControlPattern: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
@@ -503,6 +518,20 @@ export class Resources {
   public static readonly requiredKeyword: string = "required";
   public static readonly additionalPropertiesKeyword: string = "additionalProperties";
   public static readonly anyOfKeyword: string = "anyOf";
+
+  public static formatStartupPhase(phase: string, at: number, previous: string | null, since: number): string {
+    return Object.isNull(previous)
+      ? `Debug: startup reached ${phase} at ${at.toFixed(1)} ms.`
+      : `Debug: startup reached ${phase} at ${at.toFixed(1)} ms, ${since.toFixed(1)} ms after ${previous}.`;
+  }
+
+  public static formatModuleActivatedPhase(id: string): string {
+    return `module ${id} activated`;
+  }
+
+  public static formatReportedStartupPhase(source: string, phase: string, at: number): string {
+    return `Debug: ${source} reached ${phase} at ${at.toFixed(1)} ms of its own.`;
+  }
 
   public static formatPipeLink(inode: number): string {
     return `${Resources.pipeLinkPrefix}[${inode}]`;

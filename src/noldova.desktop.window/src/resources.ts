@@ -32,7 +32,8 @@ export class Resources {
   public static readonly activeDocumentToken: string = "Whether the page a tab shows is the window's active document";
   public static readonly windowPartSourcesToken: string = "The build's window parts";
   public static readonly documentsGroupId: number = 0;
-  public static readonly layoutFormatVersion: number = 1;
+  public static readonly layoutFormatVersion: number = 2;
+  public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
   public static readonly panelGapLook: string = "panel-card-gap";
@@ -955,6 +956,12 @@ export class Resources {
   public static readonly invalidPreferredWidth: string = "A preferred width is a finite number of rem greater than 0.";
   public static readonly invalidModuleId: string = "A module id is lowercase kebab-case.";
   public static readonly windowPartLoadFailed: string = "Its window part could not be loaded.";
+  public static readonly startupRuntimeReady: string = "runtime ready";
+  public static readonly startupSettingsLoaded: string = "settings loaded";
+  public static readonly startupModulesRead: string = "module report read";
+  public static readonly startupCommandsRead: string = "commands read";
+  public static readonly startupPartsActivated: string = "parts activated";
+  public static readonly startupLayoutRestored: string = "layout restored";
   public static readonly windowPartActivationFailed: string = "Its window part failed to activate.";
   public static readonly fileNotShownWithoutReason: string = "the main process gave no reason.";
   public static readonly windowPartReconnectionFailed: string = "Its window part failed to continue after the runtime started again.";
@@ -1584,6 +1591,14 @@ export class Resources {
     return Object.isNull(cause) ? `${moduleId} ${version}: ${state}` : `${moduleId} ${version}: ${state}: ${cause}`;
   }
 
+  public static formatStartupPartLoaded(moduleId: string): string {
+    return `part ${moduleId} loaded`;
+  }
+
+  public static formatStartupPartActivated(moduleId: string): string {
+    return `part ${moduleId} activated`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }
@@ -1639,10 +1654,6 @@ export class Resources {
 
   public static formatTabFocusArea(key: string): string {
     return `[data-tab-key="${CSS.escape(key)}"], [data-tab-content="${CSS.escape(key)}"]`;
-  }
-
-  public static formatDockStripView(side: DockSide, key: string): string {
-    return `nol-dock[data-side="${side}"] .nol-dock-strip-view[data-view="${CSS.escape(key)}"]`;
   }
 
   public static formatBadged(label: string, badge: string): string {
@@ -1723,7 +1734,7 @@ export class Resources {
   }
 
   public static formatUnsupportedVersion(version: number): string {
-    return `Layout format version ${version} is not supported; this build reads version ${Resources.layoutFormatVersion}.`;
+    return `Layout format version ${version} is not supported; this build reads versions ${Resources.layoutEmptyDocksExpandedVersion} and ${Resources.layoutFormatVersion}.`;
   }
 
   public static formatModuleNotifications(displayName: string): string {

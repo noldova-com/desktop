@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { ElementRef } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 
+import type { Tab } from "../../src/app/models/layout/tab";
 import { ElementMissingException } from "../exceptions/element-missing.exception";
 import { ElementTypeMismatchException } from "../exceptions/element-type-mismatch.exception";
 import { HostNotElementException } from "../exceptions/host-not-element.exception";
@@ -33,6 +34,10 @@ export class DomFixture {
     if (Object.isNull(element))
       throw new NoElementMatchesException(selector);
     return DomFixture.checked(element, selector, type);
+  }
+
+  public static tabOf(root: ParentNode, tab: Tab): HTMLElement {
+    return DomFixture.one(root, `nol-tab[data-tab-key="${tab.key}"]`);
   }
 
   public static maybe(root: ParentNode, selector: string): HTMLElement | null {

@@ -16,10 +16,12 @@ import { Resources } from "../../resources.ts";
 export class Install {
   private readonly angular: AngularProject;
   private readonly output: Writable;
+  private readonly environment: NodeJS.ProcessEnv;
 
-  public constructor(angular: AngularProject, output: Writable) {
+  public constructor(angular: AngularProject, output: Writable, environment: NodeJS.ProcessEnv) {
     this.angular = angular;
     this.output = output;
+    this.environment = environment;
   }
 
   public async runAsync(commandArguments: readonly string[]): Promise<number> {
@@ -31,7 +33,7 @@ export class Install {
     }
 
     try {
-      await this.angular.installAsync(this.output, part);
+      await this.angular.installAsync(this.output, part, this.environment);
       return 0;
     }
     catch (error) {

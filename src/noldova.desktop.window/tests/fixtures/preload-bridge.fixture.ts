@@ -9,6 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import type { IPreloadBridge } from "../../src/app/interfaces/i-preload-bridge";
+import { WrittenStartupPhase } from "./written-startup-phase";
 
 export class PreloadBridgeFixture implements IPreloadBridge {
   private static readonly NAME: string = "desktop";
@@ -33,6 +34,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public platform: string;
   public processor: string = "x64";
   public isManyWindows: boolean = false;
+  public isTimingStartup: boolean = false;
   public canBeTranslucent: boolean = true;
   public windowKey: string = "main";
   public update: unknown = { kind: "Off", version: null, progress: null, checkedAt: null, reason: null, mustMove: false };
@@ -82,6 +84,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly quitAnswers: string[] = [];
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
+  public readonly startupPhases: WrittenStartupPhase[] = [];
   public logFolderOpened: Promise<boolean> = Promise.resolve(true);
   public licensesOpened: Promise<boolean> = Promise.resolve(true);
   public readonly links: string[] = [];
@@ -545,6 +548,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public logError(moduleId: string | null, text: string): void {
     this.errorsLogged.push([moduleId, text]);
+  }
+
+  public writeStartupPhase(phase: string, at: number): void {
+    this.startupPhases.push(new WrittenStartupPhase(phase, at));
   }
 
   public askToQuit(question: unknown): void {

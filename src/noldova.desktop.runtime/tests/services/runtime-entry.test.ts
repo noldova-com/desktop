@@ -107,6 +107,49 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
+  public writesWhenStartupReachesEachStepToItsLogAtDebugLevelAndKeepsTheLevelFromWhatItStarts(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment = process.env;
+      const level = environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "debug";
+      try {
+        const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
+        const running = RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "60000"], process.platform, environment, signals, error);
+        const endedWith = await Promise.race([listening.then(() => null), running]);
+        Assert.isNull(endedWith, `the runtime ended before it started: ${RuntimeEntryTests.read(error)}`);
+
+        signals.emit("SIGTERM");
+
+        Assert.areEqual(0, await running);
+        const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("\n").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
+          .filter(t => !/^module .+ activated$/u.test(t));
+        Assert.areEqual(JSON.stringify(["runtime entry run", "module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
+          "database opened", "earlier discovery withdrawn", "staged file grants cleared", "modules activated", "listening", "discovery published"]), JSON.stringify(phases));
+        Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+      } finally {
+        RuntimeEntryTests.restore(environment, level);
+      }
+    });
+  }
+
+  @TestMethod
+  public writesNoStartupStepsToItsLogWithoutTheDebugLevel(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment = process.env;
+      const level = environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "info";
+      try {
+        await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
+
+        Assert.isFalse((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("Debug:"));
+        Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+      } finally {
+        RuntimeEntryTests.restore(environment, level);
+      }
+    });
+  }
+
+  @TestMethod
   public endsAsAProgramThatNoClientReachesAtItsLaunchTimeout(): Promise<void> {
     return RuntimeEntryTests.runAsync(async fixture => {
       const startedAt = Date.now();
@@ -272,6 +315,13 @@ export class RuntimeEntryTests {
 
     Assert.areEqual(1, exit.exitCode);
     Assert.isTrue(RuntimeEntryTests.read(error).startsWith("RangeError: The run broke.\n    at "));
+  }
+
+  private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {
+    if (Object.isUndefined(level))
+      delete environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+    else
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = level;
   }
 
   private static read(stream: PassThrough): string {
