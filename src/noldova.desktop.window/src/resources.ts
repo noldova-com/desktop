@@ -32,7 +32,8 @@ export class Resources {
   public static readonly activeDocumentToken: string = "Whether the page a tab shows is the window's active document";
   public static readonly windowPartSourcesToken: string = "The build's window parts";
   public static readonly documentsGroupId: number = 0;
-  public static readonly layoutFormatVersion: number = 1;
+  public static readonly layoutFormatVersion: number = 2;
+  public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
   public static readonly panelGapLook: string = "panel-card-gap";
@@ -1736,7 +1737,7 @@ export class Resources {
   }
 
   public static formatUnsupportedVersion(version: number): string {
-    return `Layout format version ${version} is not supported; this build reads version ${Resources.layoutFormatVersion}.`;
+    return `Layout format version ${version} is not supported; this build reads versions ${Resources.layoutEmptyDocksExpandedVersion} and ${Resources.layoutFormatVersion}.`;
   }
 
   public static formatModuleNotifications(displayName: string): string {

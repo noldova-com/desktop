@@ -11,7 +11,7 @@ import { Resources } from "../src/resources";
 describe("Resources", () => {
   it("formats the unregistered-view and unsupported-version messages", () => {
     expect(Resources.formatUnregisteredView("files.tree")).toBe("No view named \"files.tree\" is registered.");
-    expect(Resources.formatUnsupportedVersion(2)).toBe("Layout format version 2 is not supported; this build reads version 1.");
+    expect(Resources.formatUnsupportedVersion(3)).toBe("Layout format version 3 is not supported; this build reads versions 1 and 2.");
     expect(Resources.formatDraggedTab("Files")).toBe("Moving Files");
     expect(Resources.formatForeignDocument("notes", "clock.face")).toBe("The module \"notes\" can open only its own documents, not \"clock.face\".");
     expect(Resources.formatUnregisteredDocument("notes.page")).toBe("No document named \"notes.page\" is registered.");
