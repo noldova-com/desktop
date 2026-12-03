@@ -408,6 +408,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.
 - The device's `window-list.json` lists the keys of the open windows, in the order they were last focused.
   Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
+  Since the app restores its own windows, it turns macOS's window restoration off for every app, the development binary and packaged apps alike: before macOS finishes launching it, the main process registers the defaults `ApplePersistenceIgnoreState` on and `NSQuitAlwaysKeepsWindows` off, so a start after a crash or a force quit never stops on macOS's alert asking to reopen the windows, which would hold the app before it is ready.
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
 - A module sees which window a request comes from and keeps each window's state under the window's key, as [MODULES.md](MODULES.md#several-windows) says.

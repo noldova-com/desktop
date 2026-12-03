@@ -67,8 +67,7 @@ export class MainProcessFixture {
   private static readonly LAUNCH_ARGUMENTS: readonly string[] = [
     "--disable-gpu",
     "--disable-software-rasterizer",
-    "--force-color-profile=srgb",
-    ...process.platform === "darwin" ? ["-ApplePersistenceIgnoreState", "YES"] : []
+    "--force-color-profile=srgb"
   ];
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
@@ -249,6 +248,18 @@ export class MainProcessFixture {
     expect(await this.closeAsync()).toBe(0);
     await MainProcessFixture.stopRuntimeAsync(this.dataDirectory);
     await beforeStart?.();
+    await this.startAsync();
+  }
+
+  public async crashAsync(): Promise<void> {
+    const child = this.requireProcess();
+    const exited = new Promise<unknown>(resolve => child.once("exit", resolve));
+    this.killed.add(child.pid ?? 0);
+    child.kill("SIGKILL");
+    await exited;
+    this.electronApplication = null;
+    this.page = null;
+    await MainProcessFixture.stopRuntimeAsync(this.dataDirectory);
     await this.startAsync();
   }
 
