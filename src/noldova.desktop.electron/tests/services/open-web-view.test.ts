@@ -123,6 +123,18 @@ export class OpenWebViewTests {
     ],
     events: ["Page.loadEventFired"]
   });
+  private static readonly ACCESS_DECLARATION: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: [
+      { name: "Page.captureScreenshot", parameters: { format: { values: ["png"] } } },
+      { name: "Input.dispatchKeyEvent", parameters: { type: { required: true }, key: {}, code: {}, modifiers: {} } },
+      { name: "Runtime.enable" }
+    ],
+    events: ["Page.loadEventFired", "Runtime.bindingCalled"]
+  });
+  private static readonly RUNTIME: WebViewDeclaration = WebViewDeclaration.fromJson({
+    methods: [{ name: "Runtime.enable", parameters: { maxScriptCacheSize: {} } }, { name: "Runtime.disable" }],
+    events: ["Page.loadEventFired", "Runtime.executionContextCreated", "Runtime.consoleAPICalled"]
+  });
   private static readonly NEW_WINDOWS: WebViewDeclaration = new WebViewDeclaration(OpenWebViewTests.DECLARATION.methods, OpenWebViewTests.DECLARATION.events, [], true);
   private static readonly KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
     ...OpenWebViewTests.DECLARATION.toJson(),
@@ -168,8 +180,8 @@ export class OpenWebViewTests {
     Assert.areEqual(String.empty, harness.contents.calls.join(","));
     Assert.areEqual("disable_non_proxied_udp", harness.contents.rtcPolicy);
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
-      JSON.stringify(harness.contents.debugger.sent));
+    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }], ["Runtime.enable", {}], ["Runtime.addBinding", { name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }]]),
+      JSON.stringify(harness.contents.debugger.sent.slice(0, 4)));
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
     Assert.areEqual(1, harness.open.zoom);
@@ -237,7 +249,7 @@ export class OpenWebViewTests {
     ];
 
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -391,6 +403,114 @@ export class OpenWebViewTests {
     harness.contents.debugger.receive("Page.fileChooserOpened", { mode: "selectSingle" });
 
     Assert.areEqual("RequestRefused {\"request\":\"fileChooser\",\"origin\":\"https://example.com\"}", harness.describe());
+  }
+
+  @TestMethod
+  public async turnsRuntimeOffAndOnForAModulesEnableSoTheEngineReplaysThenBindsTheAccessKeyAgainButKeepsItsDisableFromThePage(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
+    const started = harness.contents.debugger.methods().length;
+
+    const enabled = await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
+    const disabled = await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
+
+    Assert.areEqual("1 {} none|2 {} none", [enabled, disabled].map(t => OpenWebViewTests.describe(t)).join("|"));
+    Assert.areEqual("Runtime.disable,Runtime.enable,Runtime.addBinding", OpenWebViewTests.runtimeCalls(harness, started).map(t => t[0]).join(","));
+    Assert.areEqual(JSON.stringify({ name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }), JSON.stringify(harness.contents.debugger.sent.at(-1)?.[1]));
+  }
+
+  @TestMethod
+  public async turnsRuntimeBackOnAndBindsTheAccessKeyAgainWhenAModulesEnableFails(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
+    const started = harness.contents.debugger.methods().length;
+    const replies = [(): Promise<unknown> => Promise.reject(new Error("The cache is too large."))];
+    harness.contents.debugger.replies.set("Runtime.enable", () => (replies.shift() ?? ((): Promise<unknown> => Promise.resolve({})))());
+
+    const answer = await harness.open.sendAsync(1, "Runtime.enable", { maxScriptCacheSize: 1 }, 1000);
+
+    Assert.areEqual("1 null Protocol", OpenWebViewTests.describe(answer));
+    Assert.areEqual(JSON.stringify([["Runtime.disable", {}], ["Runtime.enable", { maxScriptCacheSize: 1 }], ["Runtime.enable", {}], ["Runtime.addBinding", { name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }]]),
+      JSON.stringify(OpenWebViewTests.runtimeCalls(harness, started)));
+  }
+
+  @TestMethod
+  public async reportsRuntimeEventsToAModuleOnlyWhileItHasTheDomainOn(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME).startAsync();
+
+    harness.contents.debugger.receive("Runtime.executionContextCreated", { context: { id: 1 } });
+    harness.contents.debugger.receive("Runtime.consoleAPICalled", { type: "log" });
+    await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
+    harness.contents.debugger.receive("Runtime.executionContextCreated", { context: { id: 2 } });
+    await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
+    harness.contents.debugger.receive("Runtime.consoleAPICalled", { type: "info" });
+    harness.contents.debugger.receive("Page.loadEventFired", { timestamp: 1 });
+
+    Assert.areEqual([
+      "Protocol {\"method\":\"Runtime.executionContextCreated\",\"params\":{\"context\":{\"id\":2}},\"isCut\":false}",
+      "Protocol {\"method\":\"Page.loadEventFired\",\"params\":{\"timestamp\":1},\"isCut\":false}"
+    ].join("|"), harness.describe());
+  }
+
+  @TestMethod
+  public async passesAModulesRuntimeEnableAndDisableToThePageAsTheyAreOnMacOS(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.RUNTIME, "darwin").startAsync();
+    const started = harness.contents.debugger.methods().length;
+
+    await harness.open.sendAsync(1, "Runtime.enable", {}, 1000);
+    await harness.open.sendAsync(2, "Runtime.disable", {}, 1000);
+
+    Assert.areEqual("Runtime.enable,Runtime.disable", OpenWebViewTests.runtimeCalls(harness, started).map(t => t[0]).join(","));
+  }
+
+  @TestMethod
+  public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
+    const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
+    const [method, params] = linux.contents.debugger.sent[4] ?? [String.empty, {}];
+
+    Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
+    Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
+    Assert.isTrue(String(Reflect.get(params, "source")).includes("globalThis.noldovaAccessKey"));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog", mac.contents.debugger.methods().join(","));
+  }
+
+  @TestMethod
+  public async passesTheLastAltAndLetterThePersonPressedAndThePageLeftUnhandledToTheWindowAndNoOtherBindingCall(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.ACCESS_DECLARATION).startAsync();
+    const press = (key: string, code: string, isControl: boolean = false): boolean =>
+      harness.contents.prevent("before-input-event", { ...OpenWebViewTests.input(key, code, isControl), alt: true });
+    const call = (name: string, payload: unknown, sessionId?: string): void =>
+      harness.contents.debugger.receive("Runtime.bindingCalled", { name, payload, executionContextId: 3 }, sessionId);
+    const report = (key: string, code: string): string => JSON.stringify({ key, code });
+    await harness.open.sendAsync(9, "Runtime.enable", {}, 1000);
+    const before = harness.events.length;
+
+    const prevented = [press("f", "KeyF")];
+    call("noldovaAccessKey", report("f", "KeyF"));
+    call("noldovaAccessKey", report("f", "KeyF"));
+    prevented.push(press("e", "KeyE"));
+    call("noldovaAccessKey", "{");
+    call("noldovaAccessKey", 7);
+    call("noldovaAccessKey", JSON.stringify({ key: "e" }));
+    call("other", report("e", "KeyE"));
+    call("noldovaAccessKey", report("e", "KeyE"), "child-session");
+    call("noldovaAccessKey", report("e", "KeyQ"));
+    call("noldovaAccessKey", report("q", "KeyQ"));
+    prevented.push(press("v", "KeyV"));
+    prevented.push(press("h", "KeyH"));
+    call("noldovaAccessKey", report("v", "KeyV"));
+    prevented.push(press("w", "KeyW", true));
+    call("noldovaAccessKey", report("w", "KeyW"));
+    prevented.push(press("n", "KeyN"));
+    const relayed = harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", modifiers: 1 }, 1000);
+    prevented.push(press("n", "KeyN"));
+    await relayed;
+    call("noldovaAccessKey", report("n", "KeyN"));
+    call("noldovaAccessKey", report("e", "KeyE"));
+
+    Assert.areEqual("false,false,false,false,false,false,false", prevented.join(","));
+    Assert.areEqual("f", harness.presses.join(","));
+    const reported = harness.events.slice(before).map(t => JSON.stringify(t.details));
+    Assert.areEqual("1 true", `${reported.length} ${reported.every(t => t.includes("\"other\""))}`);
   }
 
   @TestMethod
@@ -1539,7 +1659,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual(String.empty, sentBefore);
     Assert.areEqual("4 {\"data\":\"AA==\"} none", OpenWebViewTests.describe(await answering));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", harness.contents.debugger.methods().join(","));
     Assert.areEqual(0, harness.waits.count(1000));
   }
 
@@ -1553,7 +1673,7 @@ export class OpenWebViewTests {
     await harness.open.bindAsync(harness.contents);
 
     Assert.areEqual("6 null TimedOut", OpenWebViewTests.describe(answer));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog", harness.contents.debugger.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument", harness.contents.debugger.methods().join(","));
   }
 
   @TestMethod
@@ -2719,6 +2839,10 @@ export class OpenWebViewTests {
     await sendAsync(4, "touchStart", [{ id: 1, x: 1, y: 1 }], ["touchStart", "touchStart"]);
 
     Assert.areEqual(JSON.stringify(["Start", "End", "Start", "Press", "End", "Start", "End", "Start", "Press", "End"]), JSON.stringify(harness.inputs));
+  }
+
+  private static runtimeCalls(harness: OpenWebViewHarness, started: number): readonly (readonly [string, object])[] {
+    return harness.contents.debugger.sent.slice(started).filter(t => t[0].startsWith("Runtime."));
   }
 
   private static describe(answer: WebViewAnswered): string {

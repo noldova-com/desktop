@@ -27,6 +27,7 @@ export class MenuBarService {
   private readonly menus: MenuService = inject(MenuService);
   private readonly commands: CommandService = inject(CommandService);
   private readonly undo: UndoService = inject(UndoService);
+  private opener: ((event: KeyboardEvent) => boolean) | null = null;
 
   public readonly places: Signal<readonly MenuPlace[]> = computed(() => {
     const places = this.menus.active().flatMap(t => t.places).filter(t => t.isMenuBar);
@@ -37,12 +38,39 @@ export class MenuBarService {
 
   public readonly shownPlaces: Signal<readonly MenuPlace[]> = computed(() => this.places().filter(t => this.menus.resolve(t.name).length > 0));
 
+  public readonly accessKeys: Signal<ReadonlyMap<string, string>> = computed(() => {
+    const shown = this.shownPlaces();
+    const keys = new Map<string, string>();
+    for (const place of shown)
+      if (!Object.isNull(place.accessKey) && !keys.has(place.accessKey))
+        keys.set(place.accessKey, place.name);
+    const named = new Set(keys.values());
+    for (const place of shown.filter(t => !named.has(t.name))) {
+      const free = [...place.title.toLocaleLowerCase()].find(t => Resources.accessKeyCharacter.test(t) && !keys.has(t));
+      if (!Object.isUndefined(free))
+        keys.set(free, place.name);
+    }
+    return keys;
+  });
+
   public readonly tree: Signal<JsonObject> = computed(() => ({
     [Resources.menusField]: [...this.menus.active().flatMap(t => t.places).filter(t => t.name === Resources.appMenu), ...this.places()].map(t => ({ [Resources.placeField]: t.name, [Resources.titleField]: t.title, [Resources.rowsField]: this.rowsOf([t.name]) })),
     [Resources.undoField]: this.undo.takesUndo() ? { [Resources.idField]: Resources.undoRowId, [Resources.enabledField]: this.undo.canUndo() } : null
   }));
 
   public readonly searchRows: Signal<readonly MenuSearchRow[]> = computed(() => this.places().flatMap(t => this.searchRowsOf([t.name], [t.title])));
+
+  public setOpener(open: (event: KeyboardEvent) => boolean): () => void {
+    this.opener = open;
+    return () => {
+      if (this.opener === open)
+        this.opener = null;
+    };
+  }
+
+  public openByKey(event: KeyboardEvent): boolean {
+    return this.opener?.(event) ?? false;
+  }
 
   public run(id: string): void {
     if (id === Resources.undoRowId) {

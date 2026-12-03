@@ -27,6 +27,7 @@ import { WebViewLayer } from "../models/web-view-layer.js";
 import { CommandService } from "./command.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
+import { MenuBarService } from "./menu-bar.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
@@ -53,7 +54,8 @@ export class WebViewService {
     const toolbarDrag = inject(ToolbarDragService);
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
-    destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t)));
+    const menuBar = inject(MenuBarService);
+    destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t) || menuBar.openByKey(t)));
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));

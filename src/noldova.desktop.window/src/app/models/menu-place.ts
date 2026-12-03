@@ -15,6 +15,7 @@ import type { ToolbarPlacement } from "./toolbar-placement.js";
 export class MenuPlace {
   public readonly name: string;
   public readonly title: string;
+  public readonly accessKey: string | null;
   public readonly isMenuBar: boolean;
   public readonly icon: string | null;
   public readonly toolbar: ToolbarPlacement | null;
@@ -25,9 +26,29 @@ export class MenuPlace {
       ArgumentException.throwIfNullOrWhitespace(icon, Resources.iconParameter);
 
     this.name = QualifiedName.parse(name, Resources.nameParameter).text;
-    this.title = title;
+    const [shown, accessKey] = MenuPlace.readMarker(title);
+    this.title = shown;
+    this.accessKey = accessKey;
     this.isMenuBar = isMenuBar;
     this.icon = icon;
     this.toolbar = toolbar;
+  }
+
+  private static readMarker(title: string): readonly [string, string | null] {
+    const characters = [...title];
+    let shown = String.empty;
+    let accessKey: string | null = null;
+    for (let index = 0; index < characters.length; index++) {
+      const character = characters[index] ?? String.empty;
+      const next = characters[index + 1] ?? String.empty;
+      if (character === Resources.accessKeyMarker && (next === Resources.accessKeyMarker || Resources.accessKeyCharacter.test(next))) {
+        index++;
+        accessKey ??= next === Resources.accessKeyMarker ? null : next.toLocaleLowerCase();
+        shown += next;
+      }
+      else
+        shown += character;
+    }
+    return [shown, accessKey];
   }
 }

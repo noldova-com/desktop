@@ -26,14 +26,14 @@ describe("MenuBarService", () => {
   let runs: string[];
   let sortBy: string;
 
-  function start(isDialogOpen: boolean = false, viewModule: string | null = null): MenuBarService {
+  function start(isDialogOpen: boolean = false, viewModule: string | null = null, toolsTitle: string = "Notes"): MenuBarService {
     runs = [];
     sortBy = "week";
     PreloadBridgeFixture.install();
     TestBed.configureTestingModule({
       providers: [{ provide: DialogService, useValue: { isOpen: isDialogOpen } }, ViewDialogFixture.provideShowing(viewModule), {
         provide: BuildTokens.menus, useValue: [MenuDeclarations.fromJson("notes", {
-          places: [{ name: "notes.tools", title: "Notes", shows: "menuBar" }, { name: "notes.templates", title: "New from template", shows: "menu" }],
+          places: [{ name: "notes.tools", title: toolsTitle, shows: "menuBar" }, { name: "notes.templates", title: "New from template", shows: "menu" }],
           groups: [
             { name: "notes.create", place: "desktop.file", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
             { name: "notes.sorting", place: "notes.tools", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "title" } }, { command: "notes.sortBy", arguments: { by: "week" } }] },
@@ -63,6 +63,31 @@ describe("MenuBarService", () => {
 
     expect(bar.places().map(t => t.name)).toEqual(["desktop.file", "desktop.edit", "desktop.view", "notes.tools", "desktop.window", "desktop.help"]);
     expect(bar.shownPlaces().map(t => t.title)).toEqual(["File", "Edit", "View", "Notes", "Help"]);
+  });
+
+  it("gives each shown menu its marked access letter, the first in the bar's order keeping one two menus mark, and the rest their title's first free letter", () => {
+    const keysOf = (bar: MenuBarService): readonly (readonly [string, string])[] => [...bar.accessKeys()];
+
+    expect(keysOf(start())).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["n", "notes.tools"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "&Help desk"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "notes.tools"], ["l", "desktop.help"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "Edits 2"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["d", "notes.tools"]]);
+  });
+
+  it("opens a menu by key only through the opener set last, and none once that opener stops, though an earlier one stops after it", () => {
+    const bar = start();
+    const event = new KeyboardEvent("keydown", { key: "f", altKey: true });
+    const stopFirst = bar.setOpener(() => false);
+    const stopSecond = bar.setOpener(() => true);
+
+    const opened = [bar.openByKey(event)];
+    stopFirst();
+    opened.push(bar.openByKey(event));
+    stopSecond();
+    opened.push(bar.openByKey(event));
+
+    expect(opened).toEqual([true, true, false]);
   });
 
   it("describes each menu's rows for the main process, with ids, keys, enabled and checked state, separators and submenus", () => {

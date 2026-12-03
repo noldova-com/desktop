@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
     [attr.inert]="isFolded() ? '' : null" [attr.aria-hidden]="isFolded() ? true : null">
     @for (place of menuBar.shownPlaces(); track place.name) {
       <nol-place-menu #inline [place]="place.name" />
-      <button type="button" nol-menu-bar-item class="nol-window-row-menu-bar-item" [attr.data-place]="place.name" [label]="place.title" [nolMenuTriggerFor]="inline.menu()"></button>
+      <button #placeTrigger type="button" nol-menu-bar-item class="nol-window-row-menu-bar-item" [attr.data-place]="place.name" [label]="place.title" [nolMenuTriggerFor]="inline.menu()"></button>
     }
   </nol-menu-bar>
 }
@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
     <nol-menu class="nol-window-row-menu-list">
       @for (place of menuBar.shownPlaces(); track place.name) {
         <nol-place-menu #nested [place]="place.name" />
-        <button nol-menu-item class="nol-window-row-menu-place" [attr.data-place]="place.name" [label]="place.title" [nolMenuTriggerFor]="nested.menu()"></button>
+        <button #placeRow nol-menu-item class="nol-window-row-menu-place" [attr.data-place]="place.name" [label]="place.title" [nolMenuTriggerFor]="nested.menu()"></button>
       }
     </nol-menu>
   </ng-template>

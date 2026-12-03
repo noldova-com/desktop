@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { OverlayContainer } from "@angular/cdk/overlay";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, DestroyRef, ElementRef, ErrorHandler, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild, viewChildren } from "@angular/core";
 
 import { AppearanceService, DialogService, IconButtonComponent, type IconName, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
@@ -66,6 +66,7 @@ export class WindowRowComponent {
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private readonly foldedValue: WritableSignal<boolean> = signal(false);
   private readonly shiftValue: WritableSignal<number> = signal(0);
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
@@ -75,6 +76,9 @@ export class WindowRowComponent {
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
   private readonly menuButton: Signal<ElementRef<HTMLElement> | undefined> = viewChild("menuButton", { read: ElementRef });
+  private readonly menuButtonTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("menuButton", { read: MenuTriggerDirective });
+  private readonly placeTriggers: Signal<readonly MenuTriggerDirective[]> = viewChildren("placeTrigger", { read: MenuTriggerDirective });
+  private readonly placeRows: Signal<readonly MenuTriggerDirective[]> = viewChildren("placeRow", { read: MenuTriggerDirective });
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required("start", { read: ElementRef });
   private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
   private readonly controls: Signal<ElementRef<HTMLElement> | undefined> = viewChild(WindowControlsComponent, { read: ElementRef });
@@ -185,6 +189,7 @@ export class WindowRowComponent {
           observer.observe(element);
     });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+    inject(DestroyRef).onDestroy(this.menuBar.setOpener(t => this.openMenuOf(t)));
     if (this.isMac) {
       effect(() => this.bridge.setMenuBar(this.menuBar.tree()));
       inject(DestroyRef).onDestroy(this.bridge.onMenuCommand(t => this.menuBar.run(t)));
@@ -202,6 +207,8 @@ export class WindowRowComponent {
       this.focusMenu(event);
     else if (event.key === Resources.escapeKey && this.isReturnable(event.target) && !Object.isNull(this.returnFocus))
       this.giveFocusBack(event, this.returnFocus);
+    else if (!isHandled)
+      this.openMenuOf(event);
   }
 
   protected pointed(): void {
@@ -244,6 +251,35 @@ export class WindowRowComponent {
       this.run(command, commandArguments);
   }
 
+  private openMenuOf(event: KeyboardEvent): boolean {
+    if (this.isMac || this.dialogs.isOpen || event.repeat || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)
+      return false;
+    const keys = this.menuBar.accessKeys();
+    const letter = Resources.latinKey.test(event.key) ? undefined : Resources.accessKeyCode.exec(event.code)?.[1]?.toLocaleLowerCase();
+    const place = keys.get(event.key.toLocaleLowerCase()) ?? (Object.isUndefined(letter) ? undefined : keys.get(letter));
+    const index = Object.isUndefined(place) ? -1 : this.menuBar.shownPlaces().findIndex(t => t.name === place);
+    const inline = this.isFolded() ? undefined : this.placeTriggers()[index];
+    const button = this.menuButtonTrigger();
+    if (index < 0 || (Object.isUndefined(inline) && Object.isUndefined(button)))
+      return false;
+
+    event.preventDefault();
+    this.noteReturnFocus();
+    if (!Object.isUndefined(inline))
+      inline.openFocusing(Resources.keyboardFocusOrigin);
+    else {
+      button?.openFocusing(Resources.keyboardFocusOrigin);
+      afterNextRender(() => this.placeRows()[index]?.openFocusing(Resources.keyboardFocusOrigin), { injector: this.injector });
+    }
+    return true;
+  }
+
+  private noteReturnFocus(): void {
+    const active = this.host.ownerDocument.activeElement;
+    if (!this.host.contains(active))
+      this.returnFocus = active instanceof HTMLElement ? active : null;
+  }
+
   private focusMenu(event: Event): void {
     const target = this.isFolded() || this.style() !== MenuBarStyle.Inline
       ? this.menuButton()?.nativeElement
@@ -252,9 +288,7 @@ export class WindowRowComponent {
       return;
 
     event.preventDefault();
-    const active = this.host.ownerDocument.activeElement;
-    if (!this.host.contains(active))
-      this.returnFocus = active instanceof HTMLElement ? active : null;
+    this.noteReturnFocus();
     target.focus();
   }
 

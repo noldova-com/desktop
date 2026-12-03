@@ -985,6 +985,50 @@ describe("WindowRowComponent", () => {
     expect(document.activeElement).toBe(first);
   });
 
+  it("opens a menu at Alt and its letter, or the Latin letter on its key from another layout, and leaves alone a handled, repeated, modified or unknown letter and one under a dialog", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+    const opened: boolean[] = [];
+    const visit = async (act: () => void): Promise<void> => {
+      field.focus();
+      act();
+      await settle(fixture);
+      opened.push(file.getAttribute("aria-expanded") === "true");
+      if (document.querySelector(".cdk-overlay-container nol-menu") !== null) {
+        press(document.activeElement ?? document.body, "Escape");
+        await settle(fixture);
+      }
+    };
+
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "а", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "q", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", repeat: true }));
+    for (const modifier of ["ctrlKey", "shiftKey", "metaKey"])
+      await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", [modifier]: true }));
+    await visit(() => press(field, "f", "keydown", { code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", isComposing: true }));
+    field.addEventListener("keydown", event => event.preventDefault());
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    const dialog = TestBed.inject(DialogService).open(OpenDialogComponent, ".inside");
+    onTestFinished(() => dialog.close());
+    await vi.waitFor(() => expect(document.activeElement?.classList.contains("inside")).toBe(true));
+    const inside = DomFixture.present(document.activeElement);
+    press(inside, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    opened.push(file.getAttribute("aria-expanded") === "true");
+
+    expect(opened).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
+  });
+
   it("focuses the menu button instead when the menus are a button, and keeps Escape for an open menu", async () => {
     PreloadBridgeFixture.install("win32");
     useMenuBarStyle("Button");

@@ -53,7 +53,7 @@ export class WebViewHostTests {
       { name: "Log.disable" }
     ]
   });
-  private static readonly DOMAIN_METHODS: readonly string[] = ["Runtime.enable", "Network.enable", "Log.enable", "Log.disable"];
+  private static readonly DOMAIN_METHODS: readonly string[] = ["Runtime.enable", "Runtime.disable", "Network.enable", "Log.enable", "Log.disable"];
   private static readonly NEW_WINDOWS: WebViewDeclaration = new WebViewDeclaration(WebViewHostTests.DECLARATION.methods, WebViewHostTests.DECLARATION.events, [], true);
   private static readonly KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
     ...WebViewHostTests.DECLARATION.toJson(),
@@ -90,8 +90,8 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
-      JSON.stringify(view.contents.debugger.sent));
+    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }], ["Runtime.enable", {}], ["Runtime.addBinding", { name: "noldovaAccessKey", executionContextName: "noldova.accessKeys" }]]),
+      JSON.stringify(view.contents.debugger.sent.slice(0, 4)));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
     Assert.areEqual("false,true", [session.askPermission(view.contents.id, "media"), session.askDisplayMedia(view.contents.id)].join(","));
@@ -792,7 +792,7 @@ export class WebViewHostTests {
 
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
-    Assert.areEqual(JSON.stringify([["Runtime.enable", {}], ["Network.enable", { maxTotalBufferSize: 2000 }]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([["Runtime.disable", {}], ["Runtime.enable", {}], ["Network.enable", { maxTotalBufferSize: 2000 }]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
   }
 
@@ -888,7 +888,7 @@ export class WebViewHostTests {
     const guest = await WebViewHostTests.takeNewPageAsync(electron);
 
     Assert.areEqual(JSON.stringify({ kind: "TimedOut" }), JSON.stringify(timedOut["failure"]));
-    Assert.areEqual(JSON.stringify([["Runtime.enable", {}]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
+    Assert.areEqual(JSON.stringify([["Runtime.disable", {}], ["Runtime.enable", {}]]), JSON.stringify(WebViewHostTests.domainCalls(guest)));
   }
 
   @TestMethod
@@ -1562,7 +1562,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Runtime.enable,Runtime.addBinding,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2081,7 +2081,7 @@ export class WebViewHostTests {
     }));
 
     const navigation = Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
-    await Condition.waitAsync(() => contents.debugger.methods().length === 3);
+    await Condition.waitAsync(() => contents.debugger.methods().filter(t => t === "Page.enable").length === 2);
     electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
     refuse(new Error("Target closed."));
     const answer = await navigation;
@@ -2534,7 +2534,8 @@ export class WebViewHostTests {
   }
 
   private static domainCalls(guest: FakeWebView): readonly object[] {
-    return guest.contents.debugger.sent.filter(t => WebViewHostTests.DOMAIN_METHODS.includes(t[0]));
+    const sent = guest.contents.debugger.sent;
+    return sent.slice(sent.findIndex(t => t[0] === "Page.addScriptToEvaluateOnNewDocument") + 1).filter(t => WebViewHostTests.DOMAIN_METHODS.includes(t[0]));
   }
 
   private static expect(electron: FakeElectron, view: string): unknown {

@@ -259,12 +259,35 @@ export class Resources {
   public static readonly webViewAbortedLoadCode: number = -3;
   public static readonly webViewRtcPolicy: "disable_non_proxied_udp" = "disable_non_proxied_udp";
   public static readonly pageEnableMethod: string = "Page.enable";
+  public static readonly runtimeEnableMethod: string = "Runtime.enable";
+  public static readonly runtimeDisableMethod: string = "Runtime.disable";
+  public static readonly runtimeDomain: string = "Runtime";
+  public static readonly runtimeDomainPrefix: string = "Runtime.";
   public static readonly enableCommand: string = "enable";
   public static readonly disableCommand: string = "disable";
   public static readonly getFrameTreeMethod: string = "Page.getFrameTree";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
   public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
+  public static readonly addBindingMethod: string = "Runtime.addBinding";
+  public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
+  public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
+  public static readonly executionContextNameField: string = "executionContextName";
+  public static readonly sourceField: string = "source";
+  public static readonly worldNameField: string = "worldName";
+  public static readonly runImmediatelyField: string = "runImmediately";
+  public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly accessKeyBinding: string = "noldovaAccessKey";
+  public static readonly accessKeyScript: string = `(() => {
+  addEventListener("keydown", event => {
+    if (!event.isTrusted || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || event.repeat || event.isComposing || !/^(?:Key[A-Z]|Digit[0-9])$/.test(event.code))
+      return;
+    setTimeout(() => {
+      if (!event.defaultPrevented)
+        globalThis.noldovaAccessKey(JSON.stringify({ key: event.key, code: event.code }));
+    });
+  });
+})();`;
   public static readonly fileChooserOpenedEvent: string = "Page.fileChooserOpened";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";
   public static readonly dispatchTouchEventMethod: string = "Input.dispatchTouchEvent";

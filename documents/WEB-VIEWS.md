@@ -121,6 +121,8 @@ While a view has focus, the person's presses go to its page, except the keys the
      The window answers every press it gets, run or not; until it answers, the host holds the view's later key presses and releases, the person's and the relay's, and gives them to the page after the copy, in the order pressed; a key the relay sent passes as the relay's, neither judged again nor counted as the person's input.
      Only a press the host itself sent to the window can come back: the window answers with the number the host gave the press, never with a key.
   3. Any other key reaches the page.
+     On Windows and Linux, Alt with a letter or digit that the page's own handlers leave unhandled, without `preventDefault`, then goes to the window as Alt with a menu's access letter, which opens that menu as [WINDOW.md](WINDOW.md#keys-and-menus) says.
+     The host listens for it from a script in a world of its own in each page and frame of the view's process, which the page can neither see nor call; a frame from another site, which the engine runs in another process, keeps its keys, and its Alt with a letter opens no menu.
 - A declared key wins only in the module's own views: in the pane's toolbar the window part handles its keys itself, and anywhere else in the window the app's command keeps the key; Keyboard shortcuts says so on the command's row, as [WINDOW.md](WINDOW.md#settings-and-modules) says.
 - A loading key, such as `Escape` for a browser's Stop, reaches the pane only while the view's page loads, from the engine's start of a load to its end, and reaches the page the rest of the time, so a page's own use of the key, such as closing its dialog, keeps working once it has loaded.
   Keyboard shortcuts notes only the keys in `keys`: a loading key gets no note on a command's row, since the pane takes it only for the moments a page loads.
@@ -296,6 +298,7 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 |---|---|
 | `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory` | They load, replace or rewrite a document; navigation goes through the bridge and the controls, where the origin check runs. |
 | `Page.setInterceptFileChooserDialog`, `Page.disable` | The host refuses file choosers through the page domain, which stays on. |
+| `Runtime.enable` and `Runtime.disable` on Windows and Linux are host-owned, not refused | The host keeps the Runtime domain on for menu access letters: a module's `Runtime.disable` succeeds without reaching the page and only stops the host reporting that module's Runtime events, and a module's `Runtime.enable` reaches the page as `Runtime.disable` then `Runtime.enable`, so the engine replays its contexts and console as before, after which the host adds its access-letter binding again, which reaches every context, a frame made in between included; a module gets Runtime events only while it has the domain on. |
 | `Page.setDownloadBehavior` | The host refuses downloads. |
 | `Page.close`, `Page.crash` | The host owns the view's lifetime. |
 | `Network.setRequestInterception`, `Network.continueInterceptedRequest` | They rewrite requests past the origin check. |
