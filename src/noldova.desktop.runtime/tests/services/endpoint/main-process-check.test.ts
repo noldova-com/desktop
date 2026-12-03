@@ -273,17 +273,24 @@ export class MainProcessCheckTests {
       delete environment["ELECTRON_RUN_AS_NODE"];
     const child = spawn(program, ["-e", `require("node:net").connect(${JSON.stringify(address)}); setTimeout(() => undefined, 30000);`],
       { env: environment, stdio: "ignore", windowsHide: true });
-    const socket = await accepted.promise;
-    check.accept(socket);
+    const exited = once(child, "exit");
     try {
-      const isMainProcess = await check.isMainProcessAsync(socket);
-      Assert.areEqual(isMainProcess, check.isSameSender(socket));
-      return isMainProcess;
+      const socket = await Promise.race([accepted.promise, exited]);
+      if (!(socket instanceof Socket))
+        throw new RuntimeException(`The child exited with code ${String(socket[0])} and signal ${String(socket[1])} before it connected.`);
+      try {
+        check.accept(socket);
+        const isMainProcess = await check.isMainProcessAsync(socket);
+        Assert.areEqual(isMainProcess, check.isSameSender(socket));
+        Assert.areEqual("null null", `${String(child.exitCode)} ${String(child.signalCode)}`);
+        return isMainProcess;
+      }
+      finally {
+        socket.destroy();
+      }
     }
     finally {
-      const exited = once(child, "exit");
       child.kill();
-      socket.destroy();
       server.close();
       await exited;
     }
