@@ -24,13 +24,15 @@ export class FolderWatch implements Disposable {
   private isChecking: boolean = false;
   private wake: (() => void) | null = null;
 
-  private constructor(target: string, log: (text: string) => void, checkInterval: number) {
+  private constructor(target: string, log: (text: string) => void, checkInterval: number, platform: string) {
     this.target = target;
     this.log = log;
     this.checkInterval = checkInterval;
     this.watched = FolderWatch.findWatched(target);
     try {
       this.stamp = FolderWatch.readStamp(target);
+      if (platform === Resources.macPlatform)
+        return;
       this.watcher = this.start(this.watched);
       this.isChanged = this.follow();
     }
@@ -39,8 +41,8 @@ export class FolderWatch implements Disposable {
     }
   }
 
-  public static open(folder: string, log: (text: string) => void, checkInterval: number = Resources.launchCheckInterval): FolderWatch {
-    return new FolderWatch(path.resolve(folder), log, checkInterval);
+  public static open(folder: string, log: (text: string) => void, checkInterval: number = Resources.launchCheckInterval, platform: string = process.platform): FolderWatch {
+    return new FolderWatch(path.resolve(folder), log, checkInterval, platform);
   }
 
   private static findWatched(target: string): string {

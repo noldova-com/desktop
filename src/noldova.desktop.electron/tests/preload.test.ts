@@ -16,21 +16,23 @@ import { FakePreloadElectron } from "./fixtures/fake-preload-electron.fixture.js
 export class PreloadTests {
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e").toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "windowKey", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
-      "releaseWebViewFocus", "pressWebView", "logModule", "logError"
+      "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
     Assert.areEqual("{\"background\":\"#181818\"}", JSON.stringify(api["appearance"]));
     Assert.areEqual(true, api["isManyWindows"]);
+    Assert.areEqual(true, api["isTimingStartup"]);
     Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
+    Assert.areEqual(true, api["canBeTranslucent"]);
   }
 
   @TestMethod
@@ -39,10 +41,12 @@ export class PreloadTests {
   }
 
   @TestMethod
-  public keepsOneWindowWhenItsSettingsSayNothingOfManyWindows(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main").channels })}`);
+  public keepsOneOpaqueWindowWithNoStartupTimingsWhenItsSettingsSayNothingOfThem(): void {
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false).channels })}`);
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
+    Assert.areEqual(false, electron.api("desktop")["canBeTranslucent"]);
+    Assert.areEqual(false, electron.api("desktop")["isTimingStartup"]);
     Assert.areEqual("main", electron.api("desktop")["windowKey"]);
   }
 
@@ -73,7 +77,7 @@ export class PreloadTests {
   @TestData("")
   @TestData(3)
   public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
-    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main").channels };
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false).channels };
 
     const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
 
@@ -108,6 +112,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["pressWebView"], "browser", "1", "press");
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
+    PreloadTests.invoke(api["writeStartupPhase"], "parts activated", 412.5);
 
     Assert.areEqual(JSON.stringify([
       ["desktop:ready", "ready"],
@@ -122,7 +127,8 @@ export class PreloadTests {
       ["desktop:webViewFocusRelease", "browser", "1"],
       ["desktop:webViewPress", "browser", "1", "press"],
       ["desktop:moduleLog", "clock", "line"],
-      ["desktop:windowError", null, "error"]
+      ["desktop:windowError", null, "error"],
+      ["desktop:startupPhase", "parts activated", 412.5]
     ]), JSON.stringify(electron.sent.slice(1)));
   }
 

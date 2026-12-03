@@ -33,6 +33,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public readonly environments: NodeJS.ProcessEnv[] = [];
   public readonly started: string[] = [];
   public readonly killed: number[] = [];
+  public readonly checked: number[] = [];
   public readonly running: Set<number> = new Set<number>();
   public answer: (name: string, commandArguments: readonly string[], environment: NodeJS.ProcessEnv | undefined) => ProcessResult | null = () => null;
   public main: SmokeProcessFixture | null = null;
@@ -43,6 +44,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public version: string | null = "1.2.3";
   public publisher: string | null = null;
   public window: unknown = { title: SmokeRunnerFixture.PRODUCT_NAME, isVisible: true, isPainted: true };
+  public modules: readonly unknown[] = [];
   public quitOutcome: string = "Quit";
   public isRuntimeUp: boolean = false;
   public startsRuntime: boolean = true;
@@ -134,6 +136,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   }
 
   public override isRunning(processId: number): boolean {
+    this.checked.push(processId);
     if (!Object.isNull(this.runningFailure))
       throw this.runningFailure;
     return this.running.has(processId);
@@ -175,7 +178,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
     return SmokeRunnerFixture.succeed(JSON.stringify({
       ...(Object.isNull(this.version) ? {} : { build: { productVersion: this.version } }),
       dataDirectory: this.data,
-      modules: [],
+      modules: this.modules,
       window: this.window
     }));
   }

@@ -24,6 +24,8 @@ import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
 
 @TestClass
 export class RuntimeAttacherTests {
+  private static readonly WATCHED: string = process.platform === "darwin" ? "linux" : process.platform;
+
   @TestMethod
   public async reportsAnUpdateStillUnderWayAfterWaitingForIt(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
@@ -103,6 +105,7 @@ export class RuntimeAttacherTests {
   @TestMethod
   public async writesTheWatchFallbackToItsErrorsWhenTheDiscoveryFolderCannotBeWatched(): Promise<void> {
     await using fixture = await CliFixture.createAsync();
+    fixture.platform = RuntimeAttacherTests.WATCHED;
     using _watches = new WatchLimitFixture();
     const discoveryFolder = new DataDirectory(fixture.dataDirectory).discoveryFolder;
 

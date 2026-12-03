@@ -103,12 +103,16 @@ export class Resources {
   public static readonly addonPosixTargets: readonly string[] = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
   public static readonly addonProcessorSeparator: string = "+";
   public static readonly addonTargetPattern: RegExp = /^(?:aix|android|cygwin|darwin|freebsd|haiku|linux|netbsd|openbsd|sunos|win32)-[a-z0-9]+(?:\+[a-z0-9]+)*$/;
+  public static readonly readingToolCommands: ReadonlySet<string> = new Set(["status", "quit"]);
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
   public static readonly electronMainSegments: readonly string[] = ["node_modules", "@noldova", "desktop.electron", "main.js"];
   public static readonly userNamespacesProbeCommand: string = "unshare";
   public static readonly userNamespacesProbeArguments: readonly string[] = ["-Ur", "true"];
+  public static readonly programProbeScript: string =
+    "const run = require(\"node:child_process\").spawnSync(process.argv[1], process.argv.slice(2), { stdio: \"ignore\" }); process.exit(run.status ?? 1)";
+  public static readonly programProbeArguments: readonly string[] = ["-e", Resources.programProbeScript];
   public static readonly windowsIconFile: string = "icon-dark.ico";
   public static readonly macIconFile: string = "icon-dock-512.png";
   public static readonly linuxIconFile: string = "icon-dark-512.png";
@@ -482,7 +486,7 @@ export class Resources {
   public static readonly silentInstallArguments: readonly string[] = ["/S"];
   public static readonly uninstallerPrefix: string = "Uninstall ";
   public static readonly uninstallerInPlaceOption: string = "_?=";
-  public static readonly removeRetries: number = 20;
+  public static readonly removeRetries: number = 6;
   public static readonly removeRetryDelay: number = 500;
   public static readonly powershellModulePathVariable: string = "PSModulePath";
   public static readonly systemRootVariable: string = "SystemRoot";
@@ -613,6 +617,7 @@ export class Resources {
   public static readonly processEndedCodes: ReadonlySet<string> = new Set(["ENOENT", "ESRCH", "EACCES"]);
   public static readonly sandboxFilterWait: number = 5000;
   public static readonly sandboxPause: number = 250;
+  public static readonly sandboxFilterPolls: number = Resources.sandboxFilterWait / Resources.sandboxPause;
   public static readonly sandboxUntypedProcess: string = "untyped";
   public static readonly sandboxWithOption: string = "with";
   public static readonly sandboxWithoutOption: string = "without";
@@ -1053,6 +1058,7 @@ export class Resources {
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
     ["desktop.toggleBottomDock", ["Mod+J"], ["Mod+J"]],
     ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
+    ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
     ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
     ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
@@ -1133,6 +1139,9 @@ export class Resources {
   public static readonly angularNotInstalled: string = `The app isn't installed for its package-lock.json; run ${Resources.commandName} ${Resources.installCommand} first, `
     + "with the token for the registry its packages come from.";
   public static readonly angularNoBrowser: string = `No test target in an angular.json of a folder in ${Resources.sourceFolder}/, so no browser for the Angular tests.\n`;
+  public static readonly skipBrowserDownloadVariable: string = "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD";
+  public static readonly skipBrowserDownloadOffValues: readonly string[] = [String.empty, "0", "false"];
+  public static readonly angularBrowserSkipped: string = `${Resources.skipBrowserDownloadVariable} is set, so no browser for the Angular tests.\n`;
   public static readonly angularBrowserSubject: string = "The browser for the Angular tests";
   public static readonly angularBuilding: string = "Building the window...\n";
   public static readonly generatedFolder: string = "generated";
@@ -1206,11 +1215,12 @@ export class Resources {
   public static readonly failureExitCode: number = 1;
   public static readonly githubErrorPrefix: string = "::error::";
   public static readonly outputOption: string = "--output";
-  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs]] | --packaged [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
+  public static readonly buildUsage: string = `Usage: ${Resources.commandName} ${Resources.buildCommand} [--test [--without <module id>]... [--output <folder> [--update-feed <URL>] [--document-tabs]] | --packaged [--with-fixture <fixture module id>]... [--output <folder> [--update-feed <URL>]] | --shard=<1 or 2>/2 | --list-copies], where a URL is an https URL, or an http URL of localhost, ending in /\n`;
   public static readonly buildNoPackages: string = "No packages under src/; there is nothing to build.\n";
   public static readonly buildTestOption: string = "--test";
   public static readonly buildPackagedOption: string = "--packaged";
   public static readonly buildWithoutOption: string = "--without";
+  public static readonly withFixtureOption: string = "--with-fixture";
   public static readonly buildDocumentTabsOption: string = "--document-tabs";
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildEndOfCopies: string = "end of copies\n";
@@ -1352,7 +1362,7 @@ export class Resources {
   public static readonly uploadLabelMark: string = "#";
   public static readonly releaseInternalPattern: RegExp = /^((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))-internal\.(?:0|[1-9]\d{0,8})$/u;
   public static readonly packageSignedOption: string = "--signed";
-  public static readonly packageUsage: string = `Usage: ${Resources.commandName} ${Resources.packageCommand} [${Resources.packageSignedOption}] [${Resources.updateFeedOption} <https URL, or http URL of localhost, ending in />]\n`;
+  public static readonly packageUsage: string = `Usage: ${Resources.commandName} ${Resources.packageCommand} [${Resources.packageSignedOption}] [${Resources.updateFeedOption} <https URL, or http URL of localhost, ending in />] [${Resources.withFixtureOption} <fixture module id>]...\n`;
   public static readonly commonJsScope: string = `${JSON.stringify({ type: "commonjs" })}\n`;
   public static readonly packageBuilderName: string = "../packaging/package-builder";
   public static readonly builderPublishNever: "never" = "never";
@@ -1490,14 +1500,30 @@ export class Resources {
   public static readonly smokeNothingLeft: string = "Nothing an earlier run installed was left.";
   public static readonly smokeNoRuntimeExitCode: number = 3;
   public static readonly smokeCommandLimit: number = 30_000;
+  public static readonly smokeLastingFixture: string = "clock";
+  public static readonly smokeLastingLimit: number = 60_000;
+  public static readonly smokeLastingStartArguments: readonly string[] = ["run", "clock.startProgram", JSON.stringify("lasting"), "--json"];
+  public static readonly smokeLastingAttachArguments: readonly string[] = ["run", "clock.attachProgram", "--json"];
+  public static readonly smokeLastingStopArguments: readonly string[] = ["run", "clock.stopProgram", "--json"];
+  public static readonly smokeLastingProcessIdField: string = "processId";
+  public static readonly smokeLastingReplayField: string = "replay";
+  public static readonly smokeLastingLiveField: string = "live";
+  public static readonly smokeLastingBeforeAnswer: string = "got:before";
+  public static readonly smokeLastingAfterAnswer: string = "got:after";
+  public static readonly smokeLastingNoRuntime: string = "The lasting pseudo-terminal check found no runtime in the discovery file to kill.";
+  public static readonly terminalHostDiscoverySegments: readonly string[] = ["discovery", "terminal-host.json"];
   public static readonly timedOutOutputLines: number = 20;
   public static readonly trailingCarriageReturn: RegExp = /\r$/u;
   public static readonly smokeStartLimit: number = 60_000;
   public static readonly smokeQuitLimit: number = 30_000;
   public static readonly smokeStopLimit: number = 90_000;
   public static readonly smokeKillLimit: number = 10_000;
-  public static readonly smokeNamespaceProbeLimit: number = 10_000;
+  public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
+  public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
+  public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;
+  public static readonly smokeStopPolls: number = Resources.smokeStopLimit / Resources.smokePollInterval;
+  public static readonly smokeKillPolls: number = Resources.smokeKillLimit / Resources.smokePollInterval;
   public static readonly smokeFolderPrefix: string = "nol-smoke-";
   public static readonly smokeDataFolder: string = "data";
   public static readonly smokeDeviceFolder: string = "device";
@@ -1706,6 +1732,7 @@ export class Resources {
   public static readonly windowsAddonsField: string = "windowsAddons";
   public static readonly posixAddonsField: string = "posixAddons";
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
+  public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly protocolVersionField: string = "protocolVersion";
   public static readonly installedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.manifestOptionalDependenciesField];
   public static readonly stampedDependencyFields: readonly string[] = [Resources.manifestDependenciesField, Resources.peerDependenciesField];
@@ -1810,6 +1837,7 @@ export class Resources {
   public static readonly rootVersionPattern: RegExp = /^\d+\.\d+\.\d+(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
   public static readonly rootVersionInvalid: string = "The root package.json must declare a version of the form major.minor.patch, with an optional prerelease such as -rc.1.";
   public static readonly rootProtocolVersionInvalid: string = "The root package.json's desktop.protocolVersion must be a positive whole number.";
+  public static readonly rootSettingDefaultsInvalid: string = `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} must be an object that maps a module's setting name to its default in this app.`;
   public static readonly rootModulesPrefixInvalid: string = "The root package.json's desktop.modulePackagePrefix must be a scope and a slash, then optionally a name ending in - or ., such as @example/ or @example/app.";
   public static readonly productAboutField: string = "about";
   public static readonly productNameField: string = "name";
@@ -1938,12 +1966,13 @@ export class Resources {
   public static readonly typeOnlyPeersField: string = "typeOnlyPeers";
   public static readonly typeOnlyPeersListField: string = "peers";
   public static readonly typeOnlyPeersShape: string = `The root package.json's ${Resources.typeOnlyPeersSection} must map each package, as <name>@<version>, to { "peers": [<peer name>, ...], "reason": "<why the package never loads them>" }.`;
-  public static readonly packageReportFieldCount: number = 5;
+  public static readonly packageReportFieldCount: number = 6;
   public static readonly packageReportTargetField: "target" = "target";
   public static readonly packageReportSignedField: "signed" = "signed";
   public static readonly packageReportCheckedField: "checked" = "checked";
   public static readonly packageReportStartedField: "started" = "started";
   public static readonly packageReportSourcePagesField: "sourcePages" = "sourcePages";
+  public static readonly packageReportFixturesField: "fixtures" = "fixtures";
   public static readonly sourceFileFieldCount: number = 3;
   public static readonly sourceFileUrlField: string = "url";
   public static readonly sourceFileSizeField: string = "size";
@@ -2050,6 +2079,7 @@ export class Resources {
   public static readonly missingFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
   public static readonly unreachableFileCodes: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM"]);
   public static readonly deniedFileCodes: ReadonlySet<string> = new Set(["EPERM"]);
+  public static readonly heldFileCodes: ReadonlySet<string> = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
   public static readonly unsizedFileCodes: ReadonlySet<string> = new Set(["EINVAL"]);
   public static readonly fileStatusCall: string = "fstat";
   public static readonly fileReadChunkSize: number = 65536;
@@ -2363,12 +2393,16 @@ export class Resources {
     return `Placeholders repeat in the build, which shows one: ${placeholders.join(", ")}.`;
   }
 
-  public static formatCatalogSettingsPagesRepeated(pages: readonly (readonly [string, string])[]): string {
-    return `Settings page titles repeat in the build, and a title names one page: ${pages.map(([title, owner]) => `${title} for ${owner}`).join(", ")}.`;
+  public static formatCatalogSettingsPagesRepeated(pages: readonly string[]): string {
+    return `Settings page titles repeat in the build, and a title names one page: ${pages.join(", ")}.`;
   }
 
-  public static formatCatalogNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Contributed names repeat in the build: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatSettingsPageOwner(title: string, owner: string): string {
+    return `${title} for ${owner}`;
+  }
+
+  public static formatCatalogNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Contributed names repeat in the build: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatCatalogNoldovaDesktopOutside(outside: readonly string[], version: string | null): string {
@@ -3496,12 +3530,24 @@ export class Resources {
     return `${id} ${Resources.moduleOptionallyDependsOn} ${dependency} ${needed}, but the build includes ${dependency} ${version}.`;
   }
 
+  public static formatFixtureModuleMissing(id: string, folder: string): string {
+    return `${Resources.withFixtureOption} names the fixture module ${id}, but ${folder} has no ${Resources.moduleDeclarationFileName}.`;
+  }
+
   public static formatCatalogDeclarationMissing(id: string, folder: string, isPackage: boolean): string {
     return `The build lists the module ${id}, but ${folder} has no ${Resources.moduleDeclarationFileName}${isPackage ? " at its package's root" : String.empty}.`;
   }
 
   public static formatCatalogFixtureVersionMissing(file: string): string {
     return `${file} must have a version, which its package takes.`;
+  }
+
+  public static formatCatalogSettingDefaultUnknown(name: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField)} names ${name}, which no module in ${Resources.modulesListSection} declares.`;
+  }
+
+  public static formatCatalogSettingDefaultRefused(name: string, file: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.settingDefaultsField, name)} is a value the setting's type in ${file} refuses.`;
   }
 
   public static formatCatalogPermissionsModuleInvalid(name: unknown): string {
@@ -3520,12 +3566,12 @@ export class Resources {
     return `gives "${name}" the former name "${former}", which belongs to the shell or a reserved id: ${Resources.moduleReservedIds.join(", ")}`;
   }
 
-  public static formatCatalogFormerNamesRepeated(repeated: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names repeat in the build, and a former name moves to one command or document: ${repeated.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesRepeated(repeated: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names repeat in the build, and a former name moves to one command or document: ${[...repeated].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
-  public static formatCatalogFormerNamesCurrent(current: readonly (readonly [string, readonly string[]])[]): string {
-    return `Former names are names a module contributes in the build: ${current.map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
+  public static formatCatalogFormerNamesCurrent(current: ReadonlyMap<string, readonly string[]>): string {
+    return `Former names are names a module contributes in the build: ${[...current].map(([name, files]) => Resources.formatNameInFile(name, files.join(", "))).join("; ")}.`;
   }
 
   public static formatContributionPlace(file: string, kind: string): string {
@@ -3681,6 +3727,14 @@ export class Resources {
 
   public static formatDevelopmentPreparing(productName: string): string {
     return `Preparing the ${productName} development binary...\n`;
+  }
+
+  public static formatDevelopmentOutputHeld(output: string, error: unknown): string {
+    return `The old development binary in ${output} could not be removed, because another program still holds it: ${String(error)}${Resources.lineSeparator}Close what holds it and run again.`;
+  }
+
+  public static formatDevelopmentNotPrepared(productName: string, command: string): string {
+    return `The ${productName} development binary isn't prepared, or is being prepared, and ${command} never prepares it; npm start does.\n`;
   }
 
   public static formatDevelopmentCopyright(publisher: string): string {
@@ -4339,6 +4393,34 @@ export class Resources {
 
   public static formatSmokeScreenNotCaptured(exitCode: number | null, text: string): string {
     return `The screen could not be captured, so the run keeps no picture of the window; ${Resources.smokeScreenCaptureCommand} exited with ${exitCode}:\n${text}\n`;
+  }
+
+  public static formatSmokeLastingCommandFailed(commandArguments: readonly string[], exitCode: number | null, text: string): string {
+    return `The lasting pseudo-terminal check's ${commandArguments.join(" ")} exited with ${exitCode}:\n${text}`;
+  }
+
+  public static formatSmokeLastingUnreadable(output: string): string {
+    return `The lasting pseudo-terminal check could not read the clock's answer:\n${output}`;
+  }
+
+  public static formatSmokeLastingNotHeld(program: number, host: number | null): string {
+    return `After the clock started its lasting program ${program}, the terminal host ${host ?? "named in no discovery file"} and the program were not both running.`;
+  }
+
+  public static formatSmokeLastingNotReplaced(runtime: number): string {
+    return `The main process started no new runtime within ${Resources.smokeLastingLimit} ms after the runtime ${runtime} was killed.`;
+  }
+
+  public static formatSmokeLastingNotReached(program: number, host: number, hostAfter: number | null, output: string): string {
+    return `The new runtime did not reach the lasting program ${program} in the same terminal host ${host} (now ${hostAfter ?? "none"}), with its kept and live output:\n${output}`;
+  }
+
+  public static formatSmokeLastingNotStopped(program: number): string {
+    return `The lasting program ${program} still ran ${Resources.smokeLastingLimit} ms after the clock stopped it.`;
+  }
+
+  public static formatSmokeLastingHeld(program: number, host: number, runtime: number, replacement: number): string {
+    return `A lasting pseudo-terminal outlived its runtime: the program ${program} in the terminal host ${host} kept running when the runtime ${runtime} was killed, the new runtime ${replacement} attached to it in the same host with its kept and live output, and it ended once stopped.`;
   }
 
   public static formatSmokeQuitOutcomeWrong(slug: string, exitCode: number | null, text: string): string {
@@ -5218,6 +5300,10 @@ export class Resources {
 
   public static formatReportsDuplicated(count: number, target: string): string {
     return `${count} package reports cover ${target}.`;
+  }
+
+  public static formatReportCarriesFixtures(target: string, fixtures: readonly string[]): string {
+    return `The ${target} package carries the module fixtures ${fixtures.join(", ")}, which only a pull request's package smoke uses and no release ships.`;
   }
 
   public static formatReportSigningMismatch(target: string, description: string, isSigned: boolean, platform: string): string {

@@ -112,12 +112,14 @@ export class ReleaseReportsTests {
   }
 
   @TestMethod
-  public async describesEachReportWhoseSigningDiffersFromTheReleasesAsync(): Promise<void> {
+  public async describesEachReportWhoseSigningDiffersFromTheReleasesOrThatCarriesFixturesAsync(): Promise<void> {
     const cases: readonly SigningCaseFixture[] = [
       new SigningCaseFixture(new PackageReport("linux-x64", true, true), [], "The linux-x64 package was signed and checked, but the release does not sign linux packages."),
       new SigningCaseFixture(new PackageReport("linux-x64", true, false), ["linux"], "The linux-x64 package was signed but not checked, but the release signs linux packages."),
       new SigningCaseFixture(new PackageReport("linux-x64", false, true), [], "The linux-x64 package was unsigned but marked checked, but the release does not sign linux packages."),
-      new SigningCaseFixture(new PackageReport("linux-x64", false, false), ["linux"], "The linux-x64 package was unsigned, but the release signs linux packages.")
+      new SigningCaseFixture(new PackageReport("linux-x64", false, false), ["linux"], "The linux-x64 package was unsigned, but the release signs linux packages."),
+      new SigningCaseFixture(new PackageReport("linux-x64", false, false, true, [], ["clock", "shelf"]), [],
+        "The linux-x64 package carries the module fixtures clock, shelf, which only a pull request's package smoke uses and no release ships.")
     ];
     for (const { report, signed, problem } of cases) {
       await using folder = await ReleaseReportsTests.createEntriesAsync([new ReportEntryFixture("linux-x64", report)]);

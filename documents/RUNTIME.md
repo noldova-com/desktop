@@ -141,6 +141,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   It watches the data directory's `discovery` folder, or its nearest existing parent until the folder is created, from before its first read, and reads the discovery file again only when that folder changes; once a watch starts it looks again, so a folder created meanwhile moves the watch down to it and the file is read again at once.
   A watch can also miss a change, as a macOS folder watch can under load, so every 100 ms it also compares the folder's entries, each one's name, file ID and modification time, with those it read when its last wait ended.
+  On macOS it starts no watch and only compares the entries: closing a macOS folder watch holds the event loop until the system has rebuilt its event stream, which took up to 33 seconds on a busy machine and held the main process's startup that long.
   An entry it can't read, such as one Windows is still deleting, counts by its error instead, so it neither ends the launch nor wakes the wait while the error stays the same.
   It reads again when any of them changed or the folder appeared; a file renamed into place gets a new file ID even where the clock is too coarse to move a time.
   A watch that can't start, such as at the system's limit of watches, or that fails later doesn't end the launch: the launcher writes the reason to its log once, closes the watch and, as editors do, reads again every 100 ms instead; an AppImage mount's folder is watched and falls back in the same way.
@@ -315,6 +316,10 @@ SQLite holds every durable record.
   On an account named after one of the product's words, those keep the word as written, while that word elsewhere, a longer name holding the product's name, such as `Acme2` beside `Acme`, and a path under the home folder still go.
   An account named exactly as the product keeps its name wherever the product's own spelling stands, since the two can't be told apart there.
   Modules log through Noldova Desktop under their id, without secrets and without personal or project data they don't need.
+- `NOLDOVA_DESKTOP_LOG_LEVEL=debug` in the environment an app starts with turns on its startup timings, which are off by default: the main process and the runtime each write to their log when their startup reaches each step, in milliseconds since that process started and since the step before, and the window's page sends its own steps, in milliseconds since the page started, which the main process writes to its log.
+  The main process takes the variable out of its own environment before it starts anything, and passes it on only to the runtime it starts and to itself when it starts itself apart from a terminal; the runtime takes it out of its own environment in turn.
+  So the shells, terminals, tools and programs the app and its modules start never inherit it, and a Noldova app started from inside one of them doesn't write its timings unless its own environment asks.
+  The main process writes at most 200 of the window's steps in a run and takes them only from the window's own page.
 - The data directory's `staged` folder holds the files the main process stages for file grants, each named by its grant; the runtime clears it when it starts.
 
 ## File grants

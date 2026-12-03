@@ -79,9 +79,10 @@ export class PackagedBuildTests {
     const gallery = new FakeGallery(true);
     const angular = new FakeAngular(runner);
 
-    await new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, angular).buildAsync(PackagedBuildTests.FOLDER, "https://updates.example.com/");
+    await new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, angular).buildAsync(PackagedBuildTests.FOLDER, "https://updates.example.com/", ["clock", "shelf"]);
 
-    Assert.areEqual(`node build-command-line.js build --packaged --output ${PackagedBuildTests.FOLDER} --update-feed https://updates.example.com/ ${PackagedBuildTests.ROOT}`,
+    Assert.areEqual(`node build-command-line.js build --packaged --output ${PackagedBuildTests.FOLDER} --update-feed https://updates.example.com/ --with-fixture clock --with-fixture shelf `
+      + `${PackagedBuildTests.ROOT}`,
       runner.calls.join("|").replace("build-command-line.ts", "build-command-line.js"));
     Assert.areEqual("false", gallery.writes.join(","));
     Assert.areEqual(`${path.join(PackagedBuildTests.FOLDER, "window")} 4`, angular.verified.join("|"));
@@ -91,7 +92,7 @@ export class PackagedBuildTests {
   public async buildsWithoutAnUpdateFeedWhenGivenNone(): Promise<void> {
     const runner = new BuildRunner(0);
 
-    await new PackagedBuild(PackagedBuildTests.ROOT, runner, new FakeGallery(true), new FakeAngular(runner)).buildAsync(PackagedBuildTests.FOLDER, null);
+    await new PackagedBuild(PackagedBuildTests.ROOT, runner, new FakeGallery(true), new FakeAngular(runner)).buildAsync(PackagedBuildTests.FOLDER, null, []);
 
     Assert.isTrue(runner.calls.join("|").endsWith(`--output ${PackagedBuildTests.FOLDER} ${PackagedBuildTests.ROOT}`), runner.calls.join("|"));
   }
@@ -102,7 +103,7 @@ export class PackagedBuildTests {
     const gallery = new FakeGallery(true);
     const angular = new FakeAngular(runner);
 
-    const error = await Assert.throwsAsync(() => new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, angular).buildAsync(PackagedBuildTests.FOLDER, null),
+    const error = await Assert.throwsAsync(() => new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, angular).buildAsync(PackagedBuildTests.FOLDER, null, []),
       BuildException);
 
     Assert.areEqual("The packaged build failed with exit code 3.", error.message);
@@ -115,7 +116,7 @@ export class PackagedBuildTests {
     const runner = new BuildRunner(0);
     const gallery = new FakeGallery(false);
 
-    const error = await Assert.throwsAsync(() => new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, new FakeAngular(runner)).buildAsync(PackagedBuildTests.FOLDER, null),
+    const error = await Assert.throwsAsync(() => new PackagedBuild(PackagedBuildTests.ROOT, runner, gallery, new FakeAngular(runner)).buildAsync(PackagedBuildTests.FOLDER, null, []),
       BuildException);
 
     Assert.areEqual("The packaged build's Gallery file still brings in the Gallery.", error.message);

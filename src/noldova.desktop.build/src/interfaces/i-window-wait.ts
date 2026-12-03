@@ -11,9 +11,9 @@ import type { StartedProcess } from "../services/processes/started-process.ts";
 
 export interface IWindowWait {
   readonly limit: number;
+  readonly polls: number;
   readonly mainProcess: Pick<StartedProcess, "hasExited" | "ending">;
   queryAsync(): Promise<ProcessResult>;
   readTailAsync(): Promise<string>;
   pauseAsync(): Promise<void>;
-  now(): number;
 }

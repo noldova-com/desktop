@@ -13,7 +13,7 @@ import { type Server, createServer } from "node:net";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
 import { ClientSettings } from "../../../src/models/client-settings.js";
@@ -194,13 +194,15 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
-  public async givesUpOnAHostThatDoesNotPublishInTime(): Promise<void> {
+  @TestData(0)
+  @TestData(300)
+  public async givesUpOnAHostThatDoesNotPublishInTimeAfterWaitingForWhatTimeIsLeft(launchTimeout: number): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
     const starter = new InProcessStarter();
     starter.isPublishing = false;
 
-    const exception = await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 300).connectAsync(new ClientListenerFixture()),
+    const exception = await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, launchTimeout).connectAsync(new ClientListenerFixture()),
       TerminalHostUnreachedException);
 
     Assert.areEqual("The terminal host did not start in time.", exception.message);

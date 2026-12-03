@@ -38,9 +38,11 @@ import type { IWindowPartContext } from "./i-window-part-context.js";
 
 export interface IWindowPartHost {
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly maximizedDock: Signal<DockSide | null>;
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
+  readonly isWindowTranslucent: Signal<boolean>;
 
   requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
 
@@ -79,11 +81,16 @@ export interface IWindowPartHost {
   hideViewDock(moduleId: string, name: string, instance: string | null): void;
 
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
+  requestTranslucentWindow(moduleId: string): () => void;
   showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
+
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
 
   viewDockOf(name: string, instance: string | null): Signal<DockSide | null>;
 
   viewGroupOf(name: string, instance: string | null): Signal<string | null>;
+
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
 
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
@@ -131,6 +138,10 @@ export interface IWindowPartHost {
   declaresDynamicMenuGroup(moduleId: string, group: string): boolean;
 
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void;
+
+  declaresMenuPlace(moduleId: string, place: string): boolean;
+
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
 
   declaresDynamicSetting(setting: string): boolean;
 

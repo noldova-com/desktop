@@ -12,10 +12,12 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
+import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
+import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -24,12 +26,14 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SearchPaletteService } from "../../../src/app/services/search-palette.service";
 import { SettingsPageService } from "../../../src/app/services/settings-page.service";
 import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { CommandService } from "../../../src/app/services/command.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
@@ -39,6 +43,7 @@ import { UndoService } from "../../../src/app/services/undo.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { ClosingDocumentsFixture } from "../../fixtures/closing-documents.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
@@ -556,6 +561,84 @@ describe("ShellCommandsService", () => {
     expect([layout.layout().documentGroups.map(t => t.id), layout.layout().isOpen(todo), focus.mock.calls]).toEqual([[remaining?.id], false, [[remaining?.active]]]);
   });
 
+  it("gives the focus to the page of the tab that becomes active after Close from a page, where it last had it or else on its first control, and to its tab or remembered element from a tab", async () => {
+    const tabFocus = TestBed.inject(TabFocusService);
+    const page = vi.spyOn(tabFocus, "focusPage");
+    const content = vi.spyOn(tabFocus, "focusContent");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<div data-tab-content='document/notes.note/todo'><input type='text'></div><button type='button'>Tab</button>";
+    try {
+      host.querySelector("input")?.focus();
+      await runAsync("desktop.closeTab", tab(todo.key));
+      const fromPage = layout.currentGroup().active;
+      host.querySelector("button")?.focus();
+      await runAsync("desktop.closeTab", tab(fromPage?.key ?? String.empty));
+      const fromTab = layout.currentGroup().active;
+
+      expect([fromPage?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[fromPage], [fromTab]], [[fromPage]]]);
+    }
+    finally {
+      host.remove();
+    }
+  });
+
+  it("gives the focus to the region that takes the place of the closed tab's region once the last document closes and the focus is lost", async () => {
+    const regions = TestBed.inject(RegionFocusService);
+    const indexOf = vi.spyOn(regions, "indexOf").mockReturnValue(3);
+    const focusAt = vi.spyOn(regions, "focusAt").mockImplementation(() => undefined);
+
+    const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([left, layout.currentGroup().active, indexOf.mock.calls.at(-1), focusAt.mock.calls]).toEqual([0, null, [document.activeElement], [[3]]]);
+  });
+
+  it("gives the focus to the closed group's own region, not to the region after its web view, once the last document closes from a module's web view", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<nol-window-row><button type='button' id='row'>Row</button></nol-window-row><nol-tab-group><button type='button' id='group'>Tab</button>"
+      + "<div class='nol-web-view'><button type='button' id='inside'>Inside</button><webview class='nol-web-view-guest' tabindex='-1'></webview></div></nol-tab-group>"
+      + "<nol-status-bar><button type='button' id='status'>Status</button></nol-status-bar>";
+    const stop = layout.onChange((_from, to) => {
+      if (to.documents.tabs.length === 0)
+        host.querySelector(".nol-web-view")?.remove();
+    });
+    try {
+      host.querySelector<HTMLElement>("#inside")?.focus();
+      const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+
+      expect([left, document.activeElement?.id]).toEqual([0, "group"]);
+    }
+    finally {
+      stop();
+      host.remove();
+    }
+  });
+
+  it("leaves the focus to the placeholder when one is registered once the last document closes", async () => {
+    vi.spyOn(TestBed.inject(WindowPartHostService), "placeholder").mockReturnValue(new ContributionMatch(() => new Promise(() => undefined), null, ContentPadding.Default));
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+
+    await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([layout.currentGroup().active, focusAt.mock.calls]).toEqual([null, []]);
+  });
+
+  it("leaves the focus where something else put it once the last document closes", async () => {
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+    const other = document.body.appendChild(document.createElement("button"));
+    try {
+      other.focus();
+      await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+      TestBed.tick();
+
+      expect([document.activeElement, focusAt.mock.calls]).toEqual([other, []]);
+    }
+    finally {
+      other.remove();
+    }
+  });
+
   it("closes a group's only tab, which closes the group and leaves no tab of it to focus", async () => {
     const group = layout.layout().groupOf(changes)?.id ?? -1;
 
@@ -660,12 +743,12 @@ describe("ShellCommandsService", () => {
     expect(labels("win32")).toEqual([
       ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
-      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
+      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.maximizeDock", "Ctrl+Shift+'"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
       ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
-      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
+      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.maximizeDock", "⇧⌘'"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);
@@ -864,7 +947,7 @@ describe("ShellCommandsService", () => {
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(true);
     await runAsync("desktop.toggleBottomDock");
     await runAsync("desktop.toggleRightDock");
-    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, true]);
+    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, false]);
 
     await runAsync("desktop.resetLayout");
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(false);
@@ -994,6 +1077,31 @@ describe("ShellCommandsService", () => {
     expect([refused, current, bottom, afterRefusal]).toEqual([[false, false, false, false, false], [true, true], false, null]);
     expect([right, restored, left]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
     expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
+  });
+
+  it("maximizes and restores the current group's dock with Ctrl+Shift+', which window parts see, shows that key for the command, and takes the key an app binds instead", async () => {
+    const commands = TestBed.inject(CommandService);
+    const parts = TestBed.inject(WindowPartHostService);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      TestBed.tick();
+      return event.defaultPrevented;
+    };
+    layout.setViewport(120, 60);
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    TestBed.tick();
+    const label = commands.keyLabel("desktop.maximizeDock");
+
+    const maximized = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    const restored = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "desktop.maximizeDock": "Mod+Alt+M" }, isSet: true });
+    TestBed.tick();
+    const old = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide];
+    const bound = [commands.keyLabel("desktop.maximizeDock"), press({ key: "m", code: "KeyM", ctrlKey: true, altKey: true }), layout.layout().maximizedSide];
+
+    expect([label, maximized, restored]).toEqual(["Ctrl+Shift+'", [true, DockSide.Left, DockSide.Left], [true, null, null]]);
+    expect([old, bound]).toEqual([[false, null], ["Ctrl+Alt+M", true, DockSide.Left]]);
   });
 
   it("goes back and forward over the documents shown, enabled only while there is a document that way", async () => {

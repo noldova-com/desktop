@@ -31,9 +31,11 @@ export class WindowFactory {
   private readonly icons: AppIcons;
   private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
+  private readonly isTimingStartup: boolean;
+  private readonly clearWindows: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
-    log: (text: string) => void) {
+    log: (text: string) => void, isTimingStartup: boolean) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
@@ -41,6 +43,7 @@ export class WindowFactory {
     this.icons = icons;
     this.pages = pages;
     this.log = log;
+    this.isTimingStartup = isTimingStartup;
   }
 
   public create(state: WindowState, appearance: JsonObject | null, key: string): IMainProcessWindow {
@@ -61,7 +64,7 @@ export class WindowFactory {
         webviewTag: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup).toArgument()]
       }
     };
     if (this.settings.isMac)
@@ -70,6 +73,8 @@ export class WindowFactory {
       options.icon = this.icons.themedWindow;
     if (this.isWindows)
       options.titleBarOverlay = true;
+    if (this.settings.canBeTranslucent && this.settings.platform === Resources.linuxPlatform)
+      options.transparent = true;
     const window = this.electron.createWindow(options);
     if (this.isWindows)
       window.setAppDetails(this.taskbar.toAppDetails());
@@ -84,6 +89,10 @@ export class WindowFactory {
       if (!this.policy.isWindowUrl(url))
         event.preventDefault();
     });
+    contents.on(Resources.willFrameNavigateEvent, navigation => {
+      if (!this.policy.isWindowUrl(navigation.url))
+        navigation.preventDefault();
+    });
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);
@@ -92,9 +101,23 @@ export class WindowFactory {
   }
 
   public paint(window: IMainProcessWindow, appearance: WindowAppearance): void {
-    window.setBackgroundColor(appearance.background);
+    const isClear = appearance.isTranslucent && this.settings.canBeTranslucent;
+    if (isClear !== this.clearWindows.has(window))
+      this.changeMaterial(window, isClear);
+    window.setBackgroundColor(isClear ? Resources.clearBackground : appearance.background);
     if (this.isWindows)
       window.setTitleBarOverlay({ color: appearance.titleBar, symbolColor: appearance.titleBarText, height: appearance.titleBarHeight });
+  }
+
+  private changeMaterial(window: IMainProcessWindow, isClear: boolean): void {
+    if (isClear)
+      this.clearWindows.add(window);
+    else
+      this.clearWindows.delete(window);
+    if (this.isWindows)
+      window.setBackgroundMaterial(isClear ? Resources.acrylicMaterial : Resources.noMaterial);
+    else if (this.settings.isMac)
+      window.setVibrancy(isClear ? Resources.windowVibrancy : null);
   }
 
   private get isWindows(): boolean {

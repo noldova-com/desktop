@@ -29,6 +29,7 @@ import { Start } from "./commands/start.ts";
 import { DevelopmentBinary } from "./desktop/development-binary.ts";
 import { ElectronBinary } from "./desktop/electron-binary.ts";
 import { SandboxValidator } from "./desktop/sandbox.validator.ts";
+import { UserNamespaces } from "./desktop/user-namespaces.ts";
 import { ModuleArtifacts } from "./modules/module-artifacts.ts";
 import { ModuleCatalog } from "./modules/module-catalog.ts";
 import { PackageBuild } from "./packages/package-build.ts";
@@ -61,7 +62,7 @@ export class BuildCommandLine {
     const runner = new ProcessRunner();
     switch (command) {
       case Resources.installCommand:
-        return new Install(new AngularProject(this.folder, runner, new NpmCommand(runner, this.environment)), this.output).runAsync(rest);
+        return new Install(new AngularProject(this.folder, runner, new NpmCommand(runner, this.environment)), this.output, this.environment).runAsync(rest);
       case Resources.buildCommand: {
         const root = this.folder;
         const angular = new AngularProject(root, runner, new NpmCommand(runner, this.environment));
@@ -71,7 +72,7 @@ export class BuildCommandLine {
       }
       case Resources.startCommand: {
         const root = realpathSync(this.folder);
-        const sandbox = new SandboxValidator(this.platform, SandboxValidator.readOptionalTextAsync, SandboxValidator.statOptionalAsync);
+        const sandbox = new SandboxValidator(this.platform, SandboxValidator.readOptionalTextAsync, SandboxValidator.statOptionalAsync, UserNamespaces.createProgramProbe(runner, root, this.environment));
         return new Start(root, runner, new DevelopmentBinary(root, runner, this.platform, this.architecture), sandbox).runAsync(rest, this.environment, this.output);
       }
       case Resources.desktopToolsCommand: {

@@ -873,7 +873,7 @@ describe("LayoutService", () => {
     await service.loadAsync();
 
     expect(bridge.errorsLogged).toEqual([
-      [null, `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Layout format version 99 is not supported; this build reads version ${prepared().toJson()["version"]}.`],
+      [null, `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Layout format version 99 is not supported; this build reads versions 1 and 2.`],
       [null, "The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Expected a string."]
     ]);
     expect(bridge.errorsLogged.some(([, text]) => text.includes(LayoutFixture.plan.key))).toBe(false);

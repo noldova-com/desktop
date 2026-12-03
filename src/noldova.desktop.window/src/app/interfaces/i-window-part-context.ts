@@ -54,8 +54,10 @@ export interface IWindowPartContext {
   readonly secrets: IWindowSecrets;
   readonly timeFormats: TimeFormatService;
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly maximizedDock: Signal<DockSide | null>;
   readonly productName: string;
   readonly windowKey: string;
+  readonly isWindowTranslucent: Signal<boolean>;
 
   registerView(view: ViewContribution): void;
   registerDocument(document: DocumentContribution): void;
@@ -73,6 +75,7 @@ export interface IWindowPartContext {
   provideUndo(provider: IUndoProvider): () => void;
   registerPathOpener(open: (path: string) => void): () => void;
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;
   provideSettingCheck(setting: string, check: (value: string) => string | null): () => void;
@@ -100,9 +103,12 @@ export interface IWindowPartContext {
   showView(name: string): void;
   hideViewDock(name: string, instance?: string): void;
   growViewDock(name: string, minimum: number, instance?: string): () => void;
+  requestTranslucentWindow(): () => void;
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach?: AccentEdgeReach): () => void;
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
   viewGroupOf(name: string, instance?: string): Signal<string | null>;
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
   recordPlace(view: string, place: string, instance?: string): void;
   forgetPlace(view: string, place: string, instance?: string): void;

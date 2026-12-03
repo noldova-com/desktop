@@ -53,6 +53,10 @@ on:
         description: The version the package takes instead of the app's, newer than it, for a test of updating, or the app's own X.Y.Z-internal.N for the internal feed.
         type: string
         default: ''
+      with-fixtures:
+        description: The ids of the module fixtures, separated by spaces, that the package carries beside the app's own modules for its smoke, such as clock for the lasting pseudo-terminal step; only Noldova Desktop's own repository has module fixtures, and a package that carries one is never released.
+        type: string
+        default: ''
       keep-release-files:
         description: Whether the run keeps its release files as the release-<platform>-<architecture> artifact, which a release's publish job takes; a pull request's run keeps none unless its caller asks.
         type: boolean
@@ -103,7 +107,7 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@deb3a6a5c4453080a1bf384153a6db678181744b # v2.61.2
     permissions: {}
 
   package:
@@ -234,16 +238,20 @@ jobs:
             if [ "$status" -eq 0 ]; then
               break
             fi
-            if [ "$pause" = last ] \
-              || ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
-              || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
+            if [ "$pause" = last ]; then
               exit "$status"
+            fi
+            if ! grep -qsE $'^[0-9]+ error code EIDLETIMEOUT\r?$' "$logs"/*.log; then
+              if ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
+                || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
+                exit "$status"
+              fi
             fi
             if [ $((SECONDS - start + pause)) -gt 600 ]; then
               echo "npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails."
               exit "$status"
             fi
-            echo "npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
+            echo "npm ci stopped on a read that stalled or a connection that was reset or went idle, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
             grep -hsE '^[0-9]+ http fetch ' "$logs"/*.log | tail -n 5 || true
             sleep "$pause"
           done
@@ -289,6 +297,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           npm_config_ignore_scripts: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
           PREPARE: ${{ inputs.prepare }}
           APP_FOLDER: ${{ inputs.app-folder }}
           TARGET_PLATFORM: ${{ matrix.platform }}
@@ -427,6 +436,7 @@ jobs:
           SIGNED: ${{ matrix.signed }}
           UPDATE_FEED: ${{ inputs.update-feed }}
           PACKAGE_VERSION: ${{ inputs.package-version }}
+          WITH_FIXTURES: ${{ inputs.with-fixtures }}
           AZURE_TENANT_ID: ${{ matrix.signed == 'true' && matrix.platform == 'windows' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ matrix.signed == 'true' && matrix.platform == 'windows' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ matrix.signed == 'true' && matrix.platform == 'windows' && secrets.AZURE_CLIENT_SECRET || '' }}
@@ -473,6 +483,10 @@ jobs:
             fi
             npm pkg set "version=$PACKAGE_VERSION"
           fi
+          read -ra fixtures <<< "$WITH_FIXTURES"
+          for fixture in "${fixtures[@]}"; do
+            options+=(--with-fixture "$fixture")
+          done
           if [ ${#options[@]} -eq 0 ]; then
             npm run package
           else

@@ -15,7 +15,9 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, ShellMethods, StopPolicy } from "@noldova/desktop.protocol";
+import {
+  BuildIdentity, Failure, FailureCode, PreShellData, QualifiedName, SettingDefinition, SettingLocality, SettingsQuery, SettingsSnapshot, SettingType, ShellMethods, StopPolicy
+} from "@noldova/desktop.protocol";
 import {
   AppImageCopyUnavailableException,
   AttachOptions,
@@ -67,6 +69,8 @@ import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class RuntimeLauncherTests {
+  private static readonly WATCHED: string = "linux";
+  private static readonly MAC: string = "darwin";
   private static readonly PROBE_COUNT: QualifiedName = new QualifiedName("probe", "count");
   private static readonly PROBE_PART: string = [
     "import { Migration } from \"@noldova/desktop.runtime\";",
@@ -317,6 +321,25 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("{\"entries\":1}", JSON.stringify(response.payload));
     Assert.isTrue(existsSync(launch.dataDirectory.locateModuleDatabase("probe")));
+    Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async givesAModulesSettingTheDefaultTheAppsProductFileNames(): Promise<void> {
+    await using build = await RuntimeBuildFixture.createWithModuleAsync("0.0.0", "probe", "probe.count", RuntimeLauncherTests.PROBE_PART);
+    await build.declareSettingsAsync([
+      new SettingDefinition(QualifiedName.parse("probe.restore"), "Restore", "Restores at start.", SettingType.boolean(), true, SettingLocality.Shared, [], "Probe", "Start"),
+      new SettingDefinition(QualifiedName.parse("probe.other"), "Other", "Another setting.", SettingType.boolean(), true, SettingLocality.Shared, [], "Probe", "Start")
+    ], { "probe.restore": false });
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const client = await UpdateBarrierFixture.createLauncher(launch.createSettings(30_000, build.entryPath), build.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+    const processId = await launch.readProcessIdAsync();
+
+    const snapshot = SettingsSnapshot.fromJson((await client.callAsync(ShellMethods.settings, new SettingsQuery(null).toJson())).payload);
+
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.definitions.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.defaultValue)}`).join());
+    Assert.areEqual("probe.restore=false,probe.other=true", snapshot.entries.filter(t => t.name.owner === "probe").map(t => `${t.name.text}=${String(t.value)}`).join());
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
@@ -867,6 +890,31 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async connectsOnMacOSWithoutStartingOrClosingAWatchOfTheDiscoveryFolder(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    using watches = new WatchPatchFixture();
+    using reads = new FileReadsFixture(fake.dataDirectory.discoveryFile);
+    const read = reads.waitForMoreAsync(1);
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+    const logged: string[] = [];
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.MAC), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+      .attachAsync("main", new ClientListenerFixture());
+
+    await read;
+    await fake.publishAsync();
+    const client = await attaching;
+    const isConnected = client.isConnected;
+    client.close();
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.isTrue(isConnected, "a check tick finds the publication");
+    Assert.areEqual("[]", JSON.stringify(watches.folders), "a macOS folder watch's close blocks the event loop while the system rebuilds its event stream");
+    Assert.areEqual("[]", JSON.stringify(logged));
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
   public async connectsByCheckingTheDiscoveryWhenItsFolderCannotBeWatched(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     using _watches = new WatchPatchFixture(0);
@@ -874,7 +922,7 @@ export class RuntimeLauncherTests {
     const read = reads.waitForMoreAsync(1);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
     const logged: string[] = [];
-    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.WATCHED), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
       .attachAsync("main", new ClientListenerFixture());
 
     await read;
@@ -900,7 +948,7 @@ export class RuntimeLauncherTests {
     const read = reads.waitForMoreAsync(1);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
     const logged: string[] = [];
-    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
+    const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000, 30_000, 30_000, RuntimeLauncherTests.WATCHED), RuntimeServerFixture.IDENTITY, starter, t => logged.push(t))
       .attachAsync("main", new ClientListenerFixture());
 
     await read;

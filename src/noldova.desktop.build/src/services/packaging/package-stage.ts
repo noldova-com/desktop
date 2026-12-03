@@ -85,7 +85,8 @@ export class PackageStage {
       throw new BuildException(Resources.formatStageArchivesLeftOut(leftOut));
   }
 
-  public async stageAsync(target: PackageTarget, output: Writable, updateFeed: string | null, windowsPublisher: string | null, updateKeys: readonly string[] = []):
+  public async stageAsync(target: PackageTarget, output: Writable, updateFeed: string | null, windowsPublisher: string | null, updateKeys: readonly string[] = [],
+    fixtures: readonly string[] = []):
     Promise<readonly string[]> {
     const product = await ProductIdentity.readAsync(this.root);
     const license = this.assets.require(Resources.licenseSegments, Resources.stageLicenseRole);
@@ -94,9 +95,9 @@ export class PackageStage {
     await rm(this.folder, { recursive: true, force: true });
     await rm(this.layout.npmCache, { recursive: true, force: true });
     const manifest = await RootManifest.readAsync(this.root);
-    const { packages, installed } = await this.listShippedAsync();
+    const { packages, installed } = await this.listShippedAsync(fixtures);
     const versions = await PackageVersions.readAsync(this.modules, manifest.productVersion, packages);
-    const declarations = await this.modules.listBuildAsync(false, []);
+    const declarations = await this.modules.listBuildAsync(false, [], fixtures);
     const modulePackages = declarations.map(t => t.packageName).filter(t => !Object.isNull(t));
     const windowPackages = new Set<string>(declarations.flatMap(t => Object.isNull(t.packageName) || Object.isNull(t.windowEntry) ? [] : [PackageNaming.nameWindowPackage(t.packageName)]));
     const typeOnly = await TypeOnlyPeers.readAsync(this.root);
@@ -118,7 +119,7 @@ export class PackageStage {
         output.write(Resources.formatStageSkippedEntryWarning(item.locked.id, entry));
     output.write(Resources.formatStageOptionalsLeftOut(leftOut));
 
-    await this.build.buildAsync(path.join(this.folder, Resources.buildFolder), updateFeed);
+    await this.build.buildAsync(path.join(this.folder, Resources.buildFolder), updateFeed, fixtures);
     if (!Object.isNull(windowsPublisher))
       await BuildProduct.setWindowsPublisherAsync(path.join(this.folder, Resources.buildFolder), windowsPublisher);
     if (updateKeys.length > 0)
@@ -175,10 +176,10 @@ export class PackageStage {
     return prepared;
   }
 
-  private async listShippedAsync(): Promise<ShippedPackages> {
-    const declarations = await this.modules.listBuildAsync(false, []);
+  private async listShippedAsync(fixtures: readonly string[]): Promise<ShippedPackages> {
+    const declarations = await this.modules.listBuildAsync(false, [], fixtures);
     const parts = declarations.filter(t => Object.isNull(t.packageName)).flatMap(t => [t.runtimePackage, t.cliPackage]).filter(t => !Object.isNull(t));
-    const packages = await new PackageCatalog(this.root).listPackagesAsync(false);
+    const packages = await new PackageCatalog(this.root).listPackagesAsync(false, fixtures);
     const missing = parts.filter(t => !packages.some(u => u.name === t));
     if (missing.length > 0)
       throw new BuildException(Resources.formatStagePartsMissing(missing));

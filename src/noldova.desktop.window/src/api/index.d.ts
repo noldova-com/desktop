@@ -55,7 +55,8 @@ export declare enum AccentEdgeReach {
 
   /**
    * The content below the tab row: the sides start at the content's top with
-   * square corners, and `Top` marks the line between the tab row and the
+   * corners rounded at the small radius, so they meet the rounded top a view
+   * draws there, and `Top` marks the line between the tab row and the
    * content, so the four sides frame the content alone.
    */
   Content = "Content"
@@ -883,7 +884,9 @@ export interface IViewInstanceOptions {
    * instance's tab comes to the front of its group, whether it was open or
    * is new, and a collapsed dock stays collapsed, so the person finds the
    * tab in front when they open the dock, such as a commit's details opened
-   * as a person clicks through a history. {@link IWindowPartContext.showView}
+   * as a person clicks through a history; a dock that has never held a
+   * group starts collapsed to its strip, and one whose tabs were closed
+   * keeps the state the person left it in. {@link IWindowPartContext.showView}
    * and the opens the person asks for still expand the dock.
    *
    * @example
@@ -1932,6 +1935,24 @@ export interface IWindowPartContext {
   readonly agentControl: Signal<AgentControlState | null>;
 
   /**
+   * The dock the window has maximized, which then fills the workspace, or
+   * null while no dock is; `desktop.maximizeDock`, its key and Escape inside
+   * the dock change it.
+   *
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function isTerminalMaximized(context: IWindowPartContext): Signal<boolean> {
+   *   const dock = context.viewDockOf("terminal.panel");
+   *   return computed(() => context.maximizedDock() !== null && context.maximizedDock() === dock());
+   * }
+   * ```
+   */
+  readonly maximizedDock: Signal<DockSide | null>;
+
+  /**
    * The name of the app the window part runs in, the app's
    * `desktop.product.name`, which the window starts with as its inputs'
    * `productName`. A module names no app itself, so it reads this where it
@@ -1967,6 +1988,25 @@ export interface IWindowPartContext {
    * ```
    */
   readonly windowKey: string;
+
+  /**
+   * Whether the window is translucent now: true while any part's
+   * {@link requestTranslucentWindow} holds and the system can draw it, which
+   * is Windows 11 with acrylic, macOS with its window material, and a Linux
+   * desktop that composes windows (a Wayland session). It stays false where
+   * the system can't, though a part asks, so a view keeps its opaque
+   * background there.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function backgroundAlpha(context: IWindowPartContext, opacity: number): number {
+   *   return context.isWindowTranslucent() ? opacity : 1;
+   * }
+   * ```
+   */
+  readonly isWindowTranslucent: Signal<boolean>;
 
   /**
    * Registers one of the module's views.
@@ -2362,6 +2402,34 @@ export interface IWindowPartContext {
    * ```
    */
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+
+  /**
+   * Supplies the count one of the module's menu places shows on the row
+   * that opens it as a submenu, such as "26 machines" on an SSH submenu,
+   * drawn at the row's end in the muted text. The window asks again whenever
+   * it builds the menu, with the same context object the submenu's rows get,
+   * so a provider that reads signals keeps the count current. Null or blank
+   * text shows no count.
+   *
+   * @param place The place's name, which the module's `menus.json`
+   * declares.
+   * @param provider Returns the count's text for the context object the menu
+   * was opened with, `{}` in the main menu and toolbars, or null for none.
+   * @returns A function that withdraws the count; deactivation withdraws it
+   * too.
+   * @throws Error synchronously when the place belongs to another module or
+   * the module does not declare it.
+   * @example
+   * ```ts
+   * import type { Signal } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function countMachines(context: IWindowPartContext, machines: Signal<readonly string[]>): () => void {
+   *   return context.provideMenuCount("ssh.machines", () => machines().length === 1 ? "1 machine" : `${machines().length} machines`);
+   * }
+   * ```
+   */
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
 
   /**
    * Supplies the options of one of the module's dynamic choice settings.
@@ -3021,10 +3089,11 @@ export interface IWindowPartContext {
    * `desktop.toggleLeftDock`, `desktop.toggleRightDock` and
    * `desktop.toggleBottomDock` hide it: the dock keeps its tabs, so
    * {@link showView}, {@link openView} or the person shows the view again
-   * where it was. A focus inside the dock moves to its strip, as when the
-   * person hides it. The person may have moved the tab to any dock. Nothing
-   * happens when the tab is not open, is outside a dock, such as among the
-   * documents, or its dock is already hidden.
+   * where it was. A focus inside the dock goes back where it was before it
+   * entered the dock, or to the active document, as when the person hides
+   * it. The person may have moved the tab to any dock. Nothing happens when
+   * the tab is not open, is outside a dock, such as among the documents, or
+   * its dock is already hidden.
    *
    * @param name The view's name.
    * @param instance Which instance's tab, for a view with instances; left
@@ -3080,6 +3149,30 @@ export interface IWindowPartContext {
   growViewDock(name: string, minimum: number, instance?: string): () => void;
 
   /**
+   * Asks for a translucent window. Each call is one request, and the window
+   * is translucent while any request from any part holds and the system can
+   * draw it; {@link isWindowTranslucent} says whether it is. While it is, the
+   * shell's own surfaces keep their look and Desktop leaves unpainted the
+   * area behind the content of each group whose shown tab belongs to the
+   * part's module, so a view that paints its background with alpha shows the
+   * system's material through it. A view paints that background from the
+   * `--nol-view-surface` token, the opaque color Desktop would have painted
+   * behind it. The part's requests end when the part is withdrawn.
+   *
+   * @returns A function that withdraws this request only; it does nothing the
+   * second time, or once the part is withdrawn.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function seeThrough(context: IWindowPartContext, isOn: boolean): (() => void) | null {
+   *   return isOn ? context.requestTranslucentWindow() : null;
+   * }
+   * ```
+   */
+  requestTranslucentWindow(): () => void;
+
+  /**
    * Shows an accent edge on chosen sides of the card around the tab group
    * that holds one of the part's view tabs, as a view does to mark a state
    * that applies to all of it. Desktop draws the edge over the card's own
@@ -3115,6 +3208,41 @@ export interface IWindowPartContext {
    * ```
    */
   showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
+
+  /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's documents, as
+   * {@link IWindowPartContext.showViewAccentEdge} does for a view's tab: over
+   * the card's own border, at the same box and radius, above the card's
+   * content, in the accent color, or Highlight in forced colors, turning the
+   * corner where two chosen sides meet. The group shows it while the
+   * document is its shown tab. The ask ends when the returned function runs,
+   * when the document moves to another group or closes, when a later call
+   * for the same document takes its place, or when the part is deactivated.
+   * Nothing shows when the document isn't open at the call.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @param sides The sides to mark, one or more, each once.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, the instance is blank, or the sides are empty, repeat
+   * one or name one that isn't an {@link AccentEdgeSide}, or the reach isn't
+   * an {@link AccentEdgeReach}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markBroadcast(context: IWindowPartContext, session: string): () => void {
+   *   return context.showDocumentAccentEdge("terminal.session", session, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start]);
+   * }
+   * ```
+   */
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach?: AccentEdgeReach): () => void;
 
   /**
    * Reads which dock holds one of the part's view tabs, such as to know
@@ -3178,6 +3306,35 @@ export interface IWindowPartContext {
    * ```
    */
   viewGroupOf(name: string, instance?: string): Signal<string | null>;
+
+  /**
+   * Reads which tab group holds one of the part's documents, such as to know
+   * which of its documents a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the document is not open, as
+   * before the part opens it or after it closes. It follows the document as
+   * the person or the part moves it to another group, and as groups split,
+   * merge or are restored. Once the part deactivates, a new call reads
+   * `null`.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the document.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function inGroup(context: IWindowPartContext, note: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.documentGroupOf("notes.note", note);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
 
   /**
    * Listens for the person closing an instance's tab, such as to end its
@@ -4599,7 +4756,8 @@ export declare class SettingsRow {
 
 /**
  * A row a window part supplies to one of its dynamic menu groups: a command
- * with its arguments, an optional label and an optional icon.
+ * with its arguments, an optional label, an optional icon and an optional
+ * count.
  */
 export declare class MenuRowContribution {
   /**
@@ -4626,6 +4784,12 @@ export declare class MenuRowContribution {
   public readonly icon: string | null;
 
   /**
+   * The row's count, such as "3 open", shown at the row's end in the muted
+   * text in a menu or a submenu, or null for none; blank text shows none.
+   */
+  public readonly count: string | null;
+
+  /**
    * Creates the row.
    *
    * @param command The command, from the module or a dependency.
@@ -4634,6 +4798,8 @@ export declare class MenuRowContribution {
    * null.
    * @param icon The icon, a Material Symbols name, not blank; the command's
    * icon when left out or null.
+   * @param count The count's text, shown at the row's end; none when left
+   * out, null or blank.
    * @throws ArgumentException synchronously when the command is not
    * `<module id>.<name>`, or the label or the icon is blank.
    * @example
@@ -4643,7 +4809,7 @@ export declare class MenuRowContribution {
    * export const row: MenuRowContribution = new MenuRowContribution("notes.open", { note: "n1" }, "Groceries", "shopping_cart");
    * ```
    */
-  public constructor(command: string, commandArguments?: JsonObject, label?: string | null, icon?: string | null);
+  public constructor(command: string, commandArguments?: JsonObject, label?: string | null, icon?: string | null, count?: string | null);
 }
 
 /**

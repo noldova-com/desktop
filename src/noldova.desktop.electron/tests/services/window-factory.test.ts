@@ -83,6 +83,9 @@ export class WindowFactoryTests {
     Assert.isFalse(contents.navigate("will-navigate", `${windowUrl}#settings`));
     Assert.isTrue(contents.navigate("will-redirect", "https://example.com/"));
     Assert.isFalse(contents.navigate("will-redirect", windowUrl));
+    Assert.isTrue(contents.navigateFrame("https://example.com/"));
+    Assert.isTrue(contents.navigateFrame("desktop-file://8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21/"));
+    Assert.isFalse(contents.navigateFrame(`${windowUrl}#settings`));
     Assert.isFalse(contents.navigate("will-attach-webview"));
     Assert.areEqual(JSON.stringify({ action: "deny" }), JSON.stringify(contents.openWindow()));
   }
@@ -106,6 +109,58 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
+  @TestData("win32", "[\"acrylic\",\"none\"]", "[]")
+  @TestData("darwin", "[]", "[\"under-window\",null]")
+  public async clearsTheWindowOverItsSystemMaterialWhileItsPageAsksForTranslucencyAndPaintsItAgainOnceItStops(platform: string, materials: string, vibrancies: string): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync(platform);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent: true });
+    const translucent = window.backgroundColor;
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent: false });
+
+    Assert.areEqual("#00000000", translucent);
+    Assert.areEqual("#181818", window.backgroundColor);
+    Assert.areEqual(materials, JSON.stringify(window.materials));
+    Assert.areEqual(vibrancies, JSON.stringify(window.vibrancies));
+    Assert.isUndefined(window.options.transparent);
+  }
+
+  @TestMethod
+  public async opensATransparentWindowOnALinuxDesktopThatComposesWindowsAndClearsItWhileItsPageAsksForTranslucency(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", undefined, undefined, undefined, new FakeMainProcessEnvironment("linux", [], { XDG_SESSION_TYPE: "wayland" }));
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, "linux", window);
+    const opaque = window.backgroundColor;
+
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent("linux"), { ...MainProcessStartFixture.APPEARANCE, translucent: true });
+
+    Assert.isTrue(window.options.transparent === true);
+    Assert.areEqual("#181818", opaque);
+    Assert.areEqual("#00000000", window.backgroundColor);
+    Assert.isTrue(PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments).readBoolean("canBeTranslucent"));
+  }
+
+  @TestMethod
+  @TestData("linux", "6.8.0")
+  @TestData("win32", "10.0.19045")
+  public async keepsTheWindowOpaqueWhereTheSystemCannotDrawItTranslucent(platform: string, systemVersion: string): Promise<void> {
+    const environment = new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "x11" });
+    environment.systemVersion = systemVersion;
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, environment);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await MainProcessStartFixture.showAsync(electron, platform, window);
+
+    electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent(platform), { ...MainProcessStartFixture.APPEARANCE, translucent: true });
+
+    Assert.areEqual("#181818", window.backgroundColor);
+    Assert.areEqual(0, window.materials.length);
+    Assert.isUndefined(window.options.transparent);
+    Assert.isFalse(PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments).readBoolean("canBeTranslucent"));
+  }
+
+  @TestMethod
   @TestData("linux")
   @TestData("darwin")
   public async logsAWindowPageThatFailsToLoad(platform: string): Promise<void> {
@@ -113,7 +168,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const line = Promise.withResolvers<string>();
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t));
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t), false);
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 

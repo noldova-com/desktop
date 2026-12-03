@@ -141,7 +141,7 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@deb3a6a5c4453080a1bf384153a6db678181744b # v2.61.2
     permissions: {}
 
   fetch:

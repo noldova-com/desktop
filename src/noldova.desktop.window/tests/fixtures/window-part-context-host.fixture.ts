@@ -40,7 +40,10 @@ import type { ViewBadge } from "../../src/app/models/view-badge";
 import type { ViewPlace } from "../../src/app/models/view-place";
 import { WindowPalette } from "../../src/app/models/window-palette";
 import type { TimeFormatService } from "../../src/app/services/time-format.service";
+import { FakeNamedListener } from "../../src/testing/models/fake-named-listener";
 import { FakeTimeFormats } from "../../src/testing/models/fake-time-formats";
+import { DocumentLookFixture } from "./document-look.fixture";
+import { InAppBrowserEntryFixture } from "./in-app-browser-entry.fixture";
 import { WebViewHandleFixture } from "./web-view-handle.fixture";
 
 export class WindowPartContextHostFixture implements IWindowPartHost {
@@ -49,13 +52,15 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly keys: WritableSignal<ICommandKey | null> = signal(null);
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
   public readonly groups: WritableSignal<string | null> = signal(null);
-  public readonly looks: (readonly [string, IDocumentUpdate])[] = [];
+  public readonly looks: DocumentLookFixture[] = [];
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
+  public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
   public windowKey: string = "main";
+  public readonly isWindowTranslucent: WritableSignal<boolean> = signal(false);
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
-  public readonly listeners: Set<readonly [string, (payload: JsonValue) => void]> = new Set();
+  public readonly listeners: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set();
   public readonly registered: Set<string> = new Set(["notes.taken"]);
   public readonly settingListeners: Set<(change: SettingChange) => void> = new Set();
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
@@ -63,17 +68,19 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly closeChecks: Map<string, (instance: string) => Promise<boolean>> = new Map();
   public readonly undoProviders: IUndoProvider[] = [];
   public readonly pathOpeners: ((path: string) => void)[] = [];
-  public readonly inAppBrowsers: [IInAppBrowser, (message: string) => void][] = [];
+  public readonly inAppBrowsers: InAppBrowserEntryFixture[] = [];
   public readonly providers: Map<string, (context: JsonObject) => readonly MenuItem[]> = new Map();
+  public readonly menuPlaces: Set<string> = new Set(["notes.recentMenu"]);
+  public readonly countProviders: Map<string, (context: JsonObject) => string | null> = new Map();
   public readonly webViews: WebViewHandleFixture[] = [];
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
-  public readonly viewListeners: Set<readonly [string, (instance: string) => void]> = new Set();
-  public readonly placeListeners: Set<readonly [string, (place: string, instance: string | null) => void]> = new Set();
-  public readonly documentListeners: Set<readonly [string, (instance: string) => void]> = new Set();
-  public readonly renameListeners: Set<readonly [string, (instance: string, title: string) => void]> = new Set();
+  public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set();
+  public readonly documentListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly renameListeners: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set();
   public openDocuments: readonly string[] = [];
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
@@ -85,7 +92,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.listeners.add(entry);
     return () => this.listeners.delete(entry);
   }
@@ -112,13 +119,13 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.documentListeners.add(entry);
     return () => this.documentListeners.delete(entry);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.renameListeners.add(entry);
     return () => this.renameListeners.delete(entry);
   }
@@ -133,11 +140,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public openDocumentLook(moduleId: string, name: string, instance: string, change: IDocumentUpdate): void {
-    this.looks.push([`open ${moduleId} ${name} ${instance}`, change]);
+    this.looks.push(new DocumentLookFixture(`open ${moduleId} ${name} ${instance}`, change));
   }
 
   public updateDocumentLook(name: string, instance: string, change: IDocumentUpdate): void {
-    this.looks.push([`update ${name} ${instance}`, change]);
+    this.looks.push(new DocumentLookFixture(`update ${name} ${instance}`, change));
   }
 
   public openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null, revealDock: boolean): void {
@@ -173,9 +180,19 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.calls.push(`releaseViewDock ${name} ${instance ?? "-"}`);
   }
 
+  public requestTranslucentWindow(moduleId: string): () => void {
+    this.calls.push(`requestTranslucentWindow ${moduleId}`);
+    return () => this.calls.push(`releaseTranslucentWindow ${moduleId}`);
+  }
+
   public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
     this.calls.push(`showViewAccentEdge ${name} ${instance ?? "-"} ${sides.join(",")} ${reach}`);
     return () => this.calls.push(`releaseViewAccentEdge ${name} ${instance ?? "-"}`);
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showDocumentAccentEdge ${name} ${instance} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseDocumentAccentEdge ${name} ${instance}`);
   }
 
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
@@ -188,6 +205,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return this.groups;
   }
 
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    this.calls.push(`documentGroupOf ${name} ${instance}`);
+    return this.groups;
+  }
+
   public recordPlace(place: ViewPlace): void {
     this.calls.push(`place ${place.view} ${place.instance ?? "-"} ${place.place}`);
   }
@@ -197,13 +219,13 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    const entry = [view, listener] as const;
+    const entry = new FakeNamedListener(view, listener);
     this.placeListeners.add(entry);
     return () => this.placeListeners.delete(entry);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.viewListeners.add(entry);
     return () => this.viewListeners.delete(entry);
   }
@@ -226,7 +248,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public registerInAppBrowser(browser: IInAppBrowser, log: (message: string) => void): () => void {
-    this.inAppBrowsers.push([browser, log]);
+    this.inAppBrowsers.push(new InAppBrowserEntryFixture(browser, log));
     return () => this.calls.push("unregisterInAppBrowser");
   }
 
@@ -312,6 +334,15 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     this.providers.set(group, provider);
     return () => this.providers.delete(group);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return moduleId === "notes" && this.menuPlaces.has(place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    this.countProviders.set(place, provider);
+    return () => this.countProviders.delete(place);
   }
 
   public declaresDynamicSetting(setting: string): boolean {
@@ -421,8 +452,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public publish(name: string, payload: JsonValue): void {
-    for (const [event, listener] of this.listeners)
-      if (event === name)
-        listener(payload);
+    for (const entry of this.listeners)
+      if (entry.name === name)
+        entry.listener(payload);
   }
 }

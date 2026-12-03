@@ -20,7 +20,10 @@ export class StandInBuildFixture extends PackagedBuild {
     super(root, runner, new GalleryFile(root), new AngularProject(root, runner, new NpmCommand(runner, {})));
   }
 
-  public override async buildAsync(folder: string): Promise<void> {
+  public readonly fixtures: string[] = [];
+
+  public override async buildAsync(folder: string, _updateFeed: string | null = null, fixtures: readonly string[] = []): Promise<void> {
+    this.fixtures.push(...fixtures);
     await mkdir(folder, { recursive: true });
   }
 }

@@ -49,7 +49,7 @@ export class NpmCi {
   }
 
   public static isStalledRead(log: string): boolean {
-    return Resources.npmCiErrorCodePattern.test(log) && Resources.npmCiReadPattern.test(log);
+    return Resources.npmCiIdlePattern.test(log) || (Resources.npmCiErrorCodePattern.test(log) && Resources.npmCiReadPattern.test(log));
   }
 
   private static sleep(milliseconds: number): void {

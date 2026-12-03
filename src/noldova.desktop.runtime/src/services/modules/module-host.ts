@@ -43,6 +43,7 @@ import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import type { WorkTracker } from "../work/work-tracker.js";
+import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleContext } from "./module-context.js";
 
@@ -137,7 +138,7 @@ export class ModuleHost {
     return this.switchingValue;
   }
 
-  public async activateAsync(settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
+  public async activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline: StartupTimeline = StartupTimeline.off): Promise<void> {
     const switches = new Map(this.declarations.flatMap(t => Object.isNull(t.switchSetting) || this.unavailable.has(t.id) ? [] : [[t.switchSetting, t] as const]));
     const started = Promise.withResolvers<void>();
     this.switchingValue = started.promise;
@@ -147,9 +148,11 @@ export class ModuleHost {
         this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, settings, processes));
     });
     try {
-      for (const declaration of this.order())
+      for (const declaration of this.order()) {
         this.statuses.set(declaration.id, this.unavailable.has(declaration.id) ? ModuleHost.describe(declaration, ModuleState.Unavailable, Resources.formatModuleUnavailable(this.platformName))
           : ModuleHost.isOff(declaration, settings) ? ModuleHost.describe(declaration, ModuleState.Off, null) : await this.activateModuleAsync(declaration, settings, processes));
+        timeline.mark(Resources.formatModuleActivatedPhase(declaration.id));
+      }
     }
     finally {
       started.resolve();

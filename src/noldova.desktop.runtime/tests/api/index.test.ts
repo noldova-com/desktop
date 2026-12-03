@@ -222,6 +222,7 @@ export class RuntimeApiTests {
       "ShellCommands",
       "ShellSettings",
       "StandardErrorCap",
+      "StartupTimeline",
       "SystemCommand",
       "SystemCommandException",
       "CommandFailedException",

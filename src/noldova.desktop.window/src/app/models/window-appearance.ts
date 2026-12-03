@@ -15,21 +15,25 @@ export class WindowAppearance {
   public readonly titleBar: string;
   public readonly titleBarText: string;
   public readonly titleBarHeight: number;
+  public readonly isTranslucent: boolean;
 
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number) {
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false) {
     this.background = background;
     this.titleBar = titleBar;
     this.titleBarText = titleBarText;
     this.titleBarHeight = titleBarHeight;
+    this.isTranslucent = isTranslucent;
   }
 
-  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = []): WindowAppearance {
+  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = [], isTranslucent: boolean = false): WindowAppearance {
     const rowStyle = getComputedStyle(windowRow);
-    const background = getComputedStyle(windowRow.ownerDocument.body).backgroundColor;
     const probe = windowRow.ownerDocument.createElement(Resources.spanElement);
     probe.hidden = true;
     windowRow.ownerDocument.body.append(probe);
     try {
+      if (isTranslucent)
+        probe.style.backgroundColor = Resources.windowColor;
+      const background = getComputedStyle(isTranslucent ? probe : windowRow.ownerDocument.body).backgroundColor;
       const srgb = (color: string, opacity: number = 1): readonly number[] => {
         probe.style.color = Resources.formatSrgbColor(color);
         const channels = Array.from(getComputedStyle(probe).color.matchAll(Resources.colorChannelPattern),
@@ -41,7 +45,7 @@ export class WindowAppearance {
       const titleBar = srgb(rowStyle.backgroundColor);
       const text = srgb(rowStyle.color);
       return new WindowAppearance(background, WindowAppearance.paint([page, titleBar, ...shades]), WindowAppearance.paint([page, titleBar, text, ...shades]),
-        Math.round(windowRow.getBoundingClientRect().height));
+        Math.round(windowRow.getBoundingClientRect().height), isTranslucent);
     }
     finally {
       probe.remove();
@@ -53,7 +57,8 @@ export class WindowAppearance {
       [Resources.backgroundField]: this.background,
       [Resources.titleBarField]: this.titleBar,
       [Resources.titleBarTextField]: this.titleBarText,
-      [Resources.titleBarHeightField]: this.titleBarHeight
+      [Resources.titleBarHeightField]: this.titleBarHeight,
+      [Resources.translucentField]: this.isTranslucent
     };
   }
 

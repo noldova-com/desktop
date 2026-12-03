@@ -13,7 +13,9 @@ export interface IPreloadBridge {
   readonly processor: string;
   readonly appearance: unknown;
   readonly isManyWindows: boolean;
+  readonly isTimingStartup: boolean;
   readonly windowKey: string;
+  readonly canBeTranslucent: boolean;
 
   notifyReady(appearance: JsonObject): void;
   notifyAppearance(appearance: JsonObject): void;
@@ -86,4 +88,5 @@ export interface IPreloadBridge {
   pressWebView(moduleId: string, view: string, press: JsonObject): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
+  writeStartupPhase(phase: string, at: number): void;
 }

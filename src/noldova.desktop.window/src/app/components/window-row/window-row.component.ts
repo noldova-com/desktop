@@ -38,6 +38,7 @@ import { SearchService } from "../../services/search.service.js";
 import { SettingsService } from "../../services/settings.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { WindowControlsComponent } from "../window-controls/window-controls.component.js";
 
@@ -65,6 +66,7 @@ export class WindowRowComponent {
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly settings: SettingsService = inject(SettingsService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly foldedValue: WritableSignal<boolean> = signal(false);
   private readonly shiftValue: WritableSignal<number> = signal(0);
@@ -154,18 +156,23 @@ export class WindowRowComponent {
       host.ownerDocument.removeEventListener(Resources.transitionEndEvent, ended);
       showing.disconnect();
       leaving.disconnect();
+      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass);
+      host.ownerDocument.body.style.backgroundColor = String.empty;
     });
     let isReported = false;
     afterNextRender(() => {
       leaving.observe(overlays.getContainerElement(), Resources.overlayHostMutations);
-      this.bridge.notifyReady(WindowAppearance.read(host, backdrops()));
+      this.bridge.notifyReady(WindowAppearance.read(host, backdrops(), this.translucency.isTranslucent()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
       const shown = backdrops();
+      const isTranslucent = this.translucency.isTranslucent();
+      host.ownerDocument.documentElement.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+      host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
       if (isReported)
-        this.bridge.notifyAppearance(WindowAppearance.read(host, shown));
+        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, isTranslucent));
       isReported = true;
     });
     effect(() => {
@@ -221,6 +228,10 @@ export class WindowRowComponent {
 
   protected isAvailable(command: string, commandArguments: JsonValue): boolean {
     return this.commands.isAvailable(command, commandArguments);
+  }
+
+  protected pressedOf(command: string, commandArguments: JsonValue): boolean | undefined {
+    return this.commands.pressedOf(command, commandArguments);
   }
 
   protected withKey(command: string, label: string): string {

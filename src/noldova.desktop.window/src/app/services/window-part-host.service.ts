@@ -106,6 +106,7 @@ import { UnknownIconsService } from "./unknown-icons.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
+import { WindowTranslucencyService } from "./window-translucency.service.js";
 
 @Injectable({ providedIn: "root" })
 export class WindowPartHostService implements IWindowPartHost {
@@ -133,6 +134,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly injector: Injector = inject(Injector);
@@ -162,6 +164,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
   private isReady: boolean = false;
+  private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
   private reloading: Promise<void> = Promise.resolve();
@@ -169,7 +172,9 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
+  public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
   public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
+  public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
   public readonly placeholder: Signal<ContributionMatch | null> = this.placeholderValue.asReadonly();
   public readonly settingsPages: Signal<readonly SettingsPageEntry[]> = this.settingsPagesValue.asReadonly();
   public readonly searchSources: Signal<readonly SearchSourceContribution[]> = this.searchSourcesValue.asReadonly();
@@ -412,8 +417,16 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.growth.grow(new ViewTab(name, instance ?? undefined), minimum);
   }
 
+  public requestTranslucentWindow(moduleId: string): () => void {
+    return this.translucency.request(moduleId);
+  }
+
   public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
     return this.accents.show(new ViewTab(name, instance ?? undefined), sides, reach);
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new DocumentTab(name, instance), sides, reach);
   }
 
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
@@ -422,6 +435,11 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
     return this.instances.groupOf(new ViewTab(name, instance ?? undefined));
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    const tab = new DocumentTab(name, instance);
+    return computed(() => this.layout.layout().groupOf(tab)?.id.toString() ?? null);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
@@ -455,6 +473,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     return this.menus.provideGroup(group, provider);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return this.menus.declaresPlace(moduleId, place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return this.menus.provideCount(place, provider);
   }
 
   public declaresDynamicSetting(setting: string): boolean {
@@ -583,6 +609,7 @@ export class WindowPartHostService implements IWindowPartHost {
     if (!state.isReady)
       this.runtimeStates.set(null);
     if (state.isReady && !this.isReady) {
+      this.markStartup(Resources.startupRuntimeReady);
       const connection = ++this.connection;
       this.reloading = this.reloading.then(() => this.reloadAsync(connection)).catch((error: unknown) => this.errors.handleError(error));
     }
@@ -605,6 +632,7 @@ export class WindowPartHostService implements IWindowPartHost {
     try {
       if (!await (Object.isNull(report) ? this.activateReportedAsync(connection) : this.switchModulesAsync(report, connection)))
         return;
+      this.markStartup(Resources.startupPartsActivated);
     }
     catch (error) {
       if (!this.isConnected(connection) || RuntimeDisconnectedException.isIn(error))
@@ -639,13 +667,23 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    this.markStartup(Resources.startupLayoutRestored);
+    this.isTimingStartup = false;
+  }
+
+  private markStartup(phase: string): void {
+    if (this.isTimingStartup)
+      this.bridge.writeStartupPhase(phase, performance.now());
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
     await this.settings.loadAsync();
+    this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
+    this.markStartup(Resources.startupModulesRead);
     this.statuses.report(report.modules);
     const commands = CommandList.fromJson(await this.bridge.requestAsync(ShellMethods.commands.text, null));
+    this.markStartup(Resources.startupCommandsRead);
     if (this.isConnected(connection))
       this.applyCommands(commands);
     const kept = await this.reconnectPartsAsync(report.modules, connection);
@@ -936,6 +974,7 @@ export class WindowPartHostService implements IWindowPartHost {
     let part: IWindowPart;
     try {
       part = await source.load();
+      this.markStartup(Resources.formatStartupPartLoaded(status.id));
     }
     catch (error) {
       this.errors.handleError(new WindowPartLoadFailedException(status.id, error));
@@ -965,6 +1004,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.activatingModules.delete(status.id);
     this.startedModules.add(status.id);
+    this.markStartup(Resources.formatStartupPartActivated(status.id));
     return status;
   }
 

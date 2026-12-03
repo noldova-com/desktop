@@ -123,6 +123,12 @@ export class FakeWindowContents implements IWindowContents {
     return preventable.isPrevented;
   }
 
+  public navigateFrame(url: string): boolean {
+    const navigation = Object.assign(new FakePreventableEvent(), { url, isMainFrame: false, frame: null });
+    this.listeners.emit("will-frame-navigate", navigation);
+    return navigation.isPrevented;
+  }
+
   public openWindow(): WindowOpenHandlerResponse | undefined {
     return this.openHandler?.();
   }

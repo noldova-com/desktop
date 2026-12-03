@@ -32,10 +32,11 @@ export class PackagedBuild {
     this.angular = angular;
   }
 
-  public async buildAsync(folder: string, updateFeed: string | null): Promise<void> {
+  public async buildAsync(folder: string, updateFeed: string | null, fixtures: readonly string[]): Promise<void> {
     try {
       const feed = Object.isNull(updateFeed) ? [] : [Resources.updateFeedOption, updateFeed];
-      const exitCode = await this.runner.runAsync(process.execPath, [PackagedBuild.COMMAND_LINE, ...Resources.packagedBuildOptions, folder, ...feed], this.root);
+      const exitCode = await this.runner.runAsync(process.execPath, [PackagedBuild.COMMAND_LINE, ...Resources.packagedBuildOptions, folder, ...feed,
+        ...fixtures.flatMap(t => [Resources.withFixtureOption, t])], this.root);
       if (exitCode !== 0)
         throw new BuildException(Resources.formatPackagedBuildFailed(exitCode));
       if (!await this.gallery.isPackagedAsync())
