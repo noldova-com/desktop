@@ -7,7 +7,7 @@
  */
 
 import { FocusTrapFactory } from "@angular/cdk/a11y";
-import { Component, DestroyRef, ElementRef, type Signal, type WritableSignal, afterRenderEffect, effect, inject, signal, untracked, viewChild } from "@angular/core";
+import { Component, DestroyRef, ElementRef, type Signal, type WritableSignal, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from "@angular/core";
 
 import { AppearanceService } from "@noldova/ui.components.angular";
 
@@ -19,6 +19,7 @@ import { LayoutService } from "../../services/layout.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { DockComponent } from "../dock/dock.component.js";
 import { DockingGuidesComponent } from "../docking-guides/docking-guides.component.js";
 import { EmptyWindowComponent } from "../empty-window/empty-window.component.js";
@@ -45,15 +46,19 @@ export class WorkspaceComponent {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: HTMLElement | null = null;
   private focusedGroup: number | null = null;
+  private readonly dockEntries: Map<DockSide, HTMLElement> = new Map<DockSide, HTMLElement>();
 
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly layout: LayoutService = inject(LayoutService);
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
   protected readonly placeholder: Signal<ContributionMatch | null> = this.host.placeholder;
+  protected readonly isTranslucent: Signal<boolean> = this.translucency.isTranslucent;
+  protected readonly holes: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames.filter(t => this.translucency.isSeeThrough(t.group.active)));
 
   public constructor() {
     const appearance = inject(AppearanceService);
@@ -80,7 +85,7 @@ export class WorkspaceComponent {
     });
     afterRenderEffect(() => {
       this.layout.geometry();
-      untracked(() => this.keepDockFocus());
+      untracked(() => this.returnDockFocus());
     });
     afterRenderEffect(() => {
       const content = this.placeholderContent();
@@ -93,9 +98,23 @@ export class WorkspaceComponent {
     const target = event.target;
     if (!(target instanceof HTMLElement))
       return;
-    const group = target.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
+    const group = WorkspaceComponent.groupOf(target);
+    const side = this.sideOf(group);
+    const before = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : this.focused;
+    if (!Object.isUndefined(side) && !Object.isNull(before) && this.sideOf(WorkspaceComponent.groupOf(before)) !== side)
+      this.dockEntries.set(side, before);
     this.focused = target;
-    this.focusedGroup = Object.isUndefined(group) ? null : Number(group);
+    this.focusedGroup = group;
+  }
+
+  private static groupOf(element: HTMLElement): number | null {
+    const group = element.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
+    return Object.isUndefined(group) ? null : Number(group);
+  }
+
+  private sideOf(group: number | null): DockSide | undefined {
+    const layout = this.layout.layout();
+    return this.sides.find(t => layout.dock(t).root?.groups.some(u => u.id === group) === true);
   }
 
   protected isEmptyDocuments(frame: GroupFrame): boolean {
@@ -132,13 +151,20 @@ export class WorkspaceComponent {
     trap.destroy();
   }
 
-  private keepDockFocus(): void {
+  private returnDockFocus(): void {
     const document = this.element.ownerDocument;
-    const layout = this.layout.layout();
-    const tab = layout.groups.find(t => t.id === this.focusedGroup)?.active;
-    const side = this.sides.find(t => layout.dock(t).root?.groups.some(u => u.id === this.focusedGroup) === true);
-    if (document.activeElement !== document.body || Object.isNullOrUndefined(tab) || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
+    const side = this.sideOf(this.focusedGroup);
+    if (document.activeElement !== document.body || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
       return;
-    this.element.querySelectorAll<HTMLElement>(Resources.formatDockStripView(side, tab.key)).forEach(t => t.focus());
+    const before = this.dockEntries.get(side);
+    this.dockEntries.delete(side);
+    if (!Object.isUndefined(before) && before.isConnected && before.checkVisibility(Resources.regionVisibility) && Object.isNull(before.closest(Resources.dockStripSelector))) {
+      before.focus({ preventScroll: true });
+      if (document.activeElement === before)
+        return;
+    }
+    const page = this.layout.layout().documents.active;
+    if (!Object.isNullOrUndefined(page))
+      this.tabFocus.focusIfLost(page);
   }
 }

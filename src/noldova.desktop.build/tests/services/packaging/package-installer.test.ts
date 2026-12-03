@@ -26,6 +26,7 @@ import { Resources } from "../../../src/resources.js";
 import { PackageInstaller } from "../../../src/services/packaging/package-installer.js";
 import { UserPath } from "../../../src/services/packaging/user-path.js";
 import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
+import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 
 class ScriptedRunner extends ProcessRunner {
@@ -443,6 +444,35 @@ export class PackageInstallerTests {
         BuildException);
 
       Assert.areEqual("APPDATA must name the folder that holds the user's Start menu.", error.message);
+    });
+  }
+
+  @TestMethod
+  public async removesTheCopiedUninstallerThatSomethingElseHoldsForAMomentAfterItExited(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, _runner, installer) => {
+      const copy = path.join(folder, "Uninstall Sample App.exe");
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      using held = new BrieflyHeldFileFixture(copy, 5000);
+
+      await installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+
+      Assert.isFalse(existsSync(copy));
+      Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+    });
+  }
+
+  @TestMethod
+  public async stillFailsOnACopiedUninstallerHeldLongerThanItsRetriesWait(): Promise<void> {
+    await PackageInstallerTests.withMovingAsync(async (folder, _runner, installer) => {
+      const copy = path.join(folder, "Uninstall Sample App.exe");
+      await installer.installAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder);
+      using held = new BrieflyHeldFileFixture(copy, 11_000);
+
+      const error = await Assert.throwsAsync(() => installer.uninstallWindowsAsync(PackageInstallerTests.WINDOWS, PackageInstallerTests.foldered("Sample Makers"), "1.2.3", folder),
+        BuildException);
+
+      Assert.isTrue(error.message.startsWith(`The copy of the uninstaller ${copy} could not be removed after it and every process it started had exited: Error: EPERM`), error.message);
+      Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
     });
   }
 

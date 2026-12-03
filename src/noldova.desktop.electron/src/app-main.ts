@@ -9,7 +9,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { lstat, readdir, readlink, realpath, rename } from "node:fs/promises";
-import { devNull, homedir, tmpdir, userInfo } from "node:os";
+import { devNull, homedir, release, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { promisify } from "node:util";
@@ -133,6 +133,7 @@ await MainProcess.startAsync(
     argv: process.argv,
     env: process.env,
     platform: process.platform,
+    systemVersion: release(),
     execPath: process.execPath,
     homeFolder: homedir(),
     temporaryFolder: tmpdir(),

@@ -20,6 +20,7 @@ import { CommandNotEnabledException } from "../exceptions/command-not-enabled.ex
 import { CommandNotFoundException } from "../exceptions/command-not-found.exception.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { CommandContribution } from "../models/command-contribution.js";
+import { CommandKey } from "../models/command-key.js";
 import { KeyBindings } from "../models/key-bindings.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
@@ -51,7 +52,7 @@ export class CommandService {
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
   public readonly bindings: Signal<KeyBindings> = computed(() => KeyBindings.fromJson(this.bindingsValue()));
   public readonly shortcuts: Signal<ShortcutMap> = computed(() => new ShortcutMap(this.shell.keys(this.bridge.platform), this.commands(), this.bindings().list, this.bridge.platform,
-    this.shell.pageFirstKeys(this.bridge.platform)));
+    this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform)));
 
   public constructor() {
     const document = inject(DOCUMENT);
@@ -106,6 +107,11 @@ export class CommandService {
     return this.ask(() => this.find(name).isChecked?.(commandArguments) ?? false);
   }
 
+  public pressedOf(name: string, commandArguments: JsonValue = null): boolean | undefined {
+    const command = this.commands().find(t => t.name === name);
+    return Object.isUndefined(command) || Object.isNull(command.isChecked) ? undefined : this.isChecked(name, commandArguments);
+  }
+
   public isApplicable(name: string, commandArguments: JsonValue = null): boolean {
     return this.ask(() => this.find(name).isApplicable(commandArguments));
   }
@@ -130,7 +136,7 @@ export class CommandService {
 
   public keyOf(name: string): ICommandKey | null {
     const key = this.shortcuts().keyOf(name);
-    return Object.isNull(key) ? null : { label: key.label(this.bridge.platform), ariaKeyShortcuts: key.ariaKeyShortcuts(this.bridge.platform) };
+    return Object.isNull(key) ? null : new CommandKey(key.label(this.bridge.platform), key.ariaKeyShortcuts(this.bridge.platform));
   }
 
   public isHeldByDialog(name: string): boolean {
@@ -169,7 +175,8 @@ export class CommandService {
 
   private nameOf(event: KeyboardEvent): string | undefined {
     const shortcuts = this.shortcuts();
-    const own = shortcuts.find(event);
+    const owner = event.composedPath().flatMap(t => t instanceof Element ? [t.getAttribute(Resources.partOwnerAttribute)] : []).find((t): t is string => !Object.isNull(t));
+    const own = (Object.isUndefined(owner) ? undefined : shortcuts.findInPart(event, owner)) ?? shortcuts.find(event);
     if (this.bridge.isMac || !event.composedPath().some(t => t instanceof Element && t.hasAttribute(Resources.keepsCtrlKeysAttribute)))
       return own;
     const isCtrlShift = event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;

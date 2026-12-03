@@ -59,6 +59,8 @@ export class ReleaseReports {
         problems.push(Resources.formatReportsDuplicated(matching.length, target.id));
       else if (report.isSigned !== isSigned || report.isChecked !== isSigned)
         problems.push(Resources.formatReportSigningMismatch(target.id, ReleaseReports.describe(report), isSigned, target.platform));
+      else if (report.fixtures.length > 0)
+        problems.push(Resources.formatReportCarriesFixtures(target.id, report.fixtures));
     }
     if (problems.length > 0)
       throw new BuildException(Resources.formatReportsMismatch(problems));

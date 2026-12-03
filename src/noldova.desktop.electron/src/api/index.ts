@@ -84,6 +84,7 @@ export type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js
 export type { IFoundInPageResult } from "../interfaces/i-found-in-page-result.js";
 export type { ILoginDetails } from "../interfaces/i-login-details.js";
 export type { IWindowSession } from "../interfaces/i-window-session.js";
+export type { IWindowWebRequest } from "../interfaces/i-window-web-request.js";
 export type { IWindowStateStore } from "../interfaces/i-window-state-store.js";
 export { CloseRequestKind } from "../enums/close-request-kind.js";
 export { FileSaveOutcome } from "../enums/file-save-outcome.js";
@@ -194,6 +195,7 @@ export { FeedSession } from "../services/feed-session.js";
 export { FeedUpdater } from "../services/feed-updater.js";
 export { FileGrantIssuer } from "../services/file-grant-issuer.js";
 export { SharedFileServer } from "../services/shared-file-server.js";
+export { WindowPageServer } from "../services/window-page-server.js";
 export { LinkPolicy } from "@noldova/desktop.protocol";
 export { WebViewOriginCheck } from "../services/web-view-origin-check.js";
 export { MainProcessRecovery } from "../services/main-process-recovery.js";

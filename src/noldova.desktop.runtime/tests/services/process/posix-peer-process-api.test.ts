@@ -221,6 +221,79 @@ export class PosixPeerProcessApiTests {
     });
   }
 
+  @TestMethod
+  @TestData("linux")
+  @TestData("darwin")
+  public async comparesThePeersUserWithItsOwn(platform: string): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ calls: [], peerUserId(...values) { this.calls.push(values); return values[0] === 7 ? 501 : 502; } }");
+    const api = new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), platform, "/proc", 501);
+
+    const same = await api.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 }));
+    const other = await api.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 8 }));
+    const closed = await api.isSameUserAsync(PosixPeerProcessApiTests.socket(null));
+    const unopened = await api.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: -1 }));
+
+    Assert.isTrue(same);
+    Assert.isFalse(other);
+    Assert.isFalse(closed);
+    Assert.isFalse(unopened);
+    Assert.areEqual("[[7],[8]]", JSON.stringify(createRequire(import.meta.url)(fake.file).calls));
+  }
+
+  @TestMethod
+  @TestData("'501'")
+  @TestData("1.5")
+  @TestData("null")
+  public async refusesAPeerUserThatIsNotAnInteger(value: string): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync(`{ peerUserId: () => ${value} }`);
+
+    await Assert.throwsAsync(() => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), "linux", "/proc", 501)
+      .isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })), AddonUnexpectedValueException);
+  }
+
+  @TestMethod
+  public async comparesWithTheProcesssOwnUserAndMatchesNoneWhereTheSystemHasNoUserIds(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ peerUserId: () => 501 }");
+    const create = (): PosixPeerProcessApi => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), "linux", "/proc");
+
+    const own = PosixPeerProcessApiTests.withUserId(() => 501, create);
+    const none = PosixPeerProcessApiTests.withUserId(undefined, create);
+
+    Assert.isTrue(await own.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
+    Assert.isFalse(await none.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
+  }
+
+  @TestMethod
+  public async refusesAnAddonWithoutThePeerUserFunction(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ peerProcessId: () => 4120 }");
+
+    await Assert.throwsAsync(() => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, []), "linux", "/proc", 501)
+      .isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })), AddonIncompleteException);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async findsTheSameUserAtTheOtherEndOfALocalSocket(): Promise<void> {
+    await PosixPeerProcessApiTests.withLocalSocketAsync(async socket => {
+      Assert.isTrue(await PosixPeerProcessApi.create().isSameUserAsync(socket));
+      Assert.isFalse(await new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(NativeAddon.locate("posix-process.node"), ["peerUserId"]), process.platform, "/proc",
+        Number(process.getuid?.()) + 1).isSameUserAsync(socket));
+    });
+  }
+
+  private static withUserId<T>(getuid: (() => number) | undefined, create: () => T): T {
+    const descriptor = Object.getOwnPropertyDescriptor(process, "getuid");
+    Object.defineProperty(process, "getuid", { configurable: true, writable: true, value: getuid });
+    try {
+      return create();
+    }
+    finally {
+      Reflect.deleteProperty(process, "getuid");
+      if (!Object.isUndefined(descriptor))
+        Object.defineProperty(process, "getuid", descriptor);
+    }
+  }
+
   private static async withLocalSocketAsync(action: (socket: Socket, client: Socket) => Promise<void>): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-peer-");
     const accepted = Promise.withResolvers<Socket>();

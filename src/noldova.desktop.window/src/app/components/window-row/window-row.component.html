@@ -90,7 +90,7 @@ LICENSE file in the root directory of this source tree.
   @let state = action.state();
   @if (!state.isHidden) {
     @let canRun = isAvailable(state.command, state.commandArguments);
-    <button type="button" nol-icon-button class="nol-window-row-action" [attr.data-nol-item]="action.name" [icon]="iconOf(state)" [label]="state.title"
+    <button type="button" nol-icon-button class="nol-window-row-action" [attr.data-nol-item]="action.name" [icon]="iconOf(state)" [label]="state.title" [pressed]="pressedOf(state.command, state.commandArguments)"
       [attr.aria-disabled]="canRun ? null : resources.trueValue" [nolTooltip]="canRun ? withKey(state.command, state.title) : state.title" [nolTooltipSide]="below"
       (click)="runAvailable(state.command, state.commandArguments)"></button>
   }

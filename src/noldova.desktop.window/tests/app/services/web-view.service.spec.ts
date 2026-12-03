@@ -398,6 +398,43 @@ describe("WebViewService", () => {
     expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
   });
 
+  it("focuses a view's element afresh when the main process says a press it sent on left the keys' focus on the window, but not on a press alone or once focus is elsewhere", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    handle.guest.tabIndex = 0;
+    await userEvent.click(handle.guest);
+    const calls: string[] = [];
+    const blur = handle.guest.blur.bind(handle.guest);
+    const focus = handle.guest.focus.bind(handle.guest);
+    vi.spyOn(handle.guest, "blur").mockImplementation(() => {
+      calls.push("blur");
+      blur();
+    });
+    vi.spyOn(handle.guest, "focus").mockImplementation(options => {
+      calls.push("focus");
+      focus(options);
+    });
+
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const afterPress = calls.splice(0);
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+    const refocused = calls.splice(0);
+    const active = document.activeElement;
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      outside.focus();
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+
+      expect([afterPress, refocused, active === handle.guest]).toEqual([[], ["blur", "focus"], true]);
+      expect([calls, document.activeElement]).toEqual([[], outside]);
+    }
+    finally {
+      outside.remove();
+    }
+  });
+
   it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
     const handle = await openAsync();
     handle.mount(host);

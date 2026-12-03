@@ -12,5 +12,6 @@ export interface IWindowsPeerAddon {
   readCreationTime(handle: bigint): unknown;
   readImagePath(handle: bigint): unknown;
   readEnvironment(handle: bigint): unknown;
+  isSameUser(handle: bigint): unknown;
   closeHandle(handle: bigint): unknown;
 }

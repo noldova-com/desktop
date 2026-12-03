@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { JsonException, JsonReader } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { FileErrors } from "../../services/files/file-errors.ts";
@@ -61,6 +61,26 @@ export class RootManifest {
     if (!Object.isString(prefix) || !Resources.modulesPrefixPattern.test(prefix))
       throw new BuildException(Resources.rootModulesPrefixInvalid);
     return prefix;
+  }
+
+  public static async readSettingDefaultsAsync(root: string): Promise<ReadonlyMap<string, JsonValue>> {
+    let manifest: JsonReader;
+    try {
+      manifest = JsonReader.parse(await readFile(path.join(root, Resources.packageManifestFileName), Resources.textEncoding));
+    }
+    catch (error) {
+      throw new BuildException(Resources.rootSettingDefaultsInvalid, new ExceptionOptions(error));
+    }
+    return RootManifest.readSettingDefaults(manifest);
+  }
+
+  public static readSettingDefaults(manifest: JsonReader): ReadonlyMap<string, JsonValue> {
+    const desktop = RootManifest.readDesktop(manifest);
+    if (Object.isNull(desktop) || !desktop.hasField(Resources.settingDefaultsField))
+      return new Map();
+    if (!Object.isPlainObject(desktop.readValue(Resources.settingDefaultsField)))
+      throw new BuildException(Resources.rootSettingDefaultsInvalid);
+    return new Map(Object.entries(desktop.readObject(Resources.settingDefaultsField).toJson()));
   }
 
   public static parse(text: string): RootManifest {

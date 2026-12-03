@@ -76,6 +76,7 @@ export class Resources {
   public static readonly executablePathField: string = "executablePath";
   public static readonly policyField: string = "policy";
   public static readonly keepsWhileSharedField: string = "keepsWhileShared";
+  public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";
   public static readonly descriptionsField: string = "descriptions";
   public static readonly installationField: string = "installation";
@@ -252,7 +253,10 @@ export class Resources {
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
     ["desktop.toggleBottomDock", ["Mod+J"], ["Mod+J"]],
-    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]]
+    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
+    ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
+    ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
+    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
   public static readonly declarableShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.focusNextRegion", ["F6"], ["F6"]],

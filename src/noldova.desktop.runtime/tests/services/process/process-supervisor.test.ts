@@ -122,6 +122,14 @@ export class ProcessSupervisorTests {
   }
 
   @TestMethod
+  public async findsNoTerminalHostProcessWithoutATerminalHost(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+
+    Assert.isNull(await processes.readLastingHostProcessIdAsync());
+  }
+
+  @TestMethod
   public async startsNoProgramWhilePausedAndListsItsProgramsForAnUpdate(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

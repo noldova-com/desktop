@@ -9,6 +9,18 @@ LICENSE file in the root directory of this source tree.
 @if (layout.isMeasured()) {
   @let geometry = layout.geometry();
   @let match = placeholder();
+  @if (isTranslucent()) {
+    <svg class="nol-workspace-ground" aria-hidden="true">
+      <mask id="nol-workspace-holes">
+        <rect class="nol-workspace-ground-kept" />
+        @for (frame of holes(); track frame.group.id) {
+          <rect class="nol-workspace-hole" [attr.data-hole]="frame.group.id" [style.x.rem]="frame.bounds.x" [style.y.rem]="frame.bounds.y" [style.width.rem]="frame.bounds.width"
+            [style.height.rem]="frame.bounds.height" />
+        }
+      </mask>
+      <rect class="nol-workspace-ground-paint" mask="url(#nol-workspace-holes)" />
+    </svg>
+  }
   @for (side of sides; track side) {
     <nol-dock [side]="side" />
   }

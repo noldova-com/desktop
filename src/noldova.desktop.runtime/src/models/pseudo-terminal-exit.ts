@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { constants } from "node:os";
+
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
+import type { IPseudoTerminalExit } from "../interfaces/i-pseudo-terminal-exit.js";
 import { Resources } from "../resources.js";
 
 export class PseudoTerminalExit {
@@ -24,5 +27,16 @@ export class PseudoTerminalExit {
 
   public get isClean(): boolean {
     return this.code === 0;
+  }
+
+  public static from(exit: IPseudoTerminalExit): PseudoTerminalExit {
+    const signal = Object.entries(constants.signals).find(([, number]) => number === exit.signal)?.[0];
+    if (!Object.isUndefined(signal) && PseudoTerminalExit.isSignal(signal))
+      return new PseudoTerminalExit(null, signal);
+    return new PseudoTerminalExit(Number.isInteger(exit.exitCode) ? Number(exit.exitCode) : null, null);
+  }
+
+  private static isSignal(name: string): name is NodeJS.Signals {
+    return Object.hasOwn(constants.signals, name);
   }
 }

@@ -40,6 +40,16 @@ export class InstallTests {
   }
 
   @TestMethod
+  public async passesItsEnvironmentToTheWindowProjectsInstallAsync(): Promise<void> {
+    const steps = new BuildStepsFixture();
+
+    const exitCode = await steps.createInstall(tmpdir(), new PassThrough(), { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }).runAsync([]);
+
+    Assert.areEqual(0, exitCode);
+    Assert.areEqual("angular-install null PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1", steps.steps.join());
+  }
+
+  @TestMethod
   public async answersAnArgumentWithItsUsageAsync(): Promise<void> {
     const steps = new BuildStepsFixture();
     const output = new PassThrough();

@@ -24,10 +24,15 @@ export class QuitRelay {
   private readonly waits: Map<RequestContext, PromiseWithResolvers<QuitReport>> = new Map();
   private readonly quittingMainProcesses: Set<number> = new Set();
   private mainProcesses: ReadonlySet<number> = new Set();
+  private hasQuitValue: boolean = false;
 
   public constructor(server: RuntimeServer, quitting: EventChannel) {
     this.server = server;
     this.quitting = quitting;
+  }
+
+  public get hasQuit(): boolean {
+    return this.hasQuitValue;
   }
 
   public countWaiting(context: RequestContext): number {
@@ -56,12 +61,17 @@ export class QuitRelay {
     this.fail(QuitRelay.failureOf(answered.answer));
   }
 
-  public recordStop(connection: number): void {
-    if (this.server.clients.some(t => t.connection === connection && t.client === ShellClients.mainProcess))
-      this.quittingMainProcesses.add(connection);
+  public recordStop(connection: number, quitsAll: boolean): void {
+    if (!this.server.clients.some(t => t.connection === connection && t.client === ShellClients.mainProcess))
+      return;
+    this.quittingMainProcesses.add(connection);
+    if (quitsAll)
+      this.hasQuitValue = true;
   }
 
   public check(): void {
+    if (this.waits.size === 0 && this.server.clients.some(t => t.client === ShellClients.mainProcess && !this.quittingMainProcesses.has(t.connection)))
+      this.hasQuitValue = false;
     if (this.waits.size > 0 && !this.server.clients.some(t => this.mainProcesses.has(t.connection)))
       this.finish(Resources.formatQuitUnanswered(ProductInfo.current.name));
     for (const connection of this.quittingMainProcesses) {
@@ -91,6 +101,7 @@ export class QuitRelay {
       this.fail(new Failure(FailureCode.Unavailable, unanswered));
       return;
     }
+    this.hasQuitValue = true;
     for (const wait of this.takeWaits())
       wait.resolve(new QuitReport(QuitResult.Quit));
   }

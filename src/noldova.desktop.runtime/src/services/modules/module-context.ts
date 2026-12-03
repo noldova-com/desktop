@@ -42,6 +42,8 @@ import { Registration } from "../../models/registration.js";
 import { RequestContext } from "../../models/request-context.js";
 import type { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessRequest } from "../../models/process-request.js";
+import type { AttachedPseudoTerminal } from "../../models/attached-pseudo-terminal.js";
+import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import type { RuntimeCommand } from "../../models/runtime-command.js";
@@ -195,6 +197,24 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
     return this.processes.startPseudoTerminalAsync(this.declaration.id, request);
+  }
+
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.listLastingPseudoTerminalsAsync(this.declaration.id);
+  }
+
+  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.attachPseudoTerminalAsync(this.declaration.id, key);
+  }
+
+  public forgetPseudoTerminalAsync(key: string): Promise<void> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.forgetPseudoTerminalAsync(this.declaration.id, key);
   }
 
   public registerMethod(name: string, handler: IMethodHandler): void {

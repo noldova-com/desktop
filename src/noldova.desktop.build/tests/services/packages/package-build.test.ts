@@ -350,6 +350,25 @@ export class PackageBuildTests {
   }
 
   @TestMethod
+  public async buildsTheNamedFixturesAmongThePackagesOfARegularBuildAndTypeChecksTheOthers(): Promise<void> {
+    const { PROTOCOL, FIXTURES } = PackageBuildTests;
+    const other = `${Resources.moduleFixtureFolder}/weather/runtime`;
+    await using tree = await SourceTreeFixture.createAsync({
+      ...PackageBuildTests.BUILD_ROOT,
+      ...PackageBuildTests.describePackage(PROTOCOL),
+      ...PackageBuildTests.describePackage(`${FIXTURES}/runtime`, [PROTOCOL]),
+      ...PackageBuildTests.describePackage(other, [PROTOCOL])
+    });
+    const runner = new PackageToolsRunnerFixture(tree.path);
+
+    const output = await PackageBuildTests.collectAsync(t => PackageBuildTests.create(tree, runner).buildAsync(t, new BuildVariant(false, [], true, null, false, ["clock"])));
+
+    Assert.areEqual(`${PackageManifest.formatName(PROTOCOL)}: built\n${PackageManifest.formatName(`${FIXTURES}/runtime`)}: built\n`
+      + `${PackageManifest.formatName(other)}: type-checked\n`, output);
+    Assert.areEqual(1, runner.calls.filter(t => t.startsWith("type-check")).length, runner.calls.join("\n"));
+  }
+
+  @TestMethod
   public async buildsTheAngularPackagesThenThePackagesBuiltOnThemAndReusesThemWhileNothingChanged(): Promise<void> {
     const { PROTOCOL, RUNTIME, WINDOW, GALLERY, FIXTURES } = PackageBuildTests;
     await using tree = await SourceTreeFixture.createAsync({

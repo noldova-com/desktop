@@ -117,6 +117,10 @@ export class ViewInstancesService {
     return computed(() => this.sideOf(tab));
   }
 
+  public groupOf(tab: ViewTab): Signal<string | null> {
+    return computed(() => this.layout.layout().groupOf(tab)?.id.toString() ?? null);
+  }
+
   public onClosed(name: string, listener: (instance: string) => void): () => void {
     return this.closed.onClosed(name, listener);
   }

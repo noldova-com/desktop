@@ -10,7 +10,7 @@ import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+import type { DockSide, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
 /**
  * The formats a module's tests give {@link TimeFormatService}, in place of the
@@ -440,6 +440,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly provideMenuGroup: IWindowPartContext["provideMenuGroup"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.provideMenuCount}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeProvideMenuCount(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("provideMenuCount").length;
+   * }
+   * ```
+   */
+  public readonly provideMenuCount: IWindowPartContext["provideMenuCount"];
 
   /**
    * Stands in for {@link IWindowPartContext.provideSettingOptions}. Records
@@ -962,6 +978,54 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly growViewDock: IWindowPartContext["growViewDock"];
 
   /**
+   * Stands in for {@link IWindowPartContext.requestTranslucentWindow}. Records
+   * each request, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function isAskingForTranslucency(fake: FakeWindowPartContext): boolean {
+   *   return fake.activeCallsOf("requestTranslucentWindow").length > 0;
+   * }
+   * ```
+   */
+  public readonly requestTranslucentWindow: IWindowPartContext["requestTranslucentWindow"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.showViewAccentEdge}. Records each
+   * ask, which {@link Fake.activeCallsOf} lists until the function it returns
+   * runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeAccentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showViewAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.showDocumentAccentEdge}. Records
+   * each ask, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeDocumentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showDocumentAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showDocumentAccentEdge: IWindowPartContext["showDocumentAccentEdge"];
+
+  /**
    * Stands in for {@link IWindowPartContext.viewDockOf}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
@@ -981,6 +1045,46 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly viewDockOf: IWindowPartContext["viewDockOf"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.viewGroupOf}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerGroup(fake: FakeWindowPartContext): void {
+   *   fake.answer("viewGroupOf", () => signal("3"));
+   * }
+   * ```
+   */
+  public readonly viewGroupOf: IWindowPartContext["viewGroupOf"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.documentGroupOf}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerDocumentGroup(fake: FakeWindowPartContext): void {
+   *   fake.answer("documentGroupOf", () => signal("3"));
+   * }
+   * ```
+   */
+  public readonly documentGroupOf: IWindowPartContext["documentGroupOf"];
 
   /**
    * Stands in for {@link IWindowPartContext.onViewClosed}. Records each
@@ -1552,6 +1656,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public get agentControl(): Signal<AgentControlState | null>;
 
   /**
+   * Stands in for {@link IWindowPartContext.maximizedDock}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import { DockSide } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function maximizeBottomDock(fake: FakeWindowPartContext): void {
+   *   fake.answer("maximizedDock", signal(DockSide.Bottom));
+   * }
+   * ```
+   */
+  public get maximizedDock(): Signal<DockSide | null>;
+
+  /**
    * Stands in for {@link IWindowPartContext.productName}. Reads the value that
    * {@link Fake.answer} gives.
    *
@@ -1586,6 +1710,25 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public get windowKey(): string;
+
+  /**
+   * Stands in for {@link IWindowPartContext.isWindowTranslucent}. Reads the
+   * value that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerTranslucent(fake: FakeWindowPartContext): void {
+   *   fake.answer("isWindowTranslucent", signal(true));
+   * }
+   * ```
+   */
+  public get isWindowTranslucent(): Signal<boolean>;
 
   /**
    * Stands in for {@link IWindowPartContext.openBelowWindowRowAsync}. Records

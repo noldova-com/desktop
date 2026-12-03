@@ -33,6 +33,7 @@ const formPage = "<!doctype html><title>Form</title><body style=\"margin:0\"><in
 const manualFormPage = formPage.replace("<script>", "<script>history.scrollRestoration = \"manual\"; ");
 const formScript = "[document.querySelector(\"input\").value, Math.round(scrollY), globalThis.kept === true]";
 const focusPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><input id=\"first\" style=\"position:absolute;left:10px;top:10px;width:150px;height:30px\"><input id=\"second\" style=\"position:absolute;left:200px;top:10px;width:150px;height:30px\"><p style=\"position:absolute;left:400px;top:10px;margin:0\">Focus</p><a href=\"/focus?linked\" style=\"position:absolute;left:10px;top:60px;width:150px;height:30px;display:block\">Next</a><script>const first = document.getElementById(\"first\"); const second = document.getElementById(\"second\"); const keys = []; let painted = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Focus\", first.value || \"-\", second.value || \"-\", document.activeElement?.id || \"-\", blurs, ...keys].join(\" \"); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); for (const field of [first, second]) { field.addEventListener(\"input\", show); field.addEventListener(\"focus\", show); } addEventListener(\"blur\", () => { blurs += 1; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); });</script></body>";
+const fieldPage = "<!doctype html><title>Field</title><body style=\"margin:0\"><input style=\"position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%\"><script>globalThis.pressed = false; globalThis.blurs = 0; addEventListener(\"mousedown\", event => { if (event.isTrusted) globalThis.pressed = true; }, true); addEventListener(\"blur\", event => { if (event.isTrusted && globalThis.pressed) globalThis.blurs += 1; }, true);</script></body>";
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
@@ -369,6 +370,10 @@ async function startServerAsync(): Promise<Server> {
     }
     if (request.url === "/clicks") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(clicksPage);
+      return;
+    }
+    if ((request.url ?? String.empty).startsWith("/field?")) {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fieldPage);
       return;
     }
     if (request.url === "/links") {
@@ -841,6 +846,54 @@ test.describe("web views", () => {
         presses += 2;
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe(`Clicks ${presses}`);
       }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the person's click into a view once its tab shows again, on a page that loaded behind another document, and the typing once the keyboard's focus is in the page's field, all reach the page, each of thirty times", async ({ mainProcess }) => {
+    test.setTimeout(240_000);
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const rounds = 30;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      const box = await readViewBoxAsync(window);
+      if (box === null)
+        throw new Error("The page's view has no box.");
+      let lostPresses = 0;
+      let lostKeys = 0;
+      const blurs: number[] = [];
+      for (let round = 0; round < rounds; round++) {
+        await TabDragFixture.tab(window, noteKey).click();
+        await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/field?${String(round)}` })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.readyState === \"complete\" && globalThis.pressed === false")).toBe(true);
+        await TabDragFixture.tab(window, pageKey).click();
+        await expect(window.locator("webview").first()).toBeVisible();
+        await window.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.pressed === true && document.hasFocus() && document.activeElement === document.querySelector(\"input\")"), { timeout: 5000 }).toBe(true).catch(() => undefined);
+        await expect.poll(() => mainProcess.readKeyboardFrameAsync(), { timeout: 5000 }).toBe(`${origin}/field?${String(round)}`).catch(() => undefined);
+        await window.keyboard.type("kept");
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.querySelector(\"input\").value"), { timeout: 5000 }).toBe("kept").catch(() => undefined);
+        const isPressed = await readFirstViewAsync(mainProcess, "globalThis.pressed") === true;
+        const isTyped = await readFirstViewAsync(mainProcess, "document.querySelector(\"input\").value") === "kept";
+        lostPresses += isPressed ? 0 : 1;
+        lostKeys += isPressed && !isTyped ? 1 : 0;
+        blurs.push(Number(await readFirstViewAsync(mainProcess, "globalThis.blurs")));
+      }
+
+      expect(`${String(lostPresses)} lost presses, ${String(lostKeys)} lost keys of ${String(rounds)}`).toBe(`0 lost presses, 0 lost keys of ${String(rounds)}`);
+      expect(blurs.filter(t => t > 2)).toEqual([]);
     }
     finally {
       await stopServerAsync(server);

@@ -22,6 +22,7 @@ import { RuntimeDisconnectedException } from "../exceptions/runtime-disconnected
 import { RuntimeRequestException } from "../exceptions/runtime-request.exception.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IOpenedWebView } from "../interfaces/i-opened-web-view.js";
 import type { IPreloadBridge } from "../interfaces/i-preload-bridge.js";
@@ -67,8 +68,16 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.isManyWindows;
   }
 
+  public get isTimingStartup(): boolean {
+    return this.bridge.isTimingStartup;
+  }
+
   public get windowKey(): string {
     return this.bridge.windowKey;
+  }
+
+  public get canBeTranslucent(): boolean {
+    return this.bridge.canBeTranslucent;
   }
 
   public notifyReady(appearance: WindowAppearance): void {
@@ -203,8 +212,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(refusal) || Object.isString(refusal) ? refusal : Resources.fileNotShownWithoutReason;
   }
 
-  public async chooseFolderAsync(): Promise<string | null> {
-    const folder = await this.bridge.chooseFolder();
+  public async chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    const folder = await this.bridge.chooseFolder(Object.isUndefined(options.folder) ? {} : { [Resources.folderField]: options.folder });
     return Object.isString(folder) ? folder : null;
   }
 
@@ -450,6 +459,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.logError(moduleId, text);
   }
 
+  public writeStartupPhase(phase: string, at: number): void {
+    this.bridge.writeStartupPhase(phase, at);
+  }
+
   private listenToEvents(): void {
     this.stopEvents ??= this.bridge.onEvent((name, payload) => this.receiveEvent(name, payload));
   }
@@ -557,7 +570,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.platform))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.processor))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isManyWindows))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isTimingStartup))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.windowKey))) &&
+      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.canBeTranslucent))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCloseRequest))) &&
@@ -625,7 +640,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseWebViewFocus))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pressWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError)));
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));
   }
 
   private static memberOf(value: object, name: string): unknown {

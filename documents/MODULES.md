@@ -10,7 +10,7 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 - Everything that belongs to a module lives in its folder: its parts and their tests, styles, assets, migrations and its document.
 - A module's document, its `README.md`, holds these sections, leaving out those that don't apply: purpose; parts and dependencies; published API; contributions; data, meaning its database, its files and what it keeps per device; behaviour; and open points.
 - A window part may call its context from an Angular `effect` or `computed`: each context call, and each call back through what it returns, such as a top bar action's `update` or a notification's `dismiss`, reads the window's own state untracked, so the caller never comes to depend on it and the call's own changes never run the effect again.
-  Signals the context hands out, such as `agentControl`, `keyOf` and `viewDockOf`, stay tracked when the part reads them.
+  Signals the context hands out, such as `agentControl`, `keyOf`, `viewDockOf`, `viewGroupOf` and `documentGroupOf`, stay tracked when the part reads them.
 
 ### Testing a module
 
@@ -388,6 +388,8 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module's command has at most one default key, the same on every platform.
 - Keys go to commands in this order: the person's bindings, Noldova Desktop's default keys, then the modules' default keys in module order, a module's runtime commands before its window commands.
   The first keeps the key, and Settings shows every refused command as a collision.
+- A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
+  Two of one module's commands on the same key are a collision.
 - In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.
@@ -444,12 +446,14 @@ A module adds settings only through `settings.json`, whose field `settings` list
 | `name` | The setting's name, `<id>.<name>`. |
 | `title`, `description` | What Settings shows for it. |
 | `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
-| `default` | A value its type accepts, `null` for an action. |
+| `default` | A value its type accepts, `null` for an action; an app may give another for this app, as below. |
 | `locality` | `Shared`, one value for every device that shares the data directory, or `Device`, a value for each device. |
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
+- An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
+  That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.
 - A setting's `title` and `description`, and a `Choice` option's `title`, may name a key by a token, `{key:<key>}`, with the key written as [Commands and keys](#commands-and-keys) says, such as `Send with {key:Mod+Enter}`.
   Settings shows each token in words, on Windows and Linux as menus show the key, and on macOS with `Control`, `Option`, `Shift` and `Cmd` in that order, joined by `+` to the key, where menus show symbols: `{key:Mod+Enter}` shows as `Ctrl+Enter` on Windows and Linux and `Cmd+Enter` on macOS, and `{key:Alt+Enter}` as `Alt+Enter` and `Option+Enter`.
   On macOS only the modifiers take the system's names, and the key keeps its own, so `{key:Mod+Backspace}` shows as `Cmd+Backspace` and `{key:Shift+Escape}` as `Shift+Esc`.

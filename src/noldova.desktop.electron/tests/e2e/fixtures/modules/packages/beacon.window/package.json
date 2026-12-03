@@ -11,7 +11,7 @@
     }
   },
   "peerDependencies": {
-    "@angular/core": "22.3.0",
+    "@angular/core": "22.3.2",
     "@noldova/desktop.window": "__VERSION__"
   },
   "peerDependenciesMeta": {

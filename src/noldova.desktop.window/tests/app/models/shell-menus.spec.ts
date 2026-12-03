@@ -41,6 +41,12 @@ describe("ShellMenus", () => {
     expect(mac.groups.filter(t => t.isDynamic).length).toBe(5);
   });
 
+  it("puts Maximize or restore the dock in the View menu after the docks it shows or hides, under the command's own title", () => {
+    expect(ShellMenus.of(false).groups.filter(t => t.name === "desktop.docks").map(t => [t.place, t.items.map(u => [u.command, u.label])])).toEqual([["desktop.view", [
+      ["desktop.toggleLeftDock", "Left dock"], ["desktop.toggleRightDock", "Right dock"], ["desktop.toggleBottomDock", "Bottom dock"], ["desktop.maximizeDock", null]
+    ]]]);
+  });
+
   it("declares the layout menu outside the menu bar, with the docks, then the views the window lists, then Reset the layout", () => {
     const menus = ShellMenus.of(false);
     const place = menus.places.find(t => t.name === "desktop.layoutMenu");

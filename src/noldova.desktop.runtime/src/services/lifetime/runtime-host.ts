@@ -13,7 +13,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, ShellClients, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
+import {
+  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods
+} from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
@@ -25,9 +27,11 @@ import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -46,6 +50,7 @@ import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
+import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
@@ -78,6 +83,8 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { ChildProcessStarter } from "../process/child-process-starter.js";
+import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
 import { ProgramsMethod } from "../process/programs-method.js";
 import { RecentCommandsMethod } from "../recent-commands/recent-commands-method.js";
@@ -102,6 +109,7 @@ import { ShellSettings } from "../settings/shell-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
+import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
@@ -126,6 +134,7 @@ import { UpdateSavedMethod } from "./update-saved-method.js";
 
 export class RuntimeHost implements IIdleParticipant {
   private readonly lock: OwnershipLock;
+  private readonly timeline: StartupTimeline;
   private readonly token: CapabilityToken = CapabilityToken.generate();
   private readonly server: RuntimeServer;
   private readonly publisher: DiscoveryPublisher;
@@ -177,7 +186,9 @@ export class RuntimeHost implements IIdleParticipant {
     log: RuntimeLog,
     database: ShellDatabase | null,
     declarations: readonly ModuleDeclaration[],
-    noldovaDesktop: string | null) {
+    noldovaDesktop: string | null,
+    timeline: StartupTimeline) {
+    this.timeline = timeline;
     this.lock = lock;
     this.declarations = declarations;
     this.platform = platform;
@@ -216,7 +227,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), t => this.quit.recordStop(t.connection), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
@@ -266,19 +277,30 @@ export class RuntimeHost implements IIdleParticipant {
     return this.server.sessionCount === 0 && this.work.isEmpty;
   }
 
-  public static async startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence): Promise<RuntimeHost> {
+  public static async startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence,
+    timeline: StartupTimeline = StartupTimeline.off): Promise<RuntimeHost> {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
+    timeline.mark(Resources.startupDeclarationsRead);
     const lock = await RuntimeHost.acquireAsync(options);
+    timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
     try {
-      log = await RuntimeLog.openAsync(lock, options.startLogName);
+      const opened = await RuntimeLog.openAsync(lock, options.startLogName);
+      log = opened;
+      timeline.attach(t => opened.writeLine(t));
+      timeline.mark(Resources.startupLogOpened);
       await RuntimeHost.joinInstallationAsync(options, lock, presence);
+      timeline.mark(Resources.startupInstallationJoined);
       await AppImageCopyCleanup.removeAsync(lock.dataDirectory, log.diagnostics, presence);
+      timeline.mark(Resources.startupAppImageCopiesRemoved);
       const inspection = await DataDirectoryInspector.inspectAsync(options.dataDirectory);
-      if (inspection.state !== DataDirectoryState.PreShell)
+      timeline.mark(Resources.startupDataDirectoryInspected);
+      if (inspection.state !== DataDirectoryState.PreShell) {
         database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics);
+        timeline.mark(Resources.startupDatabaseOpened);
+      }
     }
     catch (error) {
       await RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock));
@@ -286,7 +308,7 @@ export class RuntimeHost implements IIdleParticipant {
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop, timeline);
     try {
       await host.openAsync(platform);
     }
@@ -321,6 +343,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.webViews.check(mainProcess);
     this.secrets.check(mainProcess);
     this.learnDevice();
+  }
+
+  private get keepsTerminalsOnQuit(): boolean {
+    const settings = this.settings;
+    return !Object.isNull(settings) && settings.read(new SettingKey(ShellSettings.keepTerminalsOnQuit, null, settings.device)) === true;
   }
 
   private learnDevice(): void {
@@ -385,10 +412,15 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async openAsync(platform: string): Promise<void> {
     await this.publisher.withdrawEarlierAsync();
+    this.timeline.mark(Resources.startupEarlierDiscoveryWithdrawn);
     await this.grants.clearStagedAsync();
-    if (!Object.isNull(this.database) && !Object.isNull(this.settings))
+    this.timeline.mark(Resources.startupStagedGrantsCleared);
+    if (!Object.isNull(this.database) && !Object.isNull(this.settings)) {
       await this.activateModulesAsync(this.database, this.settings);
+      this.timeline.mark(Resources.startupModulesActivated);
+    }
     const endpoint = await this.listenAsync(platform);
+    this.timeline.mark(Resources.startupListening);
     if (!Object.isNull(endpoint.port))
       this.webViews.blockPort(endpoint.port);
     const discovery = new RuntimeDiscovery(
@@ -400,6 +432,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.protocolVersion,
       this.identity.fingerprint);
     await this.publisher.publishAsync(discovery);
+    this.timeline.mark(Resources.startupDiscoveryPublished);
     this.discovery = discovery;
     this.checkIdle();
   }
@@ -421,7 +454,11 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
-    const processes = ProcessSupervisor.create(database, this.platform, this.environment, this.log.diagnostics);
+    const diagnostics = this.log.diagnostics;
+    const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
+      new ClientSettings(), diagnostics.write.bind(diagnostics));
+    const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
+      ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
@@ -432,12 +469,13 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
     await processes.cleanUpAsync();
-    await this.modules.activateAsync(settings, processes);
+    await this.modules.activateAsync(settings, processes, this.timeline);
+    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
     const store = new WindowStateStore(database);
-    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions], this.log.diagnostics);
+    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);
@@ -492,12 +530,13 @@ export class RuntimeHost implements IIdleParticipant {
     this.work.cancelAll();
     try {
       await this.quit.endAsync();
+      const endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
       await this.server.closeAsync();
       try {
         await this.modules.deactivateAsync();
       }
       finally {
-        await this.processes?.stopAllAsync();
+        await this.processes?.stopAllAsync(endsLasting);
         if (!Object.isNull(this.discovery))
           await this.publisher.withdrawAsync(this.discovery);
       }

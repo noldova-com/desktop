@@ -42,12 +42,15 @@ import { SearchPaletteService } from "../../../../src/app/services/search-palett
 import { SearchService } from "../../../../src/app/services/search.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { ButtonLook } from "../../../fixtures/button-look";
+import { ButtonLookFixture } from "../../../fixtures/button-look.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 
 @Component({
@@ -116,8 +119,8 @@ describe("WindowRowComponent", () => {
         AppearanceFixture.expectPixels(box.width, AppearanceFixture.toPixels(27.5));
         AppearanceFixture.expectPixels(box.height, settings.height);
         AppearanceFixture.expectPixels(box.top, settings.top);
-        expect([style.backgroundColor, style.color]).toEqual([resolveColor("--nol-input"), resolveColor("--nol-text-muted")]);
-        expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(resolveColor("--nol-menu-border")));
+        expect([style.backgroundColor, style.color]).toEqual([ButtonLookFixture.resolveColor("--nol-input"), ButtonLookFixture.resolveColor("--nol-text-muted")]);
+        expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(ButtonLookFixture.resolveColor("--nol-menu-border")));
         AppearanceFixture.expectLook(style.borderTopLeftRadius, theme, "radius-medium", "border-radius");
         const probe = row.appendChild(document.createElement("span"));
         probe.style.fontSize = "var(--nol-text-small)";
@@ -202,6 +205,37 @@ describe("WindowRowComponent", () => {
     expect(runs).toEqual([{ title: "Plan" }]);
     expect(errors.map(t => String(t))).toEqual(["Error: The note was not created."]);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws a top bar action whose command is checked pressed, and one unchecked or with no checked state unpressed, in the ${theme.id} theme in ${mode} mode`, () => {
+        PreloadBridgeFixture.install("win32");
+        apply(theme, mode);
+        const isOn = signal(true);
+        TestBed.inject(CommandService).setCommands([
+          new CommandContribution("terminal.broadcast", "Broadcast input", null, null, async () => null, () => true, () => isOn()),
+          new CommandContribution("terminal.new", "New terminal", null, null, async () => null)
+        ]);
+        TestBed.inject(BarItemsService).set([], [
+          new TopBarAction(new TopBarActionContribution("terminal.broadcastAction", new TopBarActionState("cell_tower", "terminal.broadcastAction", "terminal.broadcast")), () => undefined),
+          new TopBarAction(new TopBarActionContribution("terminal.newAction", new TopBarActionState("cell_tower", "terminal.newAction", "terminal.new")), () => undefined)
+        ]);
+        const fixture = TestBed.createComponent(WindowRowComponent);
+        fixture.detectChanges();
+        const row: HTMLElement = DomFixture.host(fixture);
+        const broadcast = DomFixture.oneOf(row, "button.nol-window-row-action[data-nol-item='terminal.broadcastAction']", HTMLButtonElement);
+        const plain = DomFixture.oneOf(row, "button.nol-window-row-action[data-nol-item='terminal.newAction']", HTMLButtonElement);
+        const clear = ButtonLookFixture.clear;
+        const pressed = ButtonLookFixture.resolveColor("--nol-toolbar-hover");
+        const checked = [ButtonLookFixture.lookOf(broadcast), ButtonLookFixture.lookOf(plain)];
+
+        isOn.set(false);
+        fixture.detectChanges();
+
+        expect(pressed).not.toBe(clear);
+        expect(checked).toStrictEqual([new ButtonLook("true", pressed), new ButtonLook(null, clear)]);
+        expect(ButtonLookFixture.lookOf(broadcast)).toStrictEqual(new ButtonLook("false", clear));
+      });
 
   for (const mode of AppearanceFixture.modes)
     it(`keeps an unavailable top bar action in the tab order, marked unavailable and named by its reason, shows the reason below it on keyboard focus and runs nothing on a click, Enter or Space, in ${mode} mode`, async () => {
@@ -348,7 +382,7 @@ describe("WindowRowComponent", () => {
       await userEvent.unhover(close);
 
       expect(resting).toEqual(["rgba(0, 0, 0, 0)", AppearanceFixture.readColor(DefaultTheme.theme, mode, "title-bar-text")]);
-      expect([minimizeHovered[0], maximizeHovered[0]]).toEqual([resolveColor("--nol-toolbar-hover"), resolveColor("--nol-toolbar-hover")]);
+      expect([minimizeHovered[0], maximizeHovered[0]]).toEqual([ButtonLookFixture.resolveColor("--nol-toolbar-hover"), ButtonLookFixture.resolveColor("--nol-toolbar-hover")]);
       expect(closeHovered).toEqual([AppearanceFixture.readColor(DefaultTheme.theme, mode, "error"), AppearanceFixture.readColor(DefaultTheme.theme, mode, "button-danger-text")]);
       expect(read(close)).toEqual(resting);
     });
@@ -373,7 +407,7 @@ describe("WindowRowComponent", () => {
 
       const width = AppearanceFixture.toPixels(0.0625);
       expect(reached).toEqual(["Minimize", "Maximize", "Close"]);
-      expect(outlines).toEqual(buttons.map(() => ["solid", resolveColor("--nol-accent"), `${width}px`, `-${width}px`]));
+      expect(outlines).toEqual(buttons.map(() => ["solid", ButtonLookFixture.resolveColor("--nol-accent"), `${width}px`, `-${width}px`]));
     });
 
   it("mirrors the window controls to the row's left edge in right-to-left, Close first", async () => {
@@ -427,8 +461,67 @@ describe("WindowRowComponent", () => {
       background: getComputedStyle(document.body).backgroundColor,
       titleBar: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar"),
       titleBarText: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar-text"),
-      titleBarHeight: AppearanceFixture.toPixels(2)
+      titleBarHeight: AppearanceFixture.toPixels(2),
+      translucent: false
     }]);
+  });
+
+  it("reports a translucent window and marks the page while any part asks for one, until the last request is withdrawn", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+    const root = document.documentElement.classList;
+
+    const first = translucency.request("notes");
+    const second = translucency.request("clock");
+    await fixture.whenStable();
+    const asked = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    const body = getComputedStyle(document.body).backgroundColor;
+    first();
+    first();
+    await fixture.whenStable();
+    const held = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    second();
+    await fixture.whenStable();
+
+    expect(bridge.appearances[0]?.["translucent"]).toBe(false);
+    expect(asked).toEqual([[true], true]);
+    expect(held).toEqual([[true], true]);
+    expect(bridge.changes.map(t => t["translucent"])).toEqual([true, false]);
+    expect(root.contains("nol-window-translucent")).toBe(false);
+    expect(body).toBe("rgba(0, 0, 0, 0)");
+    expect(document.body.style.backgroundColor).toBe("");
+    expect(bridge.changes[0]?.["background"]).toBe(bridge.appearances[0]?.["background"]);
+  });
+
+  it("takes its marks off the page when it goes, though a part still asks for a translucent window", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+    const marked = [document.documentElement.classList.contains("nol-window-translucent"), document.body.style.backgroundColor];
+
+    fixture.destroy();
+
+    expect(marked).toEqual([true, "transparent"]);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    expect(document.body.style.backgroundColor).toBe("");
+    release();
+  });
+
+  it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    bridge.canBeTranslucent = false;
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+
+    expect(bridge.changes.length).toBe(0);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    release();
   });
 
   it("reports its colors again whenever the mode or the theme changes, and not before the first report", async () => {
@@ -494,13 +587,15 @@ describe("WindowRowComponent", () => {
       await fadeAsync(backdrop);
       await settle(fixture);
       const open = bridge.changes.at(-1);
-      backdrop.style.transitionDuration = "60s";
+      backdrop.style.transition = "opacity 60s";
       dialog.close();
+      const fading = [backdrop.isConnected, backdrop.getAnimations().length];
       await vi.waitFor(() => expect(backdrop.isConnected).toBe(false), { timeout: 10_000 });
       await settle(fixture);
       const closed = bridge.changes.at(-1);
       const colors = (appearance: Readonly<Record<string, unknown>> | undefined): readonly unknown[] => [appearance?.["titleBar"], appearance?.["titleBarText"]];
 
+      expect(fading).toEqual([true, 1]);
       expect(colors(open)).not.toEqual(colors(ready));
       expect(colors(closed)).toEqual(colors(ready));
     }, 20_000);
@@ -1050,14 +1145,6 @@ describe("WindowRowComponent", () => {
 
   function tooltipOf(fixture: ComponentFixture<WindowRowComponent>, selector: string): string {
     return fixture.debugElement.query(By.css(selector)).injector.get(TooltipDirective).text();
-  }
-
-  function resolveColor(token: string): string {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.backgroundColor = `var(${token})`;
-    const color = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return color;
   }
 
   function toRgb(color: string): string {

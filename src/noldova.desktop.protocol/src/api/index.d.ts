@@ -1150,7 +1150,8 @@ export declare class RuntimeHandover {
  * The payload of `desktop.stop`, which asks a runtime to stop. Its wire form
  * never changes after protocol version 1: every build reads and writes the
  * form with only `policy`, so any build can stop any earlier one, and a
- * client sends `keepsWhileShared` only to a runtime of its own build.
+ * client sends `keepsWhileShared` and `quitsAll` only to a runtime of its own
+ * build.
  */
 export declare class StopRequest {
   /**
@@ -1166,11 +1167,21 @@ export declare class StopRequest {
   public readonly keepsWhileShared: boolean;
 
   /**
+   * Whether the stop is part of quitting the whole app, as the app's own Quit
+   * and `noldova-desktop quit` do, rather than a restart; a runtime that
+   * accepts it ends the lasting pseudo-terminals at its stop unless the
+   * device setting `desktop.keepTerminalsOnQuit` keeps them.
+   */
+  public readonly quitsAll: boolean;
+
+  /**
    * Creates the request.
    *
    * @param policy How the runtime treats work in progress.
    * @param keepsWhileShared Whether the runtime keeps running while another
    * client is connected; `false` by default.
+   * @param quitsAll Whether the stop is part of quitting the whole app;
+   * `false` by default.
    *
    * @example
    * ```ts
@@ -1179,16 +1190,17 @@ export declare class StopRequest {
    * export const request: StopRequest = new StopRequest(StopPolicy.IfIdle, true);
    * ```
    */
-  public constructor(policy: StopPolicy, keepsWhileShared?: boolean);
+  public constructor(policy: StopPolicy, keepsWhileShared?: boolean, quitsAll?: boolean);
 
   /**
    * Reads a request from its wire form.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
-   * @returns The request; `keepsWhileShared` is `false` when absent.
+   * @returns The request; `keepsWhileShared` and `quitsAll` are `false` when
+   * absent.
    * @throws JsonException synchronously when the policy is missing or
-   * unknown, `keepsWhileShared` is not a boolean, or another field is
+   * unknown, `keepsWhileShared` or `quitsAll` is not a boolean, or another field is
    * present; its path names the field.
    *
    * @example
@@ -1203,7 +1215,8 @@ export declare class StopRequest {
   /**
    * Returns the wire form.
    *
-   * @returns The `policy` field, and `keepsWhileShared` only when it is `true`.
+   * @returns The `policy` field, and `keepsWhileShared` and `quitsAll` only
+   * when each is `true`.
    *
    * @example
    * ```ts
@@ -4747,7 +4760,7 @@ export declare class ShellKeys {
    * Noldova Desktop's default keys on a platform that a pane may declare,
    * each with its command's name: F6 and Shift+F6 move the focus through the
    * window's regions, but a pane that declares one takes it while one of its
-   * views has the focus.
+   * views has the focus; `Mod+F6` and `Mod+Shift+F6`, in `list`, always do.
    *
    * @param platform The platform, as Node.js names it, such as `darwin`.
    * @returns Each key and its command.

@@ -26,7 +26,7 @@ describe("Dock", () => {
     expect(() => new Dock(DockSide.Left, files, -0.5, false)).toThrow(ArgumentOutOfRangeException);
     expect(() => new Dock(DockSide.Left, files, Number.POSITIVE_INFINITY, false)).toThrow(ArgumentOutOfRangeException);
     expect(new Dock(DockSide.Left, files, 0, false).size).toBe(0);
-    expect(Dock.createEmpty(DockSide.Bottom)).toEqual(new Dock(DockSide.Bottom, null, null, false));
+    expect(Dock.createEmpty(DockSide.Bottom)).toEqual(new Dock(DockSide.Bottom, null, null, true));
   });
 
   it("resizes along the axis its edge faces", () => {
@@ -87,7 +87,7 @@ describe("Dock", () => {
 
   it("writes its root, size and collapsed state", () => {
     expect(dock.toJson()).toEqual({ root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 30, collapsed: false });
-    expect(Dock.createEmpty(DockSide.Left).toJson()).toEqual({ root: null, size: null, collapsed: false });
+    expect(Dock.createEmpty(DockSide.Left).toJson()).toEqual({ root: null, size: null, collapsed: true });
   });
 
   it("writes whether it is maximized or folded only when it is, and folds and unfolds back to its state", () => {

@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
   DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration, ModuleHost, type OwnedProcess,
-  ProcessSettings, RequestContext, SettingsService, type ToolFailure, type ToolResult, ToolRisk, WorkTracker
+  ProcessSettings, RequestContext, SettingsService, StartupTimeline, type ToolFailure, type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
@@ -28,6 +28,23 @@ import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
 
 @TestClass
 export class ModuleHostTests {
+  @TestMethod
+  public async marksEachModuleOnItsStartupTimelineOnceItHasActivatedOrBeenLeftOff(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const lines: string[] = [];
+    const timeline = new StartupTimeline(true, () => 1);
+    timeline.attach(t => lines.push(t));
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("notes", ["tasks"], "notes-runtime"),
+      ModuleHostFixture.declare("tasks", [], "tasks-runtime")
+    ], new Map<string, IRuntimePart>([["notes-runtime", new RuntimePartFixture("notes", [])], ["tasks-runtime", new RuntimePartFixture("tasks", [])]]));
+
+    await host.activateAsync(settings.service, settings.processes, timeline);
+
+    Assert.areEqual(JSON.stringify(["module tasks activated", "module notes activated"]),
+      JSON.stringify(lines.map(t => /reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"])));
+  }
+
   @TestMethod
   public async activatesEachModuleAfterItsDependenciesAndReportsThemInThatOrder(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
@@ -687,6 +704,27 @@ export class ModuleSwitchTests {
     const changes = events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged").map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" "));
     Assert.areEqual("Off Active Blocked Active,Active Active Active Active", changes.join(","));
     await host.deactivateAsync();
+  }
+
+  @TestMethod
+  public async endsTheLastingPseudoTerminalsOfTheModulesItTurnsOffButNotOfThoseItDeactivatesToStop(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const host = ModuleSwitchTests.create([], [], new MethodRegistry(), new EventSinkFixture());
+    await host.activateAsync(settings.service, settings.processes);
+    const ended: string[] = [];
+    settings.processes.endLastingOfAsync = async (moduleId: string): Promise<void> => {
+      ended.push(moduleId);
+    };
+
+    ModuleSwitchTests.write(settings, false);
+    await host.switching;
+    const offEnded = [...ended].sort().join(",");
+    const active = [...host.activeModuleIds].sort().join(",");
+    await host.deactivateAsync();
+
+    Assert.areEqual("clock,tasks", offEnded);
+    Assert.areEqual("notes,theme", active);
+    Assert.areEqual("clock,tasks", [...ended].sort().join(","));
   }
 
   @TestMethod

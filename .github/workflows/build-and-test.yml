@@ -28,12 +28,12 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@deb3a6a5c4453080a1bf384153a6db678181744b # v2.61.2
     permissions: {}
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@107a53548fea94684e3d461fae1b0d526f4ad201 # v2.61.0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@deb3a6a5c4453080a1bf384153a6db678181744b # v2.61.2
     permissions:
       contents: read
       packages: read
@@ -99,6 +99,7 @@ jobs:
     with:
       targets: ${{ needs.package-targets.outputs.targets }}
       signed: false
+      with-fixtures: clock
 
   package-without-folder:
     name: Package unsigned, without an install folder

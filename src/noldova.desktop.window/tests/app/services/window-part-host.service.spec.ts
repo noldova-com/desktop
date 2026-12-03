@@ -18,9 +18,12 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { CommandNotEnabledException } from "../../../src/app/exceptions/command-not-enabled.exception";
 import { FileNotOpenedException } from "../../../src/app/exceptions/file-not-opened.exception";
@@ -43,6 +46,7 @@ import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
@@ -62,6 +66,7 @@ import { ViewContribution } from "../../../src/app/models/view-contribution";
 import type { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPartTokens } from "../../../src/app/models/window-part-tokens";
+import { AccentEdgeService } from "../../../src/app/services/accent-edge.service";
 import { BarItemsService } from "../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { DockGrowthService } from "../../../src/app/services/dock-growth.service";
@@ -84,6 +89,9 @@ import { ViewDialogService } from "../../../src/app/services/view-dialog.service
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { WindowTranslucencyService } from "../../../src/app/services/window-translucency.service";
+import { AccentEdgeFixture } from "../../fixtures/accent-edge.fixture";
+import { AccentEdgeReadingFixture } from "../../fixtures/accent-edge-reading.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { LayoutMetricsFixture } from "../../fixtures/layout-metrics.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -171,6 +179,9 @@ class EffectCase {
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
       EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
+      EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
+      EffectCase.swapping("requestTranslucentWindow and its release", t => t.requestTranslucentWindow()),
+      EffectCase.swapping("showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])),
       EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
       EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
       EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
@@ -279,6 +290,34 @@ describe("WindowPartHostService", () => {
     expect([TestBed.inject(ModuleStatusService).modules(), host.failures()]).toEqual([[], []]);
     expect(host.generation()).toBe(1);
     expect(layout.layout().documents.tabs).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process when its startup reaches each phase, with the page's time, and stops once the layout is restored", async () => {
+    bridge.isTimingStartup = true;
+    const { host } = start([source("tasks", new WindowPartFixture("tasks", log)), source("notes", notesPart(log), ["tasks"])],
+      [status("tasks"), status("notes", ModuleState.Active, null, ["tasks"])]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    await vi.waitFor(() => expect(bridge.startupPhases.map(t => t.phase)).toContain("layout restored"));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    const times = bridge.startupPhases.map(t => t.at);
+    expect(bridge.startupPhases.map(t => t.phase)).toEqual(["runtime ready", "settings loaded", "module report read", "commands read", "part tasks loaded", "part tasks activated",
+      "part notes loaded", "part notes activated", "parts activated", "layout restored"]);
+    expect(times).toEqual(times.toSorted((first, second) => first - second));
+    expect(times.every(t => t > 0)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process nothing of its startup's phases when its timings are off", async () => {
+    start([source("tasks", new WindowPartFixture("tasks", log))], [status("tasks")]);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
+
+    expect(bridge.startupPhases).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -1157,6 +1196,94 @@ describe("WindowPartHostService", () => {
     expect([before, opened, panelDock(), shellDock(), errors]).toEqual([[DockSide.Bottom, null], DockSide.Bottom, DockSide.Right, null, []]);
   });
 
+  it("reads the group that holds a part's view tab, with its instance or without, as it moves, splits off and closes", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    const panelGroup = host.viewGroupOf("terminal.panel", null);
+    const shellGroup = host.viewGroupOf("terminal.shell", "1");
+    const documents = layout.layout().documents.id;
+    const before = [panelGroup() === layout.layout().groupOf(panel)?.id.toString(), shellGroup()];
+
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    const opened = shellGroup();
+    const shared = opened === panelGroup();
+    const openedGroup = layout.layout().groupOf(shell)?.id ?? expect.unreachable("The shell tab has no group.");
+    layout.place(shell, new SplitDropTarget(openedGroup, PanelEdge.Right));
+    const split = [shellGroup() === layout.layout().groupOf(shell)?.id.toString(), shellGroup() === opened, panelGroup() === opened];
+    layout.place(shell, new TabDropTarget(documents, 0));
+    const moved = shellGroup();
+    host.closeView("terminal", "terminal.shell", "1");
+
+    expect([before, shared, split, moved, shellGroup(), errors]).toEqual([[true, null], true, [true, false, true], documents.toString(), null, []]);
+  });
+
+  it("reads the group that holds each instance of a part's document as it opens, splits off, moves to another group and closes", async () => {
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(firstNote)).toBe(true));
+    const first = host.documentGroupOf("notes.note", "1");
+    const second = host.documentGroupOf("notes.note", "2");
+    const documents = layout.layout().documents.id.toString();
+    const before = [first(), second()];
+
+    host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false);
+    const opened = [first(), second()];
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    const split = second();
+    const splitGroup = layout.layout().groupOf(secondNote)?.id ?? expect.unreachable("The second note has no group.");
+    const apart = [first(), split === splitGroup.toString(), split === documents];
+    layout.place(firstNote, new TabDropTarget(splitGroup, 0));
+    const moved = first() === split;
+    host.closeDocument("notes", "notes.note", "2");
+
+    expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(firstNote)?.id.toString(), errors])
+      .toEqual([[documents, null], [documents, documents], [documents, true, false], true, null, true, []]);
+  });
+
+  it("asks the accent edge for each instance of a part's document while it is open, and drops the ask when the part ends it or the document moves", async () => {
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
+    const thirdNote = new DocumentTab("notes.note", "3");
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openDocument("notes.note", "2", "Note 2");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(secondNote)).toBe(true));
+
+    const endFirst = host.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    host.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    host.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Bottom], AccentEdgeReach.Card);
+    const asked = [accents.readActive(firstNote), accents.readActive(secondNote), accents.readActive(thirdNote)];
+    endFirst();
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+
+    expect([asked, accents.readActive(firstNote), accents.readActive(secondNote), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content), null],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
+    ]);
+  });
+
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {
     const { host } = start([], []);
     const growth = TestBed.inject(DockGrowthService);
@@ -1168,6 +1295,47 @@ describe("WindowPartHostService", () => {
     releaseShell();
 
     expect([asked, growth.minimumOf(new ViewTab("terminal.panel")), growth.minimumOf(new ViewTab("terminal.shell", "1"))]).toEqual([[12, 20], null, null]);
+  });
+
+  it("keeps the window translucent while any part's request holds, and reads the same answer for every part", () => {
+    const { host } = start([], []);
+
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const notes = host.requestTranslucentWindow("notes");
+    const clock = host.requestTranslucentWindow("clock");
+    notes();
+    const held = [host.isWindowTranslucent(), translucency.isSeeThrough(new ViewTab("notes.list")), translucency.isSeeThrough(new ViewTab("clock.face"))];
+    clock();
+
+    expect([held, host.isWindowTranslucent(), translucency.isTranslucent()]).toEqual([[true, false, true], false, false]);
+  });
+
+  it("asks the accent edge for a part's view tab, with its instance or without, until the part ends the ask", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
+
+    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    const asked = [accents.read(panel), accents.read(shell)];
+    endPanel();
+    endShell();
+
+    expect([asked, accents.read(panel), accents.read(shell), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content)],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
+    ]);
   });
 
   it("drops the instance changes of a part whose activation fails", async () => {
@@ -2178,11 +2346,12 @@ describe("WindowPartHostService", () => {
     const { host } = start([], []);
     bridge.folder = "/home/person/project";
 
-    const chosen = await host.chooseFolderAsync();
+    const chosen = await host.chooseFolderAsync({ folder: "/home/person" });
     bridge.folder = null;
-    const cancelled = await host.chooseFolderAsync();
+    const cancelled = await host.chooseFolderAsync({});
 
     expect([chosen, cancelled, bridge.folderChoices]).toEqual(["/home/person/project", null, 2]);
+    expect(bridge.folderOptions).toEqual([{ folder: "/home/person" }, {}]);
   });
 
   it("asks the main process for a window part's file path and passes on the answer", async () => {
@@ -2872,6 +3041,20 @@ describe("WindowPartHostService", () => {
     expect(host.provideMenuGroup("notes.recent", provider)).toBe(withdraw);
     expect(declares).toHaveBeenCalledWith("notes", "notes.recent");
     expect(provide).toHaveBeenCalledWith("notes.recent", provider);
+  });
+
+  it("asks the menu service whether a module declares a menu place and passes on the count of a place it supplies", () => {
+    const { host } = start([], []);
+    const menus = TestBed.inject(MenuService);
+    const withdraw = vi.fn();
+    const declares = vi.spyOn(menus, "declaresPlace").mockReturnValue(true);
+    const provide = vi.spyOn(menus, "provideCount").mockReturnValue(withdraw);
+    const provider = (): string | null => null;
+
+    expect(host.declaresMenuPlace("notes", "notes.recentMenu")).toBe(true);
+    expect(host.provideMenuCount("notes.recentMenu", provider)).toBe(withdraw);
+    expect(declares).toHaveBeenCalledWith("notes", "notes.recentMenu");
+    expect(provide).toHaveBeenCalledWith("notes.recentMenu", provider);
   });
 
   it("asks the setting options service whether a setting is a dynamic choice and passes on its options and refreshes", () => {

@@ -49,6 +49,7 @@ The imports go one way:
   It keeps the same kind of copy of the protocol's web view method names and refused methods, for `webViews.json`, which the Web view names check keeps equal to Protocol's.
 - Window imports Protocol, `@noldova/ui.components.angular` and the browser-safe packages of context, and never runtime or main-process code.
   It reaches privileged operations only through the preload bridge, and a window part reaches the person's files only through a choice the person makes in the system's own dialog, such as the folder chooser and the save dialog that [WINDOW.md](WINDOW.md#the-boundary) describes; it writes text and images to the clipboard only through the bridge, the Edit menu's Copy of a part's own selection included, whose image write the window encodes as PNG and the main process checks and decodes.
+  The window's page reads a file one of its runtime parts shares over the main process's `desktop-file` scheme, registered with the Fetch API and CORS for that page's `fetch` alone; [WINDOW.md](WINDOW.md#the-main-process) gives the rule, and [PERMISSIONS.md](PERMISSIONS.md#file-grants) what keeps other pages out.
 - A module imports its own packages, context's packages, Noldova Desktop's published APIs and the published APIs of the modules it declares as dependencies, as [MODULES.md](MODULES.md#cooperation) says.
 - No package of Noldova Desktop imports an app or a module, and none contains a name, text or special case that belongs to one.
   Tests and their fixtures are not production code.

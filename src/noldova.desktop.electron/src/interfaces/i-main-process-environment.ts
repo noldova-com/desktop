@@ -18,6 +18,7 @@ export interface IMainProcessEnvironment {
   readonly argv: readonly string[];
   readonly env: NodeJS.ProcessEnv;
   readonly platform: string;
+  readonly systemVersion: string;
   readonly execPath: string;
   readonly homeFolder: string;
   readonly temporaryFolder: string;

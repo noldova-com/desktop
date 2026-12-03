@@ -67,13 +67,13 @@ export class FakeRuntimeFixture implements AsyncDisposable {
     await new DiscoveryPublisher(this.lock, new FolderProtectorFixture()).publishAsync(discovery);
   }
 
-  public createSettings(launchTimeout: number = 5_000, launchLimit: number = launchTimeout, stopTimeout: number = launchTimeout): LaunchSettings {
+  public createSettings(launchTimeout: number = 5_000, launchLimit: number = launchTimeout, stopTimeout: number = launchTimeout, platform: string = process.platform): LaunchSettings {
     return new LaunchSettings(
       this.dataDirectory,
       process.execPath,
       RuntimeEntry.entryPath,
       {},
-      process.platform,
+      platform,
       30_000,
       launchTimeout,
       new ClientSettings(1_000, 2_000, 500),

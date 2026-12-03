@@ -661,7 +661,9 @@ export declare class UpdateTargetConnector {
     wait: (milliseconds: number) => Promise<void>);
 
   /**
-   * Connects to the data directory's runtime.
+   * Connects to the data directory's runtime; where none runs but the
+   * installation's terminal host still holds lasting pseudo-terminals there,
+   * it starts the runtime, so the update can end them.
    *
    * @param root The data directory's root.
    * @param onChange Called each time the runtime publishes `desktop.work` and when the connection ends.
@@ -1146,8 +1148,8 @@ export declare class AppImageHandoff implements IUpdateHandoff {
 
 /**
  * The one-time move of a macOS app that names an install folder, from `/Applications/<Product>.app`, where an earlier
- * release installed it, into `/Applications/<Folder>/<Product>.app`, and the removal of a second copy a person installed in
- * the home folder's Applications. The data folder stays where it is.
+ * release installed it, into `/Applications/<Folder>/<Product>.app`, and the removal of the old copy and of a second copy
+ * a person installed in the home folder's Applications. The data folder stays where it is.
  */
 export declare class InstallFolderMove {
   /**
@@ -1173,15 +1175,15 @@ export declare class InstallFolderMove {
   /**
    * Moves a packaged macOS app running from `/Applications/<Product>.app` into its install folder once: copies it with
    * `ditto` beside the target under a name unique to this process and renames it into place, which fails rather than
-   * nesting when the target appeared meanwhile, moves the old copy to the Trash, starts the copy in the folder with the
-   * same arguments and exits. When the folder already holds the app, with the same bundle id and a version as new or
-   * newer than this copy's release version, it moves the old copy to the Trash and starts that one; any other bundle there is left alone, and so is this
-   * copy. Where it can't write the folder, it removes its unfinished copy, logs why and keeps running where it is.
+   * nesting when the target appeared meanwhile, starts the copy in the folder with the same arguments and exits, leaving
+   * the old copy in place, since macOS relaunches from the running bundle. When the folder already holds the app, with the
+   * same bundle id and the same version or a release version as new or newer than this copy's, it starts that one the same
+   * way; any other bundle there is left alone, and so is this copy. Where it can't write the folder, it removes its unfinished copy, logs why and keeps running where it is.
    * Before it copies, it removes the unfinished copies, `.<process id>-<Product>.app`, that processes which are gone left
    * in the folder, and logs any it can't remove. When the app runs from `/Applications/<Folder>/<Product>.app` itself, it
-   * moves a copy in `$HOME/Applications/<Folder>/<Product>.app` to the Trash when that copy has the same bundle id and a
-   * release version as old or older, logs and leaves any other or one whose path resolves anywhere but itself, and keeps
-   * running.
+   * moves the old copy, `/Applications/<Product>.app`, and a copy in `$HOME/Applications/<Folder>/<Product>.app` to the
+   * Trash when that copy has the same bundle id and the same version or a release version as old or older, logs and
+   * leaves any other or one whose path resolves anywhere but itself, and keeps running.
    *
    * @param isPackaged Whether this is a packaged build; a development build never moves.
    * @param productName The product's name, that of its `.app` bundle.
@@ -1860,6 +1862,11 @@ export interface IMainProcessEnvironment {
    * The operating system, as Node.js names it.
    */
   readonly platform: string;
+
+  /**
+   * The operating system's version, as `os.release()` gives it, such as `10.0.26100` on Windows 11.
+   */
+  readonly systemVersion: string;
 
   /**
    * The program the main process runs from, which also runs the runtime in Node mode.
@@ -3092,6 +3099,36 @@ export interface IWindowSession {
    * The session's protocol.
    */
   readonly protocol: IProtocolHost;
+
+  /**
+   * The session's requests, which the main process screens on its own scheme; {@link SharedFileServer} owns its
+   * `onBeforeRequest`, as Electron keeps one listener for each event, so nothing else may attach one.
+   */
+  readonly webRequest: IWindowWebRequest;
+}
+
+/**
+ * The part of a window's session's `webRequest` that {@link SharedFileServer} uses.
+ */
+export interface IWindowWebRequest {
+  /**
+   * Decides, before it is sent, whether a request of the session for an address the filter matches goes ahead.
+   *
+   * @param filter The address patterns the listener screens.
+   * @param listener Receives the request's address, the id of the web contents that sent it and the frame it came from, if any,
+   * and answers whether to cancel it; Electron ignores what it returns.
+   * @example
+   * ```ts
+   * import type { IWindowWebRequest } from "@noldova/desktop.electron";
+   *
+   * export function onlyFrom(webRequest: IWindowWebRequest, urls: string[], origin: string): void {
+   *   webRequest.onBeforeRequest({ urls }, (details, callback) => callback({ cancel: details.frame?.origin !== origin }));
+   * }
+   * ```
+   */
+  onBeforeRequest(filter: { readonly urls: string[] },
+    listener: (details: { readonly url: string; readonly webContentsId?: number; readonly frame?: { readonly origin: string } | null },
+      callback: (response: { readonly cancel: boolean }) => void) => unknown): void;
 }
 
 /**
@@ -3107,7 +3144,7 @@ export interface ISchemeRegistry {
    * import type { ISchemeRegistry } from "@noldova/desktop.electron";
    *
    * export function register(registry: ISchemeRegistry): void {
-   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true } }]);
+   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
    * }
    * ```
    */
@@ -3888,6 +3925,15 @@ export interface IWebViewContents {
   sendMouseEvent(event: IWebViewMouseEvent): void;
 
   /**
+   * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine
+   * leaves it on macOS after a press sent with `sendMouseEvent`.
+   *
+   * @returns `true` while the window's focused frame is its own main frame; `false` when the focus is in a view's frame,
+   * on no frame, or the page belongs to no window.
+   */
+  isKeyboardOnHost(): boolean;
+
+  /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
    *
    * @param text The text to type.
@@ -4461,6 +4507,26 @@ export interface IWindowContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "will-redirect", listener: (event: IPreventableEvent, url: string) => void): unknown;
+
+  /**
+   * Listens for a navigation of any of the page's frames, its own included, which the listener may cancel.
+   *
+   * @param event The event's name.
+   * @param listener Receives the cancellable navigation, with the URL it leads to.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function keepFrames(contents: IWindowContents, page: string): void {
+   *   contents.on("will-frame-navigate", navigation => {
+   *     if (!navigation.url.startsWith(page))
+   *       navigation.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone, for any reason including a clean exit.
@@ -5203,20 +5269,20 @@ export interface IMainProcessWindow {
   readonly webContents: IWindowContents;
 
   /**
-   * Loads a local page.
+   * Loads a page by its address, such as the window page scheme's `desktop-window://app/index.html`.
    *
-   * @param filePath The page's file.
+   * @param url The page's address.
    * @returns A promise that settles when the page has loaded.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
    *
    * export async function loadAsync(window: IMainProcessWindow): Promise<void> {
-   *   await window.loadFile("/repository/_build/window/browser/index.html");
+   *   await window.loadURL("desktop-window://app/index.html");
    * }
    * ```
    */
-  loadFile(filePath: string): Promise<void>;
+  loadURL(url: string): Promise<void>;
 
   /**
    * Sets the color shown behind the page.
@@ -5247,6 +5313,36 @@ export interface IMainProcessWindow {
    * ```
    */
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
+
+  /**
+   * Sets the material Windows 11 draws behind the window's clear areas.
+   *
+   * @param material `acrylic` while the window is translucent, `none` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setBackgroundMaterial("acrylic");
+   * }
+   * ```
+   */
+  setBackgroundMaterial(material: "acrylic" | "none"): void;
+
+  /**
+   * Sets the material macOS draws behind the window's clear areas.
+   *
+   * @param type `under-window` while the window is translucent, `null` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setVibrancy("under-window");
+   * }
+   * ```
+   */
+  setVibrancy(type: "under-window" | null): void;
 
   /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
@@ -6223,12 +6319,19 @@ export declare class MainProcessSettings {
   public readonly isManyWindows: boolean;
 
   /**
+   * Whether the system can draw the window translucent: Windows 11 from build 22621 with acrylic, macOS with vibrancy, and a
+   * Wayland session on Linux, whose compositor shows a transparent window; false where the window stays opaque.
+   */
+  public readonly canBeTranslucent: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
    * @param windowIndexPath The built window's `index.html`; not whitespace only.
    * @param preloadPath The compiled preload script; not whitespace only.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -6237,7 +6340,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
@@ -6245,6 +6348,7 @@ export declare class MainProcessSettings {
    * @param moduleDirectory The folder of the main process's compiled entry point.
    * @param platform The operating system.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6253,12 +6357,18 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean): MainProcessSettings;
 
   /**
-   * The `file:` URL of the window's `index.html`, the only page the window may show.
+   * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
+   * the window may show; its origin is `desktop-window://app`.
    */
   public get windowUrl(): string;
+
+  /**
+   * The folder that holds the window's `index.html`, the only folder `WindowPageServer` serves.
+   */
+  public get windowFolder(): string;
 
   /**
    * Whether the platform is macOS.
@@ -6556,12 +6666,19 @@ export declare class WindowAppearance {
   public readonly titleBarHeight: number;
 
   /**
+   * Whether a window part asks for a translucent window; the main process then clears the window's background over the
+   * system's material where the system can draw one.
+   */
+  public readonly isTranslucent: boolean;
+
+  /**
    * Creates the appearance.
    *
    * @param background A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBar A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarText A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarHeight A positive whole number of pixels.
+   * @param isTranslucent Whether a window part asks for a translucent window; false when left out.
    * @throws ArgumentException synchronously for a color in another form.
    * @throws ArgumentOutOfRangeException synchronously for a height that is not a positive integer.
    * @example
@@ -6571,13 +6688,13 @@ export declare class WindowAppearance {
    * export const appearance: WindowAppearance = new WindowAppearance("#181818", "#181818", "#CCCCCC", 32);
    * ```
    */
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number);
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean);
 
   /**
    * Reads an appearance received from the window.
    *
    * @param value The untrusted message payload.
-   * @returns The appearance.
+   * @returns The appearance; an opaque one when the payload has no `translucent` field.
    * @throws JsonException synchronously when the payload is not an appearance, naming the field.
    * @example
    * ```ts
@@ -9450,7 +9567,8 @@ export declare class FileGrantRequest {
 
 /**
  * What a window part asks the main process for when it asks the person to choose one file by its path: the extensions
- * the person may pick and the folder the chooser starts in.
+ * the person may pick and the folder the chooser starts in. A folder chooser reads its starting folder from it too, and
+ * refuses any extensions.
  */
 export declare class FilePathChoice {
   /**
@@ -9625,14 +9743,17 @@ export declare class IssuedFiles {
  * checks that the share's page is still the one its window shows, opens the file without waiting and, off Windows,
  * without following a link, compares the open file's identity with the share's, and streams the file. A raster image the
  * allow-list names, PNG, JPEG, GIF or WebP, is served with its media type, and any other file as
- * `application/octet-stream`; every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a
- * sandboxing content security policy. Anything refused is a plain 404 with a log line that names the reason, never the
- * path or the grant.
+ * `application/octet-stream`; every answer carries `Access-Control-Allow-Origin: desktop-window://app`,
+ * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy. Electron applies
+ * no CORS check to a scheme it serves, so the server screens each request before it is sent, in the session's
+ * `webRequest`: it cancels one that no frame of the window's page, `desktop-window://app`, sent, before the runtime is
+ * asked, and one whose share was granted to another window than the one that sent it. Anything refused is a plain 404, or
+ * a cancelled request, with a log line that names the reason, never the path or the grant.
  */
 export declare class SharedFileServer {
   /**
-   * The scheme with its privileges: standard and secure, and nothing more, so it can't fetch, bypass the page's content
-   * security policy, or be read across origins.
+   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page, of another
+   * origin, may fetch it; it never bypasses the page's content security policy.
    */
   public static readonly scheme: CustomScheme;
 
@@ -9656,7 +9777,7 @@ export declare class SharedFileServer {
   public constructor(resolveAsync: (grant: string) => Promise<Response>, isLive: (window: number, page: number) => boolean, log: (line: string) => void);
 
   /**
-   * Serves the scheme on a window's session, once however many windows share it.
+   * Serves the scheme on a window's session and screens its requests there, once however many windows share it.
    *
    * @param session The window's session.
    * @example
@@ -9683,6 +9804,73 @@ export declare class SharedFileServer {
    *
    * export function loadAsync(server: SharedFileServer): Promise<globalThis.Response> {
    *   return server.serveAsync(new Request("desktop-file://8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21/"));
+   * }
+   * ```
+   */
+  public serveAsync(request: Request): Promise<globalThis.Response>;
+}
+
+/**
+ * Serves the window app's built files on the main process's own scheme, `desktop-window`, so every window loads its page
+ * from `desktop-window://app/index.html` and the page has a real, secure origin, `desktop-window://app`, rather than the
+ * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
+ * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
+ * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
+ * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
+ * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
+ * its HTML.
+ */
+export declare class WindowPageServer {
+  /**
+   * The scheme with its privileges: standard and secure, so its pages have a real, secure origin, with the Fetch API and
+   * V8's code cache; never CORS or a bypass of the page's content security policy.
+   */
+  public static readonly scheme: CustomScheme;
+
+  /**
+   * Creates the server.
+   *
+   * @param folder The folder that holds the window app's built files, such as `MainProcessSettings.windowFolder`.
+   * @param log Writes a refusal's line.
+   * @example
+   * ```ts
+   * import { MainProcessSettings, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function createServer(settings: MainProcessSettings): WindowPageServer {
+   *   return new WindowPageServer(settings.windowFolder, t => process.stderr.write(`${t}\n`));
+   * }
+   * ```
+   */
+  public constructor(folder: string, log: (line: string) => void);
+
+  /**
+   * Serves the scheme on a window's session, once however many windows share it.
+   *
+   * @param session The window's session.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function serve(server: WindowPageServer, window: IMainProcessWindow): void {
+   *   server.serveOn(window.webContents.session);
+   * }
+   * ```
+   */
+  public serveOn(session: IWindowSession): void;
+
+  /**
+   * Answers one request on the scheme: the file's bytes, or a plain 404 when the request is not a `GET` of a path on the
+   * host `app` with no query, the path has a `.` or `..` segment or an encoded separator, it names nothing inside the
+   * window app's folder once links are resolved, or the file can't be read.
+   *
+   * @param request The request.
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import type { WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function loadAsync(server: WindowPageServer): Promise<globalThis.Response> {
+   *   return server.serveAsync(new Request("desktop-window://app/index.html"));
    * }
    * ```
    */

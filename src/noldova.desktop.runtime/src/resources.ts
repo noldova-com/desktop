@@ -23,6 +23,9 @@ import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.
 export class Resources {
   public static readonly folderSeparator: string = "/";
   public static readonly rootParameterName: string = "root";
+  public static readonly capacityParameterName: string = "capacity";
+  public static readonly keyParameterName: string = "key";
+  public static readonly libraryUrlParameterName: string = "libraryUrl";
   public static readonly idParameterName: string = "id";
   public static readonly versionParameterName: string = "version";
   public static readonly statementsParameterName: string = "statements";
@@ -41,6 +44,28 @@ export class Resources {
   public static readonly cliCommandsField: string = "cliCommands";
   public static readonly webViewsField: string = "webViews";
   public static readonly pseudoTerminalsField: string = "pseudoTerminals";
+  public static readonly moduleField: string = "module";
+  public static readonly keyField: string = "key";
+  public static readonly libraryUrlField: string = "libraryUrl";
+  public static readonly fileField: string = "file";
+  public static readonly argumentsField: string = "arguments";
+  public static readonly commandLineField: string = "commandLine";
+  public static readonly columnsField: string = "columns";
+  public static readonly rowsField: string = "rows";
+  public static readonly workingFolderField: string = "workingFolder";
+  public static readonly environmentField: string = "environment";
+  public static readonly inheritsCursorField: string = "inheritsCursor";
+  public static readonly dataField: string = "data";
+  public static readonly signalField: string = "signal";
+  public static readonly exitCodeField: string = "exitCode";
+  public static readonly programField: string = "program";
+  public static readonly processIdField: string = "processId";
+  public static readonly startedField: string = "started";
+  public static readonly exitField: string = "exit";
+  public static readonly replayField: string = "replay";
+  public static readonly isTruncatedField: string = "isTruncated";
+  public static readonly terminalField: string = "terminal";
+  public static readonly sequenceField: string = "sequence";
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
@@ -71,6 +96,10 @@ export class Resources {
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
+  public static readonly terminalHostFileName: string = "terminal-host.json";
+  public static readonly terminalHostSocketName: string = "terminal-host.sock";
+  public static readonly terminalHostFolderName: string = "terminal-host";
+  public static readonly terminalHostLogFileName: string = "terminal-host.log";
   public static readonly previousRuntimeLogFileName: string = "runtime.previous.log";
   public static readonly runtimeErrorsLogFileName: string = "runtime.errors.log";
   public static readonly previousRuntimeErrorsLogFileName: string = "runtime.previous.errors.log";
@@ -95,7 +124,8 @@ export class Resources {
     Resources.modulesFolderName,
     Resources.workFolderName,
     Resources.logsFolderName,
-    Resources.stagedFolderName
+    Resources.stagedFolderName,
+    Resources.terminalHostFolderName
   ];
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly migrationIdPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -282,6 +312,7 @@ export class Resources {
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
   public static readonly websiteField: string = "website";
+  public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly trayField: string = "tray";
   public static readonly trayItemField: string = "item";
   public static readonly traySeparatorField: string = "separator";
@@ -314,6 +345,21 @@ export class Resources {
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly lineSeparator: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r?\n/;
+  public static readonly logLevelVariable: string = "NOLDOVA_DESKTOP_LOG_LEVEL";
+  public static readonly debugLogLevel: string = "debug";
+  public static readonly startupEntryRun: string = "runtime entry run";
+  public static readonly startupDeclarationsRead: string = "module declarations read";
+  public static readonly startupOwnershipTaken: string = "ownership taken";
+  public static readonly startupLogOpened: string = "log opened";
+  public static readonly startupInstallationJoined: string = "installation joined";
+  public static readonly startupAppImageCopiesRemoved: string = "AppImage copies removed";
+  public static readonly startupDataDirectoryInspected: string = "data directory inspected";
+  public static readonly startupDatabaseOpened: string = "database opened";
+  public static readonly startupEarlierDiscoveryWithdrawn: string = "earlier discovery withdrawn";
+  public static readonly startupStagedGrantsCleared: string = "staged file grants cleared";
+  public static readonly startupModulesActivated: string = "modules activated";
+  public static readonly startupListening: string = "listening";
+  public static readonly startupDiscoveryPublished: string = "discovery published";
   public static readonly logLineBreakPattern: RegExp = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u;
   public static readonly logControlPattern: RegExp = /[^\P{Cc}\t]/gu;
   public static readonly permissionLineControlPattern: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
@@ -386,6 +432,7 @@ export class Resources {
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
+  public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
   public static readonly spellCheckSetting: string = "spellCheck";
@@ -408,6 +455,9 @@ export class Resources {
   public static readonly shortcutsGroup: string = "Keys";
   public static readonly updatesGroup: string = "Updates";
   public static readonly dateTimeGroup: string = "Date and time";
+  public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
+  public static readonly keepTerminalsOnQuitDescription: string =
+    "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
   public static readonly timeFormatTitle: string = "Time format";
   public static readonly timeFormatDescription: string =
     "Shown beside every message. Tokens: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
@@ -469,6 +519,20 @@ export class Resources {
   public static readonly additionalPropertiesKeyword: string = "additionalProperties";
   public static readonly anyOfKeyword: string = "anyOf";
 
+  public static formatStartupPhase(phase: string, at: number, previous: string | null, since: number): string {
+    return Object.isNull(previous)
+      ? `Debug: startup reached ${phase} at ${at.toFixed(1)} ms.`
+      : `Debug: startup reached ${phase} at ${at.toFixed(1)} ms, ${since.toFixed(1)} ms after ${previous}.`;
+  }
+
+  public static formatModuleActivatedPhase(id: string): string {
+    return `module ${id} activated`;
+  }
+
+  public static formatReportedStartupPhase(source: string, phase: string, at: number): string {
+    return `Debug: ${source} reached ${phase} at ${at.toFixed(1)} ms of its own.`;
+  }
+
   public static formatPipeLink(inode: number): string {
     return `${Resources.pipeLinkPrefix}[${inode}]`;
   }
@@ -483,6 +547,18 @@ export class Resources {
 
   public static formatSharedFileUnreadable(code: string): string {
     return `The file to share can't be read (${code}), so it is not shared.`;
+  }
+
+  public static formatRuntimeRefused(connection: number): string {
+    return `Connection ${connection} to the terminal host is not from the same person's runtime of this app, so it was refused.\n`;
+  }
+
+  public static formatRuntimeCheckFailed(connection: number, reason: string): string {
+    return `The terminal host could not check connection ${connection}'s process, so it was refused: ${reason}\n`;
+  }
+
+  public static formatResponseNotSent(connection: number, reason: string): string {
+    return `The terminal host could not answer connection ${connection}, so it was closed: ${reason}\n`;
   }
 
   public static formatMainProcessRefused(connection: number): string {
@@ -633,6 +709,7 @@ export class Resources {
   public static readonly ownedExitCode: number = 3;
   public static readonly updatingExitCode: number = 4;
   public static readonly programRole: string = "program";
+  public static readonly terminalHostRole: string = "terminal host";
   public static readonly copyLauncherRole: string = "runtime launcher";
   public static readonly copyRuntimeRole: string = "runtime";
   public static readonly copyMounterRole: string = "AppImage mount";
@@ -705,6 +782,12 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly terminalHostUnreached: string = "The terminal host did not start in time.";
+  public static readonly terminalHostClientName: string = "runtime";
+  public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
+  public static readonly terminalHostUnauthorized: string = "The capability token is not valid for this terminal host.";
+  public static readonly terminalHostBuildMismatch: string = "The terminal host belongs to another build of the app.";
+  public static readonly terminalHostInternalFailure: string = "The terminal host failed to handle the request.";
   public static readonly maximumWindowFileGrants: number = 256;
   public static readonly fileGrantsNotFromApp: string = "Only the app's main process grants files and ends a page's grants.";
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
@@ -811,6 +894,7 @@ export class Resources {
   public static readonly launchShellUnavailable: string = "Starting a program on Linux requires executable Bash at /bin/bash. Install Bash or restore its execute permissions.";
   public static readonly launchDescriptorsUnavailable: string = "Starting a program on Linux requires access to /proc/self/fd. Ensure procfs is mounted at /proc and this process can read and traverse its descriptor directory.";
   public static readonly dataDirectoryRequired: string = "The --data-dir argument is required.";
+  public static readonly terminalHostUsage: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
   public static readonly usage: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =
@@ -1078,6 +1162,9 @@ export class Resources {
   public static readonly verifySignatureFunction: "verifySignatureAsync" = "verifySignatureAsync";
   public static readonly peerProcessIdFunction: "peerProcessId" = "peerProcessId";
   public static readonly peerTokenFunction: "peerToken" = "peerToken";
+  public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
+  public static readonly unknownUserId: number = -1;
+  public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1095,6 +1182,7 @@ export class Resources {
     Resources.readCreationTimeFunction,
     Resources.readImagePathFunction,
     Resources.readEnvironmentFunction,
+    Resources.isSameUserFunction,
     Resources.closeHandleFunction
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
@@ -1159,6 +1247,38 @@ export class Resources {
   public static readonly hangupSignal: NodeJS.Signals = "SIGHUP";
   public static readonly hangupAgainDivisor: number = 3;
   public static readonly terminalName: string = "xterm-256color";
+  public static readonly terminalRingBytes: number = 2 * 1024 * 1024;
+  public static readonly lastingKeyMaximumLength: number = 256;
+  public static readonly lastingKeyInvalid: string = "A lasting pseudo-terminal's key must be 1 to 256 characters long.";
+  public static readonly escapeCharacter: string = "\u001b";
+  public static readonly libraryFolderName: string = "libraries";
+  public static readonly packageManifestName: string = "package.json";
+  public static readonly libraryDigestAlgorithm: string = "sha256";
+  public static readonly hashFieldSeparator: string = "\0";
+  public static readonly libraryHashLength: number = 16;
+  public static readonly nodeGypBinsSegments: readonly string[] = ["build", "node_gyp_bins"];
+  public static readonly defaultExport: "default" = "default";
+  public static readonly spawnMember: "spawn" = "spawn";
+  public static readonly heldTerminalsOwner: string = "terminals";
+  public static readonly startMember: string = "start";
+  public static readonly listMember: string = "list";
+  public static readonly attachMember: string = "attach";
+  public static readonly detachMember: string = "detach";
+  public static readonly writeMember: string = "write";
+  public static readonly resizeMember: string = "resize";
+  public static readonly pauseMember: string = "pause";
+  public static readonly resumeMember: string = "resume";
+  public static readonly killMember: string = "kill";
+  public static readonly forgetMember: string = "forget";
+  public static readonly modulesMember: string = "modules";
+  public static readonly endMember: string = "end";
+  public static readonly outputMember: string = "output";
+  public static readonly exitedMember: string = "exited";
+  public static readonly detachedMember: string = "detached";
+  public static readonly cursorPositionQuery: string = "\u001b[6n";
+  public static readonly cursorPositionAnswer: string = "\u001b[1;1R";
+  public static readonly deviceAttributesQueries: readonly string[] = ["\u001b[c", "\u001b[0c"];
+  public static readonly deviceAttributesAnswer: string = "\u001b[?1;2c";
   public static readonly pseudoTerminalAgent: "_agent" = "_agent";
   public static readonly pseudoTerminalOutputWorker: "_conoutSocketWorker" = "_conoutSocketWorker";
   public static readonly pseudoTerminalWorker: "_worker" = "_worker";
@@ -1385,6 +1505,54 @@ export class Resources {
 
   public static formatModuleOrigin(moduleId: string): string {
     return `${moduleId}:`;
+  }
+
+  public static formatPseudoTerminalKeyTaken(key: string): string {
+    return `The module already holds a lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatPseudoTerminalNotFound(key: string): string {
+    return `The module holds no lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatLastingEndFailed(detail: string): string {
+    return `The lasting pseudo-terminals could not be ended: ${detail}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalHostLost(reason: string): string {
+    return `The connection to the terminal host ended: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalHostCallFailed(method: string, reason: string): string {
+    return `The terminal host did not take ${method}: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatHeldTerminalKeyTaken(key: string): string {
+    return `A pseudo-terminal with the key ${key} is already held.`;
+  }
+
+  public static formatHeldTerminalNotFound(key: string): string {
+    return `No pseudo-terminal with the key ${key} is held.`;
+  }
+
+  public static formatHeldTerminalNotStarted(reason: string): string {
+    return `The held pseudo-terminal did not start: ${reason}`;
+  }
+
+  public static formatLibraryCopyKept(folder: string, reason: string): string {
+    return `The pseudo-terminal library copy ${folder} could not be removed: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatPseudoTerminalLibraryInvalid(libraryUrl: string): string {
+    return `The pseudo-terminal library at ${libraryUrl} could not be loaded.`;
+  }
+
+  public static formatLibraryLinkRefused(link: string): string {
+    return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
+  }
+
+  public static formatTerminalHostUsageFailure(failure: string): string {
+    return `${failure}${Resources.lineEnd}${Resources.terminalHostUsage}${Resources.lineEnd}`;
   }
 
   public static formatUsageFailure(failure: string): string {

@@ -58,6 +58,14 @@ export class RuntimePart implements IRuntimePart {
         return await context.files.shareAsync(photo, request, { mediaType: Resources.photoMediaType });
       }
     });
+    context.registerMethod(Resources.shareTextMethod, {
+      handleAsync: async request => {
+        const text = path.join(context.moduleFolder, Resources.textFile);
+        await mkdir(context.moduleFolder, { recursive: true });
+        await writeFile(text, Array.from({ length: Resources.textLines }, (_, i) => `${Resources.textLine}${i}`).join("\n"));
+        return await context.files.shareAsync(text, request, { mediaType: Resources.textMediaType });
+      }
+    });
     context.registerMethod(Resources.releaseOptionsMethod, {
       handleAsync: async () => {
         this.held.splice(0).forEach(release => release());

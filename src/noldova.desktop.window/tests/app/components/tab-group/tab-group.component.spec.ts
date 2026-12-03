@@ -16,6 +16,8 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
+import { AccentEdgeReach } from "../../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
 import { DocumentTone } from "../../../../src/app/enums/document-tone";
@@ -28,20 +30,24 @@ import type { Tab } from "../../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
+import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
+import { PaintedPixelsFixture } from "../../../fixtures/painted-pixels.fixture";
 
 @Component({
   imports: [TabGroupComponent],
@@ -60,6 +66,18 @@ class TabGroupHostComponent {
   public readonly frames: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames);
 }
 
+class SideCase {
+  public readonly name: string;
+  public readonly sides: readonly AccentEdgeSide[];
+  public readonly drawn: readonly boolean[];
+
+  public constructor(name: string, sides: readonly AccentEdgeSide[], drawn: readonly boolean[]) {
+    this.name = name;
+    this.sides = sides;
+    this.drawn = drawn;
+  }
+}
+
 describe("TabGroupComponent", () => {
   let bridge: PreloadBridgeFixture;
 
@@ -74,8 +92,8 @@ describe("TabGroupComponent", () => {
   const registry = LayoutFixture.createRegistry();
   const revealTolerance = 4 / 64;
   const forcedColorsFeature = "forced-colors";
-  const playwrightMedia: readonly (readonly [string, string])[] = [["prefers-color-scheme", "light"], ["prefers-reduced-motion", "no-preference"],
-    ["prefers-contrast", "no-preference"], [forcedColorsFeature, "none"]];
+  const playwrightMedia: readonly MediaFeature[] = [new MediaFeature("prefers-color-scheme", "light"), new MediaFeature("prefers-reduced-motion", "no-preference"),
+    new MediaFeature("prefers-contrast", "no-preference"), new MediaFeature(forcedColorsFeature, "none")];
   const prepared = Layout.createDefault(registry).openView(LayoutFixture.search, registry).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo);
   let fixture: ComponentFixture<TabGroupHostComponent>;
   let layout: LayoutService;
@@ -116,7 +134,7 @@ describe("TabGroupComponent", () => {
   }
 
   function emulateMediaAsync(feature: string, setting: string): Promise<void> {
-    return MediaFixture.emulateAsync(playwrightMedia.map(([name, value]) => [name, name === feature ? setting : value]));
+    return MediaFixture.emulateAsync(playwrightMedia.map(t => t.name === feature ? new MediaFeature(t.name, setting) : t));
   }
 
   function isWhole(target: HTMLElement): boolean {
@@ -173,6 +191,25 @@ describe("TabGroupComponent", () => {
     layout.closeTabs(layout.layout().documents.tabs);
     update();
     expect(group(0).querySelector("[role=tabpanel]")?.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("clears a group's card behind its content and paints its tab row in the view surface only while its shown tab belongs to a module that asks for a translucent window", async () => {
+    await renderAsync();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const shell = colorOf(group(1), "var(--nol-window)");
+    const panel = colorOf(group(0), "var(--nol-panel)");
+    const surfaces = [colorOf(group(1), "var(--nol-view-surface)"), colorOf(group(0), "var(--nol-view-surface)")];
+
+    const release = translucency.request("files");
+    update();
+    const asked = [getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor, getComputedStyle(find(group(1), ".nol-tab-group-bar")).backgroundColor,
+      getComputedStyle(find(group(0), "nol-panel-card")).backgroundColor, group(0).classList.contains("nol-tab-group-see-through")];
+    release();
+    update();
+
+    expect(surfaces).toEqual([shell, panel]);
+    expect(asked).toEqual(["rgba(0, 0, 0, 0)", shell, panel, false]);
+    expect(getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor).toBe(shell);
   });
 
   function tabOf(key: string): HTMLElement {
@@ -1323,6 +1360,29 @@ describe("TabGroupComponent", () => {
     expect(scroller.style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${actions.getBoundingClientRect().width}px`);
   });
 
+  it("restores its maximized dock on an Escape from inside that nothing there handled, and keeps it maximized on one a view handled, with a modifier or while composing", async () => {
+    await renderAsync();
+    const body = (): HTMLElement => DomFixture.oneOf(group(1), ".nol-tab-group-body", HTMLElement);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+      body().dispatchEvent(event);
+      update();
+      return event.defaultPrevented;
+    };
+    const handle = (event: KeyboardEvent): void => event.preventDefault();
+    layout.toggleMaximized(DockSide.Left);
+    update();
+
+    body().addEventListener("keydown", handle);
+    const handled = [press({}), layout.layout().maximizedSide];
+    body().removeEventListener("keydown", handle);
+    const kept = [press({ shiftKey: true }), press({ ctrlKey: true }), press({ isComposing: true }), layout.layout().maximizedSide];
+    const restored = [press({}), layout.layout().maximizedSide];
+    const after = [press({}), layout.layout().maximizedSide];
+
+    expect([handled, kept, restored, after]).toEqual([[true, DockSide.Left], [false, false, false, DockSide.Left], [true, null], [false, null]]);
+  });
+
   it("folds the maximize button into the overflow list of a narrow dock, whose item maximizes the dock", async () => {
     await renderAsync(prepared.resizeDock(DockSide.Left, 10));
     update();
@@ -1448,5 +1508,233 @@ describe("TabGroupComponent", () => {
     const scroller = find(group(0), ".nol-tab-group-scroller");
     expect([tabs(0).length, scroller.scrollWidth <= scroller.clientWidth, scroller.scrollLeft]).toEqual([many.length, true, 0]);
     expect(tabs(0).filter(t => !isWhole(t))).toEqual([]);
+  });
+
+  describe("accent edge", () => {
+    const transparent = "rgba(0, 0, 0, 0)";
+
+    function groupOfTodo(): number {
+      return layout.layout().groupOf(LayoutFixture.todo)?.id ?? Number.NaN;
+    }
+
+    function showEdge(tab: Tab, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+      layout.activate(LayoutFixture.todo);
+      const release = TestBed.inject(AccentEdgeService).show(tab, sides, reach);
+      update();
+      return release;
+    }
+
+    function colorOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.setProperty("forced-color-adjust", "none");
+      probe.style.color = value;
+      group(groupOfTodo()).append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }
+
+    function edgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
+      return [box.left - cardBox.left, box.top - cardBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius === cardStyle.borderTopLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderTopLeftRadius,
+        style.borderTopWidth === cardStyle.borderTopWidth && style.borderLeftWidth === cardStyle.borderLeftWidth ? "card width" : style.borderTopWidth,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor, style.pointerEvents, style.zIndex, cardStyle.isolation];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`draws the edge a tab asks for over the card's border, with its box, corners and width, in the accent colour on the asked sides only, and takes it away when released, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            const release = showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.Start]);
+            const accent = colorOf("var(--nol-accent)");
+
+            expect(accent).not.toBe(transparent);
+            expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", accent, transparent, transparent, accent, "none", "1", "isolate"]);
+            release();
+            update();
+            expect(group(groupOfTodo()).querySelector(".nol-tab-group-accent")).toBeNull();
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    function lengthOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.borderTopLeftRadius = value;
+      group(groupOfTodo()).append(probe);
+      const length = getComputedStyle(probe).borderTopLeftRadius;
+      probe.remove();
+      return length;
+    }
+
+    function contentEdgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const body = find(card, ".nol-tab-group-body");
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const bodyBox = body.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
+      return [box.left - cardBox.left, box.top - bodyBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius, style.borderTopRightRadius,
+        style.borderBottomLeftRadius === cardStyle.borderBottomLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderBottomLeftRadius,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`starts the sides at the content's top below the tab row, with its top corners rounded at the small radius, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+            const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
+
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(tabRow).toBeGreaterThan(1);
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`carries the start and end sides around the content's rounded top corners and clips the top between them, with no top side, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+            expect(getComputedStyle(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent")).clipPath).not.toBe("none");
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`paints each side up its corner's whole curve to the content's top, a small radius in from the side, and nothing past it, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+            const box = edge.getBoundingClientRect();
+            const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+            const pixels = await PaintedPixelsFixture.captureAsync(edge);
+            const side = pixels.at(0.5, box.height / 2);
+            const clear = pixels.at(box.width / 2, 0.5);
+            const isPainted = (x: number, y: number): boolean =>
+              PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+            expect(PaintedPixelsFixture.distance(side, clear)).toBeGreaterThan(32);
+            expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5)]).toEqual([true, true]);
+            expect([isPainted(radius + 1.5, 0.5), isPainted(box.width - radius - 1.5, 0.5)]).toEqual([false, false]);
+            expect([isPainted(0.5, radius + 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, true]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    it("cuts off the top corner of a side it doesn't draw, so only the drawn side's curve shows", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const box = edge.getBoundingClientRect();
+      const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+      const pixels = await PaintedPixelsFixture.captureAsync(edge);
+      const side = pixels.at(0.5, box.height / 2);
+      const clear = pixels.at(box.width / 2, 0.5);
+      const isPainted = (x: number, y: number): boolean =>
+        PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+      expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, false, false]);
+    });
+
+    it("goes back to the card's top and its rounded corners when a later ask for the tab names the card's reach", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start], AccentEdgeReach.Content);
+      expect(contentEdgeLook()[1]).toBe(0);
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+
+      expect(edgeLook().slice(0, 5)).toEqual([0, 0, 0, 0, "card corners"]);
+      expect(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent").hasAttribute("data-accent-reach")).toBe(false);
+    });
+
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the edge in the system's highlight colour under forced colors, with the ${theme.id} theme`, async () => {
+        AppearanceFixture.apply(theme);
+        await emulateForcedColorsAsync("active");
+        try {
+          await renderAsync();
+          showEdge(LayoutFixture.todo, [AccentEdgeSide.End, AccentEdgeSide.Bottom]);
+          const highlight = colorOf("Highlight");
+
+          expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", transparent, highlight, highlight, transparent, "none", "1", "isolate"]);
+        }
+        finally {
+          await emulateForcedColorsAsync("none");
+          AppearanceFixture.reset();
+        }
+      });
+
+    const sideCases: readonly SideCase[] = [
+      new SideCase("the top side", [AccentEdgeSide.Top], [true, false, false, false]),
+      new SideCase("the end side", [AccentEdgeSide.End], [false, true, false, false]),
+      new SideCase("the bottom side", [AccentEdgeSide.Bottom], [false, false, true, false]),
+      new SideCase("the start side", [AccentEdgeSide.Start], [false, false, false, true]),
+      new SideCase("all four sides", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], [true, true, true, true])
+    ];
+
+    for (const sideCase of sideCases)
+      it(`draws ${sideCase.name} alone in the accent colour, over the card's border in a layer above the card's content`, async () => {
+        await renderAsync();
+        showEdge(LayoutFixture.todo, sideCase.sides);
+        const accent = colorOf("var(--nol-accent)");
+
+        expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", ...sideCase.drawn.map(t => t ? accent : transparent), "none", "1", "isolate"]);
+      });
+
+    it("puts the Start side at the right and the End side at the left in a right-to-left window", async () => {
+      document.documentElement.setAttribute("dir", "rtl");
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+      const accent = colorOf("var(--nol-accent)");
+
+      expect(edgeLook().slice(6, 10)).toEqual([transparent, accent, transparent, transparent]);
+    });
+
+    it("draws no edge on a group whose shown tab didn't ask, nor on another group", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.plan, [AccentEdgeSide.Top]);
+
+      expect(host.querySelectorAll(".nol-tab-group-accent").length).toBe(0);
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Top]);
+      expect([...host.querySelectorAll("nol-tab-group")].map(t => t.querySelectorAll(":scope > .nol-tab-group-accent").length))
+        .toEqual([...host.querySelectorAll("nol-tab-group")].map(t => t === group(groupOfTodo()) ? 1 : 0));
+    });
   });
 });

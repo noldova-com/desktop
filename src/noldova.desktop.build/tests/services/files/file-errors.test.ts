@@ -28,6 +28,11 @@ export class FileErrorsTests {
   }
 
   @TestMethod
+  public takesOnlyTheCodesOfAFileAnotherProgramHoldsAsHeld(): void {
+    Assert.areEqual("true,true,true,false,false,false", ["EBUSY", "EPERM", "ENOTEMPTY", "EACCES", "ENOTDIR", "ENOENT"].map(t => FileErrors.isHeld(FileErrorsTests.create(t))).join(","));
+  }
+
+  @TestMethod
   public takesOnlyEinvalFromFstatAsUnsized(): void {
     const errors = [["EINVAL", "fstat"], ["EINVAL", "open"], ["EINVAL", undefined], ["EACCES", "fstat"]].map(([code, syscall]) => Object.assign(new Error(String(code)), { code, syscall }));
 

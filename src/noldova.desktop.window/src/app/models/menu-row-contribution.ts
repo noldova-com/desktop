@@ -17,8 +17,9 @@ export class MenuRowContribution {
   public readonly commandArguments: JsonObject;
   public readonly label: string | null;
   public readonly icon: string | null;
+  public readonly count: string | null;
 
-  public constructor(command: string, commandArguments: JsonObject = {}, label: string | null = null, icon: string | null = null) {
+  public constructor(command: string, commandArguments: JsonObject = {}, label: string | null = null, icon: string | null = null, count: string | null = null) {
     if (!Object.isNull(label))
       ArgumentException.throwIfNullOrWhitespace(label, Resources.labelParameter);
     if (!Object.isNull(icon))
@@ -28,5 +29,6 @@ export class MenuRowContribution {
     this.commandArguments = { ...commandArguments };
     this.label = label;
     this.icon = icon;
+    this.count = count;
   }
 }

@@ -8,7 +8,7 @@
 
 import { NgTemplateOutlet } from "@angular/common";
 import {
-  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, computed, effect, inject, input, untracked, viewChild
+  Component, DestroyRef, ElementRef, type Signal, type TemplateRef, type WritableSignal, computed, effect, inject, input, signal, untracked, viewChild
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -19,12 +19,15 @@ import {
 
 import { Resources } from "../../../resources.js";
 import { TabScrollerDirective } from "../../directives/tab-scroller.directive.js";
+import { AccentEdgeReach } from "../../enums/accent-edge-reach.js";
+import type { AccentEdgeSide } from "../../enums/accent-edge-side.js";
 import { DockSide } from "../../enums/dock-side.js";
 import type { CommandRow } from "../../models/command-row.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import type { Tab } from "../../models/layout/tab.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
 import type { SubmenuRow } from "../../models/submenu-row.js";
+import { AccentEdgeService } from "../../services/accent-edge.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
 import { CommandService } from "../../services/command.service.js";
 import { LayoutService } from "../../services/layout.service.js";
@@ -36,6 +39,7 @@ import { TabRenameService } from "../../services/tab-rename.service.js";
 import { TabRowService } from "../../services/tab-row.service.js";
 import { TabStripService } from "../../services/tab-strip.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.component.js";
 
@@ -50,11 +54,13 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   host: {
     "[attr.data-group]": "group().id",
     "[attr.data-side]": "frame().side",
+    "[class.nol-tab-group-see-through]": "isSeeThrough()",
     "[style.left.rem]": "frame().bounds.x",
     "[style.top.rem]": "frame().bounds.y",
     "[style.width.rem]": "frame().bounds.width",
     "[style.height.rem]": "frame().bounds.height",
-    "(focusin)": "layout.focusGroup(group().id)"
+    "(focusin)": "layout.focusGroup(group().id)",
+    "(keydown)": "onKey($event)"
   }
 })
 export class TabGroupComponent {
@@ -62,11 +68,14 @@ export class TabGroupComponent {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly commands: CommandService = inject(CommandService);
   private readonly checks: CloseCheckService = inject(CloseCheckService);
+  private readonly accents: AccentEdgeService = inject(AccentEdgeService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   private readonly overflowTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("overflowTrigger", { read: MenuTriggerDirective });
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly barTemplate: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("bar");
   private readonly barElement: Signal<ElementRef<HTMLElement>> = viewChild.required("barElement", { read: ElementRef });
+  private readonly bodyElement: Signal<ElementRef<HTMLElement>> = viewChild.required("bodyElement", { read: ElementRef });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly below: OverlaySide = OverlaySide.below;
@@ -79,8 +88,12 @@ export class TabGroupComponent {
   protected readonly tabRows: TabRowService = inject(TabRowService);
   protected readonly group: Signal<TabGroup> = computed(() => this.frame().group);
   protected readonly rowActions: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.tabRows.rowsOf(this.group()));
+  protected readonly accentSides: Signal<readonly AccentEdgeSide[]> = computed(() => this.accents.sidesOf(this.group()));
+  protected readonly isAccentOnContent: Signal<boolean> = computed(() => this.accents.reachOf(this.group()) === AccentEdgeReach.Content);
+  protected readonly contentTop: WritableSignal<number> = signal(0);
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
+  protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);
   protected readonly panelId: Signal<string> = computed(() => `${Resources.tabPanelIdPrefix}${this.group().id}`);
   protected readonly isDropAtEnd: Signal<boolean> = computed(() => this.drag.isDropBefore(this.group().id, this.group().tabs.length));
@@ -125,6 +138,16 @@ export class TabGroupComponent {
         this.windowRowTabs.show(bar);
       else
         this.windowRowTabs.withdraw(bar);
+    });
+    effect(onCleanup => {
+      if (!this.isAccentOnContent())
+        return;
+      const body = this.bodyElement().nativeElement;
+      const measure = (): void => this.contentTop.set(body.getBoundingClientRect().top - this.host.getBoundingClientRect().top);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(body);
+      onCleanup(() => observer.disconnect());
     });
     inject(DestroyRef).onDestroy(() => {
       strips.setOverflowing(this.group().id, false);
@@ -175,6 +198,15 @@ export class TabGroupComponent {
     const next = this.layout.layout().group(this.group().id)?.active ?? this.layout.currentGroup().active;
     if (!Object.isNull(next))
       this.tabFocus.focusPage(next);
+  }
+
+  protected onKey(event: KeyboardEvent): void {
+    const side = this.frame().side;
+    if (event.key !== Resources.escapeKey || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || Object.isNull(side)
+      || this.layout.layout().maximizedSide !== side)
+      return;
+    event.preventDefault();
+    this.layout.toggleMaximized(side);
   }
 
   protected onStripKey(event: KeyboardEvent): void {

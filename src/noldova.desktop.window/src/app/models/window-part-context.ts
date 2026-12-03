@@ -13,6 +13,8 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
+import { AccentEdgeReach } from "../enums/accent-edge-reach.js";
+import { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import { CommandAlreadyRegisteredException } from "../exceptions/command-already-registered.exception.js";
@@ -29,6 +31,7 @@ import type { IDocumentOptions } from "../interfaces/i-document-options.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
@@ -74,6 +77,7 @@ import { Resources } from "../../resources.js";
 export class WindowPartContext implements IWindowPartContext {
   private static readonly ignore: () => void = () => undefined;
   private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
+  private static readonly noGroup: Signal<string | null> = signal<string | null>(null).asReadonly();
   private static readonly runnableShellCommands: readonly string[] = [Resources.searchCommand, Resources.openSettingsCommand, Resources.maximizeDockCommand];
 
   private readonly host: IWindowPartHost;
@@ -107,8 +111,10 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly secrets: WindowSecrets;
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
+  public readonly maximizedDock: Signal<DockSide | null>;
   public readonly productName: string;
   public readonly windowKey: string;
+  public readonly isWindowTranslucent: Signal<boolean>;
 
   public constructor(source: WindowPartSource, host: IWindowPartHost) {
     this.moduleId = source.moduleId;
@@ -119,8 +125,10 @@ export class WindowPartContext implements IWindowPartContext {
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
+    this.maximizedDock = host.maximizedDock;
     this.productName = ProductName.current;
     this.windowKey = host.windowKey;
+    this.isWindowTranslucent = host.isWindowTranslucent;
   }
 
   public get views(): readonly ViewContribution[] {
@@ -356,8 +364,21 @@ export class WindowPartContext implements IWindowPartContext {
       const withdraw = this.host.provideMenuGroup(group, context => provider(context).filter(t => this.isAllowed(t.command))
         .map(t => {
           this.noteIcon(t.icon);
-          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon);
+          return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);
         }));
+      this.subscriptions.push(withdraw);
+      return withdraw;
+    }));
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireOwn(place);
+      if (!this.host.declaresMenuPlace(this.moduleId, place))
+        throw new ContributionNotDeclaredException(this.moduleId, place, Resources.menuPlaceKind);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const withdraw = this.host.provideMenuCount(place, provider);
       this.subscriptions.push(withdraw);
       return withdraw;
     }));
@@ -631,6 +652,43 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
+  public requestTranslucentWindow(): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.requestTranslucentWindow(this.moduleId);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      if (Object.isUndefined(instance))
+        this.requirePlainView(name);
+      else
+        this.requireInstance(name, instance);
+      WindowPartContext.requireAccentEdge(sides, reach);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.showViewAccentEdge(name, instance ?? null, [...sides], reach);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+    return WindowPartContext.untrack(untracked(() => {
+      this.requireDocumentInstance(name, instance);
+      WindowPartContext.requireAccentEdge(sides, reach);
+      if (this.isWithdrawn)
+        return WindowPartContext.ignore;
+      const release = this.host.showDocumentAccentEdge(name, instance, [...sides], reach);
+      this.subscriptions.push(release);
+      return release;
+    }));
+  }
+
   public viewDockOf(name: string, instance?: string): Signal<DockSide | null> {
     return untracked(() => {
       if (Object.isUndefined(instance))
@@ -638,6 +696,23 @@ export class WindowPartContext implements IWindowPartContext {
       else
         this.requireInstance(name, instance);
       return this.isWithdrawn ? WindowPartContext.noDock : this.host.viewDockOf(name, instance ?? null);
+    });
+  }
+
+  public viewGroupOf(name: string, instance?: string): Signal<string | null> {
+    return untracked(() => {
+      if (Object.isUndefined(instance))
+        this.requirePlainView(name);
+      else
+        this.requireInstance(name, instance);
+      return this.isWithdrawn ? WindowPartContext.noGroup : this.host.viewGroupOf(name, instance ?? null);
+    });
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    return untracked(() => {
+      this.requireDocumentInstance(name, instance);
+      return this.isWithdrawn ? WindowPartContext.noGroup : this.host.documentGroupOf(name, instance);
     });
   }
 
@@ -747,8 +822,12 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    return untracked(() => this.isWithdrawn ? Promise.resolve(null) : this.host.chooseFolderAsync());
+  public chooseFolderAsync(options: IFolderChoiceOptions = {}): Promise<string | null> {
+    return untracked(async () => {
+      if (!Object.isUndefined(options.folder) && !this.isAbsoluteFolder(options.folder))
+        throw new ArgumentException(Resources.fileChoiceFolderInvalid, Resources.folderParameter);
+      return this.isWithdrawn ? null : await this.host.chooseFolderAsync(options);
+    });
   }
 
   public chooseFilePathAsync(options: IFilePathChoiceOptions = {}): Promise<string | null> {
@@ -1076,6 +1155,20 @@ export class WindowPartContext implements IWindowPartContext {
     this.requireOwn(name);
     if (!this.source.documentNames.includes(name))
       throw new ContributionNotDeclaredException(this.moduleId, name, Resources.documentKind);
+  }
+
+  private requireDocumentInstance(name: string, instance: string): void {
+    this.requireOwnDocument(name);
+    if (String.isNullOrWhitespace(instance))
+      throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
+  }
+
+  private static requireAccentEdge(sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): void {
+    const known: readonly string[] = Object.values(AccentEdgeSide);
+    if (sides.length === 0 || new Set(sides).size !== sides.length || !sides.every(t => known.includes(t)))
+      throw new ArgumentException(Resources.accentEdgeSidesInvalid, Resources.sidesParameter);
+    if (!Object.values(AccentEdgeReach).includes(reach))
+      throw new ArgumentException(Resources.accentEdgeReachInvalid, Resources.reachParameter);
   }
 
   private requireInstanceView(name: string): void {

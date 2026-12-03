@@ -7,14 +7,97 @@
  */
 
 :host {
+  --nol-view-surface: var(--nol-panel);
+
   position: absolute;
   display: flex;
   min-width: 0;
   min-height: 0;
+  isolation: isolate;
+}
+
+:host([data-side]) {
+  --nol-view-surface: var(--nol-window);
 }
 
 .nol-tab-group-card {
   flex: 1;
+  isolation: isolate;
+}
+
+:host(.nol-tab-group-see-through) .nol-tab-group-card {
+  background-color: transparent;
+}
+
+:host(.nol-tab-group-see-through) .nol-tab-group-bar {
+  background-color: var(--nol-view-surface);
+}
+
+.nol-tab-group-accent {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  box-sizing: border-box;
+  border: var(--nol-border-width) solid transparent;
+  border-radius: var(--nol-radius-large);
+  pointer-events: none;
+  --nol-tab-group-accent: var(--nol-accent);
+}
+
+@media (forced-colors: active) {
+  .nol-tab-group-accent {
+    --nol-tab-group-accent: Highlight;
+
+    forced-color-adjust: none;
+  }
+}
+
+.nol-tab-group-accent[data-accent-reach="Content"] {
+  border-start-start-radius: var(--nol-radius-small);
+  border-start-end-radius: var(--nol-radius-small);
+}
+
+.nol-tab-group-accent[data-accent-reach="Content"]:not([data-accent-sides~="Top"]) {
+  --nol-tab-group-accent-left-cut: var(--nol-radius-small);
+  --nol-tab-group-accent-right-cut: var(--nol-radius-small);
+
+  border-block-start-color: var(--nol-tab-group-accent);
+  clip-path: polygon(
+    0 var(--nol-tab-group-accent-left-cut),
+    var(--nol-radius-small) var(--nol-tab-group-accent-left-cut),
+    var(--nol-radius-small) var(--nol-border-width),
+    calc(100% - var(--nol-radius-small)) var(--nol-border-width),
+    calc(100% - var(--nol-radius-small)) var(--nol-tab-group-accent-right-cut),
+    100% var(--nol-tab-group-accent-right-cut),
+    100% 100%,
+    0 100%
+  );
+}
+
+.nol-tab-group-accent[data-accent-reach="Content"][data-accent-sides~="Start"]:dir(ltr),
+.nol-tab-group-accent[data-accent-reach="Content"][data-accent-sides~="End"]:dir(rtl) {
+  --nol-tab-group-accent-left-cut: 0px;
+}
+
+.nol-tab-group-accent[data-accent-reach="Content"][data-accent-sides~="End"]:dir(ltr),
+.nol-tab-group-accent[data-accent-reach="Content"][data-accent-sides~="Start"]:dir(rtl) {
+  --nol-tab-group-accent-right-cut: 0px;
+}
+
+.nol-tab-group-accent[data-accent-sides~="Top"] {
+  border-block-start-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="End"] {
+  border-inline-end-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="Bottom"] {
+  border-block-end-color: var(--nol-tab-group-accent);
+}
+
+.nol-tab-group-accent[data-accent-sides~="Start"] {
+  border-inline-start-color: var(--nol-tab-group-accent);
 }
 
 .nol-tab-group-bar {

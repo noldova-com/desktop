@@ -20,6 +20,7 @@ import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { RootManifest } from "../../../src/models/packages/root-manifest.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
+import { Resources } from "../../../src/resources.js";
 import { BuildLayout } from "../../../src/services/packages/build-layout.js";
 import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
 import { PackageStage } from "../../../src/services/packaging/package-stage.js";
@@ -380,6 +381,39 @@ export class PackageStageTests {
     Assert.isFalse(dependencies.hasField("@noldova/desktop.tools"));
     Assert.areEqual("0.0.1", await PackageStageTests.readVersionAsync(path.join(stage.folder, "node_modules", ...runtime.split("/"))));
     Assert.areEqual("1.2.3", await PackageStageTests.readVersionAsync(path.join(stage.folder, "node_modules", ...format.split("/"))));
+  }
+
+  @TestMethod
+  public async stagesTheNamedFixtureModuleAndItsPackageAndBuildsWithIt(): Promise<void> {
+    const end = TemporaryFolderRunnerFixture.startTest();
+    const runtime = "@noldova/desktop.fixture.clock.runtime";
+    const folder = `${Resources.moduleFixtureFolder}/clock`;
+    await using app = await InstalledAppFixture.createAsync();
+    await app.installAsync(InstalledAppFixture.CLI);
+    await app.installAsync(InstalledAppFixture.ELECTRON);
+    await app.writeAppFileAsync(`${folder}/module.json`, JSON.stringify({
+      id: "clock",
+      version: "0.0.1",
+      displayName: "Clock",
+      description: "A fixture module a package carries for its smoke.",
+      parts: ["runtime"],
+      dependencies: {},
+      contributes: {}
+    }));
+    await app.writeAppFileAsync(`${folder}/runtime/runtime-part.ts`, String.empty);
+    await app.writeAppFileAsync(`${folder}/runtime/package.json`, JSON.stringify({ name: runtime, version: "__VERSION__" }));
+    const archives = new BuildLayout(app.path).archivesFolder;
+    await mkdir(archives, { recursive: true });
+    await writeFile(path.join(archives, BuildLayout.nameArchive(runtime, "0.0.1")), TarballFixture.create({ "package.json": JSON.stringify({ name: runtime, version: "0.0.1", license: "MIT" }) }));
+    const build = new StandInBuildFixture(app.path);
+    const stage = new PackageStage(app.path, await PackageStageTests.createNpmAsync(app.path, end), build);
+
+    await stage.stageAsync(PackageTarget.fromProcess("linux", "x64"), new PassThrough(), null, null, [], ["clock"]);
+    const dependencies = JsonReader.parse(await readFile(path.join(stage.folder, "package.json"), "utf8")).readObject("dependencies");
+
+    Assert.areEqual("0.0.1", dependencies.readString(runtime));
+    Assert.areEqual("0.0.1", await PackageStageTests.readVersionAsync(path.join(stage.folder, "node_modules", ...runtime.split("/"))));
+    Assert.areEqual("clock", build.fixtures.join(","));
   }
 
   private static async createInRepoModuleAppAsync(): Promise<InstalledAppFixture> {

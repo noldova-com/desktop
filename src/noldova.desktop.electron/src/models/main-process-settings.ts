@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { basename, dirname, join } from "node:path";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 
@@ -18,8 +17,9 @@ export class MainProcessSettings {
   public readonly windowIndexPath: string;
   public readonly preloadPath: string;
   public readonly isManyWindows: boolean;
+  public readonly canBeTranslucent: boolean;
 
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows: boolean = false) {
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows: boolean = false, canBeTranslucent: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(platform, Resources.platformParameter);
     ArgumentException.throwIfNullOrWhitespace(windowIndexPath, Resources.windowIndexParameter);
     ArgumentException.throwIfNullOrWhitespace(preloadPath, Resources.preloadParameter);
@@ -28,18 +28,24 @@ export class MainProcessSettings {
     this.windowIndexPath = windowIndexPath;
     this.preloadPath = preloadPath;
     this.isManyWindows = isManyWindows;
+    this.canBeTranslucent = canBeTranslucent;
   }
 
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows: boolean = false): MainProcessSettings {
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows: boolean = false, canBeTranslucent: boolean = false): MainProcessSettings {
     return new MainProcessSettings(
       platform,
       join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.windowIndexSegments),
       join(moduleDirectory, Resources.preloadFileName),
-      isManyWindows);
+      isManyWindows,
+      canBeTranslucent);
   }
 
   public get windowUrl(): string {
-    return pathToFileURL(this.windowIndexPath).href;
+    return Resources.formatWindowPageAddress(basename(this.windowIndexPath));
+  }
+
+  public get windowFolder(): string {
+    return dirname(this.windowIndexPath);
   }
 
   public get isMac(): boolean {

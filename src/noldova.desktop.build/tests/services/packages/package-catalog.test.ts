@@ -131,6 +131,16 @@ export class PackageCatalogTests {
   }
 
   @TestMethod
+  public async listsTheNamedFixtureModulesPackagesAloneWithoutTheOtherFixtures(): Promise<void> {
+    await using tree = await PackageCatalogTests.createAsync();
+    const catalog = new PackageCatalog(tree.path);
+
+    Assert.areEqual(`${PackageCatalogTests.PROTOCOL}, ${PackageCatalogTests.FIXTURE}`, (await catalog.listPackagesAsync(false, ["notes"])).map(t => t.directory).join(", "));
+    Assert.areEqual(PackageCatalogTests.PROTOCOL, (await catalog.listPackagesAsync(false, ["note", "clock"])).map(t => t.directory).join(", "));
+    Assert.areEqual(0, (await catalog.listAngularPackagesAsync(false, ["notes"])).length);
+  }
+
+  @TestMethod
   public async refusesAPackageThatDependsOnAFixtureModulesPackageWhenFixturesAreLeftOut(): Promise<void> {
     await using tree = await PackageCatalogTests.createAsync();
     await tree.writeAsync({

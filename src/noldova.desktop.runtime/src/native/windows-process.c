@@ -182,6 +182,40 @@ static napi_value read_creation_time(napi_env env, napi_callback_info info) {
   return napi_create_bigint_uint64(env, ((uint64_t)created.dwHighDateTime << 32) | created.dwLowDateTime, &result) == napi_ok ? result : fail(env);
 }
 
+static TOKEN_USER *read_token_user(HANDLE process) {
+  HANDLE token;
+  DWORD length = 0;
+  TOKEN_USER *user = NULL;
+  if (!OpenProcessToken(process, TOKEN_QUERY, &token))
+    return NULL;
+  if (!GetTokenInformation(token, TokenUser, NULL, 0, &length) && GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+    user = (TOKEN_USER *)malloc(length);
+    if (user != NULL && !GetTokenInformation(token, TokenUser, user, length, &length)) {
+      free(user);
+      user = NULL;
+    }
+  }
+  CloseHandle(token);
+  return user;
+}
+
+static napi_value is_same_user(napi_env env, napi_callback_info info) {
+  HANDLE handle;
+  TOKEN_USER *own;
+  TOKEN_USER *peer;
+  bool is_same;
+  if (!read_handle(env, info, &handle))
+    return NULL;
+  own = read_token_user(GetCurrentProcess());
+  if (own == NULL)
+    return fail_windows(env, "GetTokenInformation", GetLastError());
+  peer = read_token_user(handle);
+  is_same = peer != NULL && EqualSid(own->User.Sid, peer->User.Sid);
+  free(own);
+  free(peer);
+  return to_boolean(env, is_same);
+}
+
 static napi_value read_image_path(napi_env env, napi_callback_info info) {
   HANDLE handle;
   WCHAR *path;
@@ -592,6 +626,7 @@ NAPI_MODULE_INIT() {
     { "openProcess", NULL, open_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readCreationTime", NULL, read_creation_time, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "isSameUser", NULL, is_same_user, NULL, NULL, NULL, napi_enumerable, NULL },
     { "terminateProcess", NULL, terminate_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "hasExited", NULL, has_exited, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readExitCode", NULL, read_exit_code, NULL, NULL, NULL, napi_enumerable, NULL },

@@ -73,8 +73,11 @@ export class Package {
     await rm(layout.updateSignatures, { force: true });
     const feedIndex = packageArguments.indexOf(Resources.updateFeedOption);
     const updateFeed = feedIndex < 0 ? null : packageArguments[feedIndex + 1] ?? String.empty;
-    const options = packageArguments.filter((_, i) => feedIndex < 0 || (i !== feedIndex && i !== feedIndex + 1));
-    if (options.length > 1 || options.some(t => t !== Resources.packageSignedOption) || (!Object.isNull(updateFeed) && !UpdateFeed.isValid(updateFeed))) {
+    const fixtureIndexes = packageArguments.flatMap((t, i) => t === Resources.withFixtureOption ? [i] : []);
+    const fixtures = fixtureIndexes.map(t => packageArguments[t + 1] ?? String.empty);
+    const options = packageArguments.filter((_, i) => (feedIndex < 0 || (i !== feedIndex && i !== feedIndex + 1)) && !fixtureIndexes.some(t => i === t || i === t + 1));
+    if (options.length > 1 || options.some(t => t !== Resources.packageSignedOption) || (!Object.isNull(updateFeed) && !UpdateFeed.isValid(updateFeed))
+      || fixtures.some(t => !Resources.moduleIdPattern.test(t)) || (fixtures.length > 0 && options.length > 0)) {
       this.output.write(Resources.packageUsage);
       return Resources.usageExitCode;
     }
@@ -86,9 +89,9 @@ export class Package {
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       const electron = new ElectronDistribution(this.root, layout.electron);
       const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
-        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync());
+        !Object.isNull(signing), signing?.windowsPublisher ?? null, await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures));
       await configuration.writeAsync(layout.configuration);
-      const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys);
+      const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
       const natives = ShippedFiles.filter(await NativeBinaries.listAsync(this.stage.folder), target);
       const unpackedFiles = new Set([...natives, ...await UnpackedFiles.listAsync(this.stage.folder, target)]);
       await configuration.writeAsync(layout.configuration, PackagedUnpackedFiles.toPatterns([...unpackedFiles]));
@@ -98,7 +101,7 @@ export class Package {
         if (!Object.isNull(signing) && target.platform === Resources.macosTarget)
           this.runner.start(Resources.macPackagingLimit);
         await signing?.prepareAsync();
-        await this.buildAsync(target, layout, configuration, signing, product, sourcePages);
+        await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures);
       }
       finally {
         this.runner.stop();
@@ -126,7 +129,7 @@ export class Package {
   }
 
   private async buildAsync(target: PackageTarget, layout: PackageLayout, configuration: PackageConfiguration, signing: IPackageSigning | null, product: ProductIdentity,
-    sourcePages: readonly string[]): Promise<void> {
+    sourcePages: readonly string[], fixtures: readonly string[]): Promise<void> {
     await FolderCreation.createAsync(layout.toolCache);
     await writeFile(path.join(layout.toolCache, Resources.packageManifestFileName), Resources.commonJsScope);
     const exitCode = await this.runBuilderAsync(target, [Package.BUILDER, layout.configuration, ...Object.isNull(product.installFolder) ? [] : [product.installFolder]],
@@ -147,7 +150,7 @@ export class Package {
     if (target.platform === Resources.macosTarget)
       for (const archive of files.filter(t => path.extname(t) === Resources.zipExtension))
         this.output.write(Resources.formatOutputLine(await new MacUpdateArchiveCheck(this.runner, layout.archiveCheck, this.environment).verifyAsync(archive, layout.output, product.name)));
-    await new PackageReport(target.id, !Object.isNull(signing), !Object.isNull(signing), false, sourcePages).writeAsync(layout.report);
+    await new PackageReport(target.id, !Object.isNull(signing), !Object.isNull(signing), false, sourcePages, fixtures).writeAsync(layout.report);
   }
 
   private async runBuilderAsync(target: PackageTarget, builderArguments: readonly string[], environment: NodeJS.ProcessEnv): Promise<number | null> {

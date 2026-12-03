@@ -86,7 +86,7 @@ export class PackageInstaller {
     await this.runner.requireAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.installerTimeout,
       { ...environment, [Resources.uninstallerVariable]: uninstaller, [Resources.uninstallFolderVariable]: installFolder });
     try {
-      await rm(uninstaller);
+      await rm(uninstaller, { maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
     }
     catch (error) {
       throw new BuildException(Resources.formatCopiedUninstallerHeld(uninstaller, error, await new FileHolders(this.runner, folder, environment).describeAsync([uninstaller])),

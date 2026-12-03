@@ -21,6 +21,7 @@ import { CallUnansweredException, ConnectionClosedException, DataDirectory, Data
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -39,7 +40,7 @@ import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
 export class MainProcessTests {
-  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true };
+  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
   private static readonly SHORTCUTS: string = "desktop.appShortcutsChanged";
@@ -81,7 +82,7 @@ export class MainProcessTests {
     const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
-    Assert.areEqual(1, electron.protocol.schemes.length);
+    Assert.areEqual(2, electron.protocol.schemes.length);
   }
 
   @TestMethod
@@ -332,7 +333,7 @@ export class MainProcessTests {
 
     Assert.isTrue(isOpenAfterCancelling);
     Assert.areEqual(2, stopsBeforeSaving);
-    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
+    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true, quitsAll: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The runtime could not be stopped as Noldova Desktop Sample quits: The runtime is already stopping.").length);
     Assert.isTrue(electron.app.calls.includes("quit"));
   }
@@ -659,7 +660,7 @@ export class MainProcessTests {
     await Condition.waitAsync(() => asking.isGone);
 
     Assert.areEqual(0, questionsBeforePaint);
-    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true, quitsAll: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
     Assert.isTrue(fixture.electron.app.calls.includes("quit"));
   }
 
@@ -2092,19 +2093,14 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async movesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElse(): Promise<void> {
+  public async copiesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElseKeepingTheOldCopyForItsRelaunch(): Promise<void> {
     const name = ProductInfo.current.name;
     const program = `/Applications/${name}.app/Contents/MacOS/${name}`;
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", [program]);
     process.execPath = program;
-    const renames: string[] = [];
-    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
-      rename: (from, to) => {
-        renames.push(`${from} -> ${to}`);
-        return Promise.resolve();
-      },
-      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const files = new ExistingFiles([]);
+    process.files = files;
     const launcher = new FakeRuntimeLauncher();
 
     const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
@@ -2118,9 +2114,35 @@ export class MainProcessTests {
     Assert.areEqual("Noldova", ProductInfo.current.installFolder);
     Assert.areEqual(0, settings.length);
     Assert.areEqual(2, process.programs.runs.length);
-    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, renames.join());
+    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, files.renames.join());
     Assert.areEqual(`relaunch /Applications/Noldova/${name}.app/Contents/MacOS/${name} []`, electron.app.calls.find(t => t.startsWith("relaunch")));
+    Assert.areEqual(0, electron.shell.trashed.length);
+  }
+
+  @TestMethod
+  public async trashesTheOldCopyOnceStartedFromTheInstallFolderAndStartsTheRuntime(): Promise<void> {
+    const name = ProductInfo.current.name;
+    const program = `/Applications/Noldova/${name}.app/Contents/MacOS/${name}`;
+    const electron = new FakeElectron(true, true);
+    const process = new FakeMainProcessEnvironment("darwin", [program]);
+    process.execPath = program;
+    const files = new ExistingFiles([`/Applications/${name}.app`, `/Applications/Noldova/${name}.app`]);
+    process.files = files;
+    const launcher = new FakeRuntimeLauncher();
+
+    const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
+    for (const read of ["com.noldova.sample", "com.noldova.sample", "1.2.3", "1.2.3"]) {
+      await Condition.waitAsync(() => process.programs.waiting > 0);
+      await process.programs.answerAsync(read);
+    }
+    await electron.app.becomeReadyAsync();
+    const settings = await starting;
+
+    Assert.areEqual(1, settings.length);
+    Assert.areEqual(4, process.programs.runs.length);
     Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, files.renames.length);
+    Assert.isUndefined(electron.app.calls.find(t => t.startsWith("relaunch") || t.startsWith("exit")));
   }
 
   @TestMethod
@@ -2357,12 +2379,13 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async registersTheSharedFileSchemeBeforeTheAppIsReady(): Promise<void> {
+  public async registersTheSharedFileAndWindowPageSchemesBeforeTheAppIsReady(): Promise<void> {
     const electron = new FakeElectron();
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(globalThis.process.platform));
 
-    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}}]", JSON.stringify(electron.protocol.schemes));
+    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"corsEnabled\":true}},"
+      + "{\"scheme\":\"desktop-window\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"codeCache\":true}}]", JSON.stringify(electron.protocol.schemes));
     Assert.areEqual(0, electron.windows.length);
   }
 

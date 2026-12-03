@@ -4,6 +4,121 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.32
+
+Apps and modules must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.57 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.57 and peers on it at `>=0.0.57 <0.1.0` (#475).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A tab group's accent edge with the content's reach rounds its top corners at the small radius, so its sides follow the rounded top a view draws and no longer stick out 1px past each corner; a corner whose side isn't drawn shows no part of a curve (#473).
+- Ctrl+F6 and Ctrl+Shift+F6 bring the focus back to the element of a region that last had it, such as a list row in a document's page, rather than the region's first element, and a dock's sash is no longer a stop of its own (#486).
+- A dock that has never held a group starts collapsed to its strip, so a view a module opens there without revealing it, such as on an app's first start, shows only its tab; a dock whose tabs were closed keeps the state the person left it in (#476).
+  The saved layout's format moves to version 2: this version reads a layout saved before it and collapses its docks that hold no group once, and an earlier version can't read a layout this one saved.
+- Collapsing a dock that holds the focus, with its key, from a part or because the window got too narrow, gives the focus back to where it was before it entered the dock, or to the active document, never to the dock's strip, so no strip tooltip shows (#489).
+- `@noldova/desktop.build` tries a third-party tarball whose download runs past its 2-minute limit again, up to 4 attempts 15 seconds apart, like a dropped connection, and the packaging workflow's install runs `npm ci` again when npm reports a registry connection that went idle (#496).
+- `@noldova/desktop.build`'s install leaves out the Angular tests' browser when `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` is set to anything but empty, `0` or `false`, as Playwright's own installer does, and the packaging workflow sets it while it builds the app (#498).
+- `NOLDOVA_DESKTOP_LOG_LEVEL=debug` in the environment an app starts with turns on startup timings, off by default: the main process, the runtime and the window's page log each startup step in milliseconds since their process started and since the step before; the shells, terminals and tools the app starts don't inherit the variable.
+  The runtime's package exports `StartupTimeline`, and `RuntimeHost.startAsync` and `ModuleHost.activateAsync` take an optional timeline (#469).
+- The runtime waits out the time left for a terminal host it started and reads its discovery once more before giving up, so a host that publishes right at the deadline, or on a slow machine, is still reached (#480).
+- `npm start` on Linux no longer refuses to start when a system setting restricts user namespaces but an AppArmor profile lets the development binary enter one: it asks the binary itself before refusing, and refuses only when that fails too and `chrome-sandbox` isn't root setuid (#491).
+- Preparing an app's development binary no longer fails while `desktop-tools status` is polled during `npm start` (EEXIST in the Electron framework on macOS, EEXIST, EPERM or EBUSY on Windows): `desktop-tools status` and `quit` never prepare it, and say that `npm start` does when it isn't prepared; removing the old binary retries for up to 10.5 s while another program still holds a file in it (#493).
+
+## 0.0.31
+
+Apps and modules must act on three points:
+- An app moves `@noldova/ui.components.angular` to 0.0.56 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.56 and peers on it at `>=0.0.56 <0.1.0`; `@angular/cdk` and the other Angular packages stay as 0.0.30 set them (#460).
+- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new members `maximizedDock` (#456), `isWindowTranslucent` and `requestTranslucentWindow` (#458), or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has them already.
+- A module that declares `Mod+Shift+Quote` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds it for `desktop.maximizeDock`, Ctrl+Shift+' on Windows and Linux and Cmd+Shift+' on macOS (#456).
+  A command's default key on it is a collision the shell keeps, as with the shell's other keys.
+
+Nothing else needs a module or app to act: every change to the packages' API other than those three is additive.
+
+- `desktop.maximizeDock` has a default key, Mod+Shift+Quote, among the shell's keys, so it shows in the View menu and in search and an app can rebind it, and the View menu's docks group ends with Maximize or restore the dock.
+- Esc restores a maximized dock when nothing inside the dock's tab group handled the key.
+- A module's window part reads the maximized dock's side with `IWindowPartContext.maximizedDock`, a signal of the side or `null`, one of the members the second point above names, and compares it with its own dock.
+- A window part can ask for a translucent window with `IWindowPartContext.requestTranslucentWindow()`, which returns its release, and reads `isWindowTranslucent`, true while a request holds and the system can draw it: Windows from build 22621 with acrylic, macOS with the window's vibrancy, and Linux in a Wayland session.
+  Only the asking module's views are see-through, each painting its background from `--nol-view-surface` with its own alpha, and the shell keeps its look everywhere else.
+- `@noldova/desktop.build`'s Windows package smoke retries removing its copy of the uninstaller for up to 10.5 s while something outside its processes, such as a scan, still holds the file, rather than failing at once; removing an earlier install's uninstaller or leftover folder now retries for the same 10.5 s rather than up to 105 s.
+
+## 0.0.30
+
+Apps and modules must act on two points:
+- An app moves `@noldova/ui.components.angular` to 0.0.55 or later, below 0.1.0, and `@angular/cdk` to 22.3.2 or a later 22.3 patch, with this version: `@noldova/desktop.window` takes the kit from 0.0.55, which names `@angular/cdk` 22.3.2 exactly, and now peers on `@angular/cdk` at `>=22.3.2 <22.4.0` rather than at one exact version, so the kit's next patches fit it; the other Angular packages stay at 22.3.2 exactly (#441).
+- A class of a module's own that implements `IWindowPartContext`, such as a test fake, adds the new members `documentGroupOf`, `showDocumentAccentEdge` and `provideMenuCount`, or it no longer compiles; a module that uses `FakeWindowPartContext` from `@noldova/desktop.window/testing` has them already.
+
+Nothing else needs a module or app to act: every change to the packages' API other than those two is additive.
+
+- A window part's `chooseFolderAsync` takes an optional `IFolderChoiceOptions`, `{ folder }`, the absolute folder the chooser starts in; the chooser starts there when it exists and is a folder, and where the system starts it otherwise.
+  A folder that isn't absolute or holds a control character is refused with an `ArgumentException`.
+- A window's page can read a file its runtime part shared with `fetch(context.fileAddressOf(grant))`, as well as show it in an `<img>`, so a module can stream a large file into its page in one read.
+  The `desktop-file` scheme answers the window page's origin only, and the window page's content security policy allows connections to `desktop-file:` and nothing else; PERMISSIONS.md says what keeps other pages from a share.
+- An app that names an install folder and starts on macOS from `/Applications/<app name>.app` no longer moves its running copy to the Trash before it relaunches from the folder, which made the relaunch fail and the app quit for good: the copy in the folder, once started, moves the old copy to the Trash, under the rule the home folder's copy already had, and a copy of the same version, a pre-release included, counts as not newer.
+- A module's window part can read the group that holds one of its documents' instances with `IWindowPartContext.documentGroupOf(name, instance)`, a signal of the group's id or `null`, and show the accent edge on that instance's tab with `showDocumentAccentEdge(name, instance, sides, reach)`, as it can for its views with `viewGroupOf` and `showViewAccentEdge`.
+- An app can give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by setting name; it takes the place of the module's default in that app, a value the person set still wins, and Settings shows it as the default.
+  The build refuses a name no included module declares and a value that setting's type refuses.
+  `ProductInfo` gains `settingDefaults` and `withAppDefault`.
+- A tab-row or top-bar button whose command has a checked state draws the kit's pressed look while the command is checked, so a toggle such as broadcasting input shows whether it is on; a command without one stays a plain button.
+- A menu row and a submenu can show a count, such as "26 machines", at the row's end in the muted text: `MenuRowContribution` takes it as its fifth argument, and a window part fills a submenu's or a choice's count with the new `IWindowPartContext.provideMenuCount(place, provider)`, the member the second point above names, which gets the same context as the place's rows and follows the signals it reads; null or blank text shows none.
+- On macOS, an app's main process no longer waits 9 to 33 seconds on a busy Mac before a window's parts start: the runtime launcher checks the discovery folder every 100 ms instead of watching it, since closing a macOS folder watch held the main process's event loop.
+- `@noldova/desktop.build`'s `build --packaged` and `package` take `--with-fixture <id>` to add one of Desktop's own fixture modules to a package for its smoke, and the package report gains a `fixtures` field; `package` refuses it with `--signed`, and `release-publish` refuses a report that lists a fixture, so no release ships one.
+- `@noldova/desktop.build`'s package smoke ends each of its waits, for the runtime's first answer and stop, a killed runtime, the main window, the sandbox's renderer filter and the AppImage copy's removal, after a count of checks as long as its old time limit, rather than at a clock deadline.
+- Changes with no effect on the packages: CI's unsigned packages smoke a lasting pseudo-terminal across a runtime restart, and the root `package.json` lists `node-pty` in `dependencies` rather than `devDependencies`, which ships nothing.
+
+## 0.0.29
+
+Modules must act on two points:
+- A class of a module's own that implements `IRuntimePartContext`, such as a test fake, adds its new members `listLastingPseudoTerminalsAsync`, `attachPseudoTerminalAsync` and `forgetPseudoTerminalAsync`, or it no longer compiles; a module that uses `FakeRuntimePartContext` needs nothing.
+- A module that declares `Mod+F6` or `Mod+Shift+F6` for a web view pane in `webViews.json` moves to another key, or the build refuses it: the shell holds them for `desktop.focusNextRegion` and `desktop.focusPreviousRegion` on every platform, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux, Cmd+F6 and Cmd+Shift+F6 on macOS, where Control+F6 belongs to the system.
+  A command's default key on either of them is a collision the shell keeps, as with the shell's other keys.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A module can start a lasting pseudo-terminal, one that outlives the runtime, by giving the start's options `lasting`, a `LastingPseudoTerminalOptions` with a key and the file URL of the module's node-pty entry.
+  A terminal host, a process of Desktop's own started on the first lasting start, holds it, and the module lists, attaches to and forgets its terminals after a restart with `IRuntimePartContext.listLastingPseudoTerminalsAsync`, `attachPseudoTerminalAsync` and `forgetPseudoTerminalAsync`; an attach replays the kept output, up to 2 MiB per terminal, and continues it.
+  A second start on a key the module holds fails with `PseudoTerminalKeyTakenException`, and an attach or forget of a key it doesn't hold with `PseudoTerminalNotFoundException`.
+  Quitting the app ends every lasting terminal and the host unless the new device setting `desktop.keepTerminalsOnQuit`, off by default, keeps them; an update always ends them, and switching a module off ends its own.
+  RUNTIME.md's "Lasting pseudo-terminals" says how.
+- A module command's default key on F6 or Shift+F6, which the region commands hold, is no longer a collision: it runs that module's command while the focus is in one of its views, and F6 or Shift+F6 moves through the regions everywhere else, as does `Mod+F6` or `Mod+Shift+F6` anywhere.
+  A web view pane keeps its rule: it declares F6 or Shift+F6 in `webViews.json` to take it inside its views.
+- The keyboard shortcuts list in Settings shows every key a command holds, such as "F6, Ctrl+F6" ("F6, ⌘F6" on macOS), and notes on the region commands' rows that a focused part that uses F6 or Shift+F6 itself takes it.
+- Changes with no effect on the packages: the macOS volume test of the runtime's folder protection gives creating and attaching its disk image one 30-second budget and detaches it at the test run's end, so it no longer outruns its limits on slower runners.
+
+## 0.0.28
+
+Apps and modules must act on two points:
+- An app moves its own Angular packages, `@angular/common`, `@angular/compiler`, `@angular/compiler-cli`, `@angular/core`, `@angular/forms` and `@angular/platform-browser`, to exactly 22.3.2, and `@noldova/ui.components.angular` to 0.0.52 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes `@angular/common`, `@angular/core` and `@angular/platform-browser` at exactly 22.3.2 and the kit from 0.0.52, which names Angular 22.3.2 exactly; a module's window package that names Angular's packages as peers moves them to 22.3.2 too.
+  `@angular/cdk` stays at 22.3.0.
+- A class of a module's or app's own that implements `IMainProcessWindow`, such as a test fake, replaces `loadFile(filePath)` with `loadURL(url)`, or it no longer compiles.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A window part can ask the tab group that holds one of its module's tabs to draw an accent edge on chosen sides of its card, with the new `IWindowPartContext.showViewAccentEdge(name, sides, instance?, reach?)`, the enums `AccentEdgeSide` and `AccentEdgeReach`, and the fake's new member in `FakeWindowPartContext`.
+  The group draws the edge in the accent color, or `Highlight` under forced colors, only while the asking tab is its shown tab, beside the tab row or from the content's top, and the ask ends when its function runs, the tab closes or moves to another group, or the part is deactivated.
+- A window part can read which tab group holds one of its views with the new `IWindowPartContext.viewGroupOf(name, instance?)`, shaped like `viewDockOf`: the group's id, as tab-row commands get it in `tabGroup`, or `null` while the tab isn't open, following the tab as it moves and as groups split, merge or restore; `FakeWindowPartContext` answers it.
+- A click into a view the moment its tab shows again no longer leaves the keyboard's focus on the window's own page: once the view's page has taken the press's release, the main process moves the focus into the view while the window's focused frame is still its own page, and the page then gets one `blur` and `focus`.
+- The window's page loads from the main process's own scheme, `desktop-window://app/index.html`, rather than from `file://`, so it has an origin of its own, `desktop-window://app`, that no `file://` page, `data:` page or sandboxed frame shares; `MainProcessSettings.windowUrl` is that address, and the new `windowFolder` is the folder the scheme serves.
+  The scheme answers only a `GET` of a file inside that folder, with its media type and `nosniff`; a page in the window's session can load its files but not fetch them, and no other session can reach them.
+- Changes with no effect on the packages: the window app builds with `@angular/build` and `@angular/cli` 22.3.0, and the window's overlay-limit spec keeps its closing backdrop's fade under reduced motion, so its coverage no longer misses a line.
+
+## 0.0.27
+
+Modules and apps must act on two points:
+- A class of a module's or app's own that implements `IRuntimePartContext`, such as a test fake, adds its new member `onWindowKeys`, or it no longer compiles; a module that uses `FakeRuntimePartContext` needs nothing.
+- A class of an app's own that implements `IApplicationHost` adds its new member `setUserTasks`, and one that implements `IDockHost` adds `setMenu`, or it no longer compiles; an app that gives Desktop Electron's own `app` and `app.dock` needs nothing.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A runtime part that keeps state under a window's key can drop what a window forgotten while the runtime wasn't running left: each time the main process connects, it sends the runtime, with the new shell method `desktop.windowKeys` and its payload `WindowKeyList`, the key of every window it will bring back, and a part hears that set through `onWindowKeys`, at once if it listens after the set arrived, and drops what it kept under any other key.
+  The set is live, so a window that opens while it is on its way is never dropped; until the main process has connected, as in a runtime the command line started alone, no part hears anything.
+  `FakeRuntimePartContext.raiseWindowKeysAsync` raises it in a module's tests.
+- An app whose product sets `manyWindows` to `true` offers New window from the Windows jump list, the macOS Dock menu, the Linux desktop entry's actions, of both the Debian package and the AppImage, and its tray, with the new built-in tray item `newWindow`, which the build refuses unless `manyWindows` is `true`; a later launch with `--new-window` opens a new window, and an app with one window has its jump list cleared.
+  `package:smoke --deb` checks the installed desktop entry's action.
+- While a tab is dragged, the drop guides stay above every tab group's content, so a positioned layer a view raises with its own `z-index`, such as a terminal's link layer, no longer takes the drop from them: each tab group is its own stacking context.
+- An update response whose status is outside 200 to 599 is answered as a refused feed as soon as it starts, and its fetch is aborted, rather than once the fetch settles or its caller aborts it.
+- The command line's own quick calls, `status`'s and `commands`' and its module lookups, wait 30 seconds for the runtime rather than 600, so a runtime that accepts a call and never answers fails `status` as `Unavailable` after about 35 seconds; `run`, `quit` and a module command's own calls keep 600 seconds and `--timeout`.
+- Changes with no effect on the packages: the repository's workflows and toolchain move to Node 26.14.0 with npm 11.21.3, and a failed update handoff's test says what the window and the runtime saw when it reads no reason.
+
 ## 0.0.26
 
 Nothing needs a module or app to act: every change to the packages' API is additive.

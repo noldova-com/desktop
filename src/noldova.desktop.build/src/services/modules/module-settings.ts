@@ -32,7 +32,7 @@ export class ModuleSettings {
     if (!existsSync(path.join(root, file))) {
       if (declared.length > 0 || declaredPages.length > 0)
         throw new BuildException(Resources.formatSettingsMissing(folder, file));
-      return { settings: [], pages: [] };
+      return { settings: [], pages: [], checks: new Map() };
     }
     let value: JsonObject;
     try {
@@ -47,15 +47,16 @@ export class ModuleSettings {
       throw new BuildException(Resources.formatSettingsFileInvalid(file));
     const scopes = contributions.get(Resources.settingScopesKind) ?? [];
     const commands = contributions.get(Resources.commandsKind) ?? [];
+    const checks = new Map<string, (candidate: unknown) => boolean>();
     const definitions = settings.map((t, index) =>
       ModuleSettings.readDefinition(
-        t, (problem: string) => new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem))), dependencies, scopes, commands));
+        t, (problem: string) => new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem))), dependencies, scopes, commands, checks));
     const names = definitions.map(t => String(t[Resources.nameField]));
     const undefinedNames = declared.filter(t => !names.includes(t));
     if (new Set(names).size !== names.length || undefinedNames.length > 0 || names.some(t => !declared.includes(t)))
       throw new BuildException(Resources.formatSettingsMismatch(file));
     const pages = ModuleSettings.readPages(top.get(Resources.pagesField) ?? [], file, declaredPages);
-    return { settings: definitions, pages };
+    return { settings: definitions, pages, checks };
   }
 
   private static readPages(value: unknown, file: string, declared: readonly string[]): readonly ISettingsPageJson[] {
@@ -77,7 +78,8 @@ export class ModuleSettings {
     fail: (problem: string) => BuildException,
     dependencies: readonly string[],
     ownScopes: readonly string[],
-    commands: readonly string[]
+    commands: readonly string[],
+    checks: Map<string, (candidate: unknown) => boolean>
   ): Readonly<Record<string, unknown>> {
     const record = ModuleSettings.record(value);
     if (Object.isNull(record) || record.size !== Resources.settingFields.length || !Resources.settingFields.every(t => record.has(t)))
@@ -95,6 +97,7 @@ export class ModuleSettings {
       (ownScopes.includes(scope) || dependencies.some(t => scope.startsWith(Resources.formatQualifiedPrefix(t))));
     if (!Array.isArray(scopes) || !scopes.every(isScope) || new Set(scopes).size !== scopes.length || (locality === Resources.deviceLocality && scopes.length > 0))
       throw fail(Resources.settingScopesInvalid);
+    checks.set(String(record.get(Resources.nameField)), accepts);
     return Object.fromEntries(record);
   }
 

@@ -23,12 +23,15 @@ class Preload {
   private static readonly HEX_RADIX: number = 16;
   private static readonly HEX_WIDTH: number = 2;
   private static readonly HEX_PAD: string = "0";
+  private static readonly NO_SEPARATOR: string = "";
 
   private readonly bridge: string;
   private readonly pastedByteLimit: number;
   private readonly appearance: unknown;
   private readonly isManyWindows: boolean;
+  private readonly isTimingStartup: boolean;
   private readonly windowKey: string;
+  private readonly canBeTranslucent: boolean;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
 
@@ -38,10 +41,12 @@ class Preload {
     this.pastedByteLimit = Preload.readCount(settings, "pastedByteLimit");
     this.appearance = settings.get("appearance" satisfies keyof IPreloadSettings) ?? null;
     this.isManyWindows = settings.get("isManyWindows" satisfies keyof IPreloadSettings) === true;
+    this.isTimingStartup = settings.get("isTimingStartup" satisfies keyof IPreloadSettings) === true;
     this.windowKey = Preload.readKey(settings);
+    this.canBeTranslucent = settings.get("canBeTranslucent" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
-      t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join("");
+      t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
   }
 
   public expose(): void {
@@ -51,7 +56,9 @@ class Preload {
       processor: process.arch,
       appearance: this.appearance,
       isManyWindows: this.isManyWindows,
+      isTimingStartup: this.isTimingStartup,
       windowKey: this.windowKey,
+      canBeTranslucent: this.canBeTranslucent,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),
       onCloseRequest: (listener: (requestId: string, kind: string) => void): (() => void) => this.listen("closeRequest", listener),
@@ -75,7 +82,7 @@ class Preload {
       openLink: (url: string): Promise<boolean> => this.askAsync("openLink", url),
       showInFolder: (path: string): Promise<unknown> => this.invokeAsync("showInFolder", path),
       openFile: (path: string): Promise<unknown> => this.invokeAsync("openFile", path),
-      chooseFolder: (): Promise<unknown> => this.invokeAsync("chooseFolder"),
+      chooseFolder: (options: unknown): Promise<unknown> => this.invokeAsync("chooseFolder", options),
       chooseFilePath: (options: unknown): Promise<unknown> => this.invokeAsync("chooseFilePath", options),
       saveFile: (name: string, bytes: Uint8Array): Promise<unknown> => this.invokeAsync("saveFile", name, bytes),
       chooseFiles: (moduleId: string, options: unknown): Promise<unknown> => this.invokeAsync("chooseFiles", moduleId, options, this.page),
@@ -122,7 +129,8 @@ class Preload {
       releaseWebViewFocus: (moduleId: string, view: string): void => this.send("webViewFocusRelease", moduleId, view),
       pressWebView: (moduleId: string, view: string, press: unknown): void => this.send("webViewPress", moduleId, view, press),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
-      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text)
+      logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
+      writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)
     });
   }
 

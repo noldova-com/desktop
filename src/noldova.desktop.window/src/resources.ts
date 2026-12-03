@@ -32,7 +32,8 @@ export class Resources {
   public static readonly activeDocumentToken: string = "Whether the page a tab shows is the window's active document";
   public static readonly windowPartSourcesToken: string = "The build's window parts";
   public static readonly documentsGroupId: number = 0;
-  public static readonly layoutFormatVersion: number = 1;
+  public static readonly layoutFormatVersion: number = 2;
+  public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
   public static readonly panelGapLook: string = "panel-card-gap";
@@ -75,6 +76,7 @@ export class Resources {
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
+  public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
@@ -122,6 +124,7 @@ export class Resources {
   public static readonly dropAxisData: string = "dropAxis";
   public static readonly dropTargetSeparator: string = ":";
   public static readonly tabKeySelector: string = "[data-tab-key]";
+  public static readonly tabContentSelector: string = "[data-tab-content]";
   public static readonly tabKeyData: string = "tabKey";
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
@@ -589,6 +592,10 @@ export class Resources {
   public static readonly lifetimeParameter: string = "lifetime";
   public static readonly minimumParameter: string = "minimum";
   public static readonly dockGrowthMinimumInvalid: string = "A dock growth's minimum is a finite number of rem above 0.";
+  public static readonly sidesParameter: string = "sides";
+  public static readonly reachParameter: string = "reach";
+  public static readonly accentEdgeSidesInvalid: string = "An accent edge names one or more sides, each Top, End, Bottom or Start, each once.";
+  public static readonly accentEdgeReachInvalid: string = "An accent edge reaches the Card or the Content.";
   public static readonly filesParameter: string = "files";
   public static readonly maximumOfferedFiles: number = 256;
   public static readonly fileGrantLifetimeInvalid: string = "A file grant's lifetime is a whole number of milliseconds from 1 to 600 000.";
@@ -644,6 +651,7 @@ export class Resources {
   public static readonly renamableKind: string = "renamable view or document";
   public static readonly statusBarItemKind: string = "status bar item";
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
+  public static readonly menuPlaceKind: string = "menu place";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
   public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";
@@ -839,8 +847,10 @@ export class Resources {
   public static readonly focusPreviousRegionTitle: string = "Focus the previous region";
   public static readonly focusNextRegionGlyph: IconName = "move_down";
   public static readonly focusPreviousRegionGlyph: IconName = "move_up";
+  public static readonly viewToolbarBandSelector: string = "nol-view-toolbar-band";
   public static readonly regionSelector: string = "nol-window-row, nol-toolbar-band:not(nol-view-toolbar-band nol-toolbar-band), nol-dock, nol-tab-group, nol-status-bar";
   public static readonly regionContentSelector: string = "nol-tab-slot";
+  public static readonly regionPassedSelector: string = "nol-sash";
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
@@ -947,6 +957,12 @@ export class Resources {
   public static readonly invalidPreferredWidth: string = "A preferred width is a finite number of rem greater than 0.";
   public static readonly invalidModuleId: string = "A module id is lowercase kebab-case.";
   public static readonly windowPartLoadFailed: string = "Its window part could not be loaded.";
+  public static readonly startupRuntimeReady: string = "runtime ready";
+  public static readonly startupSettingsLoaded: string = "settings loaded";
+  public static readonly startupModulesRead: string = "module report read";
+  public static readonly startupCommandsRead: string = "commands read";
+  public static readonly startupPartsActivated: string = "parts activated";
+  public static readonly startupLayoutRestored: string = "layout restored";
   public static readonly windowPartActivationFailed: string = "Its window part failed to activate.";
   public static readonly fileNotShownWithoutReason: string = "the main process gave no reason.";
   public static readonly windowPartReconnectionFailed: string = "Its window part failed to continue after the runtime started again.";
@@ -1064,6 +1080,10 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
+  public static readonly translucentWindowClass: string = "nol-window-translucent";
+  public static readonly clearColor: string = "transparent";
+  public static readonly windowColor: string = "var(--nol-window)";
   public static readonly colorChannelPattern: RegExp = /none|-?[\d.]+(?:e[-+]?\d+)?/g;
   public static readonly missingColorComponent: string = "none";
   public static readonly opacityTransition: string = "opacity";
@@ -1572,6 +1592,14 @@ export class Resources {
     return Object.isNull(cause) ? `${moduleId} ${version}: ${state}` : `${moduleId} ${version}: ${state}: ${cause}`;
   }
 
+  public static formatStartupPartLoaded(moduleId: string): string {
+    return `part ${moduleId} loaded`;
+  }
+
+  public static formatStartupPartActivated(moduleId: string): string {
+    return `part ${moduleId} activated`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }
@@ -1627,10 +1655,6 @@ export class Resources {
 
   public static formatTabFocusArea(key: string): string {
     return `[data-tab-key="${CSS.escape(key)}"], [data-tab-content="${CSS.escape(key)}"]`;
-  }
-
-  public static formatDockStripView(side: DockSide, key: string): string {
-    return `nol-dock[data-side="${side}"] .nol-dock-strip-view[data-view="${CSS.escape(key)}"]`;
   }
 
   public static formatBadged(label: string, badge: string): string {
@@ -1711,7 +1735,7 @@ export class Resources {
   }
 
   public static formatUnsupportedVersion(version: number): string {
-    return `Layout format version ${version} is not supported; this build reads version ${Resources.layoutFormatVersion}.`;
+    return `Layout format version ${version} is not supported; this build reads versions ${Resources.layoutEmptyDocksExpandedVersion} and ${Resources.layoutFormatVersion}.`;
   }
 
   public static formatModuleNotifications(displayName: string): string {
@@ -1751,6 +1775,12 @@ export class Resources {
   public static formatKeyTakenInPages(key: string, module: string): string {
     return `${module} takes ${key} in its pages`;
   }
+
+  public static formatKeyTakenInPart(key: string): string {
+    return `A focused part that uses ${key} itself takes it`;
+  }
+
+  public static readonly keyListSeparator: string = ", ";
 
   public static formatWithKey(label: string, key: string | null): string {
     return Object.isNull(key) ? label : `${label} (${key})`;

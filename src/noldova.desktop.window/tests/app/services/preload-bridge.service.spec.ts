@@ -25,6 +25,7 @@ import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+import { WrittenStartupPhase } from "../../fixtures/written-startup-phase";
 
 describe("PreloadBridgeService", () => {
   afterEach(() => {
@@ -36,6 +37,8 @@ describe("PreloadBridgeService", () => {
     platform: "linux",
     processor: "x64",
     isManyWindows: false,
+    isTimingStartup: false,
+    canBeTranslucent: true,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
@@ -104,7 +107,8 @@ describe("PreloadBridgeService", () => {
     releaseWebViewFocus: (): void => undefined,
     pressWebView: (): void => undefined,
     logModule: (): void => undefined,
-    logError: (): void => undefined
+    logError: (): void => undefined,
+    writeStartupPhase: (): void => undefined
   };
   const incomplete: readonly [string, unknown][] = [
     ["nothing", undefined],
@@ -112,6 +116,8 @@ describe("PreloadBridgeService", () => {
     ["no platform", { ...complete, platform: 1 }],
     ["no processor", { ...complete, processor: null }],
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
+    ["no isTimingStartup", { ...complete, isTimingStartup: null }],
+    ["no canBeTranslucent", { ...complete, canBeTranslucent: "true" }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
@@ -181,7 +187,8 @@ describe("PreloadBridgeService", () => {
     ["no pressWebView", { ...complete, pressWebView: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
-    ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))]
+    ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
+    ["no writeStartupPhase", { ...complete, writeStartupPhase: null }]
   ];
 
   for (const [name, value] of incomplete)
@@ -196,6 +203,7 @@ describe("PreloadBridgeService", () => {
 
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
     expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
+    expect(TestBed.inject(PreloadBridgeService).canBeTranslucent).toBe(true);
   });
 
   it("knows when it runs on macOS", () => {
@@ -209,7 +217,7 @@ describe("PreloadBridgeService", () => {
 
     TestBed.inject(PreloadBridgeService).notifyReady(new WindowAppearance("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", 35));
 
-    expect(bridge.appearances).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35 }]);
+    expect(bridge.appearances).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35, translucent: false }]);
   });
 
   it("reports a change of the appearance as JSON, apart from the first report", () => {
@@ -217,7 +225,7 @@ describe("PreloadBridgeService", () => {
 
     TestBed.inject(PreloadBridgeService).notifyAppearance(new WindowAppearance("rgb(1, 2, 3)", "rgb(4, 5, 6)", "rgb(7, 8, 9)", 35));
 
-    expect(bridge.changes).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35 }]);
+    expect(bridge.changes).toEqual([{ background: "rgb(1, 2, 3)", titleBar: "rgb(4, 5, 6)", titleBarText: "rgb(7, 8, 9)", titleBarHeight: 35, translucent: false }]);
     expect(bridge.appearances).toEqual([]);
   });
 
@@ -455,13 +463,14 @@ describe("PreloadBridgeService", () => {
     const service = TestBed.inject(PreloadBridgeService);
 
     bridge.folder = "/home/person/project";
-    const chosen = await service.chooseFolderAsync();
+    const chosen = await service.chooseFolderAsync({ folder: "/home/person" });
     bridge.folder = null;
-    const cancelled = await service.chooseFolderAsync();
+    const cancelled = await service.chooseFolderAsync({});
     bridge.folder = 5;
-    const invalid = await service.chooseFolderAsync();
+    const invalid = await service.chooseFolderAsync({});
 
     expect([chosen, cancelled, invalid, bridge.folderChoices]).toEqual(["/home/person/project", null, null, 3]);
+    expect(bridge.folderOptions).toEqual([{ folder: "/home/person" }, {}, {}]);
   });
 
   it("asks the main process for a file's path with only the options given, and answers null for a cancel or a reply that is not a path", async () => {
@@ -643,9 +652,11 @@ describe("PreloadBridgeService", () => {
     const isTaken = await service.answerQuitAsync(QuitChoice.Wait);
     service.logModule("clock", "Ticked");
     service.logError("clock", "Error: It broke.");
+    service.writeStartupPhase("parts activated", 412.5);
 
     expect(questions.map(t => Object.isNull(t) ? null : [t.descriptions, t.isWaiting])).toEqual([[["Indexing the project"], true], null]);
-    expect([isTaken, bridge.quitAnswers, bridge.logged, bridge.errorsLogged]).toEqual([true, ["Wait"], ["clock: Ticked"], [["clock", "Error: It broke."]]]);
+    expect([isTaken, bridge.quitAnswers, bridge.logged, bridge.errorsLogged, bridge.startupPhases]).toEqual([true, ["Wait"], ["clock: Ticked"], [["clock", "Error: It broke."]],
+      [new WrittenStartupPhase("parts activated", 412.5)]]);
   });
 
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {
