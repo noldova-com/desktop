@@ -19,14 +19,17 @@ export class SandboxValidator {
   private readonly platform: string;
   private readonly readTextAsync: (file: string) => Promise<string | null>;
   private readonly statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>;
+  private readonly canEnterAsync: (executable: string) => Promise<boolean>;
 
   public constructor(
     platform: string,
     readTextAsync: (file: string) => Promise<string | null>,
-    statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>) {
+    statAsync: (file: string) => Promise<Pick<Stats, "uid" | "mode"> | null>,
+    canEnterAsync: (executable: string) => Promise<boolean>) {
     this.platform = platform;
     this.readTextAsync = readTextAsync;
     this.statAsync = statAsync;
+    this.canEnterAsync = canEnterAsync;
   }
 
   public static async readOptionalTextAsync(file: string): Promise<string | null> {
@@ -38,7 +41,7 @@ export class SandboxValidator {
   }
 
   public async findProblemAsync(executable: string): Promise<string | null> {
-    if (this.platform !== Resources.linuxPlatform || Object.isNull(await UserNamespaces.findRefusalAsync(this.readTextAsync)))
+    if (this.platform !== Resources.linuxPlatform || Object.isNull(await UserNamespaces.findRefusalAsync(this.readTextAsync)) || await this.canEnterAsync(executable))
       return null;
     const helper = path.join(path.dirname(executable), Resources.chromeSandboxFile);
     const status = await this.statAsync(helper);

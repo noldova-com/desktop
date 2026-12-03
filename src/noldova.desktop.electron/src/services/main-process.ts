@@ -54,6 +54,7 @@ import { MainProcessSettings } from "../models/main-process-settings.js";
 import { ScreenArea } from "../models/screen-area.js";
 import { TaskbarIdentity } from "../models/taskbar-identity.js";
 import type { StartupState } from "../models/startup-state.js";
+import { TranslucencySupport } from "../models/translucency-support.js";
 import { WindowRegistry } from "../models/window-registry.js";
 import { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
@@ -334,7 +335,7 @@ export class MainProcess {
       process,
       argv,
       restartArguments,
-      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows),
+      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows, TranslucencySupport.isAvailable(process.platform, process.systemVersion, process.env)),
       taskbar,
       dataDirectory,
       deviceFolder,

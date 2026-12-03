@@ -13,6 +13,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 import { AppearanceService } from "@noldova/ui.components.angular";
 
 import { CloseRequestKind } from "../../enums/close-request-kind.js";
+import { CoverSize } from "../../models/cover-size.js";
 import { AppearanceSettingsService } from "../../services/appearance-settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
@@ -24,6 +25,7 @@ import { QuitService } from "../../services/quit.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { FieldMenuComponent } from "../field-menu/field-menu.component.js";
 import { LinkMenuComponent } from "../link-menu/link-menu.component.js";
 import { StartupComponent } from "../startup/startup.component.js";
@@ -38,7 +40,10 @@ import { Resources } from "../../../resources.js";
   selector: "nol-window",
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
   templateUrl: "./window.component.html",
-  styleUrl: "./window.component.css"
+  styleUrl: "./window.component.css",
+  host: {
+    "[class.nol-window-see-through]": "translucency.isTranslucent()"
+  }
 })
 export class WindowComponent {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
@@ -47,14 +52,15 @@ export class WindowComponent {
 
   private readonly injector: Injector = inject(Injector);
   private readonly origin: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CdkOverlayOrigin, { read: ElementRef });
-  private readonly coverSizeValue: WritableSignal<{ readonly width: number; readonly height: number }> = signal({ width: 0, height: 0 });
+  private readonly coverSizeValue: WritableSignal<CoverSize> = signal(CoverSize.none);
   private coverReference: OverlayRef | null = null;
   private openedFocus: Element | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly cover: DialogCoverService = inject(DialogCoverService);
-  protected readonly coverSize: Signal<{ readonly width: number; readonly height: number }> = this.coverSizeValue.asReadonly();
+  protected readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
+  protected readonly coverSize: Signal<CoverSize> = this.coverSizeValue.asReadonly();
 
   public constructor() {
     inject(AppearanceService);
@@ -74,7 +80,7 @@ export class WindowComponent {
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
         const box = entry.target.getBoundingClientRect();
-        this.coverSizeValue.set({ width: box.width, height: box.height });
+        this.coverSizeValue.set(new CoverSize(box.width, box.height));
       }
       this.coverReference?.updatePosition();
     });

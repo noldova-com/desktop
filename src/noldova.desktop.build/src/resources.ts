@@ -109,6 +109,9 @@ export class Resources {
   public static readonly electronMainSegments: readonly string[] = ["node_modules", "@noldova", "desktop.electron", "main.js"];
   public static readonly userNamespacesProbeCommand: string = "unshare";
   public static readonly userNamespacesProbeArguments: readonly string[] = ["-Ur", "true"];
+  public static readonly programProbeScript: string =
+    "const run = require(\"node:child_process\").spawnSync(process.argv[1], process.argv.slice(2), { stdio: \"ignore\" }); process.exit(run.status ?? 1)";
+  public static readonly programProbeArguments: readonly string[] = ["-e", Resources.programProbeScript];
   public static readonly windowsIconFile: string = "icon-dark.ico";
   public static readonly macIconFile: string = "icon-dock-512.png";
   public static readonly linuxIconFile: string = "icon-dark-512.png";
@@ -482,7 +485,7 @@ export class Resources {
   public static readonly silentInstallArguments: readonly string[] = ["/S"];
   public static readonly uninstallerPrefix: string = "Uninstall ";
   public static readonly uninstallerInPlaceOption: string = "_?=";
-  public static readonly removeRetries: number = 20;
+  public static readonly removeRetries: number = 6;
   public static readonly removeRetryDelay: number = 500;
   public static readonly powershellModulePathVariable: string = "PSModulePath";
   public static readonly systemRootVariable: string = "SystemRoot";
@@ -1511,7 +1514,7 @@ export class Resources {
   public static readonly smokeQuitLimit: number = 30_000;
   public static readonly smokeStopLimit: number = 90_000;
   public static readonly smokeKillLimit: number = 10_000;
-  public static readonly smokeNamespaceProbeLimit: number = 10_000;
+  public static readonly namespaceProbeLimit: number = 10_000;
   public static readonly smokePollInterval: number = 500;
   public static readonly smokeLastingPolls: number = Resources.smokeLastingLimit / Resources.smokePollInterval;
   public static readonly smokeStartPolls: number = Resources.smokeStartLimit / Resources.smokePollInterval;

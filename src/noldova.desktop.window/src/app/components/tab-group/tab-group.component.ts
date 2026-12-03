@@ -39,6 +39,7 @@ import { TabRenameService } from "../../services/tab-rename.service.js";
 import { TabRowService } from "../../services/tab-row.service.js";
 import { TabStripService } from "../../services/tab-strip.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.component.js";
 
@@ -53,6 +54,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   host: {
     "[attr.data-group]": "group().id",
     "[attr.data-side]": "frame().side",
+    "[class.nol-tab-group-see-through]": "isSeeThrough()",
     "[style.left.rem]": "frame().bounds.x",
     "[style.top.rem]": "frame().bounds.y",
     "[style.width.rem]": "frame().bounds.width",
@@ -67,6 +69,7 @@ export class TabGroupComponent {
   private readonly commands: CommandService = inject(CommandService);
   private readonly checks: CloseCheckService = inject(CloseCheckService);
   private readonly accents: AccentEdgeService = inject(AccentEdgeService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   private readonly overflowTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("overflowTrigger", { read: MenuTriggerDirective });
   private readonly windowRowTabs: WindowRowTabsService = inject(WindowRowTabsService);
@@ -90,6 +93,7 @@ export class TabGroupComponent {
   protected readonly contentTop: WritableSignal<number> = signal(0);
   protected readonly surface: Signal<PanelSurface> = computed(() => Object.isNull(this.frame().side) ? PanelSurface.Panel : PanelSurface.Shell);
   protected readonly isShell: Signal<boolean> = computed(() => this.surface() === PanelSurface.Shell);
+  protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.groupId() === this.group().id);
   protected readonly panelId: Signal<string> = computed(() => `${Resources.tabPanelIdPrefix}${this.group().id}`);
   protected readonly isDropAtEnd: Signal<boolean> = computed(() => this.drag.isDropBefore(this.group().id, this.group().tabs.length));

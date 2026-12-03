@@ -19,13 +19,15 @@ export class PreloadSettings implements IPreloadSettings {
   public readonly isManyWindows: boolean;
   public readonly isTimingStartup: boolean;
   public readonly windowKey: string;
+  public readonly canBeTranslucent: boolean;
   public readonly channels: IPreloadChannels = Resources.preloadChannels;
 
-  public constructor(appearance: JsonObject | null, isManyWindows: boolean, windowKey: string, isTimingStartup: boolean) {
+  public constructor(appearance: JsonObject | null, isManyWindows: boolean, windowKey: string, canBeTranslucent: boolean, isTimingStartup: boolean) {
     this.appearance = appearance;
     this.isManyWindows = isManyWindows;
     this.isTimingStartup = isTimingStartup;
     this.windowKey = windowKey;
+    this.canBeTranslucent = canBeTranslucent;
   }
 
   public toArgument(): string {

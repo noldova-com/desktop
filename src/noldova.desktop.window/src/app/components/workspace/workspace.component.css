@@ -13,3 +13,30 @@
   min-height: 0;
   overflow: hidden;
 }
+
+.nol-workspace-ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nol-workspace-ground-kept,
+.nol-workspace-ground-paint {
+  width: 100%;
+  height: 100%;
+}
+
+.nol-workspace-ground-kept {
+  fill: #fff;
+}
+
+.nol-workspace-hole {
+  fill: #000;
+  rx: var(--nol-radius-large);
+}
+
+.nol-workspace-ground-paint {
+  fill: var(--nol-window);
+}

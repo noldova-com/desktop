@@ -15,6 +15,7 @@ export interface IPreloadBridge {
   readonly isManyWindows: boolean;
   readonly isTimingStartup: boolean;
   readonly windowKey: string;
+  readonly canBeTranslucent: boolean;
 
   notifyReady(appearance: JsonObject): void;
   notifyAppearance(appearance: JsonObject): void;

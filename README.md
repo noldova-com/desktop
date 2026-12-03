@@ -62,7 +62,8 @@ It prepares a copy of Electron's program that carries the app's name, version an
 It prepares the copy again when Electron, the version, the product identity or the icons change, and installs Electron's binary first when it is missing, retrying a download that failed on the network.
 
 Some Linux systems restrict unprivileged user namespaces, as Ubuntu does since 23.10.
-There, Chromium's sandbox needs its helper owned by root with the setuid bit, and `npm start` stops and prints the commands instead of starting.
+Where that setting is on, `npm start` asks the system whether the development binary can enter one, by running `unshare -Ur true` from that binary started as Node, since an AppArmor profile may still allow it for that program.
+Where it can't, Chromium's sandbox needs its helper owned by root with the setuid bit, and `npm start` stops and prints the commands instead of starting.
 Run them once, and again after the copy is prepared again:
 
 ```bash

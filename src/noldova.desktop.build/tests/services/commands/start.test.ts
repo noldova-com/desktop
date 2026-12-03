@@ -66,7 +66,7 @@ export class StartTests {
   }
 
   private static create(folder: DevelopmentFolderFixture, runner: ScriptedRunnerFixture, settings: Readonly<Record<string, string>>): Start {
-    const sandbox = new SandboxValidator("linux", t => Promise.resolve(settings[t] ?? null), () => Promise.resolve({ uid: 1000, mode: 0o100755 }));
+    const sandbox = new SandboxValidator("linux", t => Promise.resolve(settings[t] ?? null), () => Promise.resolve({ uid: 1000, mode: 0o100755 }), () => Promise.resolve(false));
     return new Start(folder.path, runner, new DevelopmentBinary(folder.path, runner, "linux", "x64"), sandbox);
   }
 }

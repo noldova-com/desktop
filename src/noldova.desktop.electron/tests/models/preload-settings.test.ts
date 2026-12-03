@@ -14,7 +14,7 @@ import { PreloadSettings } from "../../src/models/preload-settings.js";
 export class PreloadSettingsTests {
   @TestMethod
   public carriesTheBridgeThePasteLimitAndTheChannelsTheMainProcessListensOn(): void {
-    const settings = new PreloadSettings(null, false, "main", false);
+    const settings = new PreloadSettings(null, false, "main", false, false);
 
     Assert.areEqual("desktop", settings.bridge);
     Assert.areEqual(64 * 1024 * 1024, settings.pastedByteLimit);
@@ -23,20 +23,21 @@ export class PreloadSettingsTests {
     Assert.isFalse(settings.isManyWindows);
     Assert.isFalse(settings.isTimingStartup);
     Assert.areEqual("main", settings.windowKey);
+    Assert.isFalse(settings.canBeTranslucent);
   }
 
   @TestMethod
   public writesItselfAsOneArgumentAfterThePreloadPrefix(): void {
-    const settings = new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true);
+    const settings = new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true);
 
     const argument = settings.toArgument();
 
-    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, isTimingStartup: true, windowKey: "window-5d1f0c2e", channels: settings.channels })}`,
+    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, isTimingStartup: true, windowKey: "window-5d1f0c2e", canBeTranslucent: true, channels: settings.channels })}`,
       argument);
   }
 
   @TestMethod
   public writesAMissingAppearanceAsNull(): void {
-    Assert.isTrue(new PreloadSettings(null, false, "main", false).toArgument().includes("\"appearance\":null"), "the appearance is written as null");
+    Assert.isTrue(new PreloadSettings(null, false, "main", false, false).toArgument().includes("\"appearance\":null"), "the appearance is written as null");
   }
 }
