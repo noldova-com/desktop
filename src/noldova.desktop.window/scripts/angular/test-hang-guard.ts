@@ -11,16 +11,18 @@ import "@noldova/context.core";
 import type { IReportedHook } from "./interfaces/i-reported-hook.ts";
 import type { IReportedModule } from "./interfaces/i-reported-module.ts";
 import type { IReportedTest } from "./interfaces/i-reported-test.ts";
+import type { IVitestProject } from "./interfaces/i-vitest-project.ts";
 import type { IVitestReporterContext } from "./interfaces/i-vitest-reporter-context.ts";
 
 export class TestHangGuard {
   public static readonly LIMIT_MILLISECONDS: number = 60_000;
+  public static readonly UNASKED_EXIT_CODE: number = 75;
 
   private static readonly NAME: string = "noldova-test-hang-guard";
   private static readonly FAILED: number = 1;
 
   private readonly limit: number;
-  private readonly end: () => void;
+  private readonly end: (code: number) => void;
   private readonly watches: Map<string, NodeJS.Timeout> = new Map();
   private readonly running: Map<string, string> = new Map();
   private readonly finished: Map<string, string> = new Map();
@@ -29,11 +31,14 @@ export class TestHangGuard {
   private run: NodeJS.Timeout | undefined = undefined;
   private unfinished: number = 0;
   private isStopped: boolean = false;
+  private isAnyFileReported: boolean = false;
   private report: (message: string) => void = () => undefined;
+  private projects: () => readonly IVitestProject[] = () => [];
 
   public readonly name: string = TestHangGuard.NAME;
   public readonly configureVitest: (context: IVitestReporterContext) => void = context => {
     this.report = message => context.vitest.logger.error(message);
+    this.projects = () => context.vitest.projects;
     context.vitest.config.reporters.push(this);
   };
   public readonly onTestRunStart: (specifications: readonly unknown[]) => void = specifications => {
@@ -77,7 +82,7 @@ export class TestHangGuard {
     this.endRun();
   };
 
-  public constructor(limit: number = TestHangGuard.LIMIT_MILLISECONDS, end: () => void = TestHangGuard.exit) {
+  public constructor(limit: number = TestHangGuard.LIMIT_MILLISECONDS, end: (code: number) => void = TestHangGuard.exit) {
     this.limit = limit;
     this.end = end;
   }
@@ -85,14 +90,15 @@ export class TestHangGuard {
   private watch(file: string): void {
     if (this.ended.has(file))
       return;
+    this.isAnyFileReported = true;
     clearTimeout(this.watches.get(file));
-    this.watches.set(file, setTimeout(() => this.stop(this.describeFile(file)), this.limit).unref());
+    this.watches.set(file, setTimeout(() => this.stop(this.describeFile(file), TestHangGuard.FAILED), this.limit).unref());
     this.touchRun();
   }
 
   private watchRun(): void {
     clearTimeout(this.run);
-    this.run = setTimeout(() => this.stop(this.describeRun()), this.limit).unref();
+    this.run = setTimeout(() => this.isAnyFileReported ? this.stop(this.describeRun(), TestHangGuard.FAILED) : this.stop(this.describeUnasked(), TestHangGuard.UNASKED_EXIT_CODE), this.limit).unref();
   }
 
   private touchRun(): void {
@@ -113,17 +119,23 @@ export class TestHangGuard {
     this.hooks.delete(file);
   }
 
-  private stop(message: string): void {
+  private stop(message: string, code: number): void {
     if (this.isStopped)
       return;
     this.isStopped = true;
     this.report(message);
     this.onTestRunEnd();
-    this.end();
+    this.end(code);
   }
 
   private describeFile(file: string): string {
     return `The Angular tests stopped: ${file} reported nothing for ${this.limit / 1_000} s ${this.phaseOf(file)}.`;
+  }
+
+  private describeUnasked(): string {
+    const sessions = this.projects().map(t => TestHangGuard.describeSessions(t));
+    return `The Angular tests stopped: Vitest reported nothing for ${this.limit / 1_000} s before any file started: the browser never asked for its first file. `
+      + `Its browser sessions: ${sessions.length === 0 ? "none, as Vitest has no project" : sessions.join("; ")}.`;
   }
 
   private describeRun(): string {
@@ -147,12 +159,22 @@ export class TestHangGuard {
       : `after its test "${last}" finished: in the next test's start, or the file's end, where the browser cleans up and hands over its coverage`;
   }
 
+  private static describeSessions(project: IVitestProject): string {
+    const browser = project.browser;
+    if (Object.isUndefined(browser))
+      return `project "${project.name}" has no browser`;
+    const pages = `${browser.state.orchestrators.size} connected`;
+    return Object.isUndefined(browser.provider)
+      ? `project "${project.name}" has not started its browser provider, pages: ${pages}`
+      : `project "${project.name}" has started its ${browser.provider.name} provider, pages: ${pages}`;
+  }
+
   private static fileOf(hook: IReportedHook): string {
     return "module" in hook.entity ? hook.entity.module.relativeModuleId : hook.entity.relativeModuleId;
   }
 
-  private static exit(): void {
-    process.exitCode = TestHangGuard.FAILED;
-    process.stderr.write(String.empty, () => process.exit(TestHangGuard.FAILED));
+  private static exit(code: number): void {
+    process.exitCode = code;
+    process.stderr.write(String.empty, () => process.exit(code));
   }
 }

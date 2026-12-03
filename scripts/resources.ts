@@ -122,7 +122,8 @@ export class Resources {
   public static readonly angularTestLogFile: string = "_build/angular-tests.log";
   public static readonly angularTestRetryVariable: string = "NOLDOVA_TEST_RETRY";
   public static readonly angularTestDebugVariable: string = "DEBUG";
-  public static readonly angularTestLoggedNamespaces: string = "vite:deps";
+  public static readonly angularTestLoggedNamespaces: readonly string[] = ["vite:deps", "vitest:browser:pool", "vitest:browser:api", "vitest:browser:playwright"];
+  public static readonly angularTestOneLineDebug: Readonly<Record<string, string>> = { DEBUG_BREAK_LENGTH: "Infinity", DEBUG_COMPACT: "true" };
   public static readonly angularTestProjectFolder: string = "noldova.desktop.window";
   public static readonly angularTestWorkspaceFile: string = "angular.json";
   public static readonly typeScriptProjectFile: string = "tsconfig.json";
@@ -139,6 +140,11 @@ export class Resources {
   public static readonly angularTestTarget: string = "test";
   public static readonly angularTestPassedStatus: string = "passed";
   public static readonly angularTestRetryOn: string = "1";
+  public static readonly angularTestUnaskedExitCode: number = 75;
+  public static readonly angularTestBrowserEventPrefix: string = "vitest:browser:";
+  public static readonly angularTestBrowserEventLimit: number = 200;
+  public static readonly angularTestLogLinePattern: RegExp = /\r?\n/;
+  public static readonly angularTestLogWordPattern: RegExp = /\s+/;
   public static readonly angularTestOptionsPath: readonly string[] = ["architect", Resources.angularTestTarget, "options"];
   public static readonly angularWorkspaceProjectsField: string = "projects";
   public static readonly angularTestExcludeField: string = "exclude";
@@ -252,6 +258,8 @@ export class Resources {
   public static readonly flakyRecordFailureField: string = "failure";
   public static readonly flakyRecordSummaryEscapes: ReadonlyMap<string, string> = new Map([["&", "&amp;"], ["<", "&lt;"], [">", "&gt;"], ["|", "&#124;"], ["`", "&#96;"], ["\n", " "]]);
   public static readonly loggedProcessStdio: ["inherit", "pipe", "pipe"] = ["inherit", "pipe", "pipe"];
+  public static readonly logLineEnd: string = "\n";
+  public static readonly logOnlyLinePattern: RegExp = /(?<=\n)/;
   public static readonly packageCoverageUnit: string = "files";
   public static readonly packageCoverageIncomplete: string = "Production coverage is incomplete.\n";
   public static readonly angularTestRunner: string = "angular";
@@ -259,6 +267,7 @@ export class Resources {
   public static readonly angularTestTotalsTitle: string = "Angular tests";
   public static readonly angularTestNoReport: string = "The Angular tests passed but wrote no report of the spec files they ran.\n";
   public static readonly angularTestLogHint: string = `The Angular tests' full output is in ${Resources.angularTestLogFile}.\n`;
+  public static readonly angularTestUnaskedRetry: string = "The Angular tests' browser never asked for its first file; running the Angular tests once more.\n";
   public static readonly angularTestEndedBySignal: string = "The Angular tests were ended by a signal and wrote no report.\n";
   public static readonly angularTestCheckTitle: string = "Angular tests and coverage";
   public static readonly testWaitContractFile: string = "README.md";
@@ -725,6 +734,12 @@ export class Resources {
 
   public static formatAngularTestFieldUnreadable(message: string, reason: string): string {
     return `${message}${Resources.space}${reason}`;
+  }
+
+  public static formatAngularTestBrowserEvents(events: readonly string[]): string {
+    return events.length === 0
+      ? `Vitest logged no browser event in ${Resources.angularTestLogFile}.\n`
+      : `Vitest's last ${String(events.length)} browser events in ${Resources.angularTestLogFile}:\n${events.join("\n")}\n`;
   }
 
   public static formatAngularTestEnded(exitCode: number | null): string {

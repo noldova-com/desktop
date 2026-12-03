@@ -61,7 +61,7 @@ export class AngularTestCheck implements ISelectableCheck {
       const run = await this.project.testAsync(include, !Object.isNull(this.flaky));
       await this.flaky?.addAsync(run.retried.map(t => new FlakyTest(Resources.angularTestTotalsTitle, t.file, t.name, t.failure)), output);
       if (Object.isNull(run.result)) {
-        output.write(run.isSuccessful ? Resources.angularTestNoReport : Resources.formatAngularTestEnded(run.exitCode));
+        output.write(run.isSuccessful ? Resources.angularTestNoReport : `${Resources.formatAngularTestEnded(run.exitCode)}${Resources.formatAngularTestBrowserEvents(run.browserEvents)}`);
         return false;
       }
       const totals = run.result.toTotals(Resources.angularTestRunner, Resources.angularTestTotalsTitle, run.coverage, include.length === 0 ? await this.project.specFilesAsync() : include, null);
