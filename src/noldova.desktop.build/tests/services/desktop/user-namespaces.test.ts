@@ -11,7 +11,9 @@ import { spawnSync } from "node:child_process";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { UserNamespaces } from "../../../src/services/desktop/user-namespaces.js";
+import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
 @TestClass
 export class UserNamespacesTests {
@@ -70,6 +72,20 @@ export class UserNamespacesTests {
 
     Assert.isTrue(entered);
     Assert.areEqual("/app/sample-app unshare -Ur true 1 /usr/bin", calls.join("|"));
+  }
+
+  @TestMethod
+  public async probesTheProgramWithTheRunnerInTheFolderWithinTheLimitAsync(): Promise<void> {
+    const codes = [0, 1];
+    const runner = new ScriptedRunnerFixture(() => new ProcessResult(codes.shift() ?? 1, String.empty, String.empty));
+    const probe = UserNamespaces.createProgramProbe(runner, "/work", { PATH: "/usr/bin" });
+
+    const answers = [await probe("/app/sample-app"), await probe("/app/sample-app")];
+
+    Assert.areEqual("true,false", answers.join(","));
+    Assert.areEqual("sample-app unshare -Ur true", [...new Set(runner.captured.map(t => t.replace(/ -e .* unshare/, " unshare")))].join("|"));
+    Assert.areEqual("/work,/work", runner.folders.join(","));
+    Assert.areEqual(JSON.stringify({ PATH: "/usr/bin", ELECTRON_RUN_AS_NODE: "1" }), JSON.stringify(runner.environments.at(-1)));
   }
 
   @TestMethod
