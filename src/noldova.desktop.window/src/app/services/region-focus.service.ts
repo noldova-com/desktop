@@ -37,7 +37,8 @@ export class RegionFocusService {
   }
 
   public indexOf(element: Element | null): number {
-    return Object.isNull(element) ? -1 : this.stops().findIndex(t => t.holds(element));
+    const region = element?.closest(Resources.regionSelector) ?? null;
+    return Object.isNull(region) ? -1 : this.stops().findIndex(t => region.contains(t.target));
   }
 
   public focusAt(index: number): void {

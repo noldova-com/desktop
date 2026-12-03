@@ -10,6 +10,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 
+const isMac = process.platform === "darwin";
+
 class CloseFocus {
   public static note(window: Page, id: number): Locator {
     return window.locator(`nol-tab[data-tab-key="document/notes.note/${id}"]`);
@@ -17,6 +19,13 @@ class CloseFocus {
 
   public static field(window: Page, id: number, name: string): Locator {
     return window.locator(`[data-tab-content="document/notes.note/${id}"]`).getByRole("textbox", { name });
+  }
+
+  public static async reachAsync(window: Page, field: Locator): Promise<void> {
+    await expect(async () => {
+      await window.keyboard.press("F6");
+      await expect(field).toBeFocused({ timeout: 1_000 });
+    }).toPass();
   }
 
   public static whereAsync(window: Page): Promise<string> {
@@ -33,8 +42,7 @@ class CloseFocus {
 
 test("Ctrl+W puts the focus on the first control of the page of the tab that becomes active when that page never had it", async ({ mainProcess }) => {
   const window = mainProcess.window;
-  await CloseFocus.note(window, 2).click();
-  await expect(CloseFocus.field(window, 2, "Tag")).toBeFocused();
+  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"));
 
   await window.keyboard.press("ControlOrMeta+KeyW");
 
@@ -44,9 +52,12 @@ test("Ctrl+W puts the focus on the first control of the page of the tab that bec
 
 test("Ctrl+W puts the focus back where the page of the tab that becomes active last had it, and, once no tab is left, in the region Ctrl+F6 reaches next past the empty group", async ({ mainProcess }) => {
   const window = mainProcess.window;
-  await CloseFocus.note(window, 1).click();
-  await CloseFocus.field(window, 1, "Summary").focus();
-  await CloseFocus.note(window, 2).click();
+  await CloseFocus.reachAsync(window, CloseFocus.field(window, 2, "Tag"));
+  await window.keyboard.press(isMac ? "Meta+Alt+ArrowLeft" : "Control+PageUp");
+  await expect(CloseFocus.field(window, 1, "Tag")).toBeFocused();
+  await window.keyboard.press("Tab");
+  await expect(CloseFocus.field(window, 1, "Summary")).toBeFocused();
+  await window.keyboard.press(isMac ? "Meta+Alt+ArrowRight" : "Control+PageDown");
   await expect(CloseFocus.field(window, 2, "Tag")).toBeFocused();
 
   await window.keyboard.press("ControlOrMeta+KeyW");
