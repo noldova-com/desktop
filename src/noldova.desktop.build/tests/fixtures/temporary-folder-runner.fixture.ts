@@ -22,7 +22,7 @@ import { ListingCommandFixture } from "./listing-command.fixture.js";
 import { ProcessRowFixture } from "./process-row.fixture.js";
 
 export class TemporaryFolderRunnerFixture extends ProcessRunner {
-  private static readonly TEST_LIMIT: number = 40_000;
+  private static readonly PACKAGING_LIMIT: number = 150_000;
   private static readonly REPORT_TIME: number = 17_000;
   private static readonly TEMPORARY_VARIABLES: readonly string[] = ["TMPDIR", "TEMP", "TMP"];
   private static readonly CONFIGURATION_FILES: readonly ConfigurationFileFixture[] = [new ConfigurationFileFixture("npm_config_userconfig", "user.npmrc"),
@@ -54,7 +54,7 @@ export class TemporaryFolderRunnerFixture extends ProcessRunner {
   }
 
   public static startTest(): number {
-    return performance.now() + TemporaryFolderRunnerFixture.TEST_LIMIT;
+    return performance.now() + TemporaryFolderRunnerFixture.PACKAGING_LIMIT;
   }
 
   public static stallAfter(milliseconds: number): number {

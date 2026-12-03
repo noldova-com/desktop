@@ -14,7 +14,7 @@ import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -46,6 +46,7 @@ class ProductStandInBuild extends StandInBuildFixture {
 }
 
 @TestClass
+@Category("Packaging")
 export class PackageStageTests {
   private static readonly FIELDS: Readonly<Record<string, unknown>> = { name: "sample-app", version: "1.2.3", private: true };
   private static readonly FORMS: Readonly<Record<OverrideForm, OverrideFormFixture>> = {
