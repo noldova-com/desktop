@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -74,6 +74,26 @@ export class ProductIconsTests {
     Assert.areEqual(JSON.stringify(["icon-dark-128.png", "icon-dark-512.png", "icon-dark.ico", "icon-dock-512.png", "tray"]), JSON.stringify((await readdir(ProductIconsTests.folder(tree))).sort()));
     Assert.areEqual(JSON.stringify([...ProductIconsTests.TRAY].sort()), JSON.stringify((await readdir(path.join(ProductIconsTests.folder(tree), "tray"))).sort()));
     Assert.areEqual("brand tray-unread@2x.png", await readFile(path.join(ProductIconsTests.folder(tree), "tray", "tray-unread@2x.png"), "utf8"));
+  }
+
+  @TestMethod
+  public async leavesFilesWhoseBytesMatchRewritesChangedOnesAndRemovesOnlyStaleOnes(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({ ...ProductIconsTests.BRAND, ...ProductIconsTests.manifest({ package: "@noldova/brand", app: "commitline" }) });
+    await new ProductIcons(tree.path).writeAsync();
+    const earlier = new Date(Date.UTC(2000, 0, 1));
+    const kept = ["icon-dark.ico", "tray/tray-idle.png", "icon-dark-512.png"].map(t => path.join(ProductIconsTests.folder(tree), ...t.split("/")));
+    for (const file of kept)
+      await utimes(file, earlier, earlier);
+    await writeFile(path.join(tree.path, "node_modules", "@noldova", "brand", "icons", "commitline-512.png"), "brand 512, changed");
+    await writeFile(path.join(ProductIconsTests.folder(tree), "tray", "tray-stale.png"), "stale");
+
+    await new ProductIcons(tree.path).writeAsync();
+
+    const times = await Promise.all(kept.map(async t => (await stat(t)).mtime.getTime() === earlier.getTime()));
+    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify(times));
+    Assert.areEqual("brand 512, changed", await readFile(path.join(ProductIconsTests.folder(tree), "icon-dark-512.png"), "utf8"));
+    Assert.isFalse(existsSync(path.join(ProductIconsTests.folder(tree), "tray", "tray-stale.png")));
+    Assert.areEqual(JSON.stringify([...ProductIconsTests.TRAY].sort()), JSON.stringify((await readdir(path.join(ProductIconsTests.folder(tree), "tray"))).sort()));
   }
 
   @TestMethod

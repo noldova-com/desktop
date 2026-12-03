@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, cp, rm } from "node:fs/promises";
+import { copyFile, readdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -40,13 +40,26 @@ export class ProductIcons {
         files.set(Resources.formatProductTrayIcon(state, suffix), this.locate(source, Resources.formatProductPackageTrayIcon(source.app, state, suffix)));
     if (!Object.isNull(source.folder) && !existsSync(this.resolve(source.folder)))
       throw new BuildException(Resources.formatProductIconsFolderMissing(source.folder));
-    const folder = path.join(this.root, ...product.icons.split(Resources.pathSegmentSeparator));
-    await rm(folder, { recursive: true, force: true });
-    await FolderCreation.createAsync(path.join(folder, Resources.productTrayFolder));
-    for (const [name, file] of files)
-      await copyFile(file, path.join(folder, ...name.split(Resources.pathSegmentSeparator)));
     if (!Object.isNull(source.folder))
-      await cp(this.resolve(source.folder), folder, { recursive: true, force: true });
+      for (const name of await ProductIcons.listAsync(this.resolve(source.folder)))
+        files.set(name, path.join(this.resolve(source.folder), ...name.split(Resources.pathSegmentSeparator)));
+    const folder = this.resolve(product.icons);
+    await FolderCreation.createAsync(folder);
+    for (const [name, file] of files) {
+      const target = path.join(folder, ...name.split(Resources.pathSegmentSeparator));
+      if (existsSync(target) && (await readFile(target)).equals(await readFile(file)))
+        continue;
+      await FolderCreation.createAsync(path.dirname(target));
+      await copyFile(file, target);
+    }
+    for (const name of await ProductIcons.listAsync(folder))
+      if (!files.has(name))
+        await rm(path.join(folder, ...name.split(Resources.pathSegmentSeparator)), { force: true });
+  }
+
+  private static async listAsync(folder: string): Promise<readonly string[]> {
+    return (await readdir(folder, { recursive: true, withFileTypes: true })).filter(t => t.isFile())
+      .map(t => path.relative(folder, path.join(t.parentPath, t.name)).split(path.sep).join(Resources.pathSegmentSeparator));
   }
 
   private resolve(folder: string): string {
