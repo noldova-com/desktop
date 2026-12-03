@@ -883,8 +883,9 @@ export interface IViewInstanceOptions {
    * instance's tab comes to the front of its group, whether it was open or
    * is new, and a collapsed dock stays collapsed, so the person finds the
    * tab in front when they open the dock, such as a commit's details opened
-   * as a person clicks through a history; a dock that held no group yet
-   * starts collapsed to its strip. {@link IWindowPartContext.showView}
+   * as a person clicks through a history; a dock that has never held a
+   * group starts collapsed to its strip, and one whose tabs were closed
+   * keeps the state the person left it in. {@link IWindowPartContext.showView}
    * and the opens the person asks for still expand the dock.
    *
    * @example

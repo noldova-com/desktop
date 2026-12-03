@@ -123,12 +123,29 @@ describe("Layout", () => {
     expect([fronted.middle, fronted.documents]).toEqual([collapsed.middle, collapsed.documents]);
   });
 
-  it("opens a view collapsed to its dock's strip when asked not to reveal it and its dock is new or empty, and keeps an expanded dock expanded", () => {
+  it("opens a view collapsed to its dock's strip when asked not to reveal it and its dock never held a group, and keeps an expanded dock expanded", () => {
     const fresh = initial.openView(terminal, registry, false);
     const shown = initial.openView(search, registry, false);
 
-    expect([initial.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).root]).toEqual([false, true, group(3, terminal)]);
+    expect([initial.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).root]).toEqual([true, true, group(3, terminal)]);
     expect([shown.dock(DockSide.Left).isCollapsed, shown.groupOf(search)?.active]).toEqual([false, search]);
+  });
+
+  it("keeps a saved expanded dock expanded when its tabs were closed at startup and a view opens in it without being revealed", () => {
+    const saved = LayoutReader.read({
+      version: 1,
+      docks: {
+        Left: { root: null, size: null, collapsed: false },
+        Right: { root: null, size: null, collapsed: false },
+        Bottom: { root: { tabs: [{ view: "terminal.shell", instance: "1" }], active: 0 }, size: 12, collapsed: false }
+      },
+      middle: { tabs: [{ document: "notes.note", instance: "plan" }], active: 0, documents: true }
+    });
+    const reconciled = saved.close(terminal);
+    const opened = reconciled.openView(LayoutFixture.secondTerminal, registry, false);
+
+    expect([reconciled.dock(DockSide.Bottom).root, reconciled.dock(DockSide.Bottom).isCollapsed, opened.dock(DockSide.Bottom).isExpanded, opened.dock(DockSide.Bottom).size])
+      .toEqual([null, false, true, 12]);
   });
 
   it("moves a tab into a collapsed dock's group without revealing the dock when asked, and reveals it by default", () => {
@@ -416,7 +433,7 @@ describe("Layout", () => {
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 20, collapsed: false },
         Right: { root: { tabs: [{ view: "git.changes" }], active: 0 }, size: null, collapsed: true },
-        Bottom: { root: null, size: null, collapsed: false }
+        Bottom: { root: null, size: null, collapsed: true }
       },
       middle: { tabs: [{ document: "notes.note", instance: "plan" }], active: 0, documents: true },
       bottomSpan: "Full",

@@ -83,7 +83,7 @@ export class Layout {
       const groups = heads.map(head => new TabGroup(++id, views.filter(t => t.defaultGroup === head.defaultGroup).map(t => new ViewTab(t.name)), new ViewTab(head.name)));
       const [first] = groups;
       const root = groups.length > 1 ? new SplitNode(++id, side === DockSide.Bottom ? SplitAxis.Horizontal : SplitAxis.Vertical, groups.map(t => new SplitPart(t, 1))) : first ?? null;
-      return new Dock(side, root, null, false);
+      return new Dock(side, root, null, Object.isNull(root));
     });
     return new Layout(docks, DocumentGroup.createEmpty());
   }
@@ -122,9 +122,8 @@ export class Layout {
     const dock = this.dock(registry.view(tab.name).defaultSide);
     const root = dock.root;
     const opened = Object.isNull(root) ? new TabGroup(this.nextId, [tab], tab) : root.withGroup(root.cornerGroup.insert(tab, root.cornerGroup.tabs.length));
-    if (isRevealing)
-      return this.withDock(dock.withRoot(opened).withCollapsed(false));
-    return this.withDock(dock.withRoot(opened).withCollapsed(dock.isCollapsed || Object.isNull(root)));
+    const placed = dock.withRoot(opened);
+    return this.withDock(isRevealing ? placed.withCollapsed(false) : placed);
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): Layout {
