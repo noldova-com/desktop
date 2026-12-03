@@ -65,7 +65,7 @@ export class ModuleDeclaration {
       throw new ArgumentException(Resources.formatModuleIdDevice(id), Resources.idParameterName);
     if (!Resources.moduleVersionPattern.test(version))
       throw new ArgumentException(Resources.moduleVersionInvalid, Resources.versionParameterName);
-    if ([...dependencies.values(), ...optionalDependencies.values()].some(t => !Resources.moduleVersionPattern.test(t)))
+    if ([...dependencies.values(), ...optionalDependencies.values()].some(t => !ModuleDeclaration.isVersionOrRange(t)))
       throw new ArgumentException(Resources.dependencyVersionInvalid, Resources.dependenciesParameterName);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameParameterName);
     ArgumentException.throwIfNullOrWhitespace(description, Resources.descriptionParameterName);
@@ -89,7 +89,7 @@ export class ModuleDeclaration {
     const names = [...Resources.platformDisplayNames.keys()];
     if (!Object.isNull(platforms) && (platforms.length === 0 || new Set(platforms).size < platforms.length || platforms.some(t => !names.includes(t))))
       throw new ArgumentException(Resources.formatPlatformsInvalid(id), Resources.platformsField);
-    const range = Object.isNull(noldovaDesktop) ? null : Resources.noldovaDesktopRangePattern.exec(noldovaDesktop);
+    const range = Object.isNull(noldovaDesktop) ? null : Resources.versionRangePattern.exec(noldovaDesktop);
     if (!Object.isNull(noldovaDesktop) && (Object.isNull(range) || ModuleDeclaration.compare(String(range[1]), String(range[2])) >= 0))
       throw new ArgumentException(Resources.formatNoldovaDesktopInvalid(id), Resources.noldovaDesktopField);
 
@@ -153,7 +153,9 @@ export class ModuleDeclaration {
   public accepts(dependency: string, version: string): boolean {
     if (!Resources.moduleVersionPattern.test(version))
       throw new ArgumentException(Resources.moduleVersionInvalid, Resources.versionParameterName);
-    return (this.dependencyVersions.get(dependency) ?? this.optionalDependencyVersions.get(dependency) ?? version) === version;
+    const needed = this.dependencyVersions.get(dependency) ?? this.optionalDependencyVersions.get(dependency) ?? version;
+    const range = Resources.versionRangePattern.exec(needed);
+    return Object.isNull(range) ? needed === version : ModuleDeclaration.isWithin(version, String(range[1]), String(range[2]));
   }
 
   public runsOn(platform: string): boolean {
@@ -164,7 +166,7 @@ export class ModuleDeclaration {
     if (Object.isNull(this.noldovaDesktopBounds))
       return true;
     const [minimum, below] = this.noldovaDesktopBounds;
-    return !Object.isNull(version) && Resources.moduleVersionPattern.test(version) && ModuleDeclaration.compare(version, minimum) >= 0 && ModuleDeclaration.compare(version, below) < 0;
+    return !Object.isNull(version) && Resources.moduleVersionPattern.test(version) && ModuleDeclaration.isWithin(version, minimum, below);
   }
 
   public listContributions(kind: string): readonly string[] {
@@ -191,6 +193,15 @@ export class ModuleDeclaration {
     catch (error) {
       throw new DeclarationFieldInvalidException(Resources.webViewsField, new ExceptionOptions(error));
     }
+  }
+
+  private static isVersionOrRange(text: string): boolean {
+    const range = Resources.versionRangePattern.exec(text);
+    return Resources.moduleVersionPattern.test(text) || (!Object.isNull(range) && ModuleDeclaration.compare(String(range[1]), String(range[2])) < 0);
+  }
+
+  private static isWithin(version: string, minimum: string, below: string): boolean {
+    return ModuleDeclaration.compare(version, minimum) >= 0 && ModuleDeclaration.compare(version, below) < 0;
   }
 
   private static compare(left: string, right: string): number {
@@ -243,7 +254,7 @@ export class ModuleDeclaration {
     const versions = new Map<string, string>();
     for (const id of Object.keys(fields.toJson())) {
       const text = fields.readString(id);
-      if (String.isNullOrWhitespace(id) || !Resources.moduleVersionPattern.test(text))
+      if (String.isNullOrWhitespace(id) || !ModuleDeclaration.isVersionOrRange(text))
         throw new DeclarationFieldInvalidException(name);
       versions.set(id, text);
     }

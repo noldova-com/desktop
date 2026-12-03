@@ -9785,8 +9785,10 @@ export declare class ModuleDeclaration {
   public readonly dependencies: readonly string[];
 
   /**
-   * The one exact version it needs of each dependency, by id, such as
-   * `1.2.3`; a dependency is met only at that version.
+   * The version it needs of each dependency, by id: one exact version, such
+   * as `1.2.3`, met only at that version, or a range, `>=<lowest version>
+   * <first version refused>`, such as `>=1.2.0 <2.0.0`, met from the lowest up
+   * to, but not at, the first refused.
    */
   public readonly dependencyVersions: ReadonlyMap<string, string>;
 
@@ -9836,8 +9838,9 @@ export declare class ModuleDeclaration {
   public readonly optionalDependencies: readonly string[];
 
   /**
-   * The one exact version it needs of each optional dependency, by id; one at
-   * another version is unavailable to it, and never blocks it.
+   * The version it needs of each optional dependency, by id, one exact version
+   * or a range, as in {@link ModuleDeclaration.dependencyVersions}; one at a
+   * version it doesn't accept is unavailable to it, and never blocks it.
    */
   public readonly optionalDependencyVersions: ReadonlyMap<string, string>;
 
@@ -9877,7 +9880,9 @@ export declare class ModuleDeclaration {
    * @param displayName The name people see; not whitespace only.
    * @param description What the module does; not whitespace only.
    * @param dependencies The modules it depends on: each id mapped to the one
-   * exact version it needs, `<major>.<minor>.<patch>`, never a range.
+   * exact version it needs, `<major>.<minor>.<patch>`, or the range it accepts,
+   * `>=<lowest version> <first version refused>` with the lowest below the
+   * first refused.
    * @param runtimePackage Its runtime package, or `null`.
    * @param contributions The names it contributes, by kind.
    * @param settings The definitions of its settings, each its own; none by
@@ -9889,7 +9894,8 @@ export declare class ModuleDeclaration {
    * @param usesPseudoTerminals Whether it declares `pseudoTerminals`; `false`
    * by default.
    * @param optionalDependencies The modules it uses when the app includes
-   * them: each id mapped to the one exact version it needs; none by default.
+   * them: each id mapped to the one exact version it needs or the range it
+   * accepts, as in `dependencies`; none by default.
    * @param switchSetting The name of the setting that turns it on and off, one
    * of its own `Boolean` settings with the locality `Shared` and no scopes; or
    * `null`, the default, for a module that is always on.
@@ -9963,7 +9969,9 @@ export declare class ModuleDeclaration {
    * @param dependency The dependency's id.
    * @param version The dependency's version, `<major>.<minor>.<patch>`.
    * @returns True when it is the one exact version the module needs of that
-   * dependency or optional dependency, or the module does not depend on that id.
+   * dependency or optional dependency, or lies in the range the module names
+   * for it, from its lowest version up to, but not at, its first refused; or
+   * when the module does not depend on that id.
    * @throws {ArgumentException} When the version is not a module's version.
    * @example
    * ```ts

@@ -3250,7 +3250,7 @@ export class Resources {
   }
 
   public static formatModuleVersionsNotObject(field: string): string {
-    return `must list its ${field} as an object from each module's id to the one exact version of it that it needs, such as 1.2.3`;
+    return `must list its ${field} as an object from each module's id to the one exact version of it that it needs, such as 1.2.3, or the range of its versions it accepts, such as >=1.2.0 <2.0.0`;
   }
 
   public static formatModuleDependencyNotModule(relation: string, dependency: string): string {
@@ -3258,7 +3258,7 @@ export class Resources {
   }
 
   public static formatModuleDependencyVersionInvalid(version: unknown, dependency: string): string {
-    return `names ${JSON.stringify(version)} for ${dependency}, which is not one exact version such as 1.2.3; a dependency names no range`;
+    return `names ${JSON.stringify(version)} for ${dependency}, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused`;
   }
 
   public static formatModulePackageNameMismatch(file: string, packageName: string, actual: unknown): string {
