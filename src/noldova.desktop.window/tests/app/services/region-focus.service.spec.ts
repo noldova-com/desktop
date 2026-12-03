@@ -17,8 +17,9 @@ describe("RegionFocusService", () => {
   beforeEach(() => {
     root = document.createElement("div");
     root.innerHTML = [
-      "<nol-window-row><button id='search'>Search</button></nol-window-row>",
+      "<nol-window-row><button id='search'>Search</button><button id='filter'>Filter</button></nol-window-row>",
       "<nol-toolbar-band></nol-toolbar-band>",
+      "<nol-dock><nol-sash id='sash' tabindex='0'></nol-sash></nol-dock>",
       "<nol-tab-group><button id='tab'>Browser</button><nol-tab-slot><button id='address'>Address</button>",
       "<div class='nol-web-view'><button id='inside'>Inside</button><webview id='page' class='nol-web-view-guest' tabindex='-1'></webview></div>",
       "<div class='nol-web-view' style='visibility: hidden'><webview id='hidden' class='nol-web-view-guest' tabindex='-1'></webview></div>",
@@ -46,6 +47,41 @@ describe("RegionFocusService", () => {
   it("moves the focus forward through the regions, a view and the rest of its pane as two stops, past an empty region and a hidden view, and around again", () => {
     expect(walk(1, 6)).toEqual(["search", "address", "page", "notes", "status", "search"]);
     expect(regions.hasStops()).toBe(true);
+  });
+
+  it("comes back to the element of a region that last had the focus, rather than its first one, as long as it is still there and focusable", () => {
+    focusOn("filter");
+    const around = walk(1, 5);
+    focusOn("filter");
+    regions.move(1);
+    document.getElementById("filter")?.remove();
+    const removed = walk(1, 4);
+    focusOn("address");
+    focusOn("search");
+    (document.getElementById("address") as HTMLElement).style.display = "none";
+    regions.move(1);
+
+    expect([around, removed, document.activeElement?.id]).toEqual([["address", "page", "notes", "status", "filter"], ["page", "notes", "status", "search"], "tab"]);
+  });
+
+  it("remembers only an element in a region, and only an HTML one", () => {
+    const outside = document.body.appendChild(document.createElement("button"));
+    outside.focus();
+    outside.remove();
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    shape.setAttribute("tabindex", "0");
+    document.getElementById("status")?.after(shape);
+    shape.focus();
+    const before = document.activeElement === shape;
+
+    expect([before, walk(1, 5)]).toEqual([true, ["search", "address", "page", "notes", "status"]]);
+  });
+
+  it("passes over a dock's sash, which has no stop even after it had the focus", () => {
+    focusOn("sash");
+    const before = document.activeElement?.id;
+
+    expect([before, walk(1, 6)]).toEqual(["sash", ["search", "address", "page", "notes", "status", "search"]]);
   });
 
   it("moves the focus back through the same stops with a negative step, starting from the last one", () => {
