@@ -17,6 +17,7 @@ Nothing else needs a module or app to act: every change to the packages' API oth
 - `desktop.maximizeDock` has a default key, Mod+Shift+Quote, among the shell's keys, so it shows in the View menu and in search and an app can rebind it, and the View menu's docks group ends with Maximize or restore the dock.
 - Esc restores a maximized dock when nothing inside the dock's tab group handled the key.
 - A module's window part reads the maximized dock's side with `IWindowPartContext.maximizedDock`, a signal of the side or `null`, the member the second point above names, and compares it with its own dock.
+- `@noldova/desktop.build`'s Windows package smoke retries removing its copy of the uninstaller for up to 10.5 s while something outside its processes, such as a scan, still holds the file, rather than failing at once; removing an earlier install's uninstaller or leftover folder now retries for the same 10.5 s rather than up to 105 s.
 
 ## 0.0.30
 
