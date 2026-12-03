@@ -22,7 +22,7 @@ import { ListingCommandFixture } from "./listing-command.fixture.js";
 import { ProcessRowFixture } from "./process-row.fixture.js";
 
 export class TemporaryFolderRunnerFixture extends ProcessRunner {
-  private static readonly TEST_LIMIT: number = 40_000;
+  private static readonly PACKAGING_LIMIT_VARIABLE: string = "NOLDOVA_TEST_PACKAGING_TIMEOUT_MILLISECONDS";
   private static readonly REPORT_TIME: number = 17_000;
   private static readonly TEMPORARY_VARIABLES: readonly string[] = ["TMPDIR", "TEMP", "TMP"];
   private static readonly CONFIGURATION_FILES: readonly ConfigurationFileFixture[] = [new ConfigurationFileFixture("npm_config_userconfig", "user.npmrc"),
@@ -54,7 +54,10 @@ export class TemporaryFolderRunnerFixture extends ProcessRunner {
   }
 
   public static startTest(): number {
-    return performance.now() + TemporaryFolderRunnerFixture.TEST_LIMIT;
+    const limit = Number(process.env[TemporaryFolderRunnerFixture.PACKAGING_LIMIT_VARIABLE]);
+    if (!Number.isInteger(limit) || limit <= 0)
+      throw new Error(`The test runner set no Packaging limit in ${TemporaryFolderRunnerFixture.PACKAGING_LIMIT_VARIABLE}.`);
+    return performance.now() + limit;
   }
 
   public static stallAfter(milliseconds: number): number {
