@@ -61,7 +61,8 @@ export class AngularTestProject {
       path.join(this.root, Resources.angularTestLogFile),
       process.stdout,
       process.stderr,
-      AngularTestProject.environment(isRetrying));
+      AngularTestProject.environment(isRetrying),
+      t => AngularTestProject.isDebugLine(t));
     const results = existsSync(report) ? await this.readResultsAsync(report) : null;
     const browserEvents = Object.isNull(results) && exitCode !== Resources.successExitCode ? await this.readBrowserEventsAsync() : [];
     return new AngularTestRun(
@@ -154,6 +155,10 @@ export class AngularTestProject {
     const logged = [...namespaces, ...Resources.angularTestLoggedNamespaces.filter(t => !namespaces.includes(t))];
     const environment = { ...process.env, [Resources.angularTestDebugVariable]: logged.join(Resources.angularTestDebugNamespaceSeparator) };
     return isRetrying ? { ...environment, [Resources.angularTestRetryVariable]: Resources.angularTestRetryOn } : environment;
+  }
+
+  private static isDebugLine(line: string): boolean {
+    return line.trim().split(Resources.angularTestLogWordPattern).some(t => Resources.angularTestLoggedNamespaces.includes(t));
   }
 
   private static selectionArguments(include: readonly string[]): readonly string[] {

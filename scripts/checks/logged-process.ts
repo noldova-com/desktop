@@ -15,21 +15,32 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BuildException } from "../../src/noldova.desktop.build/src/exceptions/build.exception.ts";
 import { Resources } from "../resources.ts";
+import { LogOnlyLines } from "./log-only-lines.ts";
 
 export class LoggedProcess {
-  public static runAsync(command: string, commandArguments: readonly string[], directory: string, log: string, output: Writable, errorOutput: Writable, environment?: NodeJS.ProcessEnv): Promise<number | null> {
+  public static runAsync(command: string, commandArguments: readonly string[], directory: string, log: string, output: Writable, errorOutput: Writable, environment?: NodeJS.ProcessEnv,
+    isLogOnly: ((line: string) => boolean) | null = null): Promise<number | null> {
     return new Promise<number | null>((resolve, reject) => {
       const file = createWriteStream(log);
       const child = spawn(command, [...commandArguments], { cwd: directory, env: environment, shell: false, stdio: Resources.loggedProcessStdio });
+      const errors = Object.isNull(isLogOnly) ? null : new LogOnlyLines(errorOutput, isLogOnly);
       let failure: BuildException | null = null;
-      const forward = (target: Writable, chunk: Buffer): void => {
-        target.write(chunk);
-        file.write(chunk);
-      };
-      child.stdout.on("data", (t: Buffer) => forward(output, t));
-      child.stderr.on("data", (t: Buffer) => forward(errorOutput, t));
+      child.stdout.on("data", (t: Buffer) => {
+        output.write(t);
+        file.write(t);
+      });
+      child.stderr.on("data", (t: Buffer) => {
+        if (Object.isNull(errors))
+          errorOutput.write(t);
+        else
+          errors.write(t);
+        file.write(t);
+      });
       child.on("error", t => failure = new BuildException(Resources.formatLoggedProcessNotStarted(command), new ExceptionOptions(t)));
-      child.on("close", t => file.end(() => Object.isNull(failure) ? resolve(t) : reject(failure)));
+      child.on("close", t => {
+        errors?.end();
+        file.end(() => Object.isNull(failure) ? resolve(t) : reject(failure));
+      });
     });
   }
 }

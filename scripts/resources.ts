@@ -142,6 +142,7 @@ export class Resources {
   public static readonly angularTestBrowserEventPrefix: string = "vitest:browser:";
   public static readonly angularTestBrowserEventLimit: number = 200;
   public static readonly angularTestLogLinePattern: RegExp = /\r?\n/;
+  public static readonly angularTestLogWordPattern: RegExp = /\s+/;
   public static readonly angularTestOptionsPath: readonly string[] = ["architect", Resources.angularTestTarget, "options"];
   public static readonly angularWorkspaceProjectsField: string = "projects";
   public static readonly angularTestExcludeField: string = "exclude";
@@ -255,6 +256,8 @@ export class Resources {
   public static readonly flakyRecordFailureField: string = "failure";
   public static readonly flakyRecordSummaryEscapes: ReadonlyMap<string, string> = new Map([["&", "&amp;"], ["<", "&lt;"], [">", "&gt;"], ["|", "&#124;"], ["`", "&#96;"], ["\n", " "]]);
   public static readonly loggedProcessStdio: ["inherit", "pipe", "pipe"] = ["inherit", "pipe", "pipe"];
+  public static readonly logLineEnd: string = "\n";
+  public static readonly logOnlyLinePattern: RegExp = /(?<=\n)/;
   public static readonly packageCoverageUnit: string = "files";
   public static readonly packageCoverageIncomplete: string = "Production coverage is incomplete.\n";
   public static readonly angularTestRunner: string = "angular";

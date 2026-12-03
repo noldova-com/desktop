@@ -7,55 +7,18 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
-import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 import { AngularTestProject } from "../angular-test-project.ts";
-
-const STAND_IN = [
-  "const { writeFileSync } = require(\"node:fs\");",
-  "const report = process.argv[process.argv.indexOf(\"--output-file\") + 1];",
-  "writeFileSync(report, JSON.stringify({ testResults: [] }));",
-  "process.stderr.write(JSON.stringify([process.env.DEBUG ?? null, process.env.NOLDOVA_TEST_RETRY ?? null]));"
-].join("\n");
-
-const UNASKED = (exitCodes: readonly number[]): string => [
-  "const { appendFileSync, existsSync, readFileSync, writeFileSync } = require(\"node:fs\");",
-  "const path = require(\"node:path\");",
-  "const counter = path.join(process.cwd(), \"runs.txt\");",
-  "const run = existsSync(counter) ? readFileSync(counter, \"utf8\").length : 0;",
-  "appendFileSync(counter, \"x\");",
-  `const code = ${JSON.stringify(exitCodes)}[run];`,
-  "if (code === 0) writeFileSync(process.argv[process.argv.indexOf(\"--output-file\") + 1], JSON.stringify({ testResults: [] }));",
-  "process.exit(code);"
-].join("\n");
-
-const BROWSER_EVENTS = (lines: readonly string[], exitCode: number, isReporting: boolean): string => [
-  "const { writeFileSync } = require(\"node:fs\");",
-  `if (${String(isReporting)}) writeFileSync(process.argv[process.argv.indexOf("--output-file") + 1], JSON.stringify({ testResults: [] }));`,
-  `process.stderr.write(${JSON.stringify(lines.join("\r\n"))} + "\\r\\n", () => process.exit(${String(exitCode)}));`
-].join("\n");
-
-const LOGGED ="vite:deps,vitest:browser:pool,vitest:browser:api,vitest:browser:playwright";
-
-const folders: string[] = [];
-
-const createAsync = async (standIn: string = STAND_IN): Promise<string> => {
-  const root = await FolderCreation.createTemporaryAsync("angular-test-environment-");
-  folders.push(root);
-  const cli = path.join(root, "node_modules", "@angular", "cli", "bin", "ng.js");
-  await mkdir(path.dirname(cli), { recursive: true });
-  await mkdir(path.join(root, "src", "noldova.desktop.window"), { recursive: true });
-  await writeFile(cli, standIn);
-  return root;
-};
+import { AngularTestFoldersFixture } from "./fixtures/angular-test-folders.fixture.ts";
 
 describe("AngularTestProject", () => {
+  const folders = new AngularTestFoldersFixture();
   let before: string | undefined;
 
   beforeEach(() => {
@@ -67,12 +30,11 @@ describe("AngularTestProject", () => {
       delete process.env["DEBUG"];
     else
       process.env["DEBUG"] = before;
-    for (const folder of folders.splice(0))
-      await rm(folder, { recursive: true, force: true });
+    await folders.removeAsync();
   });
 
   it("logs Vite's dependency optimizer and Vitest's browser events in every run and asks for the retry only when retrying", async () => {
-    const root = await createAsync();
+    const root = await folders.createAsync();
     delete process.env["DEBUG"];
     const project = new AngularTestProject(root);
     const logged: string[] = [];
@@ -82,11 +44,11 @@ describe("AngularTestProject", () => {
       logged.push(await readFile(path.join(root, Resources.angularTestLogFile), Resources.encoding));
     }
 
-    assert.deepEqual(logged, [JSON.stringify([LOGGED, null]), JSON.stringify([LOGGED, "1"])]);
+    assert.deepEqual(logged, [JSON.stringify([AngularTestFoldersFixture.LOGGED, null]), JSON.stringify([AngularTestFoldersFixture.LOGGED, "1"])]);
   });
 
   it("adds Vite's dependency optimizer and Vitest's browser events to the namespaces the caller already logs, once each", async () => {
-    const root = await createAsync();
+    const root = await folders.createAsync();
     const project = new AngularTestProject(root);
     const logged: string[] = [];
 
@@ -96,12 +58,12 @@ describe("AngularTestProject", () => {
       logged.push(await readFile(path.join(root, Resources.angularTestLogFile), Resources.encoding));
     }
 
-    assert.deepEqual(logged, [`express:*,${LOGGED}`, `express:*,${LOGGED}`, "vitest:browser:api,vite:deps,vitest:browser:pool,vitest:browser:playwright", LOGGED]
+    assert.deepEqual(logged, [`express:*,${AngularTestFoldersFixture.LOGGED}`, `express:*,${AngularTestFoldersFixture.LOGGED}`, "vitest:browser:api,vite:deps,vitest:browser:pool,vitest:browser:playwright", AngularTestFoldersFixture.LOGGED]
       .map(t => JSON.stringify([t, null])));
   });
 
   it("runs the tests once more, saying why, when their browser never asked for its first file", async t => {
-    const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, 0]));
+    const root = await folders.createAsync(AngularTestFoldersFixture.unasked([Resources.angularTestUnaskedExitCode, 0]));
     const written = t.mock.method(process.stderr, "write", () => true);
 
     const run = await new AngularTestProject(root).testAsync([], false);
@@ -113,7 +75,7 @@ describe("AngularTestProject", () => {
   });
 
   it("runs the tests no third time when their browser never asks for its first file again", async t => {
-    const root = await createAsync(UNASKED([Resources.angularTestUnaskedExitCode, Resources.angularTestUnaskedExitCode, 0]));
+    const root = await folders.createAsync(AngularTestFoldersFixture.unasked([Resources.angularTestUnaskedExitCode, Resources.angularTestUnaskedExitCode, 0]));
     t.mock.method(process.stderr, "write", () => true);
 
     const run = await new AngularTestProject(root).testAsync([], false);
@@ -124,7 +86,7 @@ describe("AngularTestProject", () => {
   });
 
   it("runs the tests once when they fail for any other reason", async () => {
-    const root = await createAsync(UNASKED([1, 0]));
+    const root = await folders.createAsync(AngularTestFoldersFixture.unasked([1, 0]));
 
     const run = await new AngularTestProject(root).testAsync([], false);
 
@@ -132,12 +94,14 @@ describe("AngularTestProject", () => {
     assert.equal(await readFile(path.join(root, "src", "noldova.desktop.window", "runs.txt"), Resources.encoding), "x");
   });
 
-  it("keeps the log's last 200 Vitest browser events when the tests fail without a report, and none when they write one", async () => {
+  it("keeps the log's last 200 Vitest browser events when the tests fail without a report, and none when they write one, and never writes them to the job", async t => {
     const events = Array.from({ length: 201 }, (_, i) => `2026-12-03T00:00:00.000Z vitest:browser:pool [session] event ${String(i)}`);
-    const failing = await createAsync(BROWSER_EVENTS(["  vite:deps scanning", "  vitest:browser:api [rpc] Browser API connected to orchestrator", ...events], 1, false));
-    const reporting = await createAsync(BROWSER_EVENTS(events, 1, true));
-    const passing = await createAsync(BROWSER_EVENTS(events, 0, false));
-    const silent = await createAsync(BROWSER_EVENTS(["  vite:deps scanning"], 1, false));
+    const failing = await folders.createAsync(AngularTestFoldersFixture.browserEvents(["  vite:deps scanning", "Error: the browser closed", "  vitest:browser:api [rpc] Browser API connected to orchestrator",
+      ...events], 1, false));
+    const reporting = await folders.createAsync(AngularTestFoldersFixture.browserEvents(events, 1, true));
+    const passing = await folders.createAsync(AngularTestFoldersFixture.browserEvents(events, 0, false));
+    const silent = await folders.createAsync(AngularTestFoldersFixture.browserEvents(["  vite:deps scanning"], 1, false));
+    const written = t.mock.method(process.stderr, "write", () => true);
 
     const failed = await new AngularTestProject(failing).testAsync([], false);
     const reported = await new AngularTestProject(reporting).testAsync([], false);
@@ -146,6 +110,9 @@ describe("AngularTestProject", () => {
 
     assert.deepEqual(failed.browserEvents, events.slice(1));
     assert.deepEqual([reported.browserEvents, passed.browserEvents, quiet.browserEvents], [[], [], []]);
+    const forwarded = written.mock.calls.map(u => String(u.arguments[0])).join(String.empty);
+    assert.equal(forwarded, "Error: the browser closed\r\n");
+    assert.ok((await readFile(path.join(failing, Resources.angularTestLogFile), Resources.encoding)).includes("vitest:browser:api [rpc] Browser API connected to orchestrator"));
   });
 
   it("names Vitest's browser events, or their absence, in the log", () => {
