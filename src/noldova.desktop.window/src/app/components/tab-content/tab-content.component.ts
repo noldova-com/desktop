@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FocusTrapFactory } from "@angular/cdk/a11y";
+import { FocusTrapFactory, InteractivityChecker } from "@angular/cdk/a11y";
 import { NgComponentOutlet } from "@angular/common";
 import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type InputSignal, type ResourceRef, type Signal, type Type, type WritableSignal, afterRenderEffect, computed,
@@ -57,6 +57,7 @@ export class TabContentComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
+  private readonly checker: InteractivityChecker = inject(InteractivityChecker);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
@@ -65,6 +66,7 @@ export class TabContentComponent {
   private readonly stableTab: Signal<Tab> = computed(() => this.tab(), { equal: (a, b) => a.equals(b) });
   private readonly isActiveDocument: Signal<boolean> = computed(() => this.tab().equals(this.layout.layout().documents.active));
   private focused: HTMLElement | null = null;
+  private beforeBand: HTMLElement | null = null;
   private isRetrying: boolean = false;
   private readonly changes: MutationObserver = new MutationObserver(() => this.retry());
   private readonly failedModule: WritableSignal<string | null> = signal(null);
@@ -108,7 +110,10 @@ export class TabContentComponent {
           untracked(() => this.growDock());
       }
     });
+    const listening = new AbortController();
+    this.element.addEventListener(Resources.keyDownEvent, event => this.leaveBand(event), { capture: true, signal: listening.signal });
     inject(DestroyRef).onDestroy(() => {
+      listening.abort();
       this.changes.disconnect();
       this.tabFocus.forgetPage(this.element);
     });
@@ -117,8 +122,34 @@ export class TabContentComponent {
   protected remember(event: FocusEvent): void {
     if (!(event.target instanceof HTMLElement))
       return;
+    if (TabContentComponent.isInBand(event.target) && !Object.isNull(this.focused) && !TabContentComponent.isInBand(this.focused))
+      this.beforeBand = this.focused;
     this.focused = event.target;
     this.tabFocus.notePage(this.tab(), this.element, event.target);
+  }
+
+  private leaveBand(event: KeyboardEvent): void {
+    const target = event.target;
+    if (event.key !== Resources.escapeKey || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !(target instanceof HTMLElement)
+      || !TabContentComponent.isInBand(target) || target.getAttribute(Resources.ariaExpandedAttribute) === Resources.trueValue)
+      return;
+    event.preventDefault();
+    const before = this.beforeBand;
+    if (!Object.isNull(before) && this.element.contains(before) && !TabContentComponent.isInBand(before) && this.checker.isFocusable(before)) {
+      before.focus({ preventScroll: true });
+      if (this.element.ownerDocument.activeElement === before)
+        return;
+    }
+    const first = [...this.element.querySelectorAll<HTMLElement>(Resources.tabbableSelector)]
+      .find(t => !TabContentComponent.isInBand(t) && this.checker.isFocusable(t) && this.checker.isTabbable(t));
+    if (Object.isUndefined(first))
+      this.tabFocus.focus(this.tab());
+    else
+      first.focus({ preventScroll: true });
+  }
+
+  private static isInBand(element: Element): boolean {
+    return !Object.isNull(element.closest(Resources.viewToolbarBandSelector));
   }
 
   private follow(isAsked: boolean): void {

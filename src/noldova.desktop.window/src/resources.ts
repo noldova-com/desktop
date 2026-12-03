@@ -846,6 +846,7 @@ export class Resources {
   public static readonly focusPreviousRegionTitle: string = "Focus the previous region";
   public static readonly focusNextRegionGlyph: IconName = "move_down";
   public static readonly focusPreviousRegionGlyph: IconName = "move_up";
+  public static readonly viewToolbarBandSelector: string = "nol-view-toolbar-band";
   public static readonly regionSelector: string = "nol-window-row, nol-toolbar-band:not(nol-view-toolbar-band nol-toolbar-band), nol-dock, nol-tab-group, nol-status-bar";
   public static readonly regionContentSelector: string = "nol-tab-slot";
   public static readonly regionPassedSelector: string = "nol-sash";

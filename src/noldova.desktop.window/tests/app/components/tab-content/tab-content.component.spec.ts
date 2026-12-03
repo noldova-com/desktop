@@ -83,6 +83,14 @@ class TestBandPageComponent {
 }
 
 @Component({
+  selector: "nol-test-fields-band-page",
+  imports: [ViewToolbarBandComponent],
+  template: "<nol-view-toolbar-band /><input class=\"first\" aria-label=\"First\"><input class=\"second\" aria-label=\"Second\">"
+})
+class TestFieldsBandPageComponent {
+}
+
+@Component({
   selector: "nol-test-shell-document",
   template: "<p class=\"shell-document\">settings</p>"
 })
@@ -109,6 +117,59 @@ class StubWindowPartHost {
 
   public revisionOf(tab: Tab): number {
     return this.revisions().get(tab.key) ?? 0;
+  }
+}
+
+class FakeToolbarService {
+  public rowsOf(): readonly unknown[] {
+    return [];
+  }
+}
+
+class FakeToolbarDragService {
+  public readonly dragging: WritableSignal<null> = signal(null);
+  public readonly target: WritableSignal<null> = signal(null);
+  public readonly band: WritableSignal<null> = signal(null);
+
+  public begin(): undefined {
+    return undefined;
+  }
+}
+
+class BandPage {
+  public readonly first: HTMLInputElement;
+  public readonly second: HTMLInputElement;
+  public readonly button: HTMLButtonElement;
+
+  public constructor(first: HTMLInputElement, second: HTMLInputElement, button: HTMLButtonElement) {
+    this.first = first;
+    this.second = second;
+    this.button = button;
+  }
+}
+
+class BandPageFixture {
+  public static async renderAsync(host: StubWindowPartHost, page: Type<unknown>, tab: ViewTab): Promise<HTMLElement> {
+    TestBed.overrideProvider(ToolbarService, { useValue: new FakeToolbarService() });
+    TestBed.overrideProvider(ToolbarDragService, { useValue: new FakeToolbarDragService() });
+    host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(page), null, ContentPadding.Default));
+    const fixture = TestBed.createComponent(TabContentComponent);
+    fixture.componentRef.setInput("tab", tab);
+    await fixture.whenStable();
+    return DomFixture.host(fixture);
+  }
+
+  public static async renderFieldsAsync(host: StubWindowPartHost): Promise<BandPage> {
+    const element = await BandPageFixture.renderAsync(host, TestFieldsBandPageComponent, new ViewTab("notes.board"));
+    return new BandPage(DomFixture.oneOf(element, "input.first", HTMLInputElement), DomFixture.oneOf(element, "input.second", HTMLInputElement), BandPageFixture.addButton(element));
+  }
+
+  public static addButton(element: HTMLElement): HTMLButtonElement {
+    return DomFixture.oneOf(element, "nol-view-toolbar-band", HTMLElement).appendChild(document.createElement("button"));
+  }
+
+  public static escape(target: HTMLElement, isShifted: boolean = false): boolean {
+    return target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", shiftKey: isShifted, bubbles: true, cancelable: true }));
   }
 }
 
@@ -340,6 +401,103 @@ describe("TabContentComponent", () => {
           AppearanceFixture.reset();
         }
       });
+
+  it("gives the focus back where it was in its page on Escape in the page's toolbar band, and to the page's first control when it had none", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+
+    page.button.focus();
+    const isFreshTaken = !BandPageFixture.escape(page.button);
+    const fresh = document.activeElement;
+    page.second.focus();
+    page.button.focus();
+    const isTaken = !BandPageFixture.escape(page.button);
+
+    expect([isFreshTaken, fresh === page.first, isTaken]).toEqual([true, true, true]);
+    expect(document.activeElement).toBe(page.second);
+  });
+
+  it("gives the focus back in one Escape though the band's control stops the key, as its tooltip does to hide itself", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    page.button.addEventListener("keydown", event => event.stopPropagation());
+
+    page.second.focus();
+    page.button.focus();
+    BandPageFixture.escape(page.button);
+
+    expect(document.activeElement).toBe(page.second);
+  });
+
+  it("gives the focus to its tab on Escape in the page's toolbar band when the page has no control outside the band", async () => {
+    const tab = new ViewTab("notes.board");
+    const button = BandPageFixture.addButton(await BandPageFixture.renderAsync(host, TestBandPageComponent, tab));
+    const tabElement = document.body.appendChild(document.createElement("button"));
+    tabElement.dataset["tabKey"] = tab.key;
+    onTestFinished(() => tabElement.remove());
+
+    button.focus();
+    BandPageFixture.escape(button);
+    TestBed.tick();
+
+    expect(document.activeElement).toBe(tabElement);
+  });
+
+  it("leaves Escape pressed with a modifier to the band's control, and gives the focus to the page's first control once the field it came from is gone", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+
+    page.second.focus();
+    page.button.focus();
+    const isShiftTaken = !BandPageFixture.escape(page.button, true);
+    const afterShift = document.activeElement;
+    page.second.remove();
+    BandPageFixture.escape(page.button);
+
+    expect([isShiftTaken, afterShift === page.button]).toEqual([false, true]);
+    expect(document.activeElement).toBe(page.first);
+  });
+
+  it("gives the focus to the page's first control on Escape in the band when the field it came from was disabled while the focus was in the band", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+
+    page.second.focus();
+    page.button.focus();
+    page.second.disabled = true;
+    BandPageFixture.escape(page.button);
+
+    expect(document.activeElement).toBe(page.first);
+  });
+
+  it("gives the focus to the page's first control on Escape in the band when the field it came from was hidden by visibility while the focus was in the band", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+
+    page.second.focus();
+    page.button.focus();
+    page.second.style.visibility = "hidden";
+    BandPageFixture.escape(page.button);
+
+    expect(document.activeElement).toBe(page.first);
+  });
+
+  it("gives the focus to the page's first control on Escape in the band when the field it came from gives the focus away as it takes it", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+
+    page.second.focus();
+    page.button.focus();
+    page.second.addEventListener("focus", () => page.second.blur());
+    BandPageFixture.escape(page.button);
+
+    expect(document.activeElement).toBe(page.first);
+  });
+
+  it("leaves Escape to a band control whose menu is open", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    page.button.setAttribute("aria-expanded", "true");
+
+    page.second.focus();
+    page.button.focus();
+    const isTaken = !BandPageFixture.escape(page.button);
+
+    expect([isTaken, document.activeElement === page.button]).toEqual([false, true]);
+  });
 
   it("tells its page whether the page is shown", async () => {
     const tab = new ViewTab("notes.list");
