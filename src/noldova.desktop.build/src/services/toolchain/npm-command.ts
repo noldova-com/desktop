@@ -35,8 +35,10 @@ export class NpmCommand {
     return this.runner.captureAsync(process.execPath, [this.locate(), ...npmArguments], directory, Resources.npmCommandTimeout);
   }
 
-  public async installAsync(npmArguments: readonly string[], directory: string, operation: string, output: Writable): Promise<ProcessResult> {
+  public async installAsync(npmArguments: readonly string[], directory: string, operation: string, output: Writable,
+    pause: number = Resources.npmInstallRetryPause): Promise<ProcessResult> {
     const npm = this.locate();
+    let timeouts = 0;
     for (let attempt = 1; ; attempt++) {
       const isLast = attempt === Resources.npmInstallAttempts;
       const logs = await FolderCreation.createTemporaryAsync(Resources.npmLogsPrefix);
@@ -50,15 +52,16 @@ export class NpmCommand {
       catch (error) {
         if (!(error instanceof ProcessTimeoutException))
           throw error;
+        timeouts++;
         if (isLast)
-          throw new BuildException(Resources.formatNpmInstallTimedOut(operation), new ExceptionOptions(error));
+          throw new BuildException(Resources.formatNpmInstallTimedOut(operation, timeouts), new ExceptionOptions(error));
         isTimedOut = true;
       }
       finally {
         await rm(logs, { recursive: true, force: true });
       }
-      output.write(Resources.formatNpmInstallRetried(operation, isTimedOut, Resources.npmInstallRetryPause));
-      await timers.setTimeout(Resources.npmInstallRetryPause);
+      output.write(Resources.formatNpmInstallRetried(operation, isTimedOut, pause));
+      await timers.setTimeout(pause);
     }
   }
 

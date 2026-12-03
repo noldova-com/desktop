@@ -4935,8 +4935,11 @@ export class Resources {
     return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stalled on a network read"}, so it starts again in ${pause / 1000} seconds.\n`;
   }
 
-  public static formatNpmInstallTimedOut(operation: string): string {
-    return `${operation} didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds, ${Resources.npmInstallAttempts} times.`;
+  public static formatNpmInstallTimedOut(operation: string, timeouts: number): string {
+    const limit = Resources.npmInstallAttemptTimeout / 1000;
+    return timeouts === Resources.npmInstallAttempts
+      ? `${operation} didn't finish within ${limit} seconds, ${timeouts} times.`
+      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stalled on a network read.`;
   }
 
   public static formatTypeCheckOperation(directory: string): string {
