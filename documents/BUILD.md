@@ -100,6 +100,7 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
 - It starts on `_build/development-package`, a folder whose `package.json` names the main script and carries the app's version, so Electron and the updater read the app's version, not Electron's.
 - It uses `<development application id>.<checkout hash>` as its id, the hash being the first eight hexadecimal digits of the SHA-256 of the checkout's absolute path, so each checkout has its own taskbar entry and its own data directory.
 - A development build never reads the production update feed.
+- On macOS a development build, like a packaged app, never shows macOS's alert asking to reopen its windows after a crash: the main process turns macOS's window restoration off as it starts, rather than the bundle's `Info.plist`, which macOS doesn't read for these defaults ([WINDOW.md](WINDOW.md#several-windows)).
 
 ## Targets and formats
 
