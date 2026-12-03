@@ -155,6 +155,11 @@ export class ThirdPartyPackageTests {
     const headersOutput = new PassThrough({ encoding: "utf8" });
     const bodyOutput = new PassThrough({ encoding: "utf8" });
     let answered = 0;
+    let fetched = 0;
+    const signalledOnce = (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      fetched++;
+      return fetch(input, fetched > 1 ? { ...init, signal: null } : init);
+    };
     const stalledOnce = (_input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
       answered++;
       if (answered > 1)
@@ -172,11 +177,12 @@ export class ThirdPartyPackageTests {
     const bodyUrl = "https://registry.example.test/sample-1.0.0.tgz";
 
     await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, headersUrl), headersFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(),
-      headersOutput, ThirdPartyPackageTests.LIMIT, 0);
+      headersOutput, ThirdPartyPackageTests.LIMIT, 0, signalledOnce);
     await ThirdPartyPackage.prepareAsync(ThirdPartyPackageTests.lock(tarball, bodyUrl), bodyFolder.path, [], new AcceptedLicenses(), new TypeOnlyPeers(), bodyOutput,
       ThirdPartyPackageTests.LIMIT, 0, stalledOnce);
 
     Assert.areEqual(2, server.requests());
+    Assert.areEqual(2, fetched);
     Assert.areEqual(2, answered);
     Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", headersUrl), 1), headersOutput.read());
     Assert.areEqual(Resources.formatDownloadRetry(Resources.formatDownloadSubject("sample@1.0.0", bodyUrl), 1), bodyOutput.read());
