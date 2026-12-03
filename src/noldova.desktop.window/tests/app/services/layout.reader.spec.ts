@@ -61,7 +61,7 @@ describe("LayoutReader", () => {
       { tabs: [{ document: "notes.note", instance: "plan" }, { view: "git.changes" }], active: 0, documents: true, weight: 0.5 },
       { tabs: [{ view: "terminal.shell", instance: "2" }], active: 0, weight: 0.5 }
     ]
-  }, 1, "Between");
+  }, 2, "Between");
 
   it("reads every dock and the middle, numbering groups and splits in reading order", () => {
     expect(LayoutReader.read(full)).toEqual(new Layout([
@@ -75,7 +75,7 @@ describe("LayoutReader", () => {
     const { bottomSpan, ...older } = saved();
 
     expect([bottomSpan, LayoutReader.read(older).bottomSpan]).toEqual(["Full", BottomDockSpan.Full]);
-    expect(failure(saved({}, documents, 1, "Wide")).path).toBe("$.bottomSpan");
+    expect(failure(saved({}, documents, 2, "Wide")).path).toBe("$.bottomSpan");
   });
 
   it("reads the toolbar arrangement when the layout has one, and refuses one that is not valid", () => {
