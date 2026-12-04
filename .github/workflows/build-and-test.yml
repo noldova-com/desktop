@@ -134,7 +134,7 @@ jobs:
             grep -qvE '^documents/|\.md$|^\.github/workflows/(require-linked-issue|flake-proof|release-npm)\.yml$' <<< "$1"
           }
           has_windows() {
-            grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|terminal-relaunch)|src/models/window[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
+            grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|terminal-relaunch)|src/models/(window|taskbar)[^/]*|src/enums/tray[^/]*|src/interfaces/i-(tray|window)[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
           }
           expect_windows() {
             if has_windows "$2"; then got=true; else got=false; fi
@@ -161,11 +161,19 @@ jobs:
           expect_windows true $'README.md\nsrc/noldova.desktop.electron/src/services/tray-notices.ts'
           expect_windows true 'src/noldova.desktop.electron/src/services/window-placement.ts'
           expect_windows true 'src/noldova.desktop.electron/src/services/launch-path.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/terminal-relaunch.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/taskbar-jump-list.ts'
           expect_windows true 'src/noldova.desktop.electron/src/models/window-state.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/models/taskbar-identity.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/enums/tray-icon-state.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/interfaces/i-tray-host.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/interfaces/i-window-state-store.ts'
           expect_windows true 'src/noldova.desktop.electron/tests/e2e/fixtures/main-process.fixture.ts'
           expect_windows true 'src/noldova.desktop.electron/tests/e2e/taskbar.spec.ts'
           expect_windows true '.github/workflows/end-to-end-specs.yml'
           expect_windows false 'src/noldova.desktop.electron/src/services/web-view-host.ts'
+          expect_windows false 'src/noldova.desktop.electron/src/interfaces/i-web-view-host.ts'
+          expect_windows false 'src/noldova.desktop.electron/src/enums/web-view-state.ts'
           expect_windows false 'src/noldova.desktop.electron/tests/services/main-process.test.ts'
           expect_windows false 'src/noldova.desktop.electron/tests/e2e/web-views.spec.ts'
           expect_windows false 'src/noldova.desktop.window/src/services/window-part-context.ts'
