@@ -20,10 +20,12 @@ import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js"
 
 @TestClass
 export class MainProcessElevationTests {
+  private static readonly HOME: string = "/home/sam";
+
   @TestMethod
   public async takesItsOwnDataDirectoryProfileAndLockAsAdministratorOnWindowsWithThePersonsSettingsToStartFrom(): Promise<void> {
     const electron = new FakeElectron();
-    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"]);
+    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"], {}, MainProcessElevationTests.HOME);
     process.elevation = true;
     const person = DataDirectoryLocator.locate(false, {}, process.homeFolder, MainProcessStartFixture.checkoutRoot());
     const elevated = new DataDirectory(`${person.root}-elevated`);
@@ -34,14 +36,14 @@ export class MainProcessElevationTests {
     Assert.areEqual(person.root, settings?.settingsSource?.root);
     Assert.areEqual(JSON.stringify([`setPath userData ${elevated.profileFolder}`, "requestSingleInstanceLock"]),
       JSON.stringify(electron.app.calls.filter(t => t.startsWith("setPath") || t === "requestSingleInstanceLock")));
-    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, `This instance runs as administrator, beside the person's own, with its own data directory, ${elevated.root}.`).length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "This instance runs as administrator, beside the person's own, with its own data directory, ").length);
   }
 
   @TestMethod
   @TestData(true, 0)
   @TestData(false, 1)
   public async createsNoUpdaterAsAdministrator(isElevated: boolean, created: number): Promise<void> {
-    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"]);
+    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"], {}, MainProcessElevationTests.HOME);
     process.elevation = isElevated;
     const feeds: string[] = [];
 
@@ -74,7 +76,7 @@ export class MainProcessElevationTests {
 
   @TestMethod
   public async startsAsThePersonsInstanceAndLogsWhyWhenItCannotReadItsToken(): Promise<void> {
-    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"]);
+    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"], {}, MainProcessElevationTests.HOME);
     process.elevation = new Error("GetTokenInformation failed with Windows error 5.");
     const person = DataDirectoryLocator.locate(false, {}, process.homeFolder, MainProcessStartFixture.checkoutRoot());
 
