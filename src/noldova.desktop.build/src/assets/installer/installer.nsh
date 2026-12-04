@@ -29,6 +29,7 @@
 !define SHARING_VIOLATION 32
 !define APP_END_WAIT 2000
 !define APP_CLOSE_ATTEMPTS 3
+!define APP_HOLD_ATTEMPTS 15
 !define APP_CLOSE_PAUSE 2000
 
 !macro announceEnvironment
@@ -168,6 +169,7 @@
   Push $R0
   Push $R1
   Push $R2
+  Push $R3
   Push $R7
   Push $R8
   Push $R6
@@ -194,7 +196,11 @@
         ${ExitDo}
       ${EndIf}
       IntOp $R2 $R2 + 1
-      ${If} $R2 >= ${APP_CLOSE_ATTEMPTS}
+      StrCpy $R3 ${APP_CLOSE_ATTEMPTS}
+      ${If} $R0 = 0
+        StrCpy $R3 ${APP_HOLD_ATTEMPTS}
+      ${EndIf}
+      ${If} $R2 >= $R3
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +2
         Quit
         StrCpy $R2 0
@@ -207,6 +213,7 @@
   Pop $R6
   Pop $R8
   Pop $R7
+  Pop $R3
   Pop $R2
   Pop $R1
   Pop $R0
