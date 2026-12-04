@@ -14,6 +14,7 @@ import { ProcessTimeoutException } from "../../../src/exceptions/process-timeout
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
 import { DebianInstall } from "../../../src/services/packaging/debian-install.js";
+import { PausedClockFixture } from "../../fixtures/paused-clock.fixture.js";
 import { RetryClockFixture } from "../../fixtures/retry-clock.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
@@ -360,6 +361,17 @@ export class DebianInstallTests {
     Assert.areEqual([DebianInstallTests.FIELD, DebianInstallTests.QUERY, DebianInstallTests.SIMULATE, DebianInstallTests.UPDATE, DebianInstallTests.UPDATE, DebianInstallTests.INSTALL,
       DebianInstallTests.REMOVE].join("\n"), install.captured.join("\n"));
     Assert.areEqual("15000", installClock.pauses.join(" "));
+  }
+
+  @TestMethod
+  public async pausesOnTheSystemClockWhenGivenNoneAsync(): Promise<void> {
+    const runner = DebianInstallTests.createRunner(new Map(), new Map([[DebianInstallTests.INSTALL, [DebianInstallTests.UNFETCHED, ScriptedRunnerFixture.SUCCESS]]]));
+
+    await PausedClockFixture.withoutPausesAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER,
+      DebianInstallTests.APPLICATION_ID, true), Resources.aptGetRetryPause);
+
+    Assert.areEqual([DebianInstallTests.FIELD, DebianInstallTests.QUERY, DebianInstallTests.SIMULATE, DebianInstallTests.INSTALL, DebianInstallTests.INSTALL, DebianInstallTests.LINK].join("\n"),
+      runner.captured.join("\n"));
   }
 
   @TestMethod
