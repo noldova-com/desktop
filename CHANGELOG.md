@@ -4,6 +4,25 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.34
+
+Apps and modules must act on two points:
+- An app moves `@noldova/ui.components.angular` to 0.0.58 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.58 and peers on it at `>=0.0.58 <0.1.0` (#538).
+- A module's own class that implements `IModuleDatabase`, such as a test fake, adds `reclaimSpaceAsync()`, or it no longer compiles; `FakeModuleDatabase` has it (#539).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- Every runtime database, a module's and the shell's, opens with SQLite's `secure_delete` on, so a deleted row's bytes are zeroed, and in incremental `auto_vacuum` mode: a new file is created in it, and a file in another mode is converted once after its migrations, then checkpointed so the log keeps no copy; a conversion that fails, such as on a full disk, leaves the file in its old mode with a diagnostic, and the next open tries again (#539).
+  `reclaimSpaceAsync()` on `MigratedDatabase` and `IModuleDatabase` gives the freed pages back to the disk and empties the log, and rejects with the new `DatabaseBusyException`, naming the file, when another connection holds it off.
+- On Windows and Linux, Alt with a menu's access letter opens that menu with its first row, or its checked row, focused, from anywhere in the window, a control in a document's page and a module's web view included, once the page's own handlers left the key unhandled; a `&` before a letter in a place's title marks its access letter, and `&&` shows one `&` (#506).
+- On macOS, a device setting, Hide from the Dock while no window is open (`desktop.hideDockWithoutWindows`, `ShellSettings.hideDock`), off by default and offered only while the menu bar icon is on, takes the app out of the Dock and the app switcher once its last window closes; opening a window shows it again (#523).
+  `IDockHost` gains `hide()` and `show()`.
+- A Number setting drawn as a slider is described by its row's description, like every other kind of control (#542).
+- `@noldova/desktop.build` names each package build step as it starts, `Building`, `Packing` and `Installing`, and runs a package's install once more, 5 seconds later, after a timeout, a stalled read or a failed registry lookup (`ENOTFOUND` on `getaddrinfo`), which npm doesn't retry; a last attempt that runs out of time fails naming the step (#527, #529).
+  The packaging workflow's install retries a failed registry lookup too.
+- On Windows, an app's uninstaller tries 15 times over 30 seconds, rather than 3, for its program to be let go when only a sharing violation holds it and no process it can read runs from the install folder, as right after an install while the antivirus scans the new file (#503).
+  `@noldova/desktop.build`'s package smoke fails an in-place uninstall that refuses with its output, the times it ran, what holds the program and each process that runs from the install folder, and `--passes <n>` repeats the other-user pass of `--running-app --other-user`, which creates its own local account only on GitHub's hosted runners.
+
 ## 0.0.33
 
 No module or app must act: every change to the packages' API is additive.
