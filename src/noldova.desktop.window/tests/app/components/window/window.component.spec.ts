@@ -12,6 +12,7 @@ import { Component, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
+import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
@@ -25,6 +26,7 @@ import { LayoutStoreService } from "../../../../src/app/services/layout-store.se
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowErrorHandler } from "../../../../src/app/services/window-error-handler";
+import { SettingsService } from "../../../../src/app/services/settings.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -32,6 +34,7 @@ import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { SettingsFixture } from "../../../fixtures/settings.fixture";
 
 @Component({
   selector: "nol-test-dialog",
@@ -110,6 +113,28 @@ describe("WindowComponent", () => {
     expect(bands).toEqual([painted, painted]);
     expect(getComputedStyle(root).backgroundColor).toBe(painted);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the window row, the toolbar band and the status bar at the window opacity, and the page at none, in the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        PreloadBridgeFixture.install().responses.set("desktop.settings", {
+          payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, 60, true)]).toJson()
+        });
+        await TestBed.inject(SettingsService).loadAsync();
+        const fixture = TestBed.createComponent(WindowComponent);
+        await fixture.whenStable();
+        const root: HTMLElement = DomFixture.host(fixture);
+        const page = document.documentElement;
+        const row = getComputedStyle(root);
+        const surfaces = [row.backgroundImage, ...DomFixture.all(root, ":scope > nol-toolbar-band, :scope > nol-status-bar").map(t => getComputedStyle(t).backgroundColor)];
+
+        expect(surfaces.map(t => DomFixture.alphaOf(t))).toEqual([0.6, 0.6, 0.6]);
+        expect([row.backgroundColor, row.backgroundSize, getComputedStyle(document.body).backgroundColor]).toEqual(["rgba(0, 0, 0, 0)", `100% ${DomFixture.one(root, "nol-window-row").getBoundingClientRect().height}px`, "rgba(0, 0, 0, 0)"]);
+        expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity")]).toEqual([true, "60%"]);
+        fixture.destroy();
+        expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity")]).toEqual([false, ""]);
+      });
 
   for (const [scheme, mode] of [["light", ThemeMode.Light], ["dark", ThemeMode.Dark]] as const)
     it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme}`, async () => {

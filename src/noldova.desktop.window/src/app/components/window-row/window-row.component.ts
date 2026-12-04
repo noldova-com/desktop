@@ -156,7 +156,8 @@ export class WindowRowComponent {
       host.ownerDocument.removeEventListener(Resources.transitionEndEvent, ended);
       showing.disconnect();
       leaving.disconnect();
-      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass);
+      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass, Resources.fadedWindowClass);
+      host.ownerDocument.documentElement.style.removeProperty(Resources.windowOpacityProperty);
       host.ownerDocument.body.style.backgroundColor = String.empty;
     });
     let isReported = false;
@@ -169,7 +170,10 @@ export class WindowRowComponent {
       appearance.mode();
       const shown = backdrops();
       const isTranslucent = this.translucency.isTranslucent();
-      host.ownerDocument.documentElement.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+      const root = host.ownerDocument.documentElement;
+      root.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+      root.classList.toggle(Resources.fadedWindowClass, this.translucency.isFaded());
+      root.style.setProperty(Resources.windowOpacityProperty, Resources.formatWindowOpacity(this.translucency.opacity()));
       host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
       if (isReported)
         this.bridge.notifyAppearance(WindowAppearance.read(host, shown, isTranslucent));

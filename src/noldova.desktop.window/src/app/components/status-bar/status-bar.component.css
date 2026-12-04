@@ -19,6 +19,10 @@
   line-height: var(--nol-line-label);
 }
 
+:host-context(.nol-window-faded) {
+  background-color: color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent);
+}
+
 .nol-status-bar-side {
   display: flex;
   align-items: flex-start;

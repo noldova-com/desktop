@@ -10506,6 +10506,12 @@ export declare class ProductInfo {
   public readonly isManyWindows: boolean;
 
   /**
+   * Whether the app offers Window opacity, from `desktop.product.windowOpacity`; false when the app says nothing,
+   * and Settings then shows no Window opacity and every window stays opaque.
+   */
+  public readonly hasWindowOpacity: boolean;
+
+  /**
    * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
    * empty when the app gives none, and each module's own default then holds.
    */
@@ -13150,9 +13156,12 @@ export declare class ShellSettings {
   /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
-   * by default except on macOS.
+   * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
+   * a slider, defaulting to 100, follows the Theme group's other settings only for an app whose product turns on
+   * `windowOpacity`.
    *
    * @param platform The runtime's platform, as `process.platform` names it.
+   * @param info The app's product, {@link ProductInfo.current} by default.
    * @returns The definitions.
    * @example
    * ```ts
@@ -13162,7 +13171,7 @@ export declare class ShellSettings {
    * export const definitions: readonly SettingDefinition[] = ShellSettings.definitionsFor(process.platform);
    * ```
    */
-  public static definitionsFor(platform: string): readonly SettingDefinition[];
+  public static definitionsFor(platform: string, info?: ProductInfo): readonly SettingDefinition[];
 }
 
 /**

@@ -142,6 +142,21 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsWhetherTheAppOffersWindowOpacityAndOffersNoneWhenTheAppSaysNothing(): void {
+    const read = [true, false].map(windowOpacity => ProductIdentityTests.read({ windowOpacity }).hasWindowOpacity);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([...read, ProductIdentityTests.read({}).hasWindowOpacity]));
+  }
+
+  @TestMethod
+  public refusesAWindowOpacityValueThatIsNotTrueOrFalse(): void {
+    for (const windowOpacity of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ windowOpacity }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.windowOpacity must be true or false.", refusal.message, JSON.stringify(windowOpacity));
+    }
+  }
+
+  @TestMethod
   public refusesATitleBarDocumentTabsValueThatIsNotTrueOrFalse(): void {
     for (const titleBarDocumentTabs of ["true", 1, 0, null, String.empty, []]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarDocumentTabs }), BuildException);

@@ -58,7 +58,7 @@ export class WorkspaceComponent {
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
   protected readonly placeholder: Signal<ContributionMatch | null> = this.host.placeholder;
   protected readonly isTranslucent: Signal<boolean> = this.translucency.isTranslucent;
-  protected readonly holes: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames.filter(t => this.translucency.isSeeThrough(t.group.active)));
+  protected readonly holes: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames.filter(t => this.translucency.isFaded() || this.translucency.isSeeThrough(t.group.active)));
 
   public constructor() {
     const appearance = inject(AppearanceService);
