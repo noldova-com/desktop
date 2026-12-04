@@ -425,7 +425,7 @@ export class MainProcessFixture {
   }
 
   public writeFileOriginStorageAsync(items: readonly (readonly [string, string])[]): Promise<void> {
-    const page = pathToFileURL(path.join(path.dirname(createRequire(import.meta.url).resolve("@noldova/desktop.electron/package.json")), "services", "file-origin-storage.js")).href;
+    const page = pathToFileURL(createRequire(import.meta.url).resolve("@noldova/desktop.electron/package.json")).href;
     return this.application.evaluate(async ({ WebContentsView, session }, [address, written]) => {
       const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
       try {
