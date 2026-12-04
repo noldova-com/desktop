@@ -10,6 +10,7 @@ export enum NpmAnswer {
   Never = "Never",
   Unstarted = "Unstarted",
   Stalled = "Stalled",
+  Unresolved = "Unresolved",
   Failed = "Failed",
   Done = "Done"
 }

@@ -4936,14 +4936,14 @@ export class Resources {
   }
 
   public static formatNpmInstallRetried(operation: string, isTimedOut: boolean, pause: number): string {
-    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stalled on a network read"}, so it starts again in ${pause / 1000} seconds.\n`;
+    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stopped on a network failure npm doesn't retry"}, so it starts again in ${pause / 1000} seconds.\n`;
   }
 
   public static formatNpmInstallTimedOut(operation: string, timeouts: number): string {
     const limit = Resources.npmInstallAttemptTimeout / 1000;
     return timeouts === Resources.npmInstallAttempts
       ? `${operation} didn't finish within ${limit} seconds, ${timeouts} times.`
-      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stalled on a network read.`;
+      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stopped on a network failure npm doesn't retry.`;
   }
 
   public static formatTypeCheckOperation(directory: string): string {
