@@ -127,7 +127,7 @@ test.describe("closing and quitting beside the tray icon", () => {
       await expect.poll(() => countToastsAsync(appId), { message: "The hint that Noldova Desktop Sample is still running stayed in Windows' notifications after it quit.", timeout: 5_000 }).toBe(toasts);
   });
 
-  test("a second start while Noldova Desktop Sample runs without a window opens one window and exits, and a start beside that window opens a second, or on macOS brings it forward", async ({ mainProcess }) => {
+  test("a second start while Noldova Desktop Sample runs without a window opens one window and exits, and a start beside that window opens a second, or on macOS none", async ({ mainProcess }) => {
     test.skip(!await keepsRunningAsync(mainProcess), NO_TRAY_HOST);
     await closeIntoTheTrayAsync(mainProcess);
     const reopened = mainProcess.application.waitForEvent("window");
