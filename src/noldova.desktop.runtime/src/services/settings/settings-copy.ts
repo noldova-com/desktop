@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, rmSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { Writable } from "node:stream";
 
@@ -17,15 +18,17 @@ import type { ShellDatabase } from "../database/shell-database.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 
 export class SettingsCopy {
-  public static copy(database: ShellDatabase, source: DataDirectory, diagnostics: Writable): number {
+  public static copy(database: ShellDatabase, source: DataDirectory, target: DataDirectory, diagnostics: Writable): number {
     if (!existsSync(source.shellDatabase)) {
       diagnostics.write(Resources.formatSettingsSourceMissing(source.root));
       return 0;
     }
     let scopes: Record<string, SQLOutputValue>[];
     let values: Record<string, SQLOutputValue>[];
+    const copy = path.join(target.root, Resources.settingsSourceCopyFileName);
     try {
-      const reader = new DatabaseSync(source.shellDatabase, { readOnly: true, timeout: Resources.databaseBusyTimeout });
+      SettingsCopy.copyFiles(source.shellDatabase, copy);
+      const reader = new DatabaseSync(copy, { timeout: Resources.databaseBusyTimeout });
       try {
         reader.exec(Resources.beginStatement);
         scopes = reader.prepare(Resources.readAllScopeParentsStatement).all();
@@ -40,6 +43,9 @@ export class SettingsCopy {
       diagnostics.write(Resources.formatSettingsNotCopied(source.root, String(error)));
       return 0;
     }
+    finally {
+      SettingsCopy.removeFiles(copy);
+    }
     database.transaction(() => {
       for (const scope of scopes)
         database.run(Resources.writeScopeParentStatement, ...Object.values(scope));
@@ -48,5 +54,18 @@ export class SettingsCopy {
     });
     diagnostics.write(Resources.formatSettingsCopied(values.length, source.root));
     return values.length;
+  }
+
+  private static copyFiles(source: string, copy: string): void {
+    SettingsCopy.removeFiles(copy);
+    copyFileSync(source, copy);
+    const log = `${source}${Resources.writeAheadLogSuffix}`;
+    if (existsSync(log))
+      copyFileSync(log, `${copy}${Resources.writeAheadLogSuffix}`);
+  }
+
+  private static removeFiles(copy: string): void {
+    for (const suffix of Resources.databaseFileSuffixes)
+      rmSync(`${copy}${suffix}`, { force: true });
   }
 }

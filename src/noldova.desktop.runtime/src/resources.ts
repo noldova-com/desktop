@@ -94,6 +94,7 @@ export class Resources {
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
+  public static readonly settingsSourceCopyFileName: string = "settings-source.sqlite";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalHostFileName: string = "terminal-host.json";

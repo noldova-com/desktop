@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readdirSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -40,7 +42,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      const count = SettingsCopy.copy(database, new DataDirectory(person.path), diagnostics);
+      const count = SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics);
 
       Assert.areEqual(3, count);
       Assert.areEqual(JSON.stringify([
@@ -67,10 +69,30 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(0, SettingsCopy.copy(database, new DataDirectory(person.path), diagnostics));
+      Assert.areEqual(0, SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics));
 
       Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
       Assert.areEqual(`The runtime started a new data directory with default settings, since ${person.path} holds no settings to copy.\n`, diagnostics.text);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  @TestMethod
+  public async readsThePersonsClosedDatabaseThroughACopyThatItRemovesSoThePersonsFolderIsNeverWritten(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    await SettingsCopyTests.seedAsync(new DataDirectory(person.path), SettingsCopyTests.PERSON);
+    const before = SettingsCopyTests.describe(person.path);
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(3, SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), new TextOutputFixture()));
+
+      Assert.areEqual(before, SettingsCopyTests.describe(person.path));
+      Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
     }
     finally {
       lock.release();
@@ -88,7 +110,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(0, SettingsCopy.copy(database, source, diagnostics));
+      Assert.areEqual(0, SettingsCopy.copy(database, source, new DataDirectory(own.path), diagnostics));
 
       Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
       Assert.isTrue(diagnostics.text.startsWith(`The runtime started a new data directory with default settings, since it could not read the settings in ${person.path}: Error: `), diagnostics.text);
@@ -96,6 +118,10 @@ export class SettingsCopyTests {
     finally {
       lock.release();
     }
+  }
+
+  private static describe(folder: string): string {
+    return readdirSync(folder).sort().map(t => `${t} ${statSync(path.join(folder, t)).size} ${statSync(path.join(folder, t)).mtimeMs}`).join(", ");
   }
 
   private static async seedAsync(directory: DataDirectory, statements: readonly string[]): Promise<void> {
