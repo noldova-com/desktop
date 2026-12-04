@@ -77,6 +77,9 @@ export class Resources {
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
+  public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
+  public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
+  public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
@@ -820,6 +823,7 @@ export class Resources {
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileOriginStorage: Resources.fileOriginStorageChannel,
     fullScreen: Resources.fullScreenChannel,
     grantFiles: Resources.grantFilesChannel,
     installCommand: Resources.installCommandChannel,
@@ -2097,6 +2101,10 @@ export class Resources {
 
   public static formatAppearanceUnsaved(reason: string): string {
     return `The device's appearance could not be kept for the next start: ${reason}`;
+  }
+
+  public static formatFileOriginStorageUnread(reason: string): string {
+    return `The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: ${reason}`;
   }
 
   public static formatWindowPageNotLoaded(file: string, reason: string): string {

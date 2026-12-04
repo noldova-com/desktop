@@ -66,6 +66,7 @@ import { AppearanceKeeper } from "./appearance-keeper.js";
 import { ApplicationMenu } from "./application-menu.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
+import { FileOriginStorage } from "./file-origin-storage.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { LaunchPath } from "./launch-path.js";
@@ -230,6 +231,7 @@ export class MainProcess {
       clipboard: this.services.clipboard,
       shellOpener: this.services.shellOpener,
       fileDialogs: this.services.fileDialogs,
+      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,

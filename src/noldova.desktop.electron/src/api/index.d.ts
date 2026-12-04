@@ -4824,6 +4824,23 @@ export interface IWindowContents {
    * ```
    */
   getOSProcessId(): number;
+
+  /**
+   * Runs code in the page and gives its result, as Electron's `executeJavaScript` does; the main process runs it only in a hidden
+   * page of its own, to read the localStorage the window's page kept under `file://`.
+   *
+   * @param code The code to run.
+   * @returns The code's result.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export async function titleOf(contents: IWindowContents): Promise<unknown> {
+   *   return await contents.executeJavaScript("document.title");
+   * }
+   * ```
+   */
+  executeJavaScript(code: string): Promise<unknown>;
 }
 
 /**

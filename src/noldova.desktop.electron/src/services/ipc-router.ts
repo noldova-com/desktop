@@ -55,6 +55,14 @@ export class IpcRouter {
     ipc.handle(Resources.readStartupChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.startup.current.toJson());
     ipc.handle(Resources.startupActionChannel, (event, action) => Object.isNull(this.findTrusted(event)) ? false : owners.startup.actAsync(action));
     ipc.handle(Resources.readLayoutChannel, event => owners.layout.readAsync(event));
+    ipc.on(Resources.fileOriginStorageChannel, event => {
+      if (Object.isNull(this.findTrusted(event)))
+        event.returnValue = null;
+      else
+        void owners.fileOriginStorage.readAsync().then(t => {
+          event.returnValue = t;
+        });
+    });
     ipc.on(Resources.pageChannel, (event, page) => this.startPage(event, page));
     ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
