@@ -61,6 +61,12 @@ async function countToastsAsync(appId: string): Promise<number> {
   return Number(stdout.trim());
 }
 
+async function clearToastsAsync(appId: string): Promise<void> {
+  await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; " +
+    `[Windows.UI.Notifications.ToastNotificationManager]::History.Clear('${appId}')`], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
+}
+
 async function startAgainAsync(mainProcess: MainProcessFixture): Promise<void> {
   const launch = await mainProcess.application.evaluate(() => ({ executablePath: process.execPath, argv: process.argv, workingDirectory: process.cwd(), environment: process.env }));
   const args = launch.argv.slice(1).filter(t => !PLAYWRIGHT_DEBUGGING.test(t));
@@ -102,6 +108,8 @@ test.describe("closing and quitting beside the tray icon", () => {
     const hints = path.join(mainProcess.root, "device", "device-state.json");
     const keepsRunning = await keepsRunningAsync(mainProcess);
     const appId = process.platform === "win32" ? await readAppIdAsync(mainProcess) : null;
+    if (!Object.isNull(appId))
+      await clearToastsAsync(appId);
     const toasts = Object.isNull(appId) ? 0 : await countToastsAsync(appId);
     await mainProcess.checkpointAsync("tray-quit-before-closing");
 
