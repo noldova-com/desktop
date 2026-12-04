@@ -10,8 +10,11 @@ import { writeFile } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, OwnershipLock, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
 
+import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
+import { ShellDatabase } from "../../../src/services/database/shell-database.js";
+import { ShellMigrations } from "../../../src/services/database/shell-migrations.js";
+import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { SettingsCopy } from "../../../src/services/settings/settings-copy.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
