@@ -20,6 +20,8 @@ Nothing else needs a module or app to act: every other change to the packages' A
 - A Number setting drawn as a slider is described by its row's description, like every other kind of control (#542).
 - `@noldova/desktop.build` names each package build step as it starts, `Building`, `Packing` and `Installing`, and runs a package's install once more, 5 seconds later, after a timeout, a stalled read or a failed registry lookup (`ENOTFOUND` on `getaddrinfo`), which npm doesn't retry; a last attempt that runs out of time fails naming the step (#527, #529).
   The packaging workflow's install retries a failed registry lookup too.
+- On Windows, an app's uninstaller tries 15 times over 30 seconds, rather than 3, for its program to be let go when only a sharing violation holds it and no process it can read runs from the install folder, as right after an install while the antivirus scans the new file (#503).
+  `@noldova/desktop.build`'s package smoke fails an in-place uninstall that refuses with its output, the times it ran, what holds the program and each process that runs from the install folder, and `--passes <n>` repeats the other-user pass of `--running-app --other-user`, which creates its own local account only on GitHub's hosted runners.
 
 ## 0.0.33
 
