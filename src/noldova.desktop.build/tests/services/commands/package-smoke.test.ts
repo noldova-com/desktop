@@ -334,8 +334,7 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.endsWith(Resources.smokeRunningAppEnded + Resources.formatOutputLine(Resources.formatHeldUninstallNotRefused(2, 4100))), result.output);
-    Assert.areEqual(0, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("
-"));
+    Assert.areEqual(0, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("\n"));
     Assert.isTrue(existsSync(path.join(installed, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`)));
   }
 
