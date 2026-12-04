@@ -105,9 +105,10 @@ export class MainProcessElevationTests {
   }
 
   @TestMethod
-  @TestData(true, "elevated-window-list.json", "elevated-window-state.json", "window-")
-  @TestData(false, "window-list.json", "window-state.json", "elevated-")
-  public async keepsItsWindowsApartFromThePersonsAndTellsTheWindowWhetherItIsAdministrator(isElevated: boolean, list: string, state: string, other: string): Promise<void> {
+  @TestData(true, "elevated-window-list.json", "elevated-window-state.json", "elevated-device-state.json", "window-", "device-state.json")
+  @TestData(false, "window-list.json", "window-state.json", "device-state.json", "elevated-", "elevated-device-state.json")
+  public async keepsItsWindowsAndDeviceStateApartFromThePersonsAndTellsTheWindowWhetherItIsAdministrator(isElevated: boolean, list: string, state: string, deviceState: string,
+    other: string, otherDeviceState: string): Promise<void> {
     const process = new FakeMainProcessEnvironment("win32");
     process.elevation = isElevated;
     const files = new FakeDeviceFiles();
@@ -115,8 +116,8 @@ export class MainProcessElevationTests {
     const electron = await MainProcessStartFixture.startReadyAsync("win32", undefined, undefined, undefined, process, files);
 
     const names = files.created.map(t => t.fileName);
-    Assert.isTrue(names.includes(list) && names.includes(state), JSON.stringify(names));
-    Assert.isFalse(names.some(t => t.startsWith(other)), JSON.stringify(names));
+    Assert.isTrue(names.includes(list) && names.includes(state) && names.includes(deviceState), JSON.stringify(names));
+    Assert.isFalse(names.some(t => t.startsWith(other) || t === otherDeviceState), JSON.stringify(names));
     Assert.areEqual(isElevated, PreloadArgumentFixture.read(MainProcessStartFixture.firstWindow(electron).options.webPreferences?.additionalArguments).readBoolean("isElevated"));
   }
 }

@@ -438,7 +438,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Two Chromium processes can't share one profile, and files an elevated process wrote in the person's directory would belong to Administrators.
   A later elevated launch goes to the elevated instance, as a later launch goes to the person's.
 - Its runtime starts with `--settings-from` and the person's data directory, so a new elevated data directory starts with the person's settings, as [RUNTIME.md](RUNTIME.md#ownership) says, and nothing else of theirs.
-- In the device folder it keeps its own window list and window states, named `elevated-window-list.json` and `elevated-window-state*.json`, so it never rewrites the person's; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
+- In the device folder it keeps its own window list, window states and device state, named `elevated-window-list.json`, `elevated-window-state*.json` and `elevated-device-state.json`, so it never rewrites the person's, such as their tray icon or update check choices; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
 - Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
   A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
 - The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them.

@@ -27,8 +27,10 @@ export class SettingsCopy {
     try {
       const reader = new DatabaseSync(source.shellDatabase, { readOnly: true, timeout: Resources.databaseBusyTimeout });
       try {
+        reader.exec(Resources.beginStatement);
         scopes = reader.prepare(Resources.readAllScopeParentsStatement).all();
         values = reader.prepare(Resources.readAllSettingValuesStatement).all();
+        reader.exec(Resources.commitStatement);
       }
       finally {
         reader.close();

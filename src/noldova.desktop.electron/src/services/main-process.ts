@@ -179,7 +179,7 @@ export class MainProcess {
       exit: () => this.exit(),
       whenRestartedAsync: () => this.updates.restart.whenRestartedAsync()
     }, t => log.write(t));
-    this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.deviceStateFile), t => log.write(t));
+    this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.deviceStateFile, settings.isElevated)), t => log.write(t));
     this.trays = new MainProcessTray(options, {
       deviceState: this.deviceState,
       windows: this.windows,
