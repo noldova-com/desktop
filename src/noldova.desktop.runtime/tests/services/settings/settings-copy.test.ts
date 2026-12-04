@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -96,6 +97,29 @@ export class SettingsCopyTests {
     }
     finally {
       lock.release();
+    }
+  }
+
+  @TestMethod
+  public async readsTheSettingsTheRunningInstanceHasOnlyInItsWriteAheadLogSoFar(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    await SettingsCopyTests.seedAsync(source, SettingsCopyTests.PERSON);
+    const running = new DatabaseSync(source.shellDatabase);
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      running.exec("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('terminal.cursorBlink', '', '', '', 'false')");
+      Assert.isTrue(existsSync(`${source.shellDatabase}-wal`), "the running instance's last write is still in its write-ahead log");
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(4, SettingsCopy.copy(database, source, new DataDirectory(own.path), new TextOutputFixture()));
+
+      Assert.areEqual(JSON.stringify([{ value: "false" }]), JSON.stringify(database.readAll("SELECT value FROM setting_values WHERE name = 'terminal.cursorBlink'")));
+    }
+    finally {
+      lock.release();
+      running.close();
     }
   }
 
