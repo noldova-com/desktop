@@ -121,6 +121,33 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 }
 
 /**
+ * The exception a database's `reclaimSpaceAsync` rejects with when another
+ * connection kept reading or writing the database until the connection's
+ * wait ran out, so the write-ahead log couldn't be written back into the file:
+ * the freed space, and a deleted row's zeroed pages, stay in the log until a
+ * later call succeeds.
+ */
+export declare class DatabaseBusyException extends RuntimeException {
+  /**
+   * The database file whose log stayed unwritten.
+   */
+  public readonly file: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The database file.
+   * @example
+   * ```ts
+   * import { DatabaseBusyException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: DatabaseBusyException = new DatabaseBusyException("notes.sqlite");
+   * ```
+   */
+  public constructor(file: string);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -1686,6 +1713,33 @@ export declare class MigratedDatabase implements Disposable {
    * ```
    */
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  /**
+   * Gives the pages that deletes freed back to the file system. The database
+   * opens with `secure_delete` on, so a deleted row's bytes are zeroed, and
+   * with incremental `auto_vacuum`; a file an earlier version created in
+   * another mode is converted once, with `VACUUM`, as it opens. This runs
+   * `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its
+   * end, as many steps as the free pages need, yielding to the event loop
+   * between steps, then checkpoints the write-ahead log with `TRUNCATE`,
+   * since in WAL mode the freed and zeroed pages are only in the log until
+   * then, so the file and its log shrink. Never call it inside a
+   * transaction's action.
+   *
+   * @returns A promise that resolves once no page is free and the log is
+   * written back into the file.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept reading or writing the database until the wait ran out, so the log stays unwritten; a later call writes it back.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function reclaimAsync(database: ShellDatabase): Promise<void> {
+   *   return database.reclaimSpaceAsync();
+   * }
+   * ```
+   */
+  public reclaimSpaceAsync(): Promise<void>;
 
   /**
    * Closes the database; closing again does nothing.
@@ -7767,6 +7821,30 @@ export interface IModuleDatabase {
    * ```
    */
   transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  /**
+   * Gives the pages that deletes freed back to the file system, as
+   * {@link MigratedDatabase.reclaimSpaceAsync} does: the database opens with
+   * `secure_delete` on, so a deleted row's bytes are zeroed, and with
+   * incremental `auto_vacuum`, so this call can shrink the file. Call it
+   * after a delete that frees much, such as a whole chat's, never inside a
+   * transaction.
+   *
+   * @returns A promise that resolves once no page is free and the log is
+   * written back into the file.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept reading or writing the database until the wait ran out, so the log stays unwritten; a later call writes it back.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function deleteChatAsync(database: IModuleDatabase, id: string): Promise<void> {
+   *   database.run("DELETE FROM chats WHERE id = ?", id);
+   *   await database.reclaimSpaceAsync();
+   * }
+   * ```
+   */
+  reclaimSpaceAsync(): Promise<void>;
 }
 
 /**

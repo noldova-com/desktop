@@ -264,6 +264,11 @@ SQLite holds every durable record.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
   Once a database is open, every commit is flushed before it returns (FULL).
+  Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
+  A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file; a file already in that mode opens without it.
+  A module's runtime part gives its database's freed pages back with `reclaimSpaceAsync`, which runs `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its end, as many steps as the free pages need, yielding to the event loop between steps.
+  It then writes the log back into the file with a `TRUNCATE` checkpoint, since in WAL mode the freed and zeroed pages are only in the log until then, so the file and its log shrink.
+  When another connection keeps reading or writing the database until the wait runs out, the checkpoint can't finish, and the call rejects with `DatabaseBusyException`, the space and the zeroed pages staying in the log until a later call succeeds.
   A statement on the runtime's own connection runs on its event loop, and while another connection writes to the same database it waits up to 30 seconds for it rather than failing.
   Windows' bounds and layouts are written off the event loop, flushed the same way, by a thread of the runtime's with its own connection to the shell database, so a slow disk never holds the runtime's answer to a window: a write or forget is answered at once, and a read answers what was last written, saved or not.
   The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.

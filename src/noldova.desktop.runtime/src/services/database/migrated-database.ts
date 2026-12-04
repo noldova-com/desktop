@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions";
 
 import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
+import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { Migration } from "../../models/migration.js";
@@ -85,6 +86,17 @@ export class MigratedDatabase implements Disposable {
     });
   }
 
+  public async reclaimSpaceAsync(): Promise<void> {
+    for (let steps = Math.ceil(this.countFreePages() / Resources.reclaimPagesPerStep); steps > 0; steps--) {
+      this.readAll(Resources.formatIncrementalVacuum(Resources.reclaimPagesPerStep));
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+    }
+    if (this.read(Resources.truncateLogStatement)?.[Resources.busyColumn] === Resources.checkpointBusy)
+      throw new DatabaseBusyException(this.file);
+  }
+
   public close(): void {
     if (this.connection.isOpen)
       this.connection.close();
@@ -107,6 +119,9 @@ export class MigratedDatabase implements Disposable {
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
+      connection.exec(Resources.secureDeleteStatement);
+      if (isNew)
+        connection.exec(Resources.incrementalAutoVacuumStatement);
       connection.exec(Resources.writeAheadLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
@@ -120,6 +135,7 @@ export class MigratedDatabase implements Disposable {
           diagnostics);
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
+      MigratedDatabase.useIncrementalVacuum(connection);
       connection.exec(Resources.openSynchronousStatement);
       if (isNew) {
         const flush = new NewFileFlush(file);
@@ -132,6 +148,13 @@ export class MigratedDatabase implements Disposable {
       connection.close();
       throw DatabaseIo.describe(error, file);
     }
+  }
+
+  private static useIncrementalVacuum(connection: DatabaseSync): void {
+    if (connection.prepare(Resources.readAutoVacuumStatement).get()?.[Resources.autoVacuumColumn] === Resources.incrementalAutoVacuum)
+      return;
+    connection.exec(Resources.incrementalAutoVacuumStatement);
+    connection.exec(Resources.vacuumStatement);
   }
 
   private static async prepareFileAsync(file: string, moment: Date, diagnostics: Writable): Promise<boolean> {
@@ -244,5 +267,9 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.rollbackStatement);
       throw new MigrationException(name, migration.id, new ExceptionOptions(error));
     }
+  }
+
+  private countFreePages(): number {
+    return Number(this.read(Resources.readFreePagesStatement)?.[Resources.freePagesColumn] ?? 0);
   }
 }

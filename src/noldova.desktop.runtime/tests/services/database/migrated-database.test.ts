@@ -10,12 +10,13 @@ import { once } from "node:events";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseIoException, DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, DatabaseIoException, DataDirectory, Migration, ModuleDatabase } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
@@ -38,6 +39,8 @@ export class MigratedDatabaseTests {
   ]);
   private static readonly LEVELS_AGAIN: Migration = new Migration("read-levels-again", ["INSERT INTO levels SELECT synchronous FROM pragma_synchronous"]);
   private static readonly WAIT_LIMIT_MILLISECONDS: number = 5_000;
+  private static readonly LARGE_TITLE_MARK: string = "reclaimed-note-534 ";
+  private static readonly LARGE_TITLE: string = MigratedDatabaseTests.LARGE_TITLE_MARK.repeat(10_000);
   private static readonly HOLDER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -46,6 +49,17 @@ export class MigratedDatabaseTests {
     "database.exec('INSERT INTO levels (level) VALUES (7)');",
     "parentPort.postMessage('held');",
     "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);",
+    "database.exec('COMMIT');",
+    "database.close();"
+  ].join("\n");
+  private static readonly READER: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file);",
+    "database.exec('BEGIN');",
+    "database.prepare('SELECT count(*) FROM notes').get();",
+    "parentPort.postMessage('reading');",
+    "Atomics.wait(new Int32Array(workerData.release), 0, 0);",
     "database.exec('COMMIT');",
     "database.close();"
   ].join("\n");
@@ -407,6 +421,92 @@ export class MigratedDatabaseTests {
     Assert.areEqual(0, database.readAll("SELECT title FROM notes").length);
     database.transaction(() => database.run("INSERT INTO notes (title) VALUES (?)", "After"));
     Assert.areEqual(1, database.readAll("SELECT title FROM notes").length);
+  }
+
+  @TestMethod
+  public async opensWithDeletedBytesZeroedAndIncrementalAutoVacuum(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "notes", [ModuleDatabaseFixture.NOTES]);
+
+    Assert.areEqual("1", String(database.read("PRAGMA secure_delete")?.["secure_delete"]));
+    Assert.areEqual("2", String(database.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
+  }
+
+  @TestMethod
+  public async leavesNoTextOfADeletedRowAndShrinksTheFileOnceItsSpaceIsReclaimed(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    database.run("INSERT INTO notes (title) VALUES (?)", MigratedDatabaseTests.LARGE_TITLE);
+    database.read("PRAGMA wal_checkpoint(TRUNCATE)");
+    const before = statSync(file).size;
+
+    database.run("DELETE FROM notes");
+    await database.reclaimSpaceAsync();
+
+    Assert.areEqual("0", String(database.read("PRAGMA freelist_count")?.["freelist_count"]));
+    Assert.isTrue(statSync(file).size * 4 < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse((await readFile(file)).includes(MigratedDatabaseTests.LARGE_TITLE_MARK));
+  }
+
+  @TestMethod
+  public async rejectsAReclaimWhoseLogAnotherConnectionKeepsAndWritesItBackOnTheNext(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    database.run("PRAGMA busy_timeout = 0");
+    database.run("INSERT INTO notes (title) VALUES (?)", "Kept in the log");
+    const release = new SharedArrayBuffer(4);
+    const reader = new Worker(MigratedDatabaseTests.READER, { eval: true, workerData: { file, release } });
+    const ended = once(reader, "exit");
+    await once(reader, "message");
+
+    let failure: DatabaseBusyException;
+    let logged: number;
+    try {
+      failure = await Assert.throwsAsync(() => database.reclaimSpaceAsync(), DatabaseBusyException);
+      logged = statSync(`${file}-wal`).size;
+    }
+    finally {
+      Atomics.store(new Int32Array(release), 0, 1);
+      Atomics.notify(new Int32Array(release), 0);
+      await ended;
+    }
+    await database.reclaimSpaceAsync();
+
+    Assert.areEqual(file, failure.file);
+    Assert.isTrue(logged > 0);
+    Assert.areEqual(0, statSync(`${file}-wal`).size);
+  }
+
+  @TestMethod
+  public async convertsAFileInAnotherAutoVacuumModeOnceKeepingItsRows(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    created.close();
+    const older = new DatabaseSync(file);
+    older.exec("PRAGMA auto_vacuum = NONE");
+    older.exec("VACUUM");
+    older.prepare("INSERT INTO notes (title) VALUES (?)").run("Older row");
+    older.close();
+
+    const converted = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const mode = String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]);
+    converted.run("INSERT INTO notes (title) VALUES (?)", MigratedDatabaseTests.LARGE_TITLE);
+    converted.run("DELETE FROM notes WHERE title = ?", MigratedDatabaseTests.LARGE_TITLE);
+    const freed = Number(converted.read("PRAGMA freelist_count")?.["freelist_count"]);
+    converted.close();
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+
+    Assert.areEqual("2", mode);
+    Assert.areEqual("Older row", reopened.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+    Assert.isTrue(freed > 0);
+    Assert.areEqual(freed, Number(reopened.read("PRAGMA freelist_count")?.["freelist_count"]));
   }
 
   private static async writeLoggedDatabaseAsync(): Promise<[Buffer, Buffer]> {
