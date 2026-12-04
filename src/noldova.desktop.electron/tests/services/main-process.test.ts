@@ -997,6 +997,7 @@ export class MainProcessTests {
 
       window.bounds = { x: 40, y: 60, width: 900, height: 640 };
       window.change("move");
+      await Condition.waitAsync(() => connection?.calls.includes("desktop.writeWindowBounds") === true);
       launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
       await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateSaveRequest"));
       const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
@@ -1012,10 +1013,10 @@ export class MainProcessTests {
       Assert.isTrue(answered === true);
       Assert.areEqual(JSON.stringify(new UpdateSaved(1000, ["Notes couldn't save"]).toJson()), JSON.stringify(connection?.payloads.at(-1)));
       Assert.areEqual(
-        JSON.stringify(["desktop.writeWindowBounds", "desktop.updateSaved"]),
+        JSON.stringify(["desktop.writeWindowBounds", "desktop.writeWindowBounds", "desktop.updateSaved"]),
         JSON.stringify(connection?.calls.filter(t => t === "desktop.writeWindowBounds" || t === "desktop.updateSaved")));
       Assert.areEqual(
-        JSON.stringify(["The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy."]),
+        JSON.stringify(Array<string>(2).fill("The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy.")),
         JSON.stringify(MainProcessStartFixture.readErrors(mainProcess, "The window's bounds could not be saved")));
       Assert.areEqual(mainProcess.programs.starts.length, mainProcess.programs.stops);
     }
