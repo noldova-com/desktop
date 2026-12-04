@@ -25,6 +25,22 @@ class FakeSettingsService {
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
 }
 
+class TranslucencyState {
+  public static readonly opaque: TranslucencyState = new TranslucencyState(100, false, false);
+
+  public readonly opacity: number;
+  public readonly isFaded: boolean;
+  public readonly isTranslucent: boolean;
+  public readonly isSeeThrough: boolean | null;
+
+  public constructor(opacity: number, isFaded: boolean, isTranslucent: boolean, isSeeThrough: boolean | null = null) {
+    this.opacity = opacity;
+    this.isFaded = isFaded;
+    this.isTranslucent = isTranslucent;
+    this.isSeeThrough = isSeeThrough;
+  }
+}
+
 class TranslucencyFixture {
   private readonly settings: FakeSettingsService = new FakeSettingsService();
 
@@ -40,17 +56,17 @@ class TranslucencyFixture {
     this.settings.values.set(Object.isUndefined(value) ? new Map() : new Map([["desktop.windowOpacity", value]]));
   }
 
-  public read(): readonly (number | boolean)[] {
-    return [this.service.opacity(), this.service.isFaded(), this.service.isTranslucent()];
+  public read(): TranslucencyState {
+    return new TranslucencyState(this.service.opacity(), this.service.isFaded(), this.service.isTranslucent());
   }
 
-  public readLoaded(value?: JsonValue): readonly (number | boolean)[] {
+  public readLoaded(value?: JsonValue): TranslucencyState {
     this.load(value);
     return this.read();
   }
 
-  public readSeeThrough(): readonly (number | boolean)[] {
-    return [...this.read(), this.service.isSeeThrough(new ViewTab("notes.list"))];
+  public readSeeThrough(): TranslucencyState {
+    return new TranslucencyState(this.service.opacity(), this.service.isFaded(), this.service.isTranslucent(), this.service.isSeeThrough(new ViewTab("notes.list")));
   }
 
   public static async forceColorsAsync(value: string): Promise<void> {
@@ -76,7 +92,8 @@ describe("WindowTranslucencyService", () => {
     const fixture = new TranslucencyFixture();
 
     expect([undefined, 60, 100, 0, 150, -5, "60"].map(t => fixture.readLoaded(t))).toEqual([
-      [100, false, false], [60, true, true], [100, false, false], [0, true, true], [100, false, false], [0, true, true], [100, false, false]
+      TranslucencyState.opaque, new TranslucencyState(60, true, true), TranslucencyState.opaque, new TranslucencyState(0, true, true),
+      TranslucencyState.opaque, new TranslucencyState(0, true, true), TranslucencyState.opaque
     ]);
   });
 
@@ -87,7 +104,7 @@ describe("WindowTranslucencyService", () => {
     const before = fixture.read();
     const loaded = fixture.readLoaded();
 
-    expect([before, loaded]).toEqual([[60, true, true], [100, false, false]]);
+    expect([before, loaded]).toEqual([new TranslucencyState(60, true, true), TranslucencyState.opaque]);
   });
 
   it("starts opaque without a kept appearance or with one it cannot read", () => {
@@ -97,7 +114,7 @@ describe("WindowTranslucencyService", () => {
     TestBed.resetTestingModule();
     PreloadBridgeFixture.install();
 
-    expect([unreadable, new TranslucencyFixture().read()]).toEqual([[100, false, false], [100, false, false]]);
+    expect([unreadable, new TranslucencyFixture().read()]).toEqual([TranslucencyState.opaque, TranslucencyState.opaque]);
   });
 
   it("keeps the window opaque, faded by nothing and asked by no part, while forced colors are active, and follows them as they change", async () => {
@@ -110,14 +127,14 @@ describe("WindowTranslucencyService", () => {
     const forced = fixture.readSeeThrough();
     await TranslucencyFixture.forceColorsAsync("none");
 
-    expect([forced, fixture.readSeeThrough()]).toEqual([[100, false, false, false], [60, true, true, true]]);
+    expect([forced, fixture.readSeeThrough()]).toEqual([new TranslucencyState(100, false, false, false), new TranslucencyState(60, true, true, true)]);
   });
 
   it("keeps the window opaque at any window opacity where the system can't draw it translucent", () => {
     PreloadBridgeFixture.install().canBeTranslucent = false;
     const fixture = new TranslucencyFixture();
 
-    expect(fixture.readLoaded(40)).toEqual([100, false, false]);
+    expect(fixture.readLoaded(40)).toEqual(TranslucencyState.opaque);
   });
 
   it("keeps the window translucent while any request holds, and a second release of one request leaves the others", () => {

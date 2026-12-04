@@ -11,6 +11,18 @@ import type { JsonValue } from "@noldova/context.json";
 
 import { AppearancePreferences } from "../../../src/app/models/appearance-preferences";
 
+class AppearanceValuesFixture {
+  private readonly values: Readonly<Record<string, JsonValue>>;
+
+  public constructor(values: Readonly<Record<string, JsonValue>>) {
+    this.values = values;
+  }
+
+  public readWith(name: string, value?: JsonValue): AppearancePreferences | null {
+    return AppearancePreferences.fromSettings(t => t === name ? value : this.values[t]);
+  }
+}
+
 describe("AppearancePreferences", () => {
   const values: Record<string, JsonValue> = {
     "desktop.theme": "desktop.default",
@@ -45,15 +57,15 @@ describe("AppearancePreferences", () => {
   });
 
   it("reads nothing from values that are missing, of another type, not a choice, out of range or not an object", () => {
-    const without = (name: string, value?: JsonValue): AppearancePreferences | null => AppearancePreferences.fromSettings(t => t === name ? value : values[t]);
+    const fixture = new AppearanceValuesFixture(values);
 
     expect([
-      without("desktop.theme"),
-      without("desktop.theme", 1),
-      without("desktop.mode", "Sepia"),
-      without("desktop.codeFont", "Comic"),
-      without("desktop.panelSize", "15"),
-      without("desktop.messageSize", 30),
+      fixture.readWith("desktop.theme"),
+      fixture.readWith("desktop.theme", 1),
+      fixture.readWith("desktop.mode", "Sepia"),
+      fixture.readWith("desktop.codeFont", "Comic"),
+      fixture.readWith("desktop.panelSize", "15"),
+      fixture.readWith("desktop.messageSize", 30),
       AppearancePreferences.fromJson(["Dark"]),
       AppearancePreferences.fromJson(null)
     ]).toEqual([null, null, null, null, null, null, null, null]);
