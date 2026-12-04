@@ -210,7 +210,7 @@ jobs:
     uses: ./.github/workflows/end-to-end-specs.yml
     with:
       targets: ${{ format('[{0}"target":"Windows x64","system":"windows","runner":{1}{2}]', '{', toJSON(needs.versions.outputs.runs-on-windows-x64), '}') }}
-      shards: 2
+      shards: 1
       specs: taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts
 
   all-targets:
