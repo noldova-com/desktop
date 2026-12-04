@@ -20,10 +20,13 @@ export class FileHolders {
     this.environment = environment;
   }
 
-  public async describeAsync(files: readonly string[]): Promise<string> {
+  public async describeAsync(files: readonly string[], runFolder: string | null = null): Promise<string> {
     const command = Buffer.from(Resources.fileHoldersScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
+    const environment = { ...this.environment, [Resources.fileHoldersFilesVariable]: files.join(Resources.lineSeparator) };
+    if (!Object.isNull(runFolder))
+      environment[Resources.fileHoldersFolderVariable] = runFolder;
     const result = await this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], this.folder, Resources.fileHoldersTimeout,
-      { ...this.environment, [Resources.fileHoldersFilesVariable]: files.join(Resources.lineSeparator) });
+      environment);
     if (!result.isSuccessful)
       return Resources.formatFileHoldersReadFailed(result.exitCode, result.text);
     return Resources.formatFileHolders(result.output.trim());
