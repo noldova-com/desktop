@@ -65,6 +65,15 @@ export class SettingTypeTests {
   }
 
   @TestMethod
+  public pinsTheWireFormOfANumberDrawnAsASlider(): void {
+    const slider = SettingType.number(0, 1, 0.05, true);
+
+    Assert.areEqual("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"slider\"}", JSON.stringify(slider.toJson()));
+    Assert.areEqual("true,false,false", [SettingType.fromJson(slider.toJson()).isSlider, SettingType.number(0, 1, 0.05).isSlider, SettingType.text(200).isSlider].join(","));
+    Assert.isTrue(slider.accepts(0.5));
+  }
+
+  @TestMethod
   public pinsTheWireFormOfAList(): void {
     const list = SettingType.list(260, true, [";", "\n"]);
     const plain = SettingType.list(80);
@@ -154,6 +163,9 @@ export class SettingTypeTests {
   @TestData("{\"kind\":\"Choice\",\"dynamic\":\"true\"}", "$.dynamic")
   @TestData("{\"kind\":\"Choice\"}", "$.options")
   @TestData("{\"kind\":\"Number\",\"minimum\":18,\"maximum\":12,\"step\":1}", "$.minimum")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"field\"}", "$.display")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":true}", "$.display")
+  @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"display\":\"slider\"}", "$.display")
   @TestData("{\"kind\":\"Text\",\"maxLength\":-1}", "$.maxLength")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":false}", "$.checked")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":\"true\"}", "$.checked")

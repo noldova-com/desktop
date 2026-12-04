@@ -871,6 +871,8 @@ export class Resources {
   public static readonly groupField: string = "group";
   public static readonly stepField: string = "step";
   public static readonly checkedField: string = "checked";
+  public static readonly displayField: string = "display";
+  public static readonly sliderDisplay: string = "slider";
   public static readonly valueField: string = "value";
   public static readonly peerDependenciesField: string = "peerDependencies";
   public static readonly peerDependenciesMetaField: string = "peerDependenciesMeta";
@@ -1007,6 +1009,7 @@ export class Resources {
   ]);
   public static readonly settingDynamicChoiceFields: readonly string[] = [Resources.dynamicField];
   public static readonly settingCheckedTextFields: readonly string[] = [Resources.maxLengthField, Resources.checkedField];
+  public static readonly settingSliderNumberFields: readonly string[] = [Resources.minimumField, Resources.maximumField, Resources.stepField, Resources.displayField];
   public static readonly settingSplitField: string = "split";
   public static readonly settingListOptionalFields: readonly string[] = [Resources.checkedField, Resources.settingSplitField];
   public static readonly settingStepTolerance: number = 1e-9;
@@ -1028,6 +1031,7 @@ export class Resources {
   public static readonly settingActionInvalid: string = "must have an action type whose command is one its module declares and whose label is not blank";
   public static readonly settingChoiceInvalid: string =
     "must have a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank";
+  public static readonly settingNumberDisplayInvalid: string = "must have a number type whose display, if it has one, is \"slider\"";
   public static readonly settingNumberInvalid: string = "must have a number type whose minimum is no greater than its maximum and whose step is positive";
   public static readonly modKey: string = "Mod";
   public static readonly ctrlKey: string = "Ctrl";
@@ -3274,7 +3278,7 @@ export class Resources {
   }
 
   public static formatModuleVersionsNotObject(field: string): string {
-    return `must list its ${field} as an object from each module's id to the one exact version of it that it needs, such as 1.2.3`;
+    return `must list its ${field} as an object from each module's id to the one exact version of it that it needs, such as 1.2.3, or the range of its versions it accepts, such as >=1.2.0 <2.0.0`;
   }
 
   public static formatModuleDependencyNotModule(relation: string, dependency: string): string {
@@ -3282,7 +3286,7 @@ export class Resources {
   }
 
   public static formatModuleDependencyVersionInvalid(version: unknown, dependency: string): string {
-    return `names ${JSON.stringify(version)} for ${dependency}, which is not one exact version such as 1.2.3; a dependency names no range`;
+    return `names ${JSON.stringify(version)} for ${dependency}, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused`;
   }
 
   public static formatModulePackageNameMismatch(file: string, packageName: string, actual: unknown): string {
@@ -4935,8 +4939,11 @@ export class Resources {
     return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stopped on a network failure npm doesn't retry"}, so it starts again in ${pause / 1000} seconds.\n`;
   }
 
-  public static formatNpmInstallTimedOut(operation: string): string {
-    return `${operation} didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds, ${Resources.npmInstallAttempts} times.`;
+  public static formatNpmInstallTimedOut(operation: string, timeouts: number): string {
+    const limit = Resources.npmInstallAttemptTimeout / 1000;
+    return timeouts === Resources.npmInstallAttempts
+      ? `${operation} didn't finish within ${limit} seconds, ${timeouts} times.`
+      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stopped on a network failure npm doesn't retry.`;
   }
 
   public static formatTypeCheckOperation(directory: string): string {

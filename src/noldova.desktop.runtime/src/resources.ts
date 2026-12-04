@@ -90,7 +90,7 @@ export class Resources {
   public static readonly rootNotAbsolute: string = "The data directory must be an absolute path.";
   public static readonly migrationIdInvalid: string = "A migration id is lowercase letters and digits separated by single hyphens.";
   public static readonly moduleIdInvalid: string = "A module id is lowercase kebab-case and is not \"desktop\".";
-  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
+  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>, three whole numbers of up to nine digits without leading zeros, such as 0.0.1, or >=<lowest version> <first version refused>, with the lowest below the first refused, such as >=0.0.1 <0.1.0.";
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
@@ -137,7 +137,7 @@ export class Resources {
   ];
   public static readonly shellSettingsPages: readonly string[] = ["Keyboard shortcuts", "About"];
   public static readonly moduleVersionPattern: RegExp = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
-  public static readonly noldovaDesktopRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
+  public static readonly versionRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
   public static readonly movedFolderInfix: string = "-before-shell-";
   public static readonly timestampSeparatorPattern: RegExp = /[-:]|\.\d+/g;
   public static readonly acquireOwnershipStatement: string = "BEGIN EXCLUSIVE";
@@ -453,6 +453,7 @@ export class Resources {
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
+  public static readonly hideDockSetting: string = "hideDockWithoutWindows";
   public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
@@ -476,6 +477,7 @@ export class Resources {
   public static readonly shortcutsGroup: string = "Keys";
   public static readonly updatesGroup: string = "Updates";
   public static readonly dateTimeGroup: string = "Date and time";
+  public static readonly hideDockTitle: string = "Hide from the Dock while no window is open";
   public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
   public static readonly keepTerminalsOnQuitDescription: string =
     "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
@@ -601,6 +603,10 @@ export class Resources {
 
   public static formatTrayIconDescription(productName: string): string {
     return `An icon that shows when work is running or notifications are unread, with a menu to open ${productName}, turn on Do not disturb or quit.`;
+  }
+
+  public static formatHideDockDescription(productName: string): string {
+    return `Takes ${productName} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`;
   }
 
   public static formatThemeDescription(productName: string): string {

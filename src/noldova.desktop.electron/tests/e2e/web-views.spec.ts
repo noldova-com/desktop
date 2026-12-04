@@ -27,6 +27,7 @@ const titles = new Map([["/first", "First page"], ["/second", "Second page"]]);
 const iconRequests: string[] = [];
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
+const accessPage = "<!doctype html><title>Loading</title><p>Access</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Access\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { if (!event.altKey || event.key === \"Alt\") return; keys.push(event.code); if (event.code === \"KeyE\") event.preventDefault(); document.title = [\"Access\", ...keys].join(\" \"); });</script>";
 const keysPage = "<!doctype html><title>Loading</title><p>Keys</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Keys\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { keys.push(event.key); document.title = [\"Keys\", ...keys].join(\" \"); });</script>";
 const typePage = "<!doctype html><title>Loading</title><p>Type</p><input><script>const field = document.querySelector(\"input\"); const keys = []; let painted = false; let typed = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Type\", field.value, ...keys, blurs].join(\" \").trim(); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); field.addEventListener(\"input\", () => { typed = true; show(); }); field.addEventListener(\"blur\", () => { blurs += typed ? 1 : 0; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); }); field.focus();</script>";
 const formPage = "<!doctype html><title>Form</title><body style=\"margin:0\"><input style=\"position:fixed;top:0\"><div style=\"height:5000px\"></div><script>const field = document.querySelector(\"input\"); field.focus();</script></body>";
@@ -176,7 +177,7 @@ function focusFirstViewAsync(mainProcess: MainProcessFixture): Promise<boolean> 
   });
 }
 
-async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift" | "isautorepeat")[] = []): Promise<void> {
+async function pressInFirstViewAsync(mainProcess: MainProcessFixture, keyCode: string, modifiers: readonly ("control" | "meta" | "shift" | "alt" | "isautorepeat")[] = []): Promise<void> {
   await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
   expect(await mainProcess.application.evaluate(({ webContents }, [key, held]) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -346,6 +347,10 @@ async function startServerAsync(): Promise<Server> {
     if (request.url?.startsWith(`http://${reboundName}:`) === true) {
       proxiedRequests.push(`${request.method ?? String.empty} ${request.url}`);
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Rebound page</title><p>Rebound page</p>");
+      return;
+    }
+    if (request.url === "/access") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(accessPage);
       return;
     }
     if (request.url === "/keys") {
@@ -597,6 +602,133 @@ test.describe("web views", () => {
 
       await expect(view(window, 0)).toHaveAttribute("data-keys", "find ");
       expect(await requestAsync(window, "pages.events", null)).not.toEqual(expect.arrayContaining([`${id} Key`]));
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("Alt and a menu's letter pressed in a module's web view reaches its page first, and opens that menu with its first row focused only when the page left it unhandled", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "macOS has no menu access letters.");
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const menus = window.locator(".cdk-overlay-container nol-menu");
+      const file = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"]");
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/access` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Access");
+      await window.evaluate(() => {
+        const opened: string[] = [];
+        Reflect.set(globalThis, "openedMenus", opened);
+        let shown: string | null = null;
+        new MutationObserver(() => {
+          const menu = document.querySelector(".cdk-overlay-container nol-menu");
+          const place = menu === null ? null : String(menu.getAttribute("data-place"));
+          if (place !== null && place !== shown)
+            opened.push(place);
+          shown = place;
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      const opened = (): Promise<unknown> => window.evaluate(() => Reflect.get(globalThis, "openedMenus"));
+
+      await pressInFirstViewAsync(mainProcess, "F", ["alt"]);
+      await expect(file).toBeVisible();
+      await expect(file.locator("button[nol-menu-item]").first()).toBeFocused();
+      await expect(view(window, 0)).toHaveText("Access KeyF");
+      await window.keyboard.press("Escape");
+      await window.keyboard.press("Escape");
+      await expect(menus).toHaveCount(0);
+
+      await pressInFirstViewAsync(mainProcess, "E", ["alt"]);
+      await pressInFirstViewAsync(mainProcess, "Q", ["alt"]);
+      await expect(view(window, 0)).toHaveText("Access KeyF KeyE KeyQ");
+      await pressInFirstViewAsync(mainProcess, "F", ["alt"]);
+      await expect(file).toBeVisible();
+
+      await expect.poll(opened).toEqual(["desktop.file", "desktop.file"]);
+      await window.keyboard.press("Escape");
+      await window.keyboard.press("Escape");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("the host never turns a page's Runtime domain on, not for an access letter either, only the page's module does, and a frame in the page opens a menu by its access letter pressed right after Alt", async ({ mainProcess }) => {
+    test.skip(process.platform === "darwin", "macOS has no menu access letters.");
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    const takeSentAsync = (): Promise<string[]> => mainProcess.application.evaluate(() => {
+      const sent: unknown = Reflect.get(globalThis, "sentCommands");
+      return Array.isArray(sent) ? sent.splice(0).map(String) : [];
+    });
+    const frameTitleAsync = (): Promise<unknown> => mainProcess.application.evaluate(async ({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      return first?.executeJavaScript("document.querySelector(\"iframe\")?.contentDocument.title");
+    });
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const file = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.file\"]");
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/access` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Access");
+      await mainProcess.application.evaluate(({ webContents }) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        if (first === undefined)
+          return;
+        const send = first.debugger.sendCommand.bind(first.debugger);
+        const sent: string[] = [];
+        Reflect.set(globalThis, "sentCommands", sent);
+        first.debugger.sendCommand = (method, params, sessionId) => {
+          sent.push(method);
+          return send(method, params, sessionId);
+        };
+      });
+      await mainProcess.application.evaluate(async ({ webContents }, page) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        await first?.executeJavaScript(`new Promise(resolve => { const frame = document.createElement("iframe"); frame.src = ${JSON.stringify(page)}; frame.onload = () => resolve(); document.body.append(frame); })`);
+      }, `${origin}/access`);
+      await expect.poll(frameTitleAsync).toBe("Access");
+
+      await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
+      expect(await mainProcess.application.evaluate(async ({ webContents }) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        if (first === undefined)
+          return "no view";
+        const focused = String(await first.executeJavaScript("document.querySelector(\"iframe\").contentWindow.focus(); document.activeElement?.tagName"));
+        first.sendInputEvent({ type: "keyDown", keyCode: "Alt", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyDown", keyCode: "F", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyUp", keyCode: "F", modifiers: ["alt"] });
+        first.sendInputEvent({ type: "keyUp", keyCode: "Alt" });
+        return focused;
+      })).toBe("IFRAME");
+      await expect(file).toBeVisible();
+      await expect.poll(frameTitleAsync).toBe("Access KeyF");
+      await window.keyboard.press("Escape");
+      await expect(file).toHaveCount(0);
+      await window.keyboard.press("Escape");
+      const byTheHost = await takeSentAsync();
+
+      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: true });
+      await expect.poll(() => requestAsync(window, "pages.protocol", null)).toContain("Runtime.executionContextCreated");
+      await requestAsync(window, "pages.runtime", { view: 0, isEnabled: false });
+      const byTheModule = await takeSentAsync();
+
+      expect(["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].map(t => byTheHost.includes(t))).toEqual([true, true, true]);
+      expect(byTheHost.filter(t => t.startsWith("Runtime.") && t !== "Runtime.evaluate")).toEqual([]);
+      expect(byTheModule.filter(t => t.startsWith("Runtime."))).toEqual(["Runtime.enable", "Runtime.disable"]);
     }
     finally {
       await stopServerAsync(server);

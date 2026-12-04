@@ -15,6 +15,8 @@ export class RuntimePart implements IRuntimePart {
   private readonly events: string[] = [];
   private readonly refusals: string[] = [];
   private readonly windows: string[] = [];
+  private readonly protocol: string[] = [];
+  private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -61,6 +63,19 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(Resources.eventsMethod, { handleAsync: async () => [...this.events] });
+    context.registerMethod(Resources.runtimeMethod, {
+      handleAsync: async request => {
+        const view = RuntimePart.find(views, Number(RuntimePart.field(request.payload, Resources.viewField)));
+        if (!this.heard.has(view)) {
+          this.heard.add(view);
+          views.relay.onProtocolEvent(view, t => this.protocol.push(t.method));
+        }
+        const method = RuntimePart.field(request.payload, Resources.isEnabledField) === true ? Resources.runtimeEnableMethod : Resources.runtimeDisableMethod;
+        await views.relay.sendAsync(view, method, {}, Resources.captureTimeout);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.protocolMethod, { handleAsync: async () => this.protocol.splice(0) });
     context.registerMethod(Resources.refusalsMethod, { handleAsync: async () => [...this.refusals] });
     context.registerMethod(Resources.windowsMethod, { handleAsync: async () => [...this.windows] });
     context.registerMethod(Resources.pressMethod, {

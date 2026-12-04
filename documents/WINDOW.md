@@ -241,6 +241,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The row stays a drag region between and around the tabs, and only the tabs and buttons leave it: on Windows the row ends before the system's controls, on macOS it starts after the traffic lights and the app's name and icon, and on Linux the window's own controls stay at its end.
   Every other document group keeps its tab row, and a module that needs something else in the row than tabs has no place for it yet.
 - On Windows and Linux the menus show at the start of the window row, as a menu bar or a menu button, or not at all, as the shared setting `desktop.menuBar` chooses.
+  F10 or a lone Alt focuses the first menu or the menu button, and Alt with a menu's access letter opens that menu with its first row focused, or its checked row as ArrowDown does, from the menu button's list when the bar is folded or a button, from anywhere in the window, a field in a document's page included; Escape closes the menu, and Escape again gives the focus back to where it was.
+  A `&` before a letter or digit in a menu place's title marks its access letter, `&&` shows one `&` and any other `&` stays as it is; a menu without a mark, or whose letter a menu before it in the bar already marks, takes the first letter or digit of its title that no marked menu and no menu before it holds, and Desktop's own menus mark the F of File, the E of Edit, the V of View, the W of Window and the H of Help.
+  A layout without Latin letters opens a menu by the Latin letter on the same key, as on a US layout; a key the page's own handler took, an app's shortcut on the same key, or a menu hidden by the setting opens nothing, and the menus show no underline.
 - The window row shows the search field in its middle and no heading: the window takes the title of the document area's active tab when that tab is a document or a view's instance, and a tab in a dock never names it, whichever group has focus.
   A document's title shows in its tab, and its part draws its title and breadcrumb in its own content where it wants them; the window keeps the breadcrumb but shows it nowhere.
 - After the menus, the window row shows a button that shows or hides the left dock, Back and Forward, the modules' actions placed at the start, the layout menu and Settings, in reading order; each button's tooltip names its command's key.
@@ -345,6 +348,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
   On a row too narrow for 10rem of note beside the field, the whole note goes under it.
+- A number setting whose type has `"display": "slider"` is the kit's slider, named by the setting's title, over its range: the arrow keys move it by the type's step, Page Up and Page Down by ten steps, and Home and End to its ends, and Settings saves each new value.
+  It starts at the description's start and is the kit's `--nol-select-width` wide, or the row's width where that is narrower; any other number setting is a typed field.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
@@ -505,6 +510,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The icon shows one state, in this order: running work, then a ready update, then unread notifications, then idle; so a ready update takes the icon over unread notifications, which the tooltip and the menu still list.
   The tray says so only through its icon and menu, never a system notification.
 - While the icon shows on Windows or Linux, closing the last window leaves the app running behind it, and the first time on a device a notification says so.
+- On macOS, the device setting `desktop.hideDockWithoutWindows`, Hide from the Dock while no window is open, is off by default, and Settings offers it only while `desktop.trayIcon` is on.
+  While both are on, closing the last window takes the app out of the Dock and the app switcher, and opening a window, from the menu bar icon, Finder or a notification, brings it back.
+  When the menu bar icon or the setting turns off while the app is out of the Dock, the Dock icon returns, and with the menu bar icon gone the main process opens a window too.
 - When the app quits, it takes back that notification and the refused stop key's, so neither stays on screen or in the system's notification list once the app is gone.
   Windows shutdown, restart and sign-out end the app without a quit event, and Electron tells only an open window of them, so these notifications can stay in the notification list then.
   When the icon goes away while no window is open, the main process opens one, so the app never runs without a way back to it.

@@ -9,7 +9,8 @@
 import { Component, type Signal, type WritableSignal, computed, input, linkedSignal, output, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { ButtonComponent, ButtonVariant, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, SelectComponent, SelectOption, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, SelectComponent, SelectOption, SliderComponent, TextFieldComponent, TooltipDirective }
+  from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 import { type SettingDefinition, SettingKind, type SettingOption } from "@noldova/desktop.protocol";
 
@@ -20,7 +21,8 @@ import { SettingListComponent } from "../setting-list/setting-list.component.js"
 
 @Component({
   selector: "nol-setting-row",
-  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, HighlightedTextComponent, SelectComponent, SettingListComponent, TextFieldComponent, TooltipDirective],
+  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, HighlightedTextComponent, SelectComponent, SettingListComponent, SliderComponent, TextFieldComponent,
+    TooltipDirective],
   templateUrl: "./setting-row.component.html",
   styleUrl: "./setting-row.component.css",
   host: {
@@ -180,6 +182,10 @@ export class SettingRowComponent {
     else
       chosen.delete(tag);
     this.choose(this.languages().map(t => t.value).filter(t => chosen.has(t)));
+  }
+
+  protected asNumber(value: JsonValue): number {
+    return Object.isNumber(value) ? value : Number(this.definition().type.minimum);
   }
 
   protected asString(value: JsonValue): string {

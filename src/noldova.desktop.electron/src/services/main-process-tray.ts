@@ -28,6 +28,7 @@ export class MainProcessTray {
   public readonly tray: TrayController;
   public readonly hosts: TrayHostWatcher;
   public readonly icon: DeviceSettingFollower;
+  public readonly hideDock: DeviceSettingFollower;
   public readonly stopKey: StopKeyController;
   private readonly notices: TrayNotices;
   private readonly refresher: TrayRefresher;
@@ -47,7 +48,9 @@ export class MainProcessTray {
     this.hosts = new TrayHostWatcher(process.platform, process.programs, process.env, t => delay(t, undefined, { ref: false }), t => this.refresher.changeHost(t));
     this.icon = new DeviceSettingFollower(ShellSettings.trayIcon, process.platform !== Resources.macPlatform, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       t => this.refresher.followTrayIconSetting(t), t => log.write(t));
-    this.refresher = new TrayRefresher(this.tray, this.icon, parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));
+    this.hideDock = new DeviceSettingFollower(ShellSettings.hideDock, false, t => parts.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
+      () => parts.followHideDock(), t => log.write(t));
+    this.refresher = new TrayRefresher(this.tray, process.platform === Resources.macPlatform ? [this.icon, this.hideDock] : [this.icon], parts.deviceState, parts.windows, parts.runtime, parts.device, parts.notifier, t => log.write(t));
     this.stopKey = new StopKeyController(electron.shortcuts, process.platform, () => parts.stopAgents(), t => this.notices.showStopKeyNotice(t),
       () => this.tray.setRefusedKey(this.stopKey.refused?.label(process.platform) ?? null), t => log.write(t), this.tray.claimsStopKey);
   }

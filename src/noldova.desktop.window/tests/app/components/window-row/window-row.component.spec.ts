@@ -37,6 +37,7 @@ import { BarItemsService } from "../../../../src/app/services/bar-items.service"
 import { CommandService } from "../../../../src/app/services/command.service";
 import { DocumentHistoryService } from "../../../../src/app/services/document-history.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { MenuBarService } from "../../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SearchPaletteService } from "../../../../src/app/services/search-palette.service";
 import { SearchService } from "../../../../src/app/services/search.service";
@@ -1043,6 +1044,93 @@ describe("WindowRowComponent", () => {
 
     expect(whileOpen).toBe(inside);
     expect(document.activeElement).toBe(first);
+  });
+
+  it("opens a menu at Alt and its letter, or the Latin letter on its key from another layout, and leaves alone a handled, repeated, modified or unknown letter and one under a dialog", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+    const opened: boolean[] = [];
+    const visit = async (act: () => void): Promise<void> => {
+      field.focus();
+      act();
+      await settle(fixture);
+      opened.push(file.getAttribute("aria-expanded") === "true");
+      if (document.querySelector(".cdk-overlay-container nol-menu") !== null) {
+        press(document.activeElement ?? document.body, "Escape");
+        await settle(fixture);
+      }
+    };
+
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "а", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "q", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", repeat: true }));
+    for (const modifier of ["ctrlKey", "shiftKey", "metaKey"])
+      await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", [modifier]: true }));
+    await visit(() => press(field, "f", "keydown", { code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", isComposing: true }));
+    field.addEventListener("keydown", event => event.preventDefault());
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    const dialog = TestBed.inject(DialogService).open(OpenDialogComponent, ".inside");
+    onTestFinished(() => dialog.close());
+    await vi.waitFor(() => expect(document.activeElement?.classList.contains("inside")).toBe(true));
+    const inside = DomFixture.present(document.activeElement);
+    press(inside, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    opened.push(file.getAttribute("aria-expanded") === "true");
+
+    expect(opened).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
+  });
+
+  it("opens a menu for an Alt and letter that a web view's page left unhandled, which the menu bar passes to the window row", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+
+    const opened = TestBed.inject(MenuBarService).openByKey(new KeyboardEvent("keydown", { key: "f", altKey: true, code: "KeyF" }));
+    await settle(fixture);
+
+    expect([opened, file.getAttribute("aria-expanded")]).toEqual([true, "true"]);
+  });
+
+  it("opens the menu button's list and then the menu's row at Alt and its letter while the bar is folded, with the focus in that menu", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const row: HTMLElement = DomFixture.host(fixture);
+    row.style.width = "150px";
+    fixture.detectChanges();
+    await settle(fixture);
+    fixture.detectChanges();
+    const button = DomFixture.one(row, ".nol-window-row-menu");
+
+    field.focus();
+    press(field, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    const file = DomFixture.one(document.body, ".nol-window-row-menu-place[data-place=\"desktop.file\"]");
+    await vi.waitFor(() => expect(file.getAttribute("aria-expanded")).toBe("true"));
+    const menus = [...document.querySelectorAll(".cdk-overlay-container nol-menu")];
+    const focused = DomFixture.present(document.activeElement);
+
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(menus.length).toBe(2);
+    expect([menus[0]?.contains(file), menus[1]?.contains(focused), focused.hasAttribute("nol-menu-item")]).toEqual([true, true, true]);
   });
 
   it("focuses the menu button instead when the menus are a button, and keeps Escape for an open menu", async () => {

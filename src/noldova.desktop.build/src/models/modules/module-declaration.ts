@@ -287,7 +287,7 @@ export class ModuleDeclaration {
     for (const [dependency, version] of Object.entries(value)) {
       if (!Resources.moduleIdPattern.test(dependency) || dependency === id)
         throw fail(Resources.formatModuleDependencyNotModule(relation, dependency));
-      if (!Object.isString(version) || !ModuleDeclaration.isVersion(version))
+      if (!Object.isString(version) || !VersionRange.isVersionOrRange(version))
         throw fail(Resources.formatModuleDependencyVersionInvalid(version, dependency));
       versions.set(dependency, version);
     }

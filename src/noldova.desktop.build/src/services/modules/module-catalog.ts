@@ -89,12 +89,12 @@ export class ModuleCatalog {
         throw new BuildException(Resources.formatCatalogDependenciesMissing(declaration.id, missing));
       for (const [dependency, needed] of declaration.dependencyVersions) {
         const version = String(included.find(t => t.id === dependency)?.version);
-        if (version !== needed)
+        if (!VersionRange.accepts(needed, version))
           throw new BuildException(Resources.formatCatalogDependencyVersion(declaration.id, dependency, needed, version));
       }
       for (const [dependency, needed] of declaration.optionalDependencyVersions) {
         const present = included.find(t => t.id === dependency);
-        if (!Object.isUndefined(present) && present.version !== needed)
+        if (!Object.isUndefined(present) && !VersionRange.accepts(needed, present.version))
           throw new BuildException(Resources.formatCatalogOptionalDependencyVersion(declaration.id, dependency, needed, present.version));
       }
     }

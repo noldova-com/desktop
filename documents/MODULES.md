@@ -42,7 +42,7 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 | `displayName` | The name people see. |
 | `description` | A sentence that tells people what the module does. |
 | `parts` | Its parts, each once: `runtime`, `window` or `cli`, each with a folder of that name in the app's tree, or an export of that name in a package. |
-| `dependencies` | The modules it depends on, as an object from each one's id to the one exact version of it the module needs, as [Versions](#versions) says; its package's peer on another module's package, which is another of the organization's packages, may instead be a range, as that section says. |
+| `dependencies` | The modules it depends on, as an object from each one's id to the one exact version of it the module needs or the range of versions it accepts, as [Versions](#versions) says; its package's peer on another module's package, which is another of the organization's packages, may instead be a range, as that section says. |
 | `optionalDependencies` | Optional: the modules it uses when the app includes them and works without, in the same form as `dependencies`; a module it names in `dependencies` it doesn't name here. |
 | `switchSetting` | Optional: the name of one of its own `Boolean` settings with the locality `Shared` and no scopes, so one value holds for the whole app, which turns the module on and off; without it, the module is always on. |
 | `noldovaDesktop` | Optional for now: the Noldova Desktop versions it accepts, `>=<lowest version> <first version refused>`, such as `>=0.0.70 <0.1.0`, as [Noldova Desktop versions](#noldova-desktop-versions) says. |
@@ -55,8 +55,8 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 - `tools` lists the names of its agent tools, as [TOOLS.md](TOOLS.md#declaring-and-registering) says.
 - `placeholders` lists at most one name, from a module with a window part, and a build refuses a second module that declares one, since the window shows one placeholder.
 - An id is never one of the words the command line keeps for its own commands.
-- Dependencies form no cycle, and a build refuses a module whose dependency it doesn't include, or includes at another version.
-- An optional dependency that the build includes counts as a dependency in the build: the build refuses it at another version, orders the module after it and refuses a cycle through it.
+- Dependencies form no cycle, and a build refuses a module whose dependency it doesn't include, or includes at a version the module doesn't accept.
+- An optional dependency that the build includes counts as a dependency in the build: the build refuses it at a version the module doesn't accept, orders the module after it and refuses a cycle through it.
   One that the build leaves out, because `desktop.modules` doesn't list it or a test build's `--without` names it, is no fault, and its version isn't checked; the build says which module runs without which, so a mistyped id shows, and the declarations the build writes keep it with the version the module needs.
 - The build checks every declaration, orders the modules after their dependencies and writes what the runtime and the command line read of them, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   A host reads the declarations before it runs any module code.
@@ -65,15 +65,16 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 
 ## Versions
 
-- Every version a module names is exact, but for its [Noldova Desktop versions](#noldova-desktop-versions), its window part's [Angular versions](#angular-versions) and its packages' peers on the organization's other packages, below: a dependency or an optional dependency in `module.json`, and a peer dependency of a module's package, names one version, `<major>.<minor>.<patch>`, such as `1.2.3`.
-- A range is refused, whether caret, tilde, bounds or `*`, and so is any other form, such as one with a prerelease, `||` or `x`, except `noldovaDesktop` and the peers on the organization's packages, those under `@noldova/` and `@noldova-com/`, such as Noldova Desktop's, context's, the kit's and another module's, in the one form below, and a window part's peers on Angular in that form up to the next Angular major.
+- Every version a module names is exact, but for its [Noldova Desktop versions](#noldova-desktop-versions), its dependencies and optional dependencies, its window part's [Angular versions](#angular-versions) and its packages' peers on the organization's other packages, below: a peer dependency of a module's package names one version, `<major>.<minor>.<patch>`, such as `1.2.3`.
+- A dependency or an optional dependency in `module.json` names one version, such as `1.2.3`, which it accepts alone, or a range in the form `noldovaDesktop` takes, `>=<lowest version> <first version refused>` with the lowest below the first refused, such as `>=1.2.0 <2.0.0`, which accepts the lowest and every version up to, but not, the first refused; so a module that others name releases without each of them releasing again first.
+  The build refuses any other form, naming the dependency and what it names.
+- A range is refused, whether caret, tilde, bounds or `*`, and so is any other form, such as one with a prerelease, `||` or `x`, except `noldovaDesktop`, the dependencies and optional dependencies in `module.json`, and the peers on the organization's packages, those under `@noldova/` and `@noldova-com/`, such as Noldova Desktop's, context's, the kit's and another module's, in the one form below, and a window part's peers on Angular in that form up to the next Angular major.
 - Noldova Desktop's own packages name their peers on context's packages and the kit in that one form too, as [Context and kit versions](#context-and-kit-versions) says.
 - A peer of a module's package or its window part's package on another of the organization's packages, such as another module's package or its window part, takes one exact version or `>=<lowest> <first refused>`, where the first refused is the next minor below 1.0.0 and the next major from it, such as `>=0.0.5 <0.1.0` or `>=1.2.0 <2.0.0`, as the organization's TypeScript standard writes a published package's peer on another of its packages.
   The build refuses such a range that ends anywhere else, naming the peer, its range and the form, and one that doesn't hold the version the app's install has, as it does an exact peer at another version.
-- The build refuses a module whose dependency is at another version, and names the dependency, the version the module needs and the version the build includes.
-- The runtime checks each dependency's version again against the versions it hosts, before it runs any module code; a module whose dependency is at another version is blocked, and the Modules document and the runtime's log show the dependency, the version the module needs and the version the app has.
-- Noldova Desktop's APIs speak only of exact versions between modules: Runtime's `ModuleDeclaration` maps each dependency to the one version it needs, in `dependencyVersions`, and Protocol has no range type.
-  The one range is a module's `noldovaDesktop`, below.
+- The build refuses a module whose dependency is at a version it doesn't accept, and names the dependency, the version or range the module names and the version the build includes.
+- The runtime checks each dependency's version again against the versions it hosts, before it runs any module code; a module whose dependency is at a version it doesn't accept is blocked, and the Modules document and the runtime's log show the dependency, the version or range the module names and the version the app has.
+- Runtime's `ModuleDeclaration` maps each dependency to the version or range the module names, in `dependencyVersions` and `optionalDependencyVersions`, and its `accepts` tells whether a version meets it; Protocol has no range type.
 
 ### Noldova Desktop versions
 
@@ -125,7 +126,7 @@ Noldova Desktop's packages take context's packages and the kit as ranges, as mod
   The build's release entry alone runs without an install: a release job unpacks the build's `@noldova` peers, at the versions the app's lockfile holds, beside the build's archive, as [BUILD.md](BUILD.md) says.
   Context's core package can't load twice, so an exact dependency would give an app at another context version a second copy it can't load.
 - **The app installs them:** an app pins context's packages in its root `package.json`'s `dependencies`, which its packaging ships, and the kit in its window app, each at one exact version inside these ranges.
-- **What stays exact:** Noldova Desktop's own pins, its packages' other dependencies, and the versions between modules.
+- **What stays exact:** Noldova Desktop's own pins, and its packages' other dependencies.
 - **Between its own packages:** a dependency of one of Noldova Desktop's packages on another is written `__VERSION__`, which the build stamps as the version, and a peer, such as the window package's on the protocol, `>=__VERSION__ <__NEXT_MINOR__`, which the build stamps as the version up to its next minor, such as `>=0.0.21 <0.1.0`, the form the release's archive step requires of a peer on a package of the same release.
   The build and the Dependency pins check refuse either in another form, naming the package; a fixture module's peer on Noldova Desktop's packages stays `__VERSION__`.
 - **The Dependency pins check** refuses such a peer at an exact version or in another form, or in a range that doesn't hold Noldova Desktop's pin, naming the peer, its range and the pin.
@@ -217,10 +218,10 @@ The runtime decides which modules are active, and the window and the command lin
    It receives only Noldova Desktop's services and the published services of the modules it declares, an optional dependency's only as [Optional dependencies](#optional-dependencies) says.
    Before a part with migrations activates, the runtime opens the module's database and applies the pending migrations; a migration that fails, or a schema the migrations don't know, leaves the module failed.
 3. A module is active when its runtime part, if it has one, and all its dependencies have activated.
-   Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at another version, and Noldova Desktop and the other modules carry on.
+   Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at a version it doesn't accept, and Noldova Desktop and the other modules carry on.
    A runtime part that can tell the person why it can't run, such as a missing system feature, throws a `ModuleActivationException` from its activation with one sentence for the person, which the module's status then shows as its cause; it names no path, secret or error text, and the error behind it goes in the exception's `cause`, which only the log shows.
    Any other error shows "Its runtime part failed to activate." and reaches only the log, as does an exception of the same name from another copy of `@noldova/desktop.runtime`.
-   An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at another version leaves the module to run without it, and the runtime's log says which and why.
+   An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at a version it doesn't accept leaves the module to run without it, and the runtime's log says which and why.
 4. The window and the command line ask the runtime which modules are active, and activate only those modules' parts, in dependency order.
    The command line activates only the part of the module whose command it runs, with the parts of that module's dependencies, never those of its optional dependencies.
 5. When the runtime starts again, the window asks each window part it keeps whether it continues; a part that doesn't, or fails to, is built again, with every part that depends on it, as [WINDOW.md](WINDOW.md#when-the-runtime-starts-again) says.
@@ -254,8 +255,8 @@ The runtime decides which modules are active, and the window and the command lin
 A module uses an optional dependency when the app includes it and it is active, and works without it otherwise.
 
 - The module takes only types from an optional dependency's packages, with `import type`, since they are missing from an app that leaves that module out.
-  The exact version the module names is what makes a service the shape it compiled against.
-- A runtime part finds an optional dependency's service with `findService(name, guard)`, which answers `null` while that module isn't active at the version the module names, while nothing is published under the name, or when the guard refuses what is; the module's log says a refusal once.
+  The version or range the module names is what makes a service the shape it compiled against, so a range holds only versions whose services keep that shape.
+- A runtime part finds an optional dependency's service with `findService(name, guard)`, which answers `null` while that module isn't active at a version the module accepts, while nothing is published under the name, or when the guard refuses what is; the module's log says a refusal once.
   `getService` refuses an optional dependency's service, as it does any module's the part doesn't depend on.
 - A window or command-line part reaches an optional dependency's methods, events, commands and settings by name like a required one's; they fail while that module isn't active.
 - A runtime or window part hears an optional dependency turn on or off with `onDependencyChanged`, which calls its listener with the module's id and whether it is now active.
@@ -420,6 +421,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link` and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
+    A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
     A place may name its `icon`, one of the kit's icon names, which its submenu shows in a tab row and a menu in place of the chevron; a name the kit doesn't have is logged against the module, as a row's is, and the submenu keeps the chevron.
     A toolbar may say whether it is `shown`, which toolbar it stands `after` or `before`, whether it starts a `newRow`, and the `band` it stands in: one of the module's own views or documents, `<module id>.<name>`, which the build checks.
     A toolbar without a band stands in the window's band and View > Toolbars; one with a band stands only in that view's or document's band, which its page shows with `<nol-view-toolbar-band />` on the page's own background, and only that band's Toolbars menu and the context menu of its view's or document's tabs list it, so a band whose toolbars are all hidden can show them again.
@@ -445,7 +447,7 @@ A module adds settings only through `settings.json`, whose field `settings` list
 |---|---|
 | `name` | The setting's name, `<id>.<name>`. |
 | `title`, `description` | What Settings shows for it. |
-| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
+| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`, and `"display": "slider"` when Settings draws it as a slider rather than a typed field; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
 | `default` | A value its type accepts, `null` for an action; an app may give another for this app, as below. |
 | `locality` | `Shared`, one value for every device that shares the data directory, or `Device`, a value for each device. |
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |

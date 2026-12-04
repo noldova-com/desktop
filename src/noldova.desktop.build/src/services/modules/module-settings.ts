@@ -106,8 +106,9 @@ export class ModuleSettings {
     const kind = record?.get(Resources.kindField);
     const fields = kind === Resources.choiceType && record?.has(Resources.dynamicField) === true ? Resources.settingDynamicChoiceFields
       : kind === Resources.textType && record?.has(Resources.checkedField) === true ? Resources.settingCheckedTextFields
-        : kind === Resources.listType ? [Resources.maxLengthField, ...Resources.settingListOptionalFields.filter(t => record?.has(t) === true)]
-          : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
+        : kind === Resources.numberType && record?.has(Resources.displayField) === true ? Resources.settingSliderNumberFields
+          : kind === Resources.listType ? [Resources.maxLengthField, ...Resources.settingListOptionalFields.filter(t => record?.has(t) === true)]
+            : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
     if (Object.isNull(record) || Object.isUndefined(fields) || record.size !== fields.length + 1 || !fields.every(t => record.has(t)))
       throw fail(Resources.settingTypeInvalid);
     switch (kind) {
@@ -119,6 +120,8 @@ export class ModuleSettings {
         }
         return ModuleSettings.readChoice(record.get(Resources.optionsField), fail);
       case Resources.numberType:
+        if (record.has(Resources.displayField) && record.get(Resources.displayField) !== Resources.sliderDisplay)
+          throw fail(Resources.settingNumberDisplayInvalid);
         return ModuleSettings.readNumber(record.get(Resources.minimumField), record.get(Resources.maximumField), record.get(Resources.stepField), fail);
       case Resources.textType: {
         const maxLength = record.get(Resources.maxLengthField);

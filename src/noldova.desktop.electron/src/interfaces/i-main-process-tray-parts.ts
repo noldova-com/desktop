@@ -21,4 +21,5 @@ export interface IMainProcessTrayParts extends Omit<ITrayActions, "setDoNotDistu
   readonly notifier: SystemNotifier;
 
   followTrayIcon(isShown: boolean): void;
+  followHideDock(): void;
 }

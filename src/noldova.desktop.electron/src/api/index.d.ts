@@ -2937,6 +2937,35 @@ export interface IDockHost {
   setIcon(iconPath: string): void;
 
   /**
+   * Takes the application out of the Dock and the app switcher until `show` brings it back.
+   *
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export function hideWhileClosed(app: IApplicationHost): void {
+   *   app.dock?.hide();
+   * }
+   * ```
+   */
+  hide(): void;
+
+  /**
+   * Puts the application back in the Dock and the app switcher.
+   *
+   * @returns A promise that settles once the Dock shows the application again.
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export async function showAgainAsync(app: IApplicationHost): Promise<void> {
+   *   await app.dock?.show();
+   * }
+   * ```
+   */
+  show(): Promise<void>;
+
+  /**
    * Shows a menu above the Dock's own items when the person right-clicks the application's Dock icon.
    *
    * @param menu The menu, as `IMenuHost.buildFromTemplate` builds it.

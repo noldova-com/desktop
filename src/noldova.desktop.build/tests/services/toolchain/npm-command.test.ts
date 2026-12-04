@@ -14,12 +14,13 @@ import { PassThrough } from "node:stream";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
-import type { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
 import { RecordingRunnerFixture } from "../../fixtures/recording-runner.fixture.js";
-import { type NpmAnswer, ScriptedNpmRunnerFixture } from "../../fixtures/scripted-npm-runner.fixture.js";
+import { NpmAnswer } from "../../fixtures/npm-answer.fixture.js";
+import { NpmInstallRunFixture } from "../../fixtures/npm-install-run.fixture.js";
+import { ScriptedNpmRunnerFixture } from "../../fixtures/scripted-npm-runner.fixture.js";
 import { TemporaryFolderRunnerFixture } from "../../fixtures/temporary-folder-runner.fixture.js";
 
 @TestClass
@@ -60,7 +61,7 @@ export class NpmCommandTests {
 
   @TestMethod
   public async installsWithAShortFetchTimeoutUnderItsAttemptsLimitAndLogsInAFolderItRemoves(): Promise<void> {
-    const { runner, output, result } = await NpmCommandTests.installAsync(["done"]);
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Done]);
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(String.empty, output);
@@ -73,44 +74,58 @@ export class NpmCommandTests {
 
   @TestMethod
   public async installsAgainWhenTheFirstAttemptNeverAnswersAndSaysSo(): Promise<void> {
-    const { runner, output, result } = await NpmCommandTests.installAsync(["never", "done"]);
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Never, NpmAnswer.Done]);
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
-    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds, so it starts again in 5 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds, so it starts again in 0 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds, so it starts again in 5 seconds.\n",
+      Resources.formatNpmInstallRetried("Installing @app/notes", true, Resources.npmInstallRetryPause));
   }
 
   @TestMethod
   public async failsNamingTheStepWhenNoAttemptAnswers(): Promise<void> {
-    const runner = new ScriptedNpmRunnerFixture(["never", "never", "done"]);
+    const runner = new ScriptedNpmRunnerFixture([NpmAnswer.Never, NpmAnswer.Never, NpmAnswer.Done]);
 
-    const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough()), BuildException);
+    const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough(), 0),
+      BuildException);
 
     Assert.areEqual("Installing @app/notes didn't finish within 240 seconds, 2 times.", error.message);
     Assert.areEqual(2, runner.calls.length);
   }
 
   @TestMethod
+  public async failsSayingAnEarlierAttemptStalledWhenTheLastNeverAnswers(): Promise<void> {
+    const runner = new ScriptedNpmRunnerFixture([NpmAnswer.Stalled, NpmAnswer.Never, NpmAnswer.Done]);
+
+    const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough(), 0),
+      BuildException);
+
+    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds after an earlier attempt stopped on a network failure npm doesn't retry.", error.message);
+    Assert.areEqual(2, runner.calls.length);
+  }
+
+  @TestMethod
   public async installsAgainAfterAReadThatStalledAndSaysSo(): Promise<void> {
-    const { runner, output, result } = await NpmCommandTests.installAsync(["stalled", "done"]);
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Stalled, NpmAnswer.Done]);
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
-    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 5 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 0 seconds.\n", output);
   }
 
   @TestMethod
   public async installsAgainAfterARegistryLookupThatFailedAndSaysSo(): Promise<void> {
-    const { runner, output, result } = await NpmCommandTests.installAsync(["unresolved", "done"]);
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Unresolved, NpmAnswer.Done]);
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
-    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 5 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 0 seconds.\n", output);
   }
 
   @TestMethod
   public async givesTheLastAttemptsFailureAfterTwoStalls(): Promise<void> {
-    const { runner, result } = await NpmCommandTests.installAsync(["stalled", "stalled", "done"]);
+    const { runner, result } = await NpmCommandTests.installAsync([NpmAnswer.Stalled, NpmAnswer.Stalled, NpmAnswer.Done]);
 
     Assert.areEqual(1, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
@@ -118,9 +133,10 @@ export class NpmCommandTests {
 
   @TestMethod
   public async failsAtOnceWhenNpmCannotStart(): Promise<void> {
-    const runner = new ScriptedNpmRunnerFixture(["unstarted", "done"]);
+    const runner = new ScriptedNpmRunnerFixture([NpmAnswer.Unstarted, NpmAnswer.Done]);
 
-    const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough()), BuildException);
+    const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough(), 0),
+      BuildException);
 
     Assert.areEqual("npm could not start.", error.message);
     Assert.areEqual(1, runner.calls.length);
@@ -128,7 +144,7 @@ export class NpmCommandTests {
 
   @TestMethod
   public async failsAtOnceOnAnyOtherError(): Promise<void> {
-    const { runner, output, result } = await NpmCommandTests.installAsync(["failed", "done"]);
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Failed, NpmAnswer.Done]);
 
     Assert.areEqual(1, result.exitCode);
     Assert.areEqual(1, runner.calls.length);
@@ -139,12 +155,12 @@ export class NpmCommandTests {
     return new NpmCommand(runner, { npm_execpath: "/tools/npm-cli.js" });
   }
 
-  private static async installAsync(answers: readonly NpmAnswer[]): Promise<{ runner: ScriptedNpmRunnerFixture; output: string; result: ProcessResult }> {
+  private static async installAsync(answers: readonly NpmAnswer[]): Promise<NpmInstallRunFixture> {
     const runner = new ScriptedNpmRunnerFixture(answers);
     const stream = new PassThrough();
     const chunks: string[] = [];
     stream.on("data", (t: Buffer) => chunks.push(t.toString("utf8")));
-    const result = await NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", stream);
-    return { runner, output: chunks.join(String.empty), result };
+    const result = await NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", stream, 0);
+    return new NpmInstallRunFixture(runner, chunks.join(String.empty), result);
   }
 }
