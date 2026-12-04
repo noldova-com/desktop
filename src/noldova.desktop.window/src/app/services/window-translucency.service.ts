@@ -8,6 +8,7 @@
 
 import { DestroyRef, Injectable, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
+import { AppearancePreferences } from "../models/appearance-preferences.js";
 import type { Tab } from "../models/layout/tab.js";
 import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -19,22 +20,23 @@ export class WindowTranslucencyService {
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly forcedColors: MediaQueryList = matchMedia(Resources.forcedColorsQuery);
   private readonly isForcedColors: WritableSignal<boolean> = signal(this.forcedColors.matches);
+  private readonly forcedColorsChanged: () => void = () => this.isForcedColors.set(this.forcedColors.matches);
+  private readonly storedOpacity: number = AppearancePreferences.fromJson(this.bridge.initialAppearance)?.windowOpacity ?? Resources.opaqueWindowOpacity;
   private readonly requests: WritableSignal<ReadonlyMap<number, string>> = signal<ReadonlyMap<number, string>>(new Map<number, string>());
   private readonly isClearable: Signal<boolean> = computed(() => this.bridge.canBeTranslucent && !this.isForcedColors());
   private readonly modules: Signal<ReadonlySet<string>> = computed(() => this.isClearable() ? new Set(this.requests().values()) : new Set<string>());
   private nextId: number = 1;
 
   public readonly opacity: Signal<number> = computed(() => {
-    const value = this.settings.values().get(Resources.windowOpacitySetting);
+    const value = this.settings.definitions().length === 0 ? this.storedOpacity : this.settings.values().get(Resources.windowOpacitySetting);
     return this.isClearable() && Object.isNumber(value) ? Math.min(Math.max(value, 0), Resources.opaqueWindowOpacity) : Resources.opaqueWindowOpacity;
   });
   public readonly isFaded: Signal<boolean> = computed(() => this.opacity() < Resources.opaqueWindowOpacity);
   public readonly isTranslucent: Signal<boolean> = computed(() => this.isFaded() || this.modules().size > 0);
 
   public constructor() {
-    const follow = (): void => this.isForcedColors.set(this.forcedColors.matches);
-    this.forcedColors.addEventListener(Resources.changeEvent, follow);
-    inject(DestroyRef).onDestroy(() => this.forcedColors.removeEventListener(Resources.changeEvent, follow));
+    this.forcedColors.addEventListener(Resources.changeEvent, this.forcedColorsChanged);
+    inject(DestroyRef).onDestroy(() => this.forcedColors.removeEventListener(Resources.changeEvent, this.forcedColorsChanged));
   }
 
   public request(moduleId: string): () => void {

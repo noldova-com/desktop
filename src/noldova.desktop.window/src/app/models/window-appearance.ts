@@ -25,7 +25,7 @@ export class WindowAppearance {
     this.isTranslucent = isTranslucent;
   }
 
-  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = [], isTranslucent: boolean = false): WindowAppearance {
+  public static read(windowRow: HTMLElement, covers: readonly HTMLElement[] = [], isTranslucent: boolean = false, isFaded: boolean = false): WindowAppearance {
     const rowStyle = getComputedStyle(windowRow);
     const probe = windowRow.ownerDocument.createElement(Resources.spanElement);
     probe.hidden = true;
@@ -41,7 +41,7 @@ export class WindowAppearance {
         return [...channels.slice(0, Resources.colorChannels), Math.min(1, ...channels.slice(Resources.alphaIndex)) * opacity];
       };
       const shades = covers.map(t => getComputedStyle(t)).map(t => srgb(t.backgroundColor, Number(t.opacity)));
-      const page = srgb(background);
+      const page = srgb(isFaded ? Resources.clearColor : background);
       const titleBar = srgb(rowStyle.backgroundColor);
       const text = srgb(rowStyle.color);
       return new WindowAppearance(background, WindowAppearance.paint([page, titleBar, ...shades]), WindowAppearance.paint([page, titleBar, text, ...shades]),

@@ -248,6 +248,10 @@
   background-color: var(--nol-title-bar);
 }
 
+:host-context(.nol-window-faded) .nol-tab-group-in-window-row .nol-tab-group-actions {
+  background-color: transparent;
+}
+
 .nol-tab-group-in-window-row :is(nol-tab, button, .nol-tab-group-thumb) {
   app-region: no-drag;
 }

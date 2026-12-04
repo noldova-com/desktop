@@ -42,5 +42,5 @@
 }
 
 :host-context(.nol-window-faded) .nol-workspace-ground-paint {
-  fill: color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent);
+  fill: var(--nol-window-faded);
 }

@@ -20,7 +20,7 @@
 }
 
 :host-context(.nol-window-faded) {
-  background-color: color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent);
+  background-color: var(--nol-window-faded);
 }
 
 .nol-status-bar-side {

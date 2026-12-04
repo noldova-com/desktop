@@ -21,7 +21,7 @@
 }
 
 :host(.nol-window-faded) {
-  background: linear-gradient(color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent), color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent)) top / 100% var(--nol-window-row-height) no-repeat;
+  background: transparent;
 }
 
 nol-workspace,

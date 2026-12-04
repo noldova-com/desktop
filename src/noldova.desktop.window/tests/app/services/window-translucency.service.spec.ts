@@ -10,6 +10,7 @@ import { type WritableSignal, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
+import type { SettingDefinition } from "@noldova/desktop.protocol";
 
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
@@ -17,63 +18,106 @@ import { SettingsService } from "../../../src/app/services/settings.service";
 import { WindowTranslucencyService } from "../../../src/app/services/window-translucency.service";
 import { MediaFixture } from "../../fixtures/media.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
+import { SettingsFixture } from "../../fixtures/settings.fixture";
 
 class FakeSettingsService {
+  public readonly definitions: WritableSignal<readonly SettingDefinition[]> = signal([]);
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
 }
 
+class TranslucencyFixture {
+  private readonly settings: FakeSettingsService = new FakeSettingsService();
+
+  public readonly service: WindowTranslucencyService;
+
+  public constructor() {
+    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: this.settings }] });
+    this.service = TestBed.inject(WindowTranslucencyService);
+  }
+
+  public load(value?: JsonValue): void {
+    this.settings.definitions.set([SettingsFixture.windowOpacity]);
+    this.settings.values.set(Object.isUndefined(value) ? new Map() : new Map([["desktop.windowOpacity", value]]));
+  }
+
+  public read(): readonly (number | boolean)[] {
+    return [this.service.opacity(), this.service.isFaded(), this.service.isTranslucent()];
+  }
+
+  public readLoaded(value?: JsonValue): readonly (number | boolean)[] {
+    this.load(value);
+    return this.read();
+  }
+
+  public readSeeThrough(): readonly (number | boolean)[] {
+    return [...this.read(), this.service.isSeeThrough(new ViewTab("notes.list"))];
+  }
+
+  public static async forceColorsAsync(value: string): Promise<void> {
+    const changed = new Promise(t => matchMedia("(forced-colors: active)").addEventListener("change", t, { once: true }));
+    await MediaFixture.forceColorsAsync(value);
+    await changed;
+  }
+}
+
 describe("WindowTranslucencyService", () => {
+  const stored = {
+    "desktop.theme": "desktop.default", "desktop.mode": "Dark", "desktop.interfaceFont": "System", "desktop.codeFont": "Noldova",
+    "desktop.panelSize": 15, "desktop.messageSize": 14, "desktop.codeSize": 14, "desktop.windowOpacity": 60
+  };
+
   afterEach(async () => {
     PreloadBridgeFixture.remove();
     await MediaFixture.forceColorsAsync("none");
   });
 
-  function start(): readonly [WindowTranslucencyService, FakeSettingsService] {
-    const settings = new FakeSettingsService();
-    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: settings }] });
-    return [TestBed.inject(WindowTranslucencyService), settings];
-  }
-
   it("fades the window below a window opacity of 100, kept from 0 to 100, and keeps it opaque without a number", () => {
     PreloadBridgeFixture.install();
-    const [translucency, settings] = start();
-    const read = (value?: JsonValue): readonly (number | boolean)[] => {
-      settings.values.set(Object.isUndefined(value) ? new Map() : new Map([["desktop.windowOpacity", value]]));
-      return [translucency.opacity(), translucency.isFaded(), translucency.isTranslucent()];
-    };
+    const fixture = new TranslucencyFixture();
 
-    expect([read(), read(60), read(100), read(0), read(150), read(-5), read("60")]).toEqual([
+    expect([undefined, 60, 100, 0, 150, -5, "60"].map(t => fixture.readLoaded(t))).toEqual([
       [100, false, false], [60, true, true], [100, false, false], [0, true, true], [100, false, false], [0, true, true], [100, false, false]
     ]);
   });
 
+  it("starts from the window opacity the device kept with its appearance until the settings load, then follows the setting", () => {
+    PreloadBridgeFixture.install().appearance = stored;
+    const fixture = new TranslucencyFixture();
+
+    const before = fixture.read();
+    const loaded = fixture.readLoaded();
+
+    expect([before, loaded]).toEqual([[60, true, true], [100, false, false]]);
+  });
+
+  it("starts opaque without a kept appearance or with one it cannot read", () => {
+    PreloadBridgeFixture.install().appearance = { ...stored, "desktop.windowOpacity": "60" };
+    const unreadable = new TranslucencyFixture().read();
+    PreloadBridgeFixture.remove();
+    TestBed.resetTestingModule();
+    PreloadBridgeFixture.install();
+
+    expect([unreadable, new TranslucencyFixture().read()]).toEqual([[100, false, false], [100, false, false]]);
+  });
+
   it("keeps the window opaque, faded by nothing and asked by no part, while forced colors are active, and follows them as they change", async () => {
     PreloadBridgeFixture.install();
-    const [translucency, settings] = start();
-    settings.values.set(new Map([["desktop.windowOpacity", 60]]));
-    translucency.request("notes");
-    const read = (): readonly (number | boolean)[] => [translucency.opacity(), translucency.isFaded(), translucency.isTranslucent(), translucency.isSeeThrough(new ViewTab("notes.list"))];
+    const fixture = new TranslucencyFixture();
+    fixture.load(60);
+    fixture.service.request("notes");
 
-    const switchAsync = async (value: string): Promise<void> => {
-      const changed = new Promise(t => matchMedia("(forced-colors: active)").addEventListener("change", t, { once: true }));
-      await MediaFixture.forceColorsAsync(value);
-      await changed;
-    };
+    await TranslucencyFixture.forceColorsAsync("active");
+    const forced = fixture.readSeeThrough();
+    await TranslucencyFixture.forceColorsAsync("none");
 
-    await switchAsync("active");
-    const forced = read();
-    await switchAsync("none");
-
-    expect([forced, read()]).toEqual([[100, false, false, false], [60, true, true, true]]);
+    expect([forced, fixture.readSeeThrough()]).toEqual([[100, false, false, false], [60, true, true, true]]);
   });
 
   it("keeps the window opaque at any window opacity where the system can't draw it translucent", () => {
     PreloadBridgeFixture.install().canBeTranslucent = false;
-    const [translucency, settings] = start();
+    const fixture = new TranslucencyFixture();
 
-    settings.values.set(new Map([["desktop.windowOpacity", 40]]));
-
-    expect([translucency.opacity(), translucency.isFaded(), translucency.isTranslucent()]).toEqual([100, false, false]);
+    expect(fixture.readLoaded(40)).toEqual([100, false, false]);
   });
 
   it("keeps the window translucent while any request holds, and a second release of one request leaves the others", () => {

@@ -26,6 +26,10 @@
   --nol-window-row-traffic-lights: 78px;
 }
 
+:host-context(.nol-window-faded) {
+  background-color: color-mix(in srgb, var(--nol-title-bar) var(--nol-window-opacity), transparent);
+}
+
 :host(.nol-window-row-mac) {
   padding-right: var(--nol-panel-card-margin);
   padding-left: var(--nol-window-row-traffic-lights);

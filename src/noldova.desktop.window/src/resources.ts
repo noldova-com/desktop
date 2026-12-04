@@ -1086,6 +1086,8 @@ export class Resources {
   public static readonly translucentWindowClass: string = "nol-window-translucent";
   public static readonly fadedWindowClass: string = "nol-window-faded";
   public static readonly windowOpacityProperty: string = "--nol-window-opacity";
+  public static readonly fadedWindowColorProperty: string = "--nol-window-faded";
+  public static readonly fadedWindowColor: string = "color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent)";
   public static readonly forcedColorsQuery: string = "(forced-colors: active)";
   public static readonly opaqueWindowOpacity: number = 100;
   public static readonly clearColor: string = "transparent";

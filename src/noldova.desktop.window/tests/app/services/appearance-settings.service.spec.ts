@@ -76,6 +76,15 @@ describe("AppearanceSettingsService", () => {
     expect(bridge.keptAppearances.map(t => [t["desktop.mode"], t["desktop.codeSize"]])).toEqual([["Light", 14], ["Light", 18]]);
   });
 
+  it("keeps a change of the window opacity alone for the next start", () => {
+    bridge.appearance = kept;
+    start();
+
+    load({ ...kept, "desktop.windowOpacity": 60 });
+
+    expect(bridge.keptAppearances.map(t => t["desktop.windowOpacity"])).toEqual([60]);
+  });
+
   it("ignores a last appearance it cannot read, and values that do not form one", () => {
     bridge.appearance = { "desktop.mode": "Sepia" };
 

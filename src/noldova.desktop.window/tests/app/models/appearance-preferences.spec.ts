@@ -28,10 +28,20 @@ describe("AppearancePreferences", () => {
 
     expect([preferences?.theme, preferences?.mode, preferences?.typography.interfaceFont, preferences?.typography.panelSize, preferences?.typography.codeSize])
       .toEqual(["desktop.default", ModePreference.Dark, FontChoice.System, 15, 12]);
-    expect(preferences?.toJson()).toEqual(values);
+    expect(preferences?.toJson()).toEqual({ ...values, "desktop.windowOpacity": 100 });
     expect(preferences?.equals(again ?? null)).toBe(true);
     expect(preferences?.equals(null)).toBe(false);
     expect(preferences?.equals(AppearancePreferences.fromSettings(name => name === "desktop.mode" ? "Light" : values[name]))).toBe(false);
+  });
+
+  it("reads the window opacity with the appearance, 100 when the app offers none, and tells two opacities apart", () => {
+    const faded = AppearancePreferences.fromSettings(name => name === "desktop.windowOpacity" ? 60 : values[name]);
+    const stored = AppearancePreferences.fromJson({ ...values, "desktop.windowOpacity": 35 });
+
+    expect([faded?.windowOpacity, faded?.toJson()["desktop.windowOpacity"], stored?.windowOpacity, AppearancePreferences.fromJson(values)?.windowOpacity]).toEqual([60, 60, 35, 100]);
+    expect(faded?.equals(AppearancePreferences.fromSettings(name => values[name]))).toBe(false);
+    expect([AppearancePreferences.fromSettings(name => name === "desktop.windowOpacity" ? "60" : values[name])?.windowOpacity, AppearancePreferences.fromJson({ ...values, "desktop.windowOpacity": "60" })])
+      .toEqual([100, null]);
   });
 
   it("reads nothing from values that are missing, of another type, not a choice, out of range or not an object", () => {
