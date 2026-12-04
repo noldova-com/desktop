@@ -54,9 +54,15 @@ describe("WindowTranslucencyService", () => {
     translucency.request("notes");
     const read = (): readonly (number | boolean)[] => [translucency.opacity(), translucency.isFaded(), translucency.isTranslucent(), translucency.isSeeThrough(new ViewTab("notes.list"))];
 
-    await MediaFixture.forceColorsAsync("active");
+    const switchAsync = async (value: string): Promise<void> => {
+      const changed = new Promise(t => matchMedia("(forced-colors: active)").addEventListener("change", t, { once: true }));
+      await MediaFixture.forceColorsAsync(value);
+      await changed;
+    };
+
+    await switchAsync("active");
     const forced = read();
-    await MediaFixture.forceColorsAsync("none");
+    await switchAsync("none");
 
     expect([forced, read()]).toEqual([[100, false, false, false], [60, true, true, true]]);
   });
