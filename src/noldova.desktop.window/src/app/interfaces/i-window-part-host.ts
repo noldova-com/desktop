@@ -42,6 +42,7 @@ export interface IWindowPartHost {
   readonly platform: string;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
+  readonly isElevated: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
   requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;

@@ -103,6 +103,7 @@ import { KeyBindingMoves } from "../settings/key-binding-moves.js";
 import { SettingReadMethod } from "../settings/setting-read-method.js";
 import { SettingResetMethod } from "../settings/setting-reset-method.js";
 import { SettingWriteMethod } from "../settings/setting-write-method.js";
+import { SettingsCopy } from "../settings/settings-copy.js";
 import { SettingsReadMethod } from "../settings/settings-read-method.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { ShellSettings } from "../settings/shell-settings.js";
@@ -302,6 +303,8 @@ export class RuntimeHost implements IIdleParticipant {
       if (inspection.state !== DataDirectoryState.PreShell) {
         database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics);
         timeline.mark(Resources.startupDatabaseOpened);
+        if (inspection.state === DataDirectoryState.Empty && !Object.isNull(options.settingsSource))
+          SettingsCopy.copy(database, options.settingsSource, log.diagnostics);
       }
     }
     catch (error) {

@@ -1,6 +1,6 @@
 # Window
 
-**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, several windows, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
+**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, several windows, running as administrator on Windows, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
 The window's look follows the organization's UI standard, `https://github.com/noldova-com/.github/blob/main/standards/UI.md`, and its parts come from `@noldova/ui.components.angular`.
 The window's own layout and look, such as the window row, the docks and the cards it shows, arrive here with the Window package.
 The Window package keeps its strings and numbers in its `src/resources.ts`, as every package does.
@@ -427,6 +427,20 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window gives the path to the part that registered for it with the context's `registerPathOpener`, once its parts have activated and its layout has loaded, as [MODULES.md](MODULES.md#launch-paths) says; when none has, the window opens without the path and the main process logs it.
   The main process gives each path once, so a window whose page loads again doesn't open it a second time.
   An app that keeps one window takes no path, and macOS's paths go unheard.
+
+## Run as administrator
+
+- On Windows, the main process reads whether its process runs elevated, from its token's `TokenElevation` through the runtime's Windows addon, before it takes its single-instance lock; on macOS and Linux it never asks.
+  A token it can't read is logged, and the process starts as the person's own instance.
+- An elevated instance, one started with "Run as administrator", runs beside the person's own instance rather than handing its launch over to it.
+  It keeps its own data directory, the person's with `-elevated` added, its Electron profile in that directory, or the given `--user-data-dir` with `-elevated` added, and so its own single-instance lock, since Electron keys the lock by the profile.
+  Two Chromium processes can't share one profile, and files an elevated process wrote in the person's directory would belong to Administrators.
+  A later elevated launch goes to the elevated instance, as a later launch goes to the person's.
+- Its runtime starts with `--settings-from` and the person's data directory, so a new elevated data directory starts with the person's settings, as [RUNTIME.md](RUNTIME.md#ownership) says, and nothing else of theirs.
+- In the device folder it keeps its own window list and window states, named `elevated-window-list.json` and `elevated-window-state*.json`, so it never rewrites the person's; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
+- Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
+  A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
+- The elevated instance still shows its own tray icon and checks for updates as the person's does.
 
 ## The main process
 

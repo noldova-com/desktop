@@ -24,6 +24,7 @@ export class LaunchSettings {
   public readonly clientSettings: ClientSettings;
   public readonly launchLimit: number;
   public readonly stopTimeout: number;
+  public readonly settingsSource: DataDirectory | null;
 
   public constructor(
     dataDirectory: DataDirectory,
@@ -35,7 +36,8 @@ export class LaunchSettings {
     launchTimeout: number = Resources.launchTimeout,
     clientSettings: ClientSettings = new ClientSettings(),
     launchLimit: number = Math.max(launchTimeout, Resources.launchLimit),
-    stopTimeout: number = new ProcessSettings().stopLimit + Resources.stopTimeoutMargin) {
+    stopTimeout: number = new ProcessSettings().stopLimit + Resources.stopTimeoutMargin,
+    settingsSource: DataDirectory | null = null) {
     ArgumentException.throwIfNullOrWhitespace(executablePath, Resources.executablePathParameterName);
     ArgumentException.throwIfNullOrWhitespace(entryPath, Resources.entryPathParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(idleGraceMilliseconds, Resources.idleGraceParameterName);
@@ -55,5 +57,11 @@ export class LaunchSettings {
     this.clientSettings = clientSettings;
     this.launchLimit = launchLimit;
     this.stopTimeout = stopTimeout;
+    this.settingsSource = settingsSource;
+  }
+
+  public withSettingsFrom(source: DataDirectory): LaunchSettings {
+    return new LaunchSettings(this.dataDirectory, this.executablePath, this.entryPath, this.environment, this.platform, this.idleGraceMilliseconds, this.launchTimeout,
+      this.clientSettings, this.launchLimit, this.stopTimeout, source);
   }
 }

@@ -1,0 +1,109 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { writeFile } from "node:fs/promises";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { DataDirectory, OwnershipLock, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
+
+import { SettingsCopy } from "../../../src/services/settings/settings-copy.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+
+@TestClass
+export class SettingsCopyTests {
+  private static readonly PERSON: readonly string[] = [
+    "INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.theme', '', '', '', '\"dark\"')",
+    "INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.opacity', '', '', 'device-1', '0.9')",
+    "INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('terminal.fontSize', 'workspace', 'w1', '', '14')",
+    "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES ('workspace', 'w1', '', '')",
+    "INSERT INTO window_states (device, window, bounds, layout) VALUES ('device-1', 'main', '{\"x\":1}', NULL)",
+    "INSERT INTO recent_commands (device, id, used) VALUES ('device-1', 'desktop.newWindow', 1)"
+  ];
+
+  @TestMethod
+  public async copiesEverySettingValueAndScopeParentAndNothingElse(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    await SettingsCopyTests.seedAsync(new DataDirectory(person.path), SettingsCopyTests.PERSON);
+    const diagnostics = new TextOutputFixture();
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      const count = SettingsCopy.copy(database, new DataDirectory(person.path), diagnostics);
+
+      Assert.areEqual(3, count);
+      Assert.areEqual(JSON.stringify([
+        { name: "desktop.opacity", scope_name: "", scope_id: "", device: "device-1", value: "0.9" },
+        { name: "desktop.theme", scope_name: "", scope_id: "", device: "", value: "\"dark\"" },
+        { name: "terminal.fontSize", scope_name: "workspace", scope_id: "w1", device: "", value: "14" }
+      ]), JSON.stringify(database.readAll("SELECT name, scope_name, scope_id, device, value FROM setting_values ORDER BY name")));
+      Assert.areEqual(JSON.stringify([{ scope_name: "workspace", scope_id: "w1", parent_name: "", parent_id: "" }]),
+        JSON.stringify(database.readAll("SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes")));
+      Assert.areEqual("0 0", `${database.readAll("SELECT * FROM window_states").length} ${database.readAll("SELECT * FROM recent_commands").length}`);
+      Assert.areEqual(`The runtime started a new data directory with 3 setting values copied from ${person.path}.\n`, diagnostics.text);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  @TestMethod
+  public async copiesNothingAndSaysSoWhenTheSourceHasNoShellDatabase(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const diagnostics = new TextOutputFixture();
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(0, SettingsCopy.copy(database, new DataDirectory(person.path), diagnostics));
+
+      Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
+      Assert.areEqual(`The runtime started a new data directory with default settings, since ${person.path} holds no settings to copy.\n`, diagnostics.text);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  @TestMethod
+  public async copiesNothingAndLogsWhyWhenTheSourceCannotBeRead(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    await writeFile(source.shellDatabase, "not a database ".repeat(512));
+    const diagnostics = new TextOutputFixture();
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(0, SettingsCopy.copy(database, source, diagnostics));
+
+      Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
+      Assert.isTrue(diagnostics.text.startsWith(`The runtime started a new data directory with default settings, since it could not read the settings in ${person.path}: Error: `), diagnostics.text);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  private static async seedAsync(directory: DataDirectory, statements: readonly string[]): Promise<void> {
+    const lock = OwnershipLock.acquire(directory);
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      for (const statement of statements)
+        database.run(statement);
+    }
+    finally {
+      lock.release();
+    }
+  }
+}

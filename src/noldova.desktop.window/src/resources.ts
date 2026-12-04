@@ -763,6 +763,7 @@ export class Resources {
     [EditAction.SelectAll]: "select_all"
   };
   public static readonly menuLabel: string = "Menu";
+  public static readonly elevatedMark: string = "Administrator";
   public static readonly menuBarLabel: string = "Menus";
   public static readonly menuBarSetting: string = "desktop.menuBar";
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
@@ -1433,6 +1434,10 @@ export class Resources {
 
   public static formatShortcutKeySelector(command: string): string {
     return `${Resources.formatAttributeSelector(Resources.commandAttribute, command)} .${Resources.shortcutKeyClass}`;
+  }
+
+  public static formatElevatedTitle(title: string): string {
+    return `${Resources.elevatedMark}: ${title}`;
   }
 
   public static formatPixels(value: number): string {

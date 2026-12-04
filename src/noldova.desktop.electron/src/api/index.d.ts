@@ -2078,6 +2078,24 @@ export interface IMainProcessEnvironment {
   readAccountHomeFolder(): string;
 
   /**
+   * Reads whether this process runs elevated, as administrator, on Windows; the main process asks only there, before it
+   * takes its single-instance lock. An elevated instance keeps its own data directory and profile, `<data dir>-elevated`, so
+   * it takes its own lock and opens its own window beside the person's instance instead of handing its launch over to it.
+   *
+   * @returns Whether the process's token is elevated; it throws when the token can't be read, which the main process logs
+   * and starts as not elevated.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function isAdministrator(process: IMainProcessEnvironment): boolean {
+   *   return process.platform === "win32" && process.isElevated();
+   * }
+   * ```
+   */
+  isElevated(): boolean;
+
+  /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
    * module that declares the file and relays only what it declares.
    *
@@ -6354,6 +6372,12 @@ export declare class MainProcessSettings {
   public readonly canBeTranslucent: boolean;
 
   /**
+   * Whether this instance runs elevated, as administrator, on Windows: its windows mark it in the window row, and it keeps its
+   * own data directory, profile and window files; false elsewhere.
+   */
+  public readonly isElevated: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
@@ -6361,6 +6385,7 @@ export declare class MainProcessSettings {
    * @param preloadPath The compiled preload script; not whitespace only.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
+   * @param isElevated Whether this instance runs elevated on Windows; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -6369,7 +6394,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
@@ -6378,6 +6403,7 @@ export declare class MainProcessSettings {
    * @param platform The operating system.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
+   * @param isElevated Whether this instance runs elevated on Windows; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6386,7 +6412,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean): MainProcessSettings;
 
   /**
    * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page

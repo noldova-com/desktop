@@ -275,7 +275,8 @@ export class RuntimeLauncher {
       Resources.startLogArgument,
       startLogName,
       Resources.installationArgument,
-      this.installation.folder
+      this.installation.folder,
+      ...Object.isNull(this.settings.settingsSource) ? [] : [Resources.settingsFromArgument, this.settings.settingsSource.root]
     ];
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
     await FolderCreation.createAsync(directory.logsFolder);

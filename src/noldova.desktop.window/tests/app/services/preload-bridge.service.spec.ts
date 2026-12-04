@@ -39,6 +39,7 @@ describe("PreloadBridgeService", () => {
     isManyWindows: false,
     isTimingStartup: false,
     canBeTranslucent: true,
+    isElevated: true,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
     notifyAppearance: (): void => undefined,
@@ -118,6 +119,7 @@ describe("PreloadBridgeService", () => {
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
     ["no isTimingStartup", { ...complete, isTimingStartup: null }],
     ["no canBeTranslucent", { ...complete, canBeTranslucent: "true" }],
+    ["no isElevated", { ...complete, isElevated: 1 }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
     ["no notifyAppearance", { ...complete, notifyAppearance: null }],
@@ -204,6 +206,7 @@ describe("PreloadBridgeService", () => {
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
     expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
     expect(TestBed.inject(PreloadBridgeService).canBeTranslucent).toBe(true);
+    expect(TestBed.inject(PreloadBridgeService).isElevated).toBe(true);
   });
 
   it("knows when it runs on macOS", () => {

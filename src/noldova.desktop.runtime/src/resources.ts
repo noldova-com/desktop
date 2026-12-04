@@ -191,6 +191,9 @@ export class Resources {
   public static readonly writeScopeParentStatement: string =
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
+  public static readonly readAllScopeParentsStatement: string = "SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes";
+  public static readonly readAllSettingValuesStatement: string = "SELECT name, scope_name, scope_id, device, value FROM setting_values";
+  public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
   public static readonly parentNameColumn: string = "parent_name";
@@ -1192,6 +1195,7 @@ export class Resources {
   public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
   public static readonly unknownUserId: number = -1;
   public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
+  public static readonly isElevatedFunction: "isElevated" = "isElevated";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -2134,6 +2138,18 @@ export class Resources {
 
   public static formatOlderBackupNotRemoved(file: string, reason: string): string {
     return `The runtime could not remove the older backup ${file}, so it is kept: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceMissing(folder: string): string {
+    return `The runtime started a new data directory with default settings, since ${folder} holds no settings to copy.\n`;
+  }
+
+  public static formatSettingsNotCopied(folder: string, reason: string): string {
+    return `The runtime started a new data directory with default settings, since it could not read the settings in ${folder}: ${reason}\n`;
+  }
+
+  public static formatSettingsCopied(count: number, folder: string): string {
+    return `The runtime started a new data directory with ${count} setting values copied from ${folder}.\n`;
   }
 
   public static formatModuleFolderSkipped(folder: string): string {

@@ -114,6 +114,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly maximizedDock: Signal<DockSide | null>;
   public readonly productName: string;
   public readonly windowKey: string;
+  public readonly isElevated: boolean;
   public readonly isWindowTranslucent: Signal<boolean>;
 
   public constructor(source: WindowPartSource, host: IWindowPartHost) {
@@ -128,6 +129,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.maximizedDock = host.maximizedDock;
     this.productName = ProductName.current;
     this.windowKey = host.windowKey;
+    this.isElevated = host.isElevated;
     this.isWindowTranslucent = host.isWindowTranslucent;
   }
 

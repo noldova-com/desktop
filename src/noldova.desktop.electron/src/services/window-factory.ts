@@ -64,7 +64,7 @@ export class WindowFactory {
         webviewTag: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup, this.settings.isElevated).toArgument()]
       }
     };
     if (this.settings.isMac)

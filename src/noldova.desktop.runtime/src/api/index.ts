@@ -284,6 +284,7 @@ export { WindowsFolderProtector } from "../services/discovery/windows-folder-pro
 export { NativeAddon } from "../services/native/native-addon.js";
 export { PosixProcessApi } from "../services/process/posix-process-api.js";
 export { PosixResponsibilityApi } from "../services/process/posix-responsibility-api.js";
+export { WindowsElevation } from "../services/process/windows-elevation.js";
 export { WindowsProcessApi } from "../services/process/windows-process-api.js";
 export { AppSurface } from "../services/app-surface/app-surface.js";
 export { ClientClosures } from "../services/endpoint/client-closures.js";

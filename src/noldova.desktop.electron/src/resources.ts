@@ -661,6 +661,8 @@ export class Resources {
   public static readonly deviceStateFile: string = "device-state.json";
   public static readonly windowStateFile: string = "window-state.json";
   public static readonly windowListFile: string = "window-list.json";
+  public static readonly elevatedFolderSuffix: string = "-elevated";
+  public static readonly elevatedFilePrefix: string = "elevated-";
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
@@ -1593,6 +1595,22 @@ export class Resources {
 
   public static formatRestartArgumentsTaken(launchArguments: readonly string[]): string {
     return `The main process runs on the folders of the version it updated: ${launchArguments.join(" ")}`;
+  }
+
+  public static formatElevationUnread(error: string): string {
+    return `Whether this process runs as administrator could not be read, so it starts as the person's own instance: ${error}`;
+  }
+
+  public static formatRunningElevated(folder: string): string {
+    return `This instance runs as administrator, beside the person's own, with its own data directory, ${folder}.`;
+  }
+
+  public static formatElevatedFolder(folder: string): string {
+    return `${folder}${Resources.elevatedFolderSuffix}`;
+  }
+
+  public static formatInstanceFile(file: string, isElevated: boolean): string {
+    return isElevated ? `${Resources.elevatedFilePrefix}${file}` : file;
   }
 
   public static formatRestartArgumentsUnread(error: string): string {

@@ -7350,6 +7350,67 @@ export declare class PosixResponsibilityApi {
 }
 
 /**
+ * Reads whether this process runs elevated, as administrator, through the
+ * runtime's Windows addon, `native/<platform>-<arch>/windows-process.node`,
+ * loaded on the first call. The addon reads the process token's
+ * `TokenElevation`.
+ */
+export declare class WindowsElevation {
+  /**
+   * Creates the reader for a Windows addon file, without loading it.
+   *
+   * @param file The addon's absolute path; it must export `isElevated`.
+   * @example
+   * ```ts
+   * import { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function createReader(file: string): WindowsElevation {
+   *   return new WindowsElevation(file);
+   * }
+   * ```
+   */
+  public constructor(file: string);
+
+  /**
+   * Creates the reader for the package's own addon on Windows, without loading
+   * it.
+   *
+   * @param platform The platform, as `process.platform` names it; this
+   * process's own by default.
+   * @returns The reader on Windows, and `null` elsewhere.
+   * @example
+   * ```ts
+   * import { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function isAdministrator(): boolean {
+   *   return WindowsElevation.create()?.isElevated() ?? false;
+   * }
+   * ```
+   */
+  public static create(platform?: string): WindowsElevation | null;
+
+  /**
+   * Reads whether this process's token is elevated.
+   *
+   * @returns `true` when the process runs as administrator, such as one
+   * started with "Run as administrator".
+   * @throws {AddonLoadException} When the addon cannot be loaded, lacks the
+   * function, or returns anything but a boolean.
+   * @throws {Error} When Windows refuses to read the token; the message names
+   * the call and the Windows error.
+   * @example
+   * ```ts
+   * import type { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function titleOf(reader: WindowsElevation, name: string): string {
+   *   return reader.isElevated() ? `Administrator: ${name}` : name;
+   * }
+   * ```
+   */
+  public isElevated(): boolean;
+}
+
+/**
  * The runtime's Windows addon, `native/<platform>-<arch>/windows-process.node`,
  * loaded on the first call. Each method is {@link IWindowsProcessApi}'s, and
  * each throws {@link AddonLoadException} when the addon cannot be loaded, lacks
@@ -9485,6 +9546,12 @@ export declare class LaunchSettings {
   public readonly stopTimeout: number;
 
   /**
+   * The data directory whose settings the started runtime copies when its own data directory is new, or `null`; it
+   * starts the runtime with `--settings-from`, as {@link RuntimeOptions.settingsSource} says.
+   */
+  public readonly settingsSource: DataDirectory | null;
+
+  /**
    * Creates the settings.
    *
    * @param dataDirectory The data directory.
@@ -9499,6 +9566,7 @@ export declare class LaunchSettings {
    * Defaults to 60 seconds, or the launch timeout when that is longer.
    * @param stopTimeout How long a takeover waits for the other build's runtime to stop, in milliseconds.
    * Defaults to {@link ProcessSettings.stopLimit} plus 10 seconds for the rest of the runtime's stop.
+   * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @throws {ArgumentException} When a path is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When a duration is not a positive integer, or the
    * launch limit is shorter than the launch timeout.
@@ -9524,7 +9592,24 @@ export declare class LaunchSettings {
     launchTimeout?: number,
     clientSettings?: ClientSettings,
     launchLimit?: number,
-    stopTimeout?: number);
+    stopTimeout?: number,
+    settingsSource?: DataDirectory | null);
+
+  /**
+   * Copies the settings with a data directory whose settings the started runtime copies when its own is new.
+   *
+   * @param source The data directory to copy the settings from, such as the person's own for an elevated instance.
+   * @returns The same settings with {@link LaunchSettings.settingsSource} set.
+   * @example
+   * ```ts
+   * import { DataDirectory, type LaunchSettings } from "@noldova/desktop.runtime";
+   *
+   * export function elevated(settings: LaunchSettings, person: string): LaunchSettings {
+   *   return settings.withSettingsFrom(new DataDirectory(person));
+   * }
+   * ```
+   */
+  public withSettingsFrom(source: DataDirectory): LaunchSettings;
 }
 
 /**
@@ -10084,6 +10169,14 @@ export declare class RuntimeOptions {
   public readonly launchTimeoutMilliseconds: number;
 
   /**
+   * The data directory whose settings a new data directory starts with, or `null`: when the runtime opens its data
+   * directory empty, it copies every setting value and scope parent from that directory's shell database, opened
+   * read-only, and nothing else; a source it can't read is written to the log and the directory starts with defaults.
+   * An elevated instance on Windows passes the person's own data directory.
+   */
+  public readonly settingsSource: DataDirectory | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -10094,6 +10187,7 @@ export declare class RuntimeOptions {
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
+   * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -10102,12 +10196,13 @@ export declare class RuntimeOptions {
    * export const options = new RuntimeOptions(new DataDirectory("/home/person/.noldova/desktop"), 60_000, new ServerSettings());
    * ```
    */
-  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number);
+  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
+    settingsSource?: DataDirectory | null);
 
   /**
    * Reads the options from entry arguments.
    *
-   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--launch-timeout <milliseconds>`, `--start-log <start log name>` and `--installation-dir <folder>`.
+   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--launch-timeout <milliseconds>`, `--start-log <start log name>`, `--installation-dir <folder>` and `--settings-from <data directory>`.
    * @returns The options.
    * @throws {ArgumentException} When the data directory is missing or not absolute, or an argument is unknown, lacks its value or is not valid.
    * @example

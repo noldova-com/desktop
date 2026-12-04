@@ -12,6 +12,9 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.
 - A starting runtime that finds the directory owned leaves it to an owner that has published its endpoint, and waits up to five seconds for one that hasn't, which is starting or stopping.
+- A runtime started with `--settings-from <data directory>` that finds its own data directory empty copies every setting value and scope parent from that directory's shell database, opened read-only, into its new database, and nothing else: no layout, window states, keys, permissions, secrets or module databases.
+  A source with no shell database, or one it can't read, is written to the log, and the directory starts with the defaults; a data directory that isn't empty never copies.
+  An elevated instance on Windows starts its runtime so, with the person's data directory, as [WINDOW.md](WINDOW.md#run-as-administrator) says.
 - The runtime publishes its endpoint atomically, naming the endpoint, its process, the program it runs from, the app's and the protocol's versions, and its build.
   A new owner removes the endpoint an earlier owner left before it listens.
 - The device folder, in the operating system's local application data, keeps what belongs to the device rather than to a data directory: its random identity, its last appearance, and each installation's record and launch barrier ([BUILD.md](BUILD.md#stopping-for-an-update)).
