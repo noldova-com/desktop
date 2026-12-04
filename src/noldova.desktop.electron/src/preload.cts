@@ -52,8 +52,6 @@ class Preload {
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
   }
 
-  // Copies, once, each key the page kept in localStorage under file://, before 0.0.28 gave it a scheme of its own, that
-  // its own origin lacks, before any of the page's scripts reads localStorage; a key the origin already has is kept.
   public takeFileOriginStorage(): void {
     try {
       const storage = globalThis.localStorage;

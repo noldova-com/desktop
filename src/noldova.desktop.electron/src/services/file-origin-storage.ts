@@ -14,9 +14,6 @@ import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js"
 import { StorageEntry } from "../models/storage-entry.js";
 import { Resources } from "../resources.js";
 
-// Reads the localStorage the window's page kept under file://, where it loaded before it had a scheme of its own, so the
-// page can take back each key its own origin lacks; a file:// page in the window's session, this file shown as text with
-// no script of its own, reads it once for the windows that ask together.
 export class FileOriginStorage {
   private static readonly READ: string = "JSON.stringify(Object.entries(localStorage))";
   private static readonly PAIR: number = 2;
