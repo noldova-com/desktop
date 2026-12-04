@@ -453,6 +453,7 @@ export class Resources {
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
+  public static readonly hideDockSetting: string = "hideDockWithoutWindows";
   public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
@@ -476,6 +477,7 @@ export class Resources {
   public static readonly shortcutsGroup: string = "Keys";
   public static readonly updatesGroup: string = "Updates";
   public static readonly dateTimeGroup: string = "Date and time";
+  public static readonly hideDockTitle: string = "Hide from the Dock while no window is open";
   public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
   public static readonly keepTerminalsOnQuitDescription: string =
     "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
@@ -601,6 +603,10 @@ export class Resources {
 
   public static formatTrayIconDescription(productName: string): string {
     return `An icon that shows when work is running or notifications are unread, with a menu to open ${productName}, turn on Do not disturb or quit.`;
+  }
+
+  public static formatHideDockDescription(productName: string): string {
+    return `Takes ${productName} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`;
   }
 
   public static formatThemeDescription(productName: string): string {

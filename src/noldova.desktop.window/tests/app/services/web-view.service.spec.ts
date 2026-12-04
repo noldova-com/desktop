@@ -26,6 +26,7 @@ import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
+import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
@@ -649,6 +650,24 @@ describe("WebViewService", () => {
     bridge.publishWebViewShortcut({ key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false });
 
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
+  });
+
+  it("offers a key pressed in a view that no command runs to the menu bar's access letters, and answers whether either took it", () => {
+    vi.spyOn(TestBed.inject(CommandService), "dispatch").mockReturnValue(false);
+    const offered: string[] = [];
+    const stop = TestBed.inject(MenuBarService).setOpener(t => {
+      offered.push(`${t.key} ${t.code} ${t.altKey}`);
+      return t.key === "f";
+    });
+    const stroke = { key: "f", code: "KeyF", ctrlKey: false, altKey: true, shiftKey: false, metaKey: false };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1 });
+    bridge.publishWebViewShortcut({ ...stroke, key: "q", code: "KeyQ", press: 2 });
+    stop();
+    bridge.publishWebViewShortcut({ ...stroke, press: 3 });
+
+    expect(offered).toEqual(["f KeyF true", "q KeyQ true"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true], [2, false], [3, false]]);
   });
 
   it("opens a layer over the view with the part's component, made with the part's injector, filling the view, above it, taking no pointer, and showing and hiding with it", async () => {

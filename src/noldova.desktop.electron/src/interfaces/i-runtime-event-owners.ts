@@ -22,6 +22,7 @@ export interface IRuntimeEventOwners {
   readonly agents: AgentController;
   readonly secrets: SecretAnswerer;
   readonly trayIcon: DeviceSettingFollower;
+  readonly hideDock: DeviceSettingFollower;
   readonly keyBindings: DeviceSettingFollower;
   readonly updateChecks: DeviceSettingFollower;
 

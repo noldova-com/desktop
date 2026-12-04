@@ -23,10 +23,10 @@ export class ShellSettingsTests {
 
       const snapshot = SettingsSnapshot.fromJson((await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.settings, new SettingsQuery("d1").toJson())).payload);
 
-      Assert.areEqual("desktop.timeFormat,desktop.dateTimeFormat,desktop.theme,desktop.mode,desktop.interfaceFont,desktop.codeFont,desktop.panelSize,desktop.messageSize,desktop.codeSize,desktop.leftDockStyle,desktop.rightDockStyle,desktop.menuBar,desktop.previewTabs,desktop.recentCommandCount,desktop.spellCheck,desktop.spellCheckLanguages,desktop.doNotDisturb,desktop.mutedModules,desktop.trayIcon,desktop.keepTerminalsOnQuit,desktop.keyBindings,desktop.updateChecks",
+      Assert.areEqual(`desktop.timeFormat,desktop.dateTimeFormat,desktop.theme,desktop.mode,desktop.interfaceFont,desktop.codeFont,desktop.panelSize,desktop.messageSize,desktop.codeSize,desktop.leftDockStyle,desktop.rightDockStyle,desktop.menuBar,desktop.previewTabs,desktop.recentCommandCount,desktop.spellCheck,desktop.spellCheckLanguages,desktop.doNotDisturb,desktop.mutedModules,desktop.trayIcon,${process.platform === "darwin" ? "desktop.hideDockWithoutWindows," : ""}desktop.keepTerminalsOnQuit,desktop.keyBindings,desktop.updateChecks`,
         snapshot.definitions.map(t => t.name.text).join(","));
       Assert.areEqual(
-        `"h:mm a" Shared,"MMM d, yyyy, h:mm a" Shared,"desktop.default" Shared,"System" Shared,"Noldova" Device,"Noldova" Device,13 Device,13 Device,12 Device,"Tabs" Shared,"Tabs" Shared,"Inline" Shared,true Shared,5 Shared,true Shared,[] Device,false Device,[] Shared,${process.platform !== "darwin"} Device,false Device,{} Shared,"Automatic" Device`,
+        `"h:mm a" Shared,"MMM d, yyyy, h:mm a" Shared,"desktop.default" Shared,"System" Shared,"Noldova" Device,"Noldova" Device,13 Device,13 Device,12 Device,"Tabs" Shared,"Tabs" Shared,"Inline" Shared,true Shared,5 Shared,true Shared,[] Device,false Device,[] Shared,${process.platform !== "darwin"} Device,${process.platform === "darwin" ? "false Device," : ""}false Device,{} Shared,"Automatic" Device`,
         snapshot.definitions.map(t => `${JSON.stringify(t.defaultValue)} ${t.locality}`).join(","));
       Assert.areEqual("Text 64 General Date and time,Text 64 General Date and time",
         snapshot.definitions.filter(t => t.name.text.endsWith("Format")).map(t => `${t.type.kind} ${String(t.type.maxLength)} ${t.page} ${t.group}`).join(","));
@@ -76,5 +76,23 @@ export class ShellSettingsTests {
     Assert.areEqual(
       `An icon that shows when work is running or notifications are unread, with a menu to open ${product}, turn on Do not disturb or quit.`,
       trays[2]?.description);
+  }
+
+  @TestMethod
+  public offersHidingFromTheDockOnlyOnMacOSOffByDefaultBelowTheTrayIcon(): void {
+    const product = ProductInfo.current.name;
+
+    const names = (platform: string): readonly string[] => ShellSettings.definitionsFor(platform).map(t => t.name.text);
+    const mac = names("darwin");
+    const hide = ShellSettings.definitionsFor("darwin").find(t => t.name.text === "desktop.hideDockWithoutWindows");
+
+    Assert.isFalse(names("win32").includes("desktop.hideDockWithoutWindows"));
+    Assert.isFalse(names("linux").includes("desktop.hideDockWithoutWindows"));
+    Assert.areEqual(mac.indexOf("desktop.trayIcon") + 1, mac.indexOf("desktop.hideDockWithoutWindows"));
+    Assert.areEqual(ShellSettings.hideDock.text, hide?.name.text);
+    Assert.areEqual("Hide from the Dock while no window is open false Boolean Device Notifications Background",
+      [hide?.title, String(hide?.defaultValue), hide?.type.kind, hide?.locality, hide?.page, hide?.group].join(" "));
+    Assert.areEqual(`Takes ${product} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`,
+      hide?.description);
   }
 }

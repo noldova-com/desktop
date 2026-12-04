@@ -8,5 +8,7 @@
 
 export interface IDockHost {
   setIcon(iconPath: string): void;
+  hide(): void;
+  show(): Promise<void>;
   setMenu(menu: unknown): void;
 }
