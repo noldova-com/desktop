@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageManifest } from "../../../src/models/packages/package-manifest.js";
 import { Resources } from "../../../src/resources.js";
@@ -53,7 +54,7 @@ export class BuildLayoutTests {
 
   @TestMethod
   public async findsTheOneWindowAppOrNoneAsync(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "build-layout-"));
+    const root = await FolderCreation.createTemporaryAsync("build-layout-");
     try {
       const layout = new BuildLayout(root);
       const withoutSource = layout.windowAppFolder;
@@ -73,7 +74,7 @@ export class BuildLayoutTests {
 
   @TestMethod
   public async refusesMoreThanOneWindowAppAsync(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "build-layout-"));
+    const root = await FolderCreation.createTemporaryAsync("build-layout-");
     try {
       await mkdir(path.join(root, "src", "notes.window.app"), { recursive: true });
       await mkdir(path.join(root, "src", "atlas.window.app"));

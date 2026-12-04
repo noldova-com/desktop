@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -17,6 +16,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents } from "@noldova/desktop.protocol";
 import { UpdateFeedUnreachableException } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
@@ -48,7 +48,7 @@ export class UpdateBridgeTests {
     Assert.areEqual(JSON.stringify({ kind: "Off", version: null, progress: null, checkedAt: null, reason: null, mustMove: false }), JSON.stringify(state));
     Assert.isNull(refused);
     Assert.areEqual(false, acted);
-    Assert.areEqual(0, fixture.files.created.filter(t => t[1] === "update-ready.json").length);
+    Assert.areEqual(0, fixture.files.created.filter(t => t.fileName === "update-ready.json").length);
   }
 
   @TestMethod
@@ -75,7 +75,7 @@ export class UpdateBridgeTests {
     Assert.areEqual(true, acted);
     Assert.areEqual(JSON.stringify(["Checking", "UpToDate"]), JSON.stringify(UpdateBridgeTests.updateStates(window)));
     Assert.areEqual("UpToDate", JsonReader.fromValue(state).readString("kind"));
-    Assert.areEqual(1, files.created.filter(t => t[1] === "update-ready.json").length);
+    Assert.areEqual(1, files.created.filter(t => t.fileName === "update-ready.json").length);
     Assert.areEqual(3, files.updateReady.reads);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The updater reported: started").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The update lock reported: started").length);
@@ -295,7 +295,7 @@ export class UpdateBridgeTests {
   }
 
   private static async withReadyFileAsync(run: (record: JsonObject) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-ready-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-ready-");
     try {
       const file = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(file, "Noldova Desktop Sample 999.0.0");

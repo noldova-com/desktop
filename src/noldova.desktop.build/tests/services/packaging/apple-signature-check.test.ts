@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { AppleSignatureCheck } from "../../../src/services/packaging/apple-signature-check.js";
@@ -232,7 +232,7 @@ export class AppleSignatureCheckTests {
 
   private static async withInstallerAsync(runner: InstallerRunner, run: (check: AppleSignatureCheck, runner: InstallerRunner, installer: string) => Promise<void>):
     Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "apple-signature-"));
+    const folder = await FolderCreation.createTemporaryAsync("apple-signature-");
     try {
       await PausedTimersFixture.withoutPausesAsync(() => run(new AppleSignatureCheck(runner, path.join(folder, "check"), {}), runner,
         path.join(folder, "Sample-1.2.3-macos-arm64.pkg")), AppleSignatureCheckTests.PAUSE);
@@ -244,7 +244,7 @@ export class AppleSignatureCheckTests {
 
   private static async withCheckAsync(staples: readonly ProcessResult[], run: (check: AppleSignatureCheck, runner: StaplerRunner, archive: string) => Promise<void>,
     isSigned: boolean = true): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "apple-signature-"));
+    const folder = await FolderCreation.createTemporaryAsync("apple-signature-");
     try {
       const runner = new StaplerRunner(staples, isSigned);
       await PausedTimersFixture.withoutPausesAsync(() => run(new AppleSignatureCheck(runner, path.join(folder, "check"), {}), runner,

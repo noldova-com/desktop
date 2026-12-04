@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { GitHubRequestException } from "../../../src/exceptions/github-request.exception.js";
 import { ProcessTimeoutException } from "../../../src/exceptions/process-timeout.exception.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -393,7 +393,7 @@ export class ReleasePublisherTests {
   }
 
   private static async publishAsync(github: GitHubReleasesFixture, environment: Readonly<Record<string, string>> = {}): Promise<string> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-release-publisher-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-release-publisher-");
     try {
       const files: ReleaseFile[] = [];
       for (const [name, bytes] of ReleasePublisherTests.FILES) {

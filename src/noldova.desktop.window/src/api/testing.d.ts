@@ -6,11 +6,86 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Signal, Type } from "@angular/core";
+import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews } from "@noldova/desktop.window";
+import type { DockSide, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+
+/**
+ * The formats a module's tests give {@link TimeFormatService}, in place of the
+ * person's settings, which a test outside the window has no way to read: the
+ * 12-hour defaults, `h:mm a` and `MMM d, yyyy, h:mm a`, until the test calls
+ * {@link FakeTimeFormats.use}. The service the test injects is the real one,
+ * reading these formats.
+ *
+ * @example
+ * ```ts
+ * import { TestBed } from "@angular/core/testing";
+ * import { TimeFormatService } from "@noldova/desktop.window";
+ * import { FakeTimeFormats } from "@noldova/desktop.window/testing";
+ *
+ * export function twentyFourHourTime(at: number): string {
+ *   const formats = new FakeTimeFormats();
+ *   TestBed.configureTestingModule({ providers: [formats.provider] });
+ *   formats.use("HH:mm", "d MMM yyyy, HH:mm");
+ *   return TestBed.inject(TimeFormatService).time(at);
+ * }
+ * ```
+ */
+export declare class FakeTimeFormats {
+  /**
+   * The time format the service writes in, `h:mm a` until
+   * {@link FakeTimeFormats.use} changes it.
+   */
+  public readonly time: Signal<string>;
+
+  /**
+   * The date-and-time format the service writes in, `MMM d, yyyy, h:mm a`
+   * until {@link FakeTimeFormats.use} changes it.
+   */
+  public readonly dateTime: Signal<string>;
+
+  /**
+   * The provider that gives {@link TimeFormatService} these formats, for
+   * `TestBed.configureTestingModule`.
+   */
+  public readonly provider: Provider;
+
+  /**
+   * A {@link TimeFormatService} of its own that writes in these formats, for
+   * a test that hands one to code outside an injector, such as a model.
+   *
+   * @example
+   * ```ts
+   * import { FakeTimeFormats } from "@noldova/desktop.window/testing";
+   *
+   * export function shortDay(at: number): string {
+   *   const formats = new FakeTimeFormats();
+   *   formats.use("h:mm a", "d MMM yyyy, HH:mm");
+   *   return formats.service.shortDate(at);
+   * }
+   * ```
+   */
+  public readonly service: TimeFormatService;
+
+  /**
+   * Changes both formats, as a change in Settings would, so the service's next
+   * call, and every `computed` that read it, writes in the new ones.
+   *
+   * @param time The time format, such as `HH:mm`.
+   * @param dateTime The date-and-time format, such as `d MMM yyyy, HH:mm`.
+   * @example
+   * ```ts
+   * import type { FakeTimeFormats } from "@noldova/desktop.window/testing";
+   *
+   * export function useTwentyFourHour(formats: FakeTimeFormats): void {
+   *   formats.use("HH:mm", "d MMM yyyy, HH:mm");
+   * }
+   * ```
+   */
+  public use(time: string, dateTime: string): void;
+}
 
 /**
  * A fake of the {@link IWindowPartContext} that the window hands a module's
@@ -66,6 +141,29 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * and answers of its own.
    */
   public readonly secrets: FakeWindowSecrets;
+
+  /**
+   * The formats {@link FakeWindowPartContext.timeFormats} writes in, the
+   * 12-hour defaults until a test calls {@link FakeTimeFormats.use}.
+   */
+  public readonly formats: FakeTimeFormats;
+
+  /**
+   * Stands in for {@link IWindowPartContext.timeFormats}: the real
+   * {@link TimeFormatService}, writing in {@link FakeWindowPartContext.formats}.
+   *
+   * @example
+   * ```ts
+   * import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function twentyFourHourTime(at: number): string {
+   *   const context = new FakeWindowPartContext();
+   *   context.formats.use("HH:mm", "d MMM yyyy, HH:mm");
+   *   return context.timeFormats.time(at);
+   * }
+   * ```
+   */
+  public readonly timeFormats: TimeFormatService;
 
   /**
    * Stands in for {@link IWindowPartContext.registerView}. Records each call,
@@ -264,6 +362,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly registerSave: IWindowPartContext["registerSave"];
 
   /**
+   * Stands in for {@link IWindowPartContext.registerCloseCheck}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeRegisterCloseCheck(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("registerCloseCheck").length;
+   * }
+   * ```
+   */
+  public readonly registerCloseCheck: IWindowPartContext["registerCloseCheck"];
+
+  /**
    * Stands in for {@link IWindowPartContext.registerSelectionSource}. Records
    * each registration, which {@link Fake.activeCallsOf} lists until the
    * disposer it returns runs; it takes no answer.
@@ -280,6 +394,38 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly registerSelectionSource: IWindowPartContext["registerSelectionSource"];
 
   /**
+   * Stands in for {@link IWindowPartContext.provideUndo}. Records each
+   * provider, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeProvideUndo(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("provideUndo").length;
+   * }
+   * ```
+   */
+  public readonly provideUndo: IWindowPartContext["provideUndo"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.registerPathOpener}. Records each
+   * opener, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activePathOpeners(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("registerPathOpener").length;
+   * }
+   * ```
+   */
+  public readonly registerPathOpener: IWindowPartContext["registerPathOpener"];
+
+  /**
    * Stands in for {@link IWindowPartContext.provideMenuGroup}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the disposer it
    * returns runs; it takes no answer.
@@ -294,6 +440,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly provideMenuGroup: IWindowPartContext["provideMenuGroup"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.provideMenuCount}. Records each
+   * registration, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeProvideMenuCount(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("provideMenuCount").length;
+   * }
+   * ```
+   */
+  public readonly provideMenuCount: IWindowPartContext["provideMenuCount"];
 
   /**
    * Stands in for {@link IWindowPartContext.provideSettingOptions}. Records
@@ -816,6 +978,54 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly growViewDock: IWindowPartContext["growViewDock"];
 
   /**
+   * Stands in for {@link IWindowPartContext.requestTranslucentWindow}. Records
+   * each request, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function isAskingForTranslucency(fake: FakeWindowPartContext): boolean {
+   *   return fake.activeCallsOf("requestTranslucentWindow").length > 0;
+   * }
+   * ```
+   */
+  public readonly requestTranslucentWindow: IWindowPartContext["requestTranslucentWindow"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.showViewAccentEdge}. Records each
+   * ask, which {@link Fake.activeCallsOf} lists until the function it returns
+   * runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeAccentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showViewAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showViewAccentEdge: IWindowPartContext["showViewAccentEdge"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.showDocumentAccentEdge}. Records
+   * each ask, which {@link Fake.activeCallsOf} lists until the function it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeDocumentEdges(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("showDocumentAccentEdge").length;
+   * }
+   * ```
+   */
+  public readonly showDocumentAccentEdge: IWindowPartContext["showDocumentAccentEdge"];
+
+  /**
    * Stands in for {@link IWindowPartContext.viewDockOf}. Records each call,
    * which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.
@@ -835,6 +1045,46 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public readonly viewDockOf: IWindowPartContext["viewDockOf"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.viewGroupOf}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerGroup(fake: FakeWindowPartContext): void {
+   *   fake.answer("viewGroupOf", () => signal("3"));
+   * }
+   * ```
+   */
+  public readonly viewGroupOf: IWindowPartContext["viewGroupOf"];
+
+  /**
+   * Stands in for {@link IWindowPartContext.documentGroupOf}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerDocumentGroup(fake: FakeWindowPartContext): void {
+   *   fake.answer("documentGroupOf", () => signal("3"));
+   * }
+   * ```
+   */
+  public readonly documentGroupOf: IWindowPartContext["documentGroupOf"];
 
   /**
    * Stands in for {@link IWindowPartContext.onViewClosed}. Records each
@@ -1404,6 +1654,81 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * ```
    */
   public get agentControl(): Signal<AgentControlState | null>;
+
+  /**
+   * Stands in for {@link IWindowPartContext.maximizedDock}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import { DockSide } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function maximizeBottomDock(fake: FakeWindowPartContext): void {
+   *   fake.answer("maximizedDock", signal(DockSide.Bottom));
+   * }
+   * ```
+   */
+  public get maximizedDock(): Signal<DockSide | null>;
+
+  /**
+   * Stands in for {@link IWindowPartContext.productName}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerProductName(fake: FakeWindowPartContext): void {
+   *   fake.answer("productName", "Example Product");
+   * }
+   * ```
+   */
+  public get productName(): string;
+
+  /**
+   * Stands in for {@link IWindowPartContext.windowKey}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerWindowKey(fake: FakeWindowPartContext): void {
+   *   fake.answer("windowKey", "main");
+   * }
+   * ```
+   */
+  public get windowKey(): string;
+
+  /**
+   * Stands in for {@link IWindowPartContext.isWindowTranslucent}. Reads the
+   * value that {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerTranslucent(fake: FakeWindowPartContext): void {
+   *   fake.answer("isWindowTranslucent", signal(true));
+   * }
+   * ```
+   */
+  public get isWindowTranslucent(): Signal<boolean>;
 
   /**
    * Stands in for {@link IWindowPartContext.openBelowWindowRowAsync}. Records

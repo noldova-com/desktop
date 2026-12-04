@@ -13,8 +13,8 @@ import type { Stats } from "node:fs";
 import type { Writable } from "node:stream";
 
 import type {
-  AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, NavigationEntry, NotificationConstructorOptions, OpenDialogOptions,
-  OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, TitleBarOverlayOptions, WindowOpenHandlerResponse
+  AppDetailsOptions, BrowserWindowConstructorOptions, CustomScheme, KeyboardInputEvent, MenuItemConstructorOptions, MessageBoxOptions, MessageBoxReturnValue, MouseInputEvent, NativeImage, NavigationEntry, NotificationConstructorOptions,
+  OpenDialogOptions, OpenDialogReturnValue, Rectangle, RenderProcessGoneDetails, SaveDialogOptions, SaveDialogReturnValue, Task, TitleBarOverlayOptions, WindowOpenHandlerResponse
 } from "electron";
 import { type CancellationToken, type Logger, type ProgressInfo, Provider, type ResolvedUpdateFileInfo, type UpdateInfo } from "electron-updater";
 
@@ -23,7 +23,7 @@ import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json
 import type { Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter, type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type ProcessPresence, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -141,6 +141,26 @@ export declare enum PathCommandOutcome {
    * The person cancelled the system's administrator prompt.
    */
   Cancelled = "Cancelled"
+}
+
+/**
+ * What a close request asks of a window's page.
+ */
+export declare enum CloseRequestKind {
+  /**
+   * The window is closing: ask the documents that have a close check whether they may close, then save.
+   */
+  Close = "Close",
+
+  /**
+   * The app is quitting: only ask the documents that have a close check whether they may close; nothing saves.
+   */
+  Ask = "Ask",
+
+  /**
+   * The app is quitting and its documents were asked already: only save.
+   */
+  Save = "Save"
 }
 
 /**
@@ -323,7 +343,23 @@ export interface IQuitHost {
   isLast(prompt: IQuitPrompt): boolean;
 
   /**
-   * Asks every open window to save, as closing it would.
+   * Asks the open windows' documents that have a close check whether they may close, one window at a time, stopping
+   * at the first window that keeps a document open; nothing saves.
+   *
+   * @returns A promise of whether every window's documents may close.
+   * @example
+   * ```ts
+   * import type { IQuitHost } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(host: IQuitHost): Promise<boolean> {
+   *   return host.askAllAsync();
+   * }
+   * ```
+   */
+  askAllAsync(): Promise<boolean>;
+
+  /**
+   * Asks every open window to save, without asking its documents again.
    *
    * @returns A promise of whether every window saved; a window whose save failed keeps Noldova Desktop Sample open.
    * @example
@@ -625,7 +661,9 @@ export declare class UpdateTargetConnector {
     wait: (milliseconds: number) => Promise<void>);
 
   /**
-   * Connects to the data directory's runtime.
+   * Connects to the data directory's runtime; where none runs but the
+   * installation's terminal host still holds lasting pseudo-terminals there,
+   * it starts the runtime, so the update can end them.
    *
    * @param root The data directory's root.
    * @param onChange Called each time the runtime publishes `desktop.work` and when the connection ends.
@@ -729,6 +767,21 @@ export interface IUpdateHandoff {
    * ```
    */
   readonly refusal: string | null;
+
+  /**
+   * Whether macOS will ask for an administrator's password to install the update, because this account can't write
+   * the app or its folder. Restart to update then says so and asks to continue before anything is stopped.
+   *
+   * @example
+   * ```ts
+   * import type { IUpdateHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: IUpdateHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  readonly needsAdministrator: boolean;
 
   /**
    * Hands the update over.
@@ -912,6 +965,20 @@ export interface IShipItProcess {
  */
 export declare class InstallerHandoff implements IUpdateHandoff {
   /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { InstallerHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: InstallerHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
+  /**
    * Always `null`: whether the installer may run is known only once it is copied and its publisher checked.
    *
    * @example
@@ -993,6 +1060,20 @@ export declare class InstallerHandoff implements IUpdateHandoff {
  */
 export declare class AppImageHandoff implements IUpdateHandoff {
   /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { AppImageHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: AppImageHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
+  /**
    * Why the update cannot be installed: the main process doesn't run from an AppImage, or the folder refusal it was
    * created with; `null` when neither holds.
    *
@@ -1067,8 +1148,8 @@ export declare class AppImageHandoff implements IUpdateHandoff {
 
 /**
  * The one-time move of a macOS app that names an install folder, from `/Applications/<Product>.app`, where an earlier
- * release installed it, into `/Applications/<Folder>/<Product>.app`, and the removal of a second copy a person installed in
- * the home folder's Applications. The data folder stays where it is.
+ * release installed it, into `/Applications/<Folder>/<Product>.app`, and the removal of the old copy and of a second copy
+ * a person installed in the home folder's Applications. The data folder stays where it is.
  */
 export declare class InstallFolderMove {
   /**
@@ -1094,15 +1175,15 @@ export declare class InstallFolderMove {
   /**
    * Moves a packaged macOS app running from `/Applications/<Product>.app` into its install folder once: copies it with
    * `ditto` beside the target under a name unique to this process and renames it into place, which fails rather than
-   * nesting when the target appeared meanwhile, moves the old copy to the Trash, starts the copy in the folder with the
-   * same arguments and exits. When the folder already holds the app, with the same bundle id and a version as new or
-   * newer than this copy's release version, it moves the old copy to the Trash and starts that one; any other bundle there is left alone, and so is this
-   * copy. Where it can't write the folder, it removes its unfinished copy, logs why and keeps running where it is.
+   * nesting when the target appeared meanwhile, starts the copy in the folder with the same arguments and exits, leaving
+   * the old copy in place, since macOS relaunches from the running bundle. When the folder already holds the app, with the
+   * same bundle id and the same version or a release version as new or newer than this copy's, it starts that one the same
+   * way; any other bundle there is left alone, and so is this copy. Where it can't write the folder, it removes its unfinished copy, logs why and keeps running where it is.
    * Before it copies, it removes the unfinished copies, `.<process id>-<Product>.app`, that processes which are gone left
    * in the folder, and logs any it can't remove. When the app runs from `/Applications/<Folder>/<Product>.app` itself, it
-   * moves a copy in `$HOME/Applications/<Folder>/<Product>.app` to the Trash when that copy has the same bundle id and a
-   * release version as old or older, logs and leaves any other or one whose path resolves anywhere but itself, and keeps
-   * running.
+   * moves the old copy, `/Applications/<Product>.app`, and a copy in `$HOME/Applications/<Folder>/<Product>.app` to the
+   * Trash when that copy has the same bundle id and the same version or a release version as old or older, logs and
+   * leaves any other or one whose path resolves anywhere but itself, and keeps running.
    *
    * @param isPackaged Whether this is a packaged build; a development build never moves.
    * @param productName The product's name, that of its `.app` bundle.
@@ -1128,6 +1209,20 @@ export declare class InstallFolderMove {
  * is never installed. No process takes the update over; {@link AppImageRestart} starts the new version.
  */
 export declare class DebianHandoff implements IUpdateHandoff {
+  /**
+   * Always `false`: this handoff never needs macOS's administrator's password.
+   *
+   * @example
+   * ```ts
+   * import type { DebianHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: DebianHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public readonly needsAdministrator: boolean;
+
   /**
    * Why the update cannot be installed when the system has no pkexec or the package's update installer is missing or
    * can be changed by someone other than root, or `null` when it can.
@@ -1293,13 +1388,32 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
   public readonly refusal: string | null;
 
   /**
+   * Whether this account can't write the app bundle or its folder, so that macOS will ask for an administrator's
+   * password to install the update; always `false` without a bundle.
+   *
+   * @example
+   * ```ts
+   * import type { SquirrelHandoff } from "@noldova/desktop.electron";
+   *
+   * export function asksForPassword(handoff: SquirrelHandoff): boolean {
+   *   return handoff.needsAdministrator;
+   * }
+   * ```
+   */
+  public get needsAdministrator(): boolean;
+
+  /**
    * Creates the handoff.
    *
    * @param updater The installation's updater.
    * @param native Electron's `autoUpdater`.
    * @param shipIt The ShipIt job of the staged update.
    * @param schedule Runs a callback after a delay and gives what cancels it.
-   * @param log Records a ShipIt job that cannot be removed.
+   * @param log Records a ShipIt job that cannot be removed, and a copy whose update needs an administrator's password.
+   * @param bundle The app bundle the update replaces, or `null` by default. When this account can't write it or its
+   * folder, macOS asks for an administrator's password, so the stage waits for the answer with no time limit.
+   * @param website The app's website, which a refused password names as where to get the newest `.pkg`, or `null` by
+   * default.
    * @example
    * ```ts
    * import { autoUpdater } from "electron";
@@ -1309,7 +1423,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    *   return new SquirrelHandoff(updater, autoUpdater, shipIt, (wait, run) => {
    *     const timer = setTimeout(run, wait);
    *     return () => clearTimeout(timer);
-   *   }, console.error);
+   *   }, console.error, "/Applications/Noldova Desktop Sample.app", "https://noldova.example/desktop-sample");
    * }
    * ```
    */
@@ -1318,7 +1432,9 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
     native: INativeUpdater,
     shipIt: IShipItProcess,
     schedule: (delay: number, run: () => void) => () => void,
-    log: (text: string) => void);
+    log: (text: string) => void,
+    bundle?: string | null,
+    website?: string | null);
 
   /**
    * Stages the update and finds the process that installs it.
@@ -1328,8 +1444,9 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    * @throws {UpdateException} Rejected when the check or the download again fails.
    * @throws {StaleUpdateException} Rejected when the feed no longer offers the version or the ZIP's SHA-512 no longer
    * matches the ready record.
-   * @throws {UpdateHandoffException} Rejected when Squirrel.Mac fails to stage it or hasn't within 2 minutes, or when
-   * no ShipIt process waits after the stage or it cannot be looked up.
+   * @throws {UpdateHandoffException} Rejected when Squirrel.Mac fails to stage it, when macOS's administrator's password
+   * prompt is cancelled or denied, when it hasn't staged within 2 minutes and needed no password, or when no ShipIt
+   * process waits after the stage or it cannot be looked up.
    * @example
    * ```ts
    * import type { SquirrelHandoff, UpdateReadyRecord } from "@noldova/desktop.electron";
@@ -1666,8 +1783,8 @@ export declare class QuitCoordinator {
 
 /**
  * Closes windows and quits Noldova Desktop Sample. Closing the last window quits only when Noldova Desktop Sample cannot keep running without
- * windows. Quitting saves every window first, then asks the runtime to stop if it is idle unless another client uses
- * it; while work is in progress it asks the person, saves again after the answer, and then stops the work or asks the
+ * windows. Quitting asks the windows' documents first, one window at a time, then saves every window, then asks the runtime to stop if it is idle unless another client uses
+ * it; while work is in progress it asks the person, saves again after the answer without asking the documents again, and then stops the work or asks the
  * runtime again to stop if it is idle. One quit runs at a time.
  */
 export declare class QuitFlow implements ICloseGuard {
@@ -1713,7 +1830,7 @@ export declare class QuitFlow implements ICloseGuard {
    * Quits Noldova Desktop Sample, or joins the quit already running.
    *
    * @returns A promise of `null` once Noldova Desktop Sample exits, or of why it stayed open: `Stayed` when the person kept it open,
-   * `SaveFailed` when a window could not save.
+   * `KeptOpen` when the person kept open a document that asked whether it may close, `SaveFailed` when a window could not save.
    * @example
    * ```ts
    * import type { QuitAnswer } from "@noldova/desktop.protocol";
@@ -1747,6 +1864,11 @@ export interface IMainProcessEnvironment {
   readonly platform: string;
 
   /**
+   * The operating system's version, as `os.release()` gives it, such as `10.0.26100` on Windows 11.
+   */
+  readonly systemVersion: string;
+
+  /**
    * The program the main process runs from, which also runs the runtime in Node mode.
    */
   readonly execPath: string;
@@ -1761,6 +1883,11 @@ export interface IMainProcessEnvironment {
    * since it never takes them back.
    */
   readonly temporaryFolder: string;
+
+  /**
+   * The program's resources folder, which a packaged app's bundled licences are in.
+   */
+  readonly resourcesFolder: string;
 
   /**
    * The working directory the main process started in, against which relative path arguments resolve.
@@ -2101,6 +2228,9 @@ export interface IRuntimeConnection {
    * id, which a reload keeps; omit it when no window sends it.
    * @param page The serial of the window's page the request is sent for; the
    * runtime ends the page's file grants by it. Give it only with a window.
+   * @param windowKey The window's key, which stays the same across restarts,
+   * such as `main`; a part reads it as `RequestContext.windowKey`. Give it
+   * only with a window.
    * @returns A promise of the response, successful or failed.
    * @throws {ConnectionException} Rejected when no response arrives in time
    * or the connection ends.
@@ -2114,7 +2244,8 @@ export interface IRuntimeConnection {
    * }
    * ```
    */
-  callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response>;
+  callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number,
+    windowKey?: string): Promise<Response>;
 
   /**
    * Closes the connection.
@@ -2459,6 +2590,22 @@ export interface IApplicationHost {
   setDesktopName(name: string): void;
 
   /**
+   * Sets the tasks of the application's jump list on Windows, replacing any it had; an empty list clears them.
+   *
+   * @param tasks The tasks, in their order.
+   * @returns Whether Windows took the tasks.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, identity: TaskbarIdentity): boolean {
+   *   return app.setUserTasks([identity.toNewWindowTask()]);
+   * }
+   * ```
+   */
+  setUserTasks(tasks: Task[]): boolean;
+
+  /**
    * Sets where Electron keeps the application's own data, its caches and Chromium storage.
    *
    * @param name The path's name; the main process sets only `userData`.
@@ -2494,6 +2641,8 @@ export interface IApplicationHost {
   /**
    * Claims the single-instance lock.
    *
+   * @param additionalData What this instance hands the running one when another instance holds the lock, which its
+   * `second-instance` listener receives; the main process sends the folder the launch ran in, as `startFolder`.
    * @returns `true` when this instance holds the lock; `false` when another instance runs.
    * @example
    * ```ts
@@ -2504,7 +2653,7 @@ export interface IApplicationHost {
    * }
    * ```
    */
-  requestSingleInstanceLock(): boolean;
+  requestSingleInstanceLock(additionalData?: JsonObject): boolean;
 
   /**
    * Gives up the single-instance lock, so that the copy a main process started from a terminal starts of itself can claim
@@ -2627,22 +2776,22 @@ export interface IApplicationHost {
   whenReady(): Promise<unknown>;
 
   /**
-   * Listens for a lifecycle event: another instance starting, the last window closing, the application being
-   * activated or about to quit.
+   * Listens for another instance starting, which hands its command line over and quits.
    *
    * @param event The event's name.
-   * @param listener Called on each occurrence.
+   * @param listener Called on each start, with the other instance's arguments, its process's working folder, and the
+   * additional data it claimed the lock with, which the main process reads the launch's start folder from.
    * @returns Electron's own return value, which the main process does not use.
    * @example
    * ```ts
    * import type { IApplicationHost } from "@noldova/desktop.electron";
    *
-   * export function quitWithLastWindow(app: IApplicationHost): void {
-   *   app.on("window-all-closed", () => app.quit());
+   * export function logStarts(app: IApplicationHost, log: (text: string) => void): void {
+   *   app.on("second-instance", (_event, argv, workingDirectory) => log(`${workingDirectory}: ${argv.join(" ")}`));
    * }
    * ```
    */
-  on(event: "second-instance", listener: () => void): unknown;
+  on(event: "second-instance", listener: (event: unknown, argv: string[], workingDirectory: string, additionalData: unknown) => void): unknown;
 
   /**
    * Listens for the last window closing.
@@ -2661,6 +2810,16 @@ export interface IApplicationHost {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "activate", listener: () => void): unknown;
+
+  /**
+   * Listens for macOS asking the application to open a file or folder, such as one dropped on its Dock icon.
+   *
+   * @param event The event's name.
+   * @param listener Called for each path, with an event whose default the main process prevents to take it, also before
+   * the application is ready.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "open-file", listener: (event: IPreventableEvent, path: string) => void): unknown;
 
   /**
    * Listens for the application being about to quit, after its windows have closed.
@@ -2776,6 +2935,50 @@ export interface IDockHost {
    * ```
    */
   setIcon(iconPath: string): void;
+
+  /**
+   * Takes the application out of the Dock and the app switcher until `show` brings it back.
+   *
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export function hideWhileClosed(app: IApplicationHost): void {
+   *   app.dock?.hide();
+   * }
+   * ```
+   */
+  hide(): void;
+
+  /**
+   * Puts the application back in the Dock and the app switcher.
+   *
+   * @returns A promise that settles once the Dock shows the application again.
+   * @example
+   * ```ts
+   * import type { IApplicationHost } from "@noldova/desktop.electron";
+   *
+   * export async function showAgainAsync(app: IApplicationHost): Promise<void> {
+   *   await app.dock?.show();
+   * }
+   * ```
+   */
+  show(): Promise<void>;
+
+  /**
+   * Shows a menu above the Dock's own items when the person right-clicks the application's Dock icon.
+   *
+   * @param menu The menu, as `IMenuHost.buildFromTemplate` builds it.
+   * @example
+   * ```ts
+   * import type { IApplicationHost, IMenuHost } from "@noldova/desktop.electron";
+   *
+   * export function offerNewWindow(app: IApplicationHost, menu: IMenuHost, open: () => void): void {
+   *   app.dock?.setMenu(menu.buildFromTemplate([{ label: "New Window", click: () => open() }]));
+   * }
+   * ```
+   */
+  setMenu(menu: unknown): void;
 }
 
 /**
@@ -2925,6 +3128,36 @@ export interface IWindowSession {
    * The session's protocol.
    */
   readonly protocol: IProtocolHost;
+
+  /**
+   * The session's requests, which the main process screens on its own scheme; {@link SharedFileServer} owns its
+   * `onBeforeRequest`, as Electron keeps one listener for each event, so nothing else may attach one.
+   */
+  readonly webRequest: IWindowWebRequest;
+}
+
+/**
+ * The part of a window's session's `webRequest` that {@link SharedFileServer} uses.
+ */
+export interface IWindowWebRequest {
+  /**
+   * Decides, before it is sent, whether a request of the session for an address the filter matches goes ahead.
+   *
+   * @param filter The address patterns the listener screens.
+   * @param listener Receives the request's address, the id of the web contents that sent it and the frame it came from, if any,
+   * and answers whether to cancel it; Electron ignores what it returns.
+   * @example
+   * ```ts
+   * import type { IWindowWebRequest } from "@noldova/desktop.electron";
+   *
+   * export function onlyFrom(webRequest: IWindowWebRequest, urls: string[], origin: string): void {
+   *   webRequest.onBeforeRequest({ urls }, (details, callback) => callback({ cancel: details.frame?.origin !== origin }));
+   * }
+   * ```
+   */
+  onBeforeRequest(filter: { readonly urls: string[] },
+    listener: (details: { readonly url: string; readonly webContentsId?: number; readonly frame?: { readonly origin: string } | null },
+      callback: (response: { readonly cancel: boolean }) => void) => unknown): void;
 }
 
 /**
@@ -2940,7 +3173,7 @@ export interface ISchemeRegistry {
    * import type { ISchemeRegistry } from "@noldova/desktop.electron";
    *
    * export function register(registry: ISchemeRegistry): void {
-   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true } }]);
+   *   registry.registerSchemesAsPrivileged([{ scheme: "desktop-file", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
    * }
    * ```
    */
@@ -3251,7 +3484,7 @@ export interface IWebViewEngine {
    *
    * @param isAllowed Says whether a window may use a partition.
    * @param log Writes a line to the main process's log for each refused `<webview>`.
-   * @param claim Says whether a view of the window with that partition takes the allowed `<webview>` to restore its page in; none does when omitted.
+   * @param claim Says whether the view of the window with that partition that the allowed `<webview>` names, by `noldovaView=view:<view>` as its whole `webpreferences` attribute, takes it to restore its page in; it isn't asked for a `<webview>` that names no view, and none does when omitted.
    * @param attached Gets the page of each allowed `<webview>` of a window as it attaches, right after `claim` judged it.
    * @example
    * ```ts
@@ -3263,7 +3496,7 @@ export interface IWebViewEngine {
    * ```
    */
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim?: (windowId: number, partition: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
+    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
 
   /**
    * Reads a clock that only moves forward, for how long ago a view last had the person's input.
@@ -3417,6 +3650,41 @@ export interface IWebViewKeyEvent {
    * The keys held with it and its flags, such as `shift`, `control` or `isautorepeat`, as Electron names them.
    */
   readonly modifiers: readonly NonNullable<KeyboardInputEvent["modifiers"]>[number][];
+}
+
+/**
+ * A mouse button event sent straight to a web view's page, as Electron's `sendInputEvent` takes it.
+ */
+export interface IWebViewMouseEvent {
+  /**
+   * The event's type: a button going down or coming up.
+   */
+  readonly type: "mouseDown" | "mouseUp";
+
+  /**
+   * The distance in pixels from the page's left edge.
+   */
+  readonly x: number;
+
+  /**
+   * The distance in pixels from the page's top edge.
+   */
+  readonly y: number;
+
+  /**
+   * The button: `left`, `middle` or `right`.
+   */
+  readonly button: NonNullable<MouseInputEvent["button"]>;
+
+  /**
+   * The number of presses in a row the button makes, 1 for a single click and 2 for a double click.
+   */
+  readonly clickCount: number;
+
+  /**
+   * The keys held with it, such as `shift` or `control`, as Electron names them.
+   */
+  readonly modifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][];
 }
 
 /**
@@ -3679,6 +3947,22 @@ export interface IWebViewContents {
   sendInputEvent(event: IWebViewKeyEvent): void;
 
   /**
+   * Sends a mouse button event straight to the page, at a point in the page, without hit-testing the window above it.
+   *
+   * @param event The event, at the page's own coordinates.
+   */
+  sendMouseEvent(event: IWebViewMouseEvent): void;
+
+  /**
+   * Whether the keyboard's focus is still on the window's own page rather than in a frame of a view, as the engine
+   * leaves it on macOS after a press sent with `sendMouseEvent`.
+   *
+   * @returns `true` while the window's focused frame is its own main frame; `false` when the focus is in a view's frame,
+   * on no frame, or the page belongs to no window.
+   */
+  isKeyboardOnHost(): boolean;
+
+  /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
    *
    * @param text The text to type.
@@ -3760,7 +4044,7 @@ export interface IWebViewContents {
    * @param listener Called on each change, and once when the contents are destroyed.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-start-loading" | "did-stop-loading" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed", listener: () => void): unknown;
+  on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed", listener: () => void): unknown;
 
   /**
    * Listens for a load that failed.
@@ -4252,6 +4536,26 @@ export interface IWindowContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "will-redirect", listener: (event: IPreventableEvent, url: string) => void): unknown;
+
+  /**
+   * Listens for a navigation of any of the page's frames, its own included, which the listener may cancel.
+   *
+   * @param event The event's name.
+   * @param listener Receives the cancellable navigation, with the URL it leads to.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function keepFrames(contents: IWindowContents, page: string): void {
+   *   contents.on("will-frame-navigate", navigation => {
+   *     if (!navigation.url.startsWith(page))
+   *       navigation.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone, for any reason including a clean exit.
@@ -4773,6 +5077,23 @@ export interface ITrayHost {
    * ```
    */
   create(image: string): ITray;
+
+  /**
+   * Makes the image of one of the tray menu's rows, as Electron's `nativeImage.createFromDataURL` does.
+   *
+   * @param dataUrl The image, a data: URL of a PNG image.
+   * @param isTemplate True for a macOS template image, which macOS colours to match the menu.
+   * @returns The image, or what the menu's `icon` takes in its place.
+   * @example
+   * ```ts
+   * import type { ITrayHost } from "@noldova/desktop.electron";
+   *
+   * export function iconOf(host: ITrayHost, dataUrl: string): unknown {
+   *   return host.createMenuIcon(dataUrl, false);
+   * }
+   * ```
+   */
+  createMenuIcon(dataUrl: string, isTemplate: boolean): NativeImage | string;
 }
 
 /**
@@ -4977,20 +5298,20 @@ export interface IMainProcessWindow {
   readonly webContents: IWindowContents;
 
   /**
-   * Loads a local page.
+   * Loads a page by its address, such as the window page scheme's `desktop-window://app/index.html`.
    *
-   * @param filePath The page's file.
+   * @param url The page's address.
    * @returns A promise that settles when the page has loaded.
    * @example
    * ```ts
    * import type { IMainProcessWindow } from "@noldova/desktop.electron";
    *
    * export async function loadAsync(window: IMainProcessWindow): Promise<void> {
-   *   await window.loadFile("/repository/_build/window/browser/index.html");
+   *   await window.loadURL("desktop-window://app/index.html");
    * }
    * ```
    */
-  loadFile(filePath: string): Promise<void>;
+  loadURL(url: string): Promise<void>;
 
   /**
    * Sets the color shown behind the page.
@@ -5021,6 +5342,36 @@ export interface IMainProcessWindow {
    * ```
    */
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
+
+  /**
+   * Sets the material Windows 11 draws behind the window's clear areas.
+   *
+   * @param material `acrylic` while the window is translucent, `none` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setBackgroundMaterial("acrylic");
+   * }
+   * ```
+   */
+  setBackgroundMaterial(material: "acrylic" | "none"): void;
+
+  /**
+   * Sets the material macOS draws behind the window's clear areas.
+   *
+   * @param type `under-window` while the window is translucent, `null` once it is opaque again.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function blur(window: IMainProcessWindow): void {
+   *   window.setVibrancy("under-window");
+   * }
+   * ```
+   */
+  setVibrancy(type: "under-window" | null): void;
 
   /**
    * Describes the window to the Windows taskbar: its app ID, its icon and the command that starts this build again.
@@ -5434,6 +5785,15 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "hide", listener: () => void): unknown;
+
+  /**
+   * Listens for the window gaining the focus.
+   *
+   * @param event The event's name.
+   * @param listener Called each time the window gains the focus.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "focus", listener: () => void): unknown;
 
   /**
    * Listens for the window's page setting its title.
@@ -5982,11 +6342,25 @@ export declare class MainProcessSettings {
   public readonly preloadPath: string;
 
   /**
+   * Whether the app opens more than one window, as its product's `manyWindows` says; false for an app that keeps one window,
+   * which offers no New Window and keeps no list of windows.
+   */
+  public readonly isManyWindows: boolean;
+
+  /**
+   * Whether the system can draw the window translucent: Windows 11 from build 22621 with acrylic, macOS with vibrancy, and a
+   * Wayland session on Linux, whose compositor shows a transparent window; false where the window stays opaque.
+   */
+  public readonly canBeTranslucent: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
    * @param windowIndexPath The built window's `index.html`; not whitespace only.
    * @param preloadPath The compiled preload script; not whitespace only.
+   * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -5995,13 +6369,15 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
    *
    * @param moduleDirectory The folder of the main process's compiled entry point.
    * @param platform The operating system.
+   * @param isManyWindows Whether the app opens more than one window; false when left out.
+   * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6010,12 +6386,18 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean): MainProcessSettings;
 
   /**
-   * The `file:` URL of the window's `index.html`, the only page the window may show.
+   * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
+   * the window may show; its origin is `desktop-window://app`.
    */
   public get windowUrl(): string;
+
+  /**
+   * The folder that holds the window's `index.html`, the only folder `WindowPageServer` serves.
+   */
+  public get windowFolder(): string;
 
   /**
    * Whether the platform is macOS.
@@ -6313,12 +6695,19 @@ export declare class WindowAppearance {
   public readonly titleBarHeight: number;
 
   /**
+   * Whether a window part asks for a translucent window; the main process then clears the window's background over the
+   * system's material where the system can draw one.
+   */
+  public readonly isTranslucent: boolean;
+
+  /**
    * Creates the appearance.
    *
    * @param background A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBar A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarText A hexadecimal, `rgb()` or `rgba()` color.
    * @param titleBarHeight A positive whole number of pixels.
+   * @param isTranslucent Whether a window part asks for a translucent window; false when left out.
    * @throws ArgumentException synchronously for a color in another form.
    * @throws ArgumentOutOfRangeException synchronously for a height that is not a positive integer.
    * @example
@@ -6328,13 +6717,13 @@ export declare class WindowAppearance {
    * export const appearance: WindowAppearance = new WindowAppearance("#181818", "#181818", "#CCCCCC", 32);
    * ```
    */
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number);
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent?: boolean);
 
   /**
    * Reads an appearance received from the window.
    *
    * @param value The untrusted message payload.
-   * @returns The appearance.
+   * @returns The appearance; an opaque one when the payload has no `translucent` field.
    * @throws JsonException synchronously when the payload is not an appearance, naming the field.
    * @example
    * ```ts
@@ -6422,6 +6811,25 @@ export declare class WindowState {
    * ```
    */
   public static createDefault(area: ScreenArea): WindowState;
+
+  /**
+   * The state of a new window opened from another: the source's size, no larger than the work area of the display that
+   * shows most of the source, 32 pixels down and right of it; a side that would pass that work area's edge starts at
+   * the edge instead. Not maximized.
+   *
+   * @param source The normal bounds of the window the new one opens from.
+   * @param workAreas The work areas of every display.
+   * @param primary The primary display's work area, used when no display shows the source.
+   * @returns The new window's state.
+   * @example
+   * ```ts
+   * import { ScreenArea, WindowState } from "@noldova/desktop.electron";
+   *
+   * export const state: WindowState = WindowState.cascadeFrom(new ScreenArea(100, 80, 1280, 800), [new ScreenArea(0, 0, 1920, 1040)],
+   *   new ScreenArea(0, 0, 1920, 1040));
+   * ```
+   */
+  public static cascadeFrom(source: ScreenArea, workAreas: readonly ScreenArea[], primary: ScreenArea): WindowState;
 
   /**
    * Reads a saved state, growing a size below the window's minimum to it.
@@ -6532,14 +6940,63 @@ export declare class CommandLineRelay {
 }
 
 /**
- * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save
- * stays open, while a window that is gone or does not answer in time does not block closing.
+ * Starts the main process's entry, which loads no package before it: the entry finds `--command-line` with only
+ * Node's and its own package-free modules, then either loads the relay and exits with the command line's exit code,
+ * or loads the app's main process. A call whose packages are missing or half installed ends with a message and exit
+ * code 1, rather than leaving an app process behind.
+ */
+export declare class CommandLineStart {
+  /**
+   * Reads the command line's arguments from the main process's arguments.
+   *
+   * @param argv The main process's arguments.
+   * @returns The arguments after the first `--command-line`, or `null` when there is none.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * export const commandLine: readonly string[] | null = CommandLineStart.readArguments(process.argv);
+   * ```
+   */
+  public static readArguments(argv: readonly string[]): readonly string[] | null;
+
+  /**
+   * Runs the command line when the arguments hold `--command-line`, and exits with its exit code, 1 when the relay
+   * could not load or run, writing why; otherwise starts the app.
+   *
+   * @param argv The main process's arguments.
+   * @param relayAsync Loads the relay, runs the command line with the arguments after the first `--command-line`
+   * and returns its exit code.
+   * @param startAppAsync Loads and starts the app's main process, when there is no command line.
+   * @param exit Ends the main process with the command line's exit code.
+   * @param error Where the start writes that the command line could not load.
+   * @returns A promise that settles once the app has started, or once `exit` was called.
+   * @example
+   * ```ts
+   * import { CommandLineStart } from "@noldova/desktop.electron";
+   *
+   * await CommandLineStart.startAsync(process.argv, async commandArguments => {
+   *   const { relayAsync } = await import("./relay.js");
+   *   return await relayAsync(commandArguments);
+   * }, async () => {
+   *   await import("./app-main.js");
+   * }, code => process.exit(code), process.stderr);
+   * ```
+   */
+  public static startAsync(argv: readonly string[], relayAsync: (commandArguments: readonly string[]) => Promise<number>, startAppAsync: () => Promise<void>,
+    exit: (code: number) => void, error: Writable): Promise<void>;
+}
+
+/**
+ * Asks one window to save before it closes, and decides whether it may close: a window that reports a failed save,
+ * or a document it asked that stays open, stays open, while a window that is gone or does not answer in time does
+ * not block closing. A window that holds its request is waited for past the timeout.
  */
 export declare class CloseCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a close request with its id to the window; returns `false` when the window is gone.
+   * @param send Sends a close request with its id, and what it asks, to the window; returns `false` when the window is gone.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -6549,13 +7006,14 @@ export declare class CloseCoordinator {
    * export const coordinator: CloseCoordinator = new CloseCoordinator(() => true, 5000);
    * ```
    */
-  public constructor(send: (requestId: string) => boolean, timeout: number);
+  public constructor(send: (requestId: string, kind: CloseRequestKind) => boolean, timeout: number);
 
   /**
    * Asks the window to save.
    *
-   * @returns A promise of `true` when the window may close: it saved, it is gone or it did not answer in time; `false`
-   * when it reported a failed save.
+   * @param kind What the request asks; `Close` by default.
+   * @returns A promise of `true` when the window may close: it saved, or its documents may close, it is gone or it did
+   * not answer in time; `false` when it reported a failed save or a document kept open.
    * @example
    * ```ts
    * import { CloseCoordinator } from "@noldova/desktop.electron";
@@ -6564,7 +7022,7 @@ export declare class CloseCoordinator {
    * export const canClose: boolean = await coordinator.requestAsync();
    * ```
    */
-  public requestAsync(): Promise<boolean>;
+  public requestAsync(kind?: CloseRequestKind): Promise<boolean>;
 
   /**
    * Takes the window's answer to a request.
@@ -6582,7 +7040,22 @@ export declare class CloseCoordinator {
   public answer(requestId: unknown, isSaved: unknown): boolean;
 
   /**
-   * Lets every waiting request close, as when the window is gone.
+   * Waits past the timeout for a request, while the window asks its documents whether they may close; their questions
+   * can take as long as the person does.
+   *
+   * @param requestId The request's id, as the window sent it.
+   * @returns `true` when the request was waiting on its timeout; `false` for an unknown, settled or already held id.
+   * @example
+   * ```ts
+   * import { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export const isHeld: boolean = new CloseCoordinator(() => true, 5000).hold("unknown");
+   * ```
+   */
+  public hold(requestId: unknown): boolean;
+
+  /**
+   * Lets every waiting request close, held ones too, as when the window is gone or its page went away or reloaded.
    *
    * @example
    * ```ts
@@ -6748,6 +7221,12 @@ export declare class OpenWindow implements IQuitPrompt {
   public readonly window: IMainProcessWindow;
 
   /**
+   * The key the window's bounds and layout are kept under, which stays across restarts: `main` for the first window,
+   * and `window-` and a random UUID for each other one.
+   */
+  public readonly key: string;
+
+  /**
    * Asks the page to save before the window closes.
    */
   public readonly coordinator: CloseCoordinator;
@@ -6782,6 +7261,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param platform The operating system's name, as Node reports it.
    * @param isPlacedByCompositor Whether the system places each window it shows, as a Wayland compositor does, so the
    * window's bounds keep the saved position rather than the system's; false when left out.
+   * @param key The key the window's bounds and layout are kept under; `main` when left out.
    * @example
    * ```ts
    * import { type ICloseGuard, type IMainProcessLog, type IMainProcessWindow, type IDisplayHost, OpenWindow } from "@noldova/desktop.electron";
@@ -6791,7 +7271,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean,
+    key?: string);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
@@ -6869,10 +7350,60 @@ export declare class OpenWindow implements IQuitPrompt {
   public whenPagePaintedAsync(): Promise<boolean>;
 
   /**
-   * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
-   * at once, and so does one that does not answer within five seconds.
+   * Keeps the path the window is to open, the one it was launched with, until its page takes it.
    *
-   * @returns A promise of whether the page saved; a failed bounds save is logged and does not count.
+   * @param path The file or folder's path, resolved against the folder the launch ran in.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, path: string): void {
+   *   open.giveOpenPath(path);
+   * }
+   * ```
+   */
+  public giveOpenPath(path: string): void;
+
+  /**
+   * Gives the page the path the window is to open, once: a page that loads again gets none.
+   *
+   * @returns The path, or `null` when the window has none or gave it already.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): string | null {
+   *   return open.takeOpenPath();
+   * }
+   * ```
+   */
+  public takeOpenPath(): string | null;
+
+  /**
+   * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;
+   * nothing saves. A page that has crashed, or does not answer within five seconds without saying a document is
+   * asking, counts as letting them close; so does one that goes away or reloads while a document asks.
+   *
+   * @returns A promise of whether every document the page asked may close.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function askAsync(open: OpenWindow): Promise<boolean> {
+   *   return open.askAsync();
+   * }
+   * ```
+   */
+  public askAsync(): Promise<boolean>;
+
+  /**
+   * Asks the page to save, as closing does, then saves the window's bounds. A page that has crashed counts as saved
+   * at once, and so does one that does not answer within five seconds, unless it said a document is asking whether
+   * it may close, when the window waits for its answer until the page answers, goes away or reloads.
+   *
+   * @param kind `Close`, by default, to ask the documents that have a close check first, or `Save` to only save, when a
+   * quit asked them already.
+   * @returns A promise of whether the page saved and every document it asked may close; a failed bounds save is logged and does not count.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";
@@ -6882,7 +7413,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public saveAsync(): Promise<boolean>;
+  public saveAsync(kind?: CloseRequestKind.Close | CloseRequestKind.Save): Promise<boolean>;
 
   /**
    * Closes the window at once, without its guard or another save, because Noldova Desktop Sample is exiting.
@@ -7186,15 +7717,20 @@ export declare class MainProcess {
    * @param createDeviceFile Creates the store of one of this device's files in the same folder: `appearance.json`, the
    * last appearance preferences, which the main process reads before it opens a window, so the window's first frame already
    * has them, and keeps as the window reports them; and `device-state.json`, which records the one-time hints the
-   * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it.
+   * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
+   * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
+   * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window.
    * @param createPathCommand Creates the service that links the command line on the macOS PATH for the program the
    * main process runs from; the window's "Install command in PATH" command runs it and shows what happened.
    * @param recordMainProcessAsync Records this main process in its installation, as {@link MainProcessRecord.recordAsync} does, while
    * the main process checks the launch barrier, so an update waits for it to quit. A main process it could not record is logged
    * and starts anyway.
-   * @param createUpdater Creates the updater of the installation and the handoff of its platform, given whether the
-   * main process runs from a packaged build and the data directory's `logs` folder for the handoff's programs, or gives
-   * `null` for a build that names no update feed, whose updates stay Off; the updater's log is the main process's. The
+   * @param readUpdateFeed Reads the update feed the build names, or `null` for a build that names none, whose updates stay Off.
+   * A main process that doesn't run from a packaged build checks only a feed on this machine, at `127.0.0.1`, `localhost` or
+   * `[::1]`; for any other feed it logs the feed's host, creates no updater and its updates stay Off.
+   * @param createUpdater Creates the updater of the installation and the handoff of its platform, given the feed to check
+   * and the data directory's `logs` folder for the handoff's programs, or gives `null` when the feed has no update
+   * information for this platform, whose updates stay Off; the updater's log is the main process's. The
    * {@link UpdateController} it drives keeps `update-ready.json` in the installation's folder, follows
    * `desktop.updateChecks`, pushes each state on `desktop:updateState` and posts `desktop.updateReady` once over the
    * runtime connection. Before the updater starts, the handoff removes what an earlier one left. Restart to update runs
@@ -7207,6 +7743,13 @@ export declare class MainProcess {
    * that macOS installs the update but Noldova Desktop Sample can't open again by itself, and exits.
    * @param createUpdateLock Creates the lock that lets one main process of the installation check at a time; the lock's log
    * is the main process's.
+   * @param tray The tray menu's items in their order, as the build's `desktop.product.tray` lists them and `ProductInfo.tray`
+   * reads them, or `null` for the menu every app gets without a list: the work, the unread notifications, Stop agents, Open, Do not
+   * disturb and Quit. The main process takes the stop key system-wide only when the list holds the `agents` item. Restart to update
+   * stays first while an update is ready, and a separator at either end of the menu or next to another one is left out.
+   * @param isManyWindows Whether the app opens more than one window, as the build's `desktop.product.manyWindows` says and
+   * `ProductInfo.isManyWindows` reads it; false when left out, and the app then keeps one window, offers no New Window and keeps no
+   * `window-list.json`, and launching it again brings that window forward.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -7224,6 +7767,7 @@ export declare class MainProcess {
    *     t => PathCommand.forBundle(t, () => Promise.resolve()),
    *     t => MainProcessRecord.recordAsync(t, ProcessPresence.create(process.platform), process.processId),
    *     () => null,
+   *     () => null,
    *     (t, log) => new UpdateCheckLock(t.folder, () => Promise.resolve(null), () => Promise.resolve(false), log));
    * }
    * ```
@@ -7237,8 +7781,11 @@ export declare class MainProcess {
     createDeviceFile: (folder: string, fileName: string) => IDeviceFileStore,
     createPathCommand: (executablePath: string) => PathCommand,
     recordMainProcessAsync: (installation: Installation) => Promise<boolean>,
-    createUpdater: (installation: Installation, isPackaged: boolean, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
-    createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock): Promise<void>;
+    readUpdateFeed: () => string | null,
+    createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
+    createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
+    tray?: readonly ProductTrayItem[] | null,
+    isManyWindows?: boolean): Promise<void>;
 }
 
 /**
@@ -9049,7 +9596,8 @@ export declare class FileGrantRequest {
 
 /**
  * What a window part asks the main process for when it asks the person to choose one file by its path: the extensions
- * the person may pick and the folder the chooser starts in.
+ * the person may pick and the folder the chooser starts in. A folder chooser reads its starting folder from it too, and
+ * refuses any extensions.
  */
 export declare class FilePathChoice {
   /**
@@ -9224,14 +9772,17 @@ export declare class IssuedFiles {
  * checks that the share's page is still the one its window shows, opens the file without waiting and, off Windows,
  * without following a link, compares the open file's identity with the share's, and streams the file. A raster image the
  * allow-list names, PNG, JPEG, GIF or WebP, is served with its media type, and any other file as
- * `application/octet-stream`; every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a
- * sandboxing content security policy. Anything refused is a plain 404 with a log line that names the reason, never the
- * path or the grant.
+ * `application/octet-stream`; every answer carries `Access-Control-Allow-Origin: desktop-window://app`,
+ * `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a sandboxing content security policy. Electron applies
+ * no CORS check to a scheme it serves, so the server screens each request before it is sent, in the session's
+ * `webRequest`: it cancels one that no frame of the window's page, `desktop-window://app`, sent, before the runtime is
+ * asked, and one whose share was granted to another window than the one that sent it. Anything refused is a plain 404, or
+ * a cancelled request, with a log line that names the reason, never the path or the grant.
  */
 export declare class SharedFileServer {
   /**
-   * The scheme with its privileges: standard and secure, and nothing more, so it can't fetch, bypass the page's content
-   * security policy, or be read across origins.
+   * The scheme with its privileges: standard and secure, with the Fetch API and CORS, so the window's page, of another
+   * origin, may fetch it; it never bypasses the page's content security policy.
    */
   public static readonly scheme: CustomScheme;
 
@@ -9255,7 +9806,7 @@ export declare class SharedFileServer {
   public constructor(resolveAsync: (grant: string) => Promise<Response>, isLive: (window: number, page: number) => boolean, log: (line: string) => void);
 
   /**
-   * Serves the scheme on a window's session, once however many windows share it.
+   * Serves the scheme on a window's session and screens its requests there, once however many windows share it.
    *
    * @param session The window's session.
    * @example
@@ -9282,6 +9833,73 @@ export declare class SharedFileServer {
    *
    * export function loadAsync(server: SharedFileServer): Promise<globalThis.Response> {
    *   return server.serveAsync(new Request("desktop-file://8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21/"));
+   * }
+   * ```
+   */
+  public serveAsync(request: Request): Promise<globalThis.Response>;
+}
+
+/**
+ * Serves the window app's built files on the main process's own scheme, `desktop-window`, so every window loads its page
+ * from `desktop-window://app/index.html` and the page has a real, secure origin, `desktop-window://app`, rather than the
+ * opaque origin of a `file:` page. It answers only a `GET` of a path on the host `app`, with no query, that names a file
+ * inside the window app's folder once links are resolved: a `.` or `..` segment, an encoded slash, backslash or NUL, a
+ * link that leads out of the folder, a folder or a file that can't be read gets a plain 404 and a log line with the
+ * reason, never the path. A file is served with its media type by its extension, `application/octet-stream` for an
+ * extension it doesn't know, and with `X-Content-Type-Options: nosniff`; the page's own content security policy stays in
+ * its HTML.
+ */
+export declare class WindowPageServer {
+  /**
+   * The scheme with its privileges: standard and secure, so its pages have a real, secure origin, with the Fetch API and
+   * V8's code cache; never CORS or a bypass of the page's content security policy.
+   */
+  public static readonly scheme: CustomScheme;
+
+  /**
+   * Creates the server.
+   *
+   * @param folder The folder that holds the window app's built files, such as `MainProcessSettings.windowFolder`.
+   * @param log Writes a refusal's line.
+   * @example
+   * ```ts
+   * import { MainProcessSettings, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function createServer(settings: MainProcessSettings): WindowPageServer {
+   *   return new WindowPageServer(settings.windowFolder, t => process.stderr.write(`${t}\n`));
+   * }
+   * ```
+   */
+  public constructor(folder: string, log: (line: string) => void);
+
+  /**
+   * Serves the scheme on a window's session, once however many windows share it.
+   *
+   * @param session The window's session.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow, WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function serve(server: WindowPageServer, window: IMainProcessWindow): void {
+   *   server.serveOn(window.webContents.session);
+   * }
+   * ```
+   */
+  public serveOn(session: IWindowSession): void;
+
+  /**
+   * Answers one request on the scheme: the file's bytes, or a plain 404 when the request is not a `GET` of a path on the
+   * host `app` with no query, the path has a `.` or `..` segment or an encoded separator, it names nothing inside the
+   * window app's folder once links are resolved, or the file can't be read.
+   *
+   * @param request The request.
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import type { WindowPageServer } from "@noldova/desktop.electron";
+   *
+   * export function loadAsync(server: WindowPageServer): Promise<globalThis.Response> {
+   *   return server.serveAsync(new Request("desktop-window://app/index.html"));
    * }
    * ```
    */
@@ -9458,7 +10076,7 @@ export interface IFeedWebRequest {
   /**
    * Tells when the first byte of a request's response arrives.
    *
-   * @param listener Gets the request's identifier.
+   * @param listener Gets the request's identifier, its response's HTTP status and its URL, a redirect's target for a redirected request.
    * @example
    * ```ts
    * import type { IFeedWebRequest } from "@noldova/desktop.electron";
@@ -9468,7 +10086,7 @@ export interface IFeedWebRequest {
    * }
    * ```
    */
-  onResponseStarted(listener: (details: { readonly id: number }) => void): void;
+  onResponseStarted(listener: (details: { readonly id: number; readonly statusCode: number; readonly url: string }) => void): void;
 
   /**
    * Tells when a request fails before or while its response arrives.
@@ -9681,6 +10299,22 @@ export declare class FeedRequestGuard {
    * ```
    */
   public install(webRequest: IFeedWebRequest): void;
+
+  /**
+   * Gives, once, a refused response for the last response the guard saw with an HTTP status outside 200 to 599, which Electron's
+   * fetch rejects without its status; the guard logs that status and the response's host when it sees it.
+   *
+   * @returns The refused response, with that status and the response's URL, or `undefined` when there was none since the last call.
+   * @example
+   * ```ts
+   * import type { FeedRequestGuard, IFeedResponse } from "@noldova/desktop.electron";
+   *
+   * export function refusedOf(guard: FeedRequestGuard): IFeedResponse | undefined {
+   *   return guard.takeRefused();
+   * }
+   * ```
+   */
+  public takeRefused(): IFeedResponse | undefined;
 }
 
 /**
@@ -9709,7 +10343,8 @@ export declare class FeedSession {
    *
    * @param url The URL.
    * @param signal Aborts the request.
-   * @returns A promise of the response.
+   * @returns A promise of the response; when a response starts with an HTTP status outside 200 to 599, at once a response that
+   * is not ok, with that status, and the request is aborted.
    * @example
    * ```ts
    * import type { FeedSession, IFeedResponse } from "@noldova/desktop.electron";
@@ -10797,6 +11432,27 @@ export declare class ShipItUnreadableException extends UpdateHandoffException {
 }
 
 /**
+ * The exception thrown when macOS's prompt for an administrator's password to install the update is cancelled or
+ * denied.
+ */
+export declare class UpdateNotAuthorizedException extends UpdateHandoffException {
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param website The app's website, which the message names as where to get the newest `.pkg`, or `null` by default,
+   * when the message doesn't say where.
+   * @param options The error macOS reported, if any.
+   * @example
+   * ```ts
+   * import { UpdateNotAuthorizedException } from "@noldova/desktop.electron";
+   *
+   * export const failure: UpdateNotAuthorizedException = new UpdateNotAuthorizedException("https://commitline.noldova.com");
+   * ```
+   */
+  public constructor(website?: string | null, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when macOS cannot prepare the update for installing.
  */
 export declare class UpdateNotStagedException extends UpdateHandoffException {
@@ -11805,6 +12461,22 @@ export declare class TaskbarIdentity {
    * ```
    */
   public toAppDetails(): AppDetailsOptions;
+
+  /**
+   * The jump list task that opens a new window: the relaunch command's program, with its arguments and `--new-window`.
+   *
+   * @returns The task, titled New window, with the taskbar's icon.
+   * @example
+   * ```ts
+   * import type { Task } from "electron";
+   * import type { TaskbarIdentity } from "@noldova/desktop.electron";
+   *
+   * export function newWindowTaskOf(identity: TaskbarIdentity): Task {
+   *   return identity.toNewWindowTask();
+   * }
+   * ```
+   */
+  public toNewWindowTask(): Task;
 }
 
 /**

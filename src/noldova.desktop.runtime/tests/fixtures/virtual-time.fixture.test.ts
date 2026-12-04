@@ -72,6 +72,22 @@ export class VirtualTimeFixtureTests {
   }
 
   @TestMethod
+  public async givesBackRealTimeWhenABoundOnAWaitItHoldsFails(): Promise<void> {
+    const realWait = setTimeout;
+    const realNow = Date.now;
+
+    const failure = await Assert.throwsAsync(async () => {
+      using time = new VirtualTimeFixture();
+      await setTimeout(300);
+      await Promise.race([setTimeout(600), Promise.reject(new Error(`The bound fired after ${time.elapsed} ms.`))]);
+    }, Error);
+
+    Assert.areEqual("The bound fired after 300 ms.", failure.message);
+    Assert.isTrue(setTimeout === realWait);
+    Assert.isTrue(Date.now === realNow);
+  }
+
+  @TestMethod
   public async endsAWaitStillPendingWhenItIsDisposed(): Promise<void> {
     const time = new VirtualTimeFixture();
     const wait = setTimeout(600, "ended");

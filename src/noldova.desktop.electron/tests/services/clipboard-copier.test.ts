@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { RuntimeBuild } from "@noldova/desktop.runtime";
+import { FolderCreation, RuntimeBuild } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
@@ -25,7 +25,7 @@ import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.j
 export class ClipboardCopierTests {
   @TestMethod
   public async keepsItsOwnNameAndThePackageScopesInCopiedDetailsWhenTheAccountIsNamedAfterOneOfItsWords(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`], {}, "/home/noldova"));
@@ -73,7 +73,7 @@ export class ClipboardCopierTests {
 
   @TestMethod
   public async copiesDetailsOnlyFromItsOwnWindowWithItsBuildAndDataFolderAndWithoutTheHomeFolderOrTokens(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`], {}, tmpdir()));

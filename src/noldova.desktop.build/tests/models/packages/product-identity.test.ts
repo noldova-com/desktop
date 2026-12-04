@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
 import { Resources } from "../../../src/resources.js";
@@ -120,6 +120,36 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsWhetherTheDocumentTabsStandInTheTitleBarAndLeavesThemOutWhenTheAppSaysNothing(): void {
+    const read = [true, false].map(titleBarDocumentTabs => ProductIdentityTests.read({ titleBarDocumentTabs }).isTitleBarDocumentTabs);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([...read, ProductIdentityTests.read({}).isTitleBarDocumentTabs]));
+  }
+
+  @TestMethod
+  public readsWhetherTheAppAllowsManyWindowsAndAllowsOneWhenTheAppSaysNothing(): void {
+    const read = [true, false].map(manyWindows => ProductIdentityTests.read({ manyWindows }).isManyWindows);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([...read, ProductIdentityTests.read({}).isManyWindows]));
+  }
+
+  @TestMethod
+  public refusesAManyWindowsValueThatIsNotTrueOrFalse(): void {
+    for (const manyWindows of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ manyWindows }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.manyWindows must be true or false.", refusal.message, JSON.stringify(manyWindows));
+    }
+  }
+
+  @TestMethod
+  public refusesATitleBarDocumentTabsValueThatIsNotTrueOrFalse(): void {
+    for (const titleBarDocumentTabs of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarDocumentTabs }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.titleBarDocumentTabs must be true or false.", refusal.message, JSON.stringify(titleBarDocumentTabs));
+    }
+  }
+
+  @TestMethod
   public refusesATitleBarNameThatIsNotOneLineOfText(): void {
     for (const titleBarName of ["Sample\nNotes", "Sample\rNotes", " ", String.empty, 42]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarName }), BuildException);
@@ -138,8 +168,92 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsTheTraysEntriesInOrderAndNoneWhenTheAppListsNone(): void {
+    const tray = ProductIdentityTests.read({
+      tray: [
+        { item: "open", text: "Open Sample", icon: "assets/openTemplate.png", iconDark: "data:image/png;base64,REFSSw==" },
+        { separator: true },
+        { text: "Fetch", command: "git.fetch", icon: "assets/Fetch.PNG" },
+        { item: "agents", text: "Pause agents", toggledText: "Go on" },
+        { item: "doNotDisturb", toggledText: "Ring again" }
+      ]
+    }).tray;
+
+    Assert.areEqual(JSON.stringify([
+      { item: "open", isSeparator: false, text: "Open Sample", toggledText: null, command: null, icon: "assets/openTemplate.png", iconDark: "data:image/png;base64,REFSSw==" },
+      { item: null, isSeparator: true, text: null, toggledText: null, command: null, icon: null, iconDark: null },
+      { item: null, isSeparator: false, text: "Fetch", toggledText: null, command: "git.fetch", icon: "assets/Fetch.PNG", iconDark: null },
+      { item: "agents", isSeparator: false, text: "Pause agents", toggledText: "Go on", command: null, icon: null, iconDark: null },
+      { item: "doNotDisturb", isSeparator: false, text: null, toggledText: "Ring again", command: null, icon: null, iconDark: null }
+    ]), JSON.stringify(tray));
+    Assert.isNull(ProductIdentityTests.read({}).tray);
+  }
+
+  @TestMethod
+  public refusesATrayEntryThatIsNoBuiltInItemSeparatorOrCommandAndNamesItsField(): void {
+    const item = "one of work, notifications, agents, open, newWindow, doNotDisturb or quit, listed once";
+    const command = "a module's command, such as git.fetch, and only in an entry without item";
+    ProductIdentityTests.refusesTrays([{ item: "open" }], "tray", "a list of the tray menu's items");
+    ProductIdentityTests.refusesTrays([["open"], [null]], "tray[0]", Resources.productTrayEntryExpected);
+    ProductIdentityTests.refusesTrays([[{ separator: false }], [{ separator: true, text: "Line" }]], "tray[0].separator", "true, alone in its entry");
+    ProductIdentityTests.refusesTrays([[{ item: "settings" }], [{ item: 42 }]], "tray[0].item", item);
+    ProductIdentityTests.refusesTrays([[{ item: "quit" }, { item: "quit" }]], "tray[1].item", item);
+    ProductIdentityTests.refusesTrays([[{ item: "open", command: "git.fetch" }], [{}], [{ text: "Fetch", command: "fetch" }]], "tray[0].command", command);
+    ProductIdentityTests.refusesTrays([[{ command: "git.fetch" }], [{ text: " ", command: "git.fetch" }], [{ item: "open", text: "Open\nSample" }]], "tray[0].text", "one line of text");
+    ProductIdentityTests.refusesTrays([[{ item: "notifications", text: "News" }]], "tray[0].text", "left out of notifications, whose rows show the posts' titles");
+    ProductIdentityTests.refusesTrays([[{ item: "notifications", toggledText: "News" }]], "tray[0].toggledText", "left out of notifications, whose rows show the posts' titles");
+    ProductIdentityTests.refusesTrays([[{ item: "open", toggledText: "Hide" }], [{ text: "Fetch", command: "git.fetch", toggledText: "Stop" }], [{ item: "agents", toggledText: " " }],
+      [{ item: "doNotDisturb", toggledText: "Turn\roff" }], [{ item: "quit", toggledText: 42 }]], "tray[0].toggledText", "one line of text, and only on agents or doNotDisturb");
+    ProductIdentityTests.refusesTrays([[{ item: "open", icon: "assets/open.svg" }], [{ item: "open", icon: "../open.png" }], [{ item: "open", icon: "data:image/svg+xml,%3Csvg%2F%3E" }]],
+      "tray[0].icon", Resources.productTrayIconExpected);
+    ProductIdentityTests.refusesTrays([[{ item: "open", iconDark: "https://example.test/open.png" }]], "tray[0].iconDark", Resources.productTrayIconExpected);
+  }
+
+  @TestMethod
+  public readsANewWindowItemOnlyFromAnAppWithManyWindowsAndNamesItsEntry(): void {
+    const tray = [{ item: "open" }, { item: "newWindow", text: "New notebook" }];
+
+    for (const fields of [{ tray, manyWindows: false }, { tray }]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read(fields), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.tray[1].item must be an item only of an app whose manyWindows is true.", refusal.message, JSON.stringify(fields));
+    }
+    Assert.areEqual("open,newWindow", ProductIdentityTests.read({ tray, manyWindows: true }).tray?.map(t => t.item).join(","));
+  }
+
+  @TestMethod
+  public readsAnIconsPackageAndItsAppWithTheAppsOwnFolderIntoTheBuildsIconsFolder(): void {
+    const own = ProductIdentityTests.read({ icons: { package: "@noldova/brand", app: "commitline", folder: "assets/icons" } });
+    const bare = ProductIdentityTests.read({ icons: { package: "brand-icons", app: "teamrun-2" } });
+    const folder = ProductIdentityTests.read({});
+
+    Assert.areEqual(JSON.stringify([["_build/icons", "@noldova/brand", "commitline", "assets/icons"], ["_build/icons", "brand-icons", "teamrun-2", null], ["assets/icons", null]]),
+      JSON.stringify([[own.icons, own.iconsPackage?.name, own.iconsPackage?.app, own.iconsPackage?.folder], [bare.icons, bare.iconsPackage?.name, bare.iconsPackage?.app,
+        bare.iconsPackage?.folder], [folder.icons, folder.iconsPackage]]));
+  }
+
+  @TestMethod
+  public refusesIconsThatNameNoFolderOrPackageAndNamesTheFieldThatIsWrong(): void {
+    const refusals = new Map<unknown, string>()
+      .set(42, "icons must be a relative folder whose segments are separated by /, or an object naming an installed package and an app in it, such as "
+        + "{ \"package\": \"@noldova/brand\", \"app\": \"commitline\" }")
+      .set(["assets/icons"], "icons must be a relative folder whose segments are separated by /, or an object naming an installed package and an app in it, such as "
+        + "{ \"package\": \"@noldova/brand\", \"app\": \"commitline\" }")
+      .set({ app: "commitline" }, "icons.package must be an npm package's name, such as @noldova/brand")
+      .set({ package: "@Noldova/Brand", app: "commitline" }, "icons.package must be an npm package's name, such as @noldova/brand")
+      .set({ package: "@noldova/brand" }, "icons.app must be an app's name in the package, in lowercase letters, digits and hyphens, such as commitline")
+      .set({ package: "@noldova/brand", app: "../commitline" }, "icons.app must be an app's name in the package, in lowercase letters, digits and hyphens, such as commitline")
+      .set({ package: "@noldova/brand", app: "commitline", folder: "../icons" }, "icons.folder must be a relative folder whose segments are separated by /")
+      .set({ package: "@noldova/brand", app: "commitline", folder: "assets\\icons" }, "icons.folder must be a relative folder whose segments are separated by /");
+
+    for (const [icons, expected] of refusals) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ icons }), BuildException);
+      Assert.areEqual(`The root package.json's desktop.product.${expected}.`, refusal.message, JSON.stringify(icons));
+    }
+  }
+
+  @TestMethod
   public async readsTheProductFromTheRootsManifestOrRefusesWithoutOneAsync(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "product-identity-"));
+    const root = await FolderCreation.createTemporaryAsync("product-identity-");
     try {
       const missing = await Assert.throwsAsync(() => ProductIdentity.readAsync(root), BuildException);
       await writeFile(path.join(root, "package.json"), JSON.stringify({ desktop: { product: ProductIdentityTests.PRODUCT } }));
@@ -151,6 +265,13 @@ export class ProductIdentityTests {
     }
     finally {
       await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  private static refusesTrays(trays: readonly unknown[], field: string, expected: string): void {
+    for (const tray of trays) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ tray }), BuildException);
+      Assert.areEqual(`The root package.json's desktop.product.${field} must be ${expected}.`, refusal.message, JSON.stringify(tray));
     }
   }
 

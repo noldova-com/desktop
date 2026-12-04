@@ -32,6 +32,7 @@ export class CliContext {
   public readonly processId: number;
   public readonly updateWaitMilliseconds: number;
   public readonly cleanupGraceMilliseconds: number;
+  public readonly quickCallMilliseconds: number;
 
   public constructor(
     environment: NodeJS.ProcessEnv,
@@ -48,7 +49,8 @@ export class CliContext {
     mainProcessOpener: IMainProcessOpener = new MainProcessOpener(),
     processId: number = process.pid,
     updateWaitMilliseconds: number = Resources.updateWait,
-    cleanupGraceMilliseconds: number = Resources.cleanupGraceMilliseconds) {
+    cleanupGraceMilliseconds: number = Resources.cleanupGraceMilliseconds,
+    quickCallMilliseconds: number = Resources.quickCallMilliseconds) {
     this.environment = environment;
     this.platform = platform;
     this.homeFolder = homeFolder;
@@ -64,5 +66,6 @@ export class CliContext {
     this.processId = processId;
     this.updateWaitMilliseconds = updateWaitMilliseconds;
     this.cleanupGraceMilliseconds = cleanupGraceMilliseconds;
+    this.quickCallMilliseconds = quickCallMilliseconds;
   }
 }

@@ -26,7 +26,7 @@ import {
 import { AccessControlFixture } from "../../fixtures/access-control.fixture.js";
 import { AccessRecordingProtectorFixture } from "../../fixtures/access-recording-protector.fixture.js";
 import { FolderProtectorFixture } from "../../fixtures/folder-protector.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class DiscoveryPublisherTests {

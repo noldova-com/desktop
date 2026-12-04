@@ -28,15 +28,15 @@ export class TerminalRelaunch {
     this.workingDirectory = workingDirectory;
   }
 
-  public static find(process: IMainProcessEnvironment, argv: readonly string[], isPackaged: boolean): TerminalRelaunch | null {
+  public static find(process: IMainProcessEnvironment, argv: readonly string[], isPackaged: boolean, environment: NodeJS.ProcessEnv): TerminalRelaunch | null {
     if (!isPackaged || !process.isTerminal || !Resources.relaunchPlatforms.includes(process.platform) || TerminalRelaunch.writesToTheTerminal(process, argv))
       return null;
     if (process.platform === Resources.windowsPlatform)
-      return new TerminalRelaunch(process, argv, process.execPath, { ...process.env, [Resources.noConsoleVariable]: Resources.noConsoleValue }, process.workingDirectory);
+      return new TerminalRelaunch(process, argv, process.execPath, { ...environment, [Resources.noConsoleVariable]: Resources.noConsoleValue }, process.workingDirectory);
     const source = process.platform === Resources.linuxPlatform ? AppImageSource.find(process.env, process.execPath) : null;
     return Object.isNull(source)
-      ? new TerminalRelaunch(process, argv, process.execPath, process.env, process.workingDirectory)
-      : new TerminalRelaunch(process, argv, source.file, AppImageEnvironment.restore(process.env), AppImageEnvironment.locateStartFolder(process));
+      ? new TerminalRelaunch(process, argv, process.execPath, environment, process.workingDirectory)
+      : new TerminalRelaunch(process, argv, source.file, AppImageEnvironment.restore(environment), AppImageEnvironment.locateStartFolder(process));
   }
 
   public static forgetConsole(process: IMainProcessEnvironment): void {

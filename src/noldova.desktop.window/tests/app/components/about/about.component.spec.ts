@@ -20,6 +20,7 @@ import { LinkService } from "../../../../src/app/services/link.service";
 import { UpdateService } from "../../../../src/app/services/update.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -28,6 +29,7 @@ describe("AboutComponent", () => {
   let calls: string[];
   let errors: unknown[];
   let bridge: PreloadBridgeFixture;
+  let formats: TimeFormatsFixture;
   const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const supplied: IProductAbout = {
     description: "Sample work, done together.",
@@ -46,10 +48,12 @@ describe("AboutComponent", () => {
     errors = [];
     bridge = PreloadBridgeFixture.install("darwin");
     bridge.processor = "arm64";
+    formats = new TimeFormatsFixture();
     TestBed.configureTestingModule({
       providers: [
         { provide: UpdateService, useValue: { state, act: (action: string) => calls.push(action) } },
-        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
+        formats.provider
       ]
     });
   });
@@ -91,7 +95,7 @@ describe("AboutComponent", () => {
   }
 
   function buttons(fixture: ComponentFixture<AboutComponent>): readonly HTMLButtonElement[] {
-    return [...hostOf(fixture).querySelectorAll<HTMLButtonElement>("button")];
+    return [...hostOf(fixture).querySelectorAll<HTMLButtonElement>(".nol-about-update button")];
   }
 
   function find<T extends Element>(fixture: ComponentFixture<AboutComponent>, selector: string, type: abstract new () => T): T {
@@ -122,21 +126,51 @@ describe("AboutComponent", () => {
     }
   });
 
-  it("shows the description under the name, the website by its host and Releases, and the licences after the updates, as the app supplies them", async () => {
+  it("shows the description under the name, the website by its host and Releases, and the licences after the updates with the link to their files, as the app supplies them", async () => {
     const fixture = await renderWithAsync(supplied);
     const host = hostOf(fixture);
 
     expect(parts(fixture)).toEqual(["nol-about-heading", "nol-about-description", "nol-about-platform", "nol-about-links", "nol-about-state", "nol-about-licenses-title",
-      "nol-about-licenses"]);
-    expect([text(fixture, ".nol-about-description"), text(fixture, ".nol-about-licenses-title"), host.querySelector(".nol-about-licenses")?.textContent])
-      .toEqual(["Sample work, done together.", "Licenses", supplied.licenses]);
+      "nol-about-licenses", "nol-about-notices"]);
+    expect([text(fixture, ".nol-about-description"), text(fixture, ".nol-about-licenses-title"), host.querySelector(".nol-about-licenses")?.textContent,
+      text(fixture, ".nol-about-open-licenses"), text(fixture, ".nol-about-notices [role=status]")])
+      .toEqual(["Sample work, done together.", "Licenses", supplied.licenses, "Show license files", String.empty]);
     expect(links(fixture).map(t => [t.textContent?.trim(), t.getAttribute("href")])).toEqual([["sample.example", supplied.website], ["Releases", supplied.releases]]);
   });
 
-  it("shows only the name, platform and updates for an app that supplies no details", async () => {
+  it("shows only the name, platform, updates and the link to the bundled license files for an app that supplies no details", async () => {
     const fixture = await renderAsync();
 
-    expect([parts(fixture), links(fixture).length, hostOf(fixture).querySelector("img")]).toEqual([["nol-about-heading", "nol-about-platform", "nol-about-state"], 0, null]);
+    expect([parts(fixture), links(fixture).length, hostOf(fixture).querySelector("img")]).toEqual([
+      ["nol-about-heading", "nol-about-platform", "nol-about-state", "nol-about-licenses-title", "nol-about-notices"], 0, null]);
+  });
+
+  it("opens the bundled license files through the main process, and says so when they didn't open or the call failed", async () => {
+    AppearanceFixture.apply();
+    const fixture = await renderAsync();
+    const open = find(fixture, ".nol-about-open-licenses", HTMLButtonElement);
+    const status = (): string => text(fixture, ".nol-about-notices [role=status]");
+    const shown: string[] = [];
+
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.resolve(false);
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.resolve(true);
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+    bridge.licensesOpened = Promise.reject(new Error("The bridge is gone."));
+    open.click();
+    await fixture.whenStable();
+    shown.push(status());
+
+    const notOpened = "The license files didn't open. They come with an installed app, not a development build.";
+    expect([shown, bridge.licensesOpens, errors.map(t => String(t))]).toEqual([[String.empty, notOpened, String.empty, notOpened], 4, ["Error: The bridge is gone."]]);
+    expect(getComputedStyle(find(fixture, ".nol-about-notice", HTMLElement)).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Light, "text-muted"));
   });
 
   for (const [about, shown] of [
@@ -147,7 +181,7 @@ describe("AboutComponent", () => {
       const fixture = await renderWithAsync(about);
 
       expect([parts(fixture), links(fixture).map(t => [t.textContent?.trim(), t.getAttribute("href")])]).toEqual([
-        ["nol-about-heading", "nol-about-platform", "nol-about-links", "nol-about-state"], shown]);
+        ["nol-about-heading", "nol-about-platform", "nol-about-links", "nol-about-state", "nol-about-licenses-title", "nol-about-notices"], shown]);
     });
 
   it("opens the website and Releases in the system browser, through the window's one path for links", async () => {
@@ -182,20 +216,25 @@ describe("AboutComponent", () => {
       const state = box(".nol-about-state");
       const heading = box(".nol-about-licenses-title");
       const licenses = box(".nol-about-licenses");
+      const files = find(fixture, ".nol-about-open-licenses", HTMLButtonElement);
+      const notices = files.getBoundingClientRect();
+      const filesStyle = getComputedStyle(files);
       const anchor = find(fixture, ".nol-about-link:first-child", HTMLAnchorElement);
       const website = anchor.getBoundingClientRect();
       const releases = find(fixture, ".nol-about-link:last-child", HTMLAnchorElement).getBoundingClientRect();
       const link = getComputedStyle(anchor);
 
       expect(links(fixture)).toHaveLength(2);
-      expect([description.top - box(".nol-about-heading").bottom, platform.top - description.bottom, row.top - platform.bottom, heading.top - state.bottom, licenses.top - heading.bottom])
-        .toEqual([0.75, 0.25, 0.25, 1.5, 0.25].map(t => AppearanceFixture.toPixels(t)));
+      expect([description.top - box(".nol-about-heading").bottom, platform.top - description.bottom, row.top - platform.bottom, heading.top - state.bottom, licenses.top - heading.bottom,
+        notices.top - licenses.bottom]).toEqual([0.75, 0.25, 0.25, 1.5, 0.25, 0.5].map(t => AppearanceFixture.toPixels(t)));
       expect([image.getAttribute("src"), image.alt, logo.width, logo.height, title.left - logo.right, (logo.top + logo.bottom) / 2])
         .toEqual([mode === ThemeMode.Dark ? supplied.logo?.dark : supplied.logo?.light, String.empty, AppearanceFixture.toPixels(2.25), AppearanceFixture.toPixels(2.25),
           AppearanceFixture.toPixels(0.75), (title.top + title.bottom) / 2]);
-      expect([logo.left, description.left, platform.left, website.left, heading.left, licenses.left]).toEqual(Array(6).fill(host.getBoundingClientRect().left));
+      expect([logo.left, description.left, platform.left, website.left, heading.left, licenses.left, notices.left]).toEqual(Array(7).fill(host.getBoundingClientRect().left));
       expect([releases.left - website.right, releases.top]).toEqual([AppearanceFixture.toPixels(1), website.top]);
       expect([link.color, link.textDecorationLine]).toEqual([AppearanceFixture.readColor(DefaultTheme.theme, mode, "link"), "underline"]);
+      expect([filesStyle.color, filesStyle.textDecorationLine, filesStyle.fontSize, filesStyle.lineHeight, notices.height, filesStyle.backgroundColor, filesStyle.borderTopWidth])
+        .toEqual([link.color, "underline", link.fontSize, link.lineHeight, website.height, "rgba(0, 0, 0, 0)", "0px"]);
       expect(getComputedStyle(find(fixture, ".nol-about-licenses", HTMLElement)).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "text-muted"));
     });
 
@@ -242,8 +281,6 @@ describe("AboutComponent", () => {
     vi.setSystemTime(new Date(2026, 9, 6, 23, 59));
     const today = new Date(2026, 9, 6, 10, 42);
     const earlier = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3, 10, 42).getTime();
-    const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(today);
-    const dayAndTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(earlier);
     const fixture = await renderAsync();
     const probe = hostOf(fixture).appendChild(document.createElement("span"));
     probe.style.color = "var(--nol-text-muted)";
@@ -273,8 +310,8 @@ describe("AboutComponent", () => {
 
     expect(shown).toEqual([
       "Noldova Desktop Sample is up to date. | Check for updates",
-      `Noldova Desktop Sample is up to date. / Last checked ${time}. | Check for updates`,
-      `Noldova Desktop Sample is up to date. / Last checked ${dayAndTime}. | Check for updates`,
+      "Noldova Desktop Sample is up to date. / Last checked 10:42 AM. | Check for updates",
+      "Noldova Desktop Sample is up to date. / Last checked Oct 3, 10:42 AM. | Check for updates",
       "Checking for updates… | ",
       "Downloading Noldova Desktop Sample 1.3.0… 42% | ",
       "Noldova Desktop Sample 1.3.0 is ready to install. / Notes couldn't save. | Restart to update",
@@ -284,6 +321,25 @@ describe("AboutComponent", () => {
     ]);
     expect(muted).toEqual([[false], [false, true], [false, true], [false], [false], [false, true], [false], [false, true], [false, true, false]]);
     expect(calls).toEqual(["Check", "Check", "Check", "Restart", "Restart", "Check", "Check"]);
+  });
+
+  it("writes the last check in the time format today and the date and time format before today, and rewrites it when a format changes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 6, 23, 59));
+    const today = new Date(2026, 9, 6, 13, 5).getTime();
+    const earlier = new Date(2026, 9, 3, 13, 5).getTime();
+    const fixture = await renderAsync();
+    const lastChecked = async (checkedAt: number): Promise<string | null | undefined> => {
+      state.set(of(UpdateStateKind.UpToDate, { checkedAt }));
+      await fixture.whenStable();
+      return hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span")[1]?.textContent;
+    };
+    const before = [await lastChecked(today), await lastChecked(earlier)];
+    formats.use("HH:mm", "d MMM yyyy, HH:mm");
+    await fixture.whenStable();
+    const changed = hostOf(fixture).querySelectorAll<HTMLElement>(".nol-about-status > span")[1]?.textContent;
+
+    expect([...before, changed, await lastChecked(today)]).toEqual(["Last checked 1:05 PM.", "Last checked Oct 3, 1:05 PM.", "Last checked 3 Oct, 13:05.", "Last checked 13:05."]);
   });
 
   it("keeps the download's percentage out of its polite status, since the progress bar carries it", async () => {

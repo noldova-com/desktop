@@ -41,7 +41,7 @@ export class QuitFlowTests {
     const stayed = await QuitFlowTests.create(host, new WorkReport(["Indexing"], 1)).quitAsync();
 
     Assert.isNull(stayed);
-    Assert.areEqual("save,stop IfIdle,exit", host.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,exit", host.calls.join(","));
   }
 
   @TestMethod
@@ -55,8 +55,19 @@ export class QuitFlowTests {
     const causes = [await QuitFlowTests.create(first, null).quitAsync(), await QuitFlowTests.create(second, null).quitAsync()];
 
     Assert.areEqual("SaveFailed,SaveFailed", causes.join(","));
-    Assert.areEqual("save", first.calls.join(","));
-    Assert.areEqual("save,stop IfIdle,prompt,save", second.calls.join(","));
+    Assert.areEqual("ask,save", first.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,save", second.calls.join(","));
+  }
+
+  @TestMethod
+  public async staysWithoutSavingOrStoppingWhenADocumentIsKeptOpen(): Promise<void> {
+    const host = new FakeQuitHost();
+    host.asks.push(false);
+
+    const cause = await QuitFlowTests.create(host, null).quitAsync();
+
+    Assert.areEqual(QuitAnswer.KeptOpen, cause);
+    Assert.areEqual("ask", host.calls.join(","));
   }
 
   @TestMethod
@@ -79,8 +90,8 @@ export class QuitFlowTests {
     asker.answer(prompt, QuitChoice.Cancel);
     const cause = await cancelled;
 
-    Assert.areEqual("save,stop IfIdle,prompt,save,stop StopWork,exit", stopping.calls.join(","));
-    Assert.areEqual("save,stop IfIdle,prompt", cancelling.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,save,stop StopWork,exit", stopping.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt", cancelling.calls.join(","));
     Assert.areEqual(QuitAnswer.Stayed, cause);
   }
 
@@ -96,8 +107,8 @@ export class QuitFlowTests {
     await QuitFlowTests.create(ended, new WorkReport([], 2)).quitAsync();
     await QuitFlowTests.create(unasked, new WorkReport(["Indexing"], 1)).quitAsync();
 
-    Assert.areEqual("save,stop IfIdle,prompt,save,stop IfIdle,exit", ended.calls.join(","));
-    Assert.areEqual("save,stop IfIdle,prompt,save,stop IfIdle,exit", unasked.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,save,stop IfIdle,exit", ended.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,save,stop IfIdle,exit", unasked.calls.join(","));
   }
 
   @TestMethod
@@ -128,7 +139,7 @@ export class QuitFlowTests {
     Assert.areEqual("false,true,false", [quittingBefore, quittingMeanwhile, quittingAfter].join(","));
     Assert.isTrue(canClose);
     Assert.areEqual("Indexing,none", prompt.shown.join(","));
-    Assert.areEqual("save,stop IfIdle,prompt,save,stop IfIdle,exit", host.calls.join(","));
+    Assert.areEqual("ask,save,stop IfIdle,prompt,ask,save,stop IfIdle,exit", host.calls.join(","));
   }
 
   @TestMethod

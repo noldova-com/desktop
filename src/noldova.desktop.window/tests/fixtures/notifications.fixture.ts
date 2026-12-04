@@ -18,10 +18,12 @@ import { NotificationService } from "../../src/app/services/notification.service
 import { PreloadBridgeFixture } from "./preload-bridge.fixture";
 import { ModuleStatusFixture } from "./module-status.fixture";
 import { DomFixture } from "./dom.fixture";
+import { TimeFormatsFixture } from "./time-formats.fixture";
 
 export class NotificationsFixture {
   public readonly calls: string[] = [];
   public readonly errors: unknown[] = [];
+  public readonly formats: TimeFormatsFixture = new TimeFormatsFixture();
   public readonly stateValue: WritableSignal<NotificationState> = signal(new NotificationState([], false, [], 0));
   public readonly state: Signal<NotificationState> = this.stateValue.asReadonly();
   public readonly unreadCount: Signal<number> = computed(() => this.stateValue().notifications.filter(t => !t.isRead).length);
@@ -33,7 +35,8 @@ export class NotificationsFixture {
     TestBed.configureTestingModule({
       providers: [
         { provide: NotificationService, useValue: service },
-        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => service.errors.push(error) } }
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => service.errors.push(error) } },
+        service.formats.provider
       ]
     });
     ModuleStatusFixture.report(ModuleStatusFixture.create("notes", "Notes"));

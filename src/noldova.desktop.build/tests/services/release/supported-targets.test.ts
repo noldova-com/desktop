@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { SupportedTargets } from "../../../src/services/release/supported-targets.js";
 
@@ -64,7 +64,7 @@ export class SupportedTargetsTests {
   }
 
   private static async createAppAsync(manifest: string): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-supported-targets-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-supported-targets-");
     await writeFile(path.join(folder, "package.json"), manifest);
     return {
       path: folder,

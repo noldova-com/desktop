@@ -9,8 +9,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -18,6 +17,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
@@ -25,6 +25,7 @@ import { Resources } from "../../../src/resources.js";
 import { PackageConfiguration } from "../../../src/services/packaging/package-configuration.js";
 import { MainPackageConfigurationsFixture } from "../../fixtures/main-package-configurations.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { PostinstallRunFixture } from "../../fixtures/postinstall-run.fixture.js";
 
 @TestClass
 export class PackageConfigurationTests {
@@ -181,7 +182,7 @@ export class PackageConfigurationTests {
 
     Assert.isFalse(json.hasField("dmg"));
     Assert.areEqual(JSON.stringify({ installLocation: "/Applications/Sample Makers", isRelocatable: false, overwriteAction: "upgrade", allowAnywhere: false, allowCurrentUserHome: false,
-      allowRootDirectory: true }), JSON.stringify(json.readValue("pkg")));
+      allowRootDirectory: true, scripts: path.join(PackageConfigurationTests.ROOT, "_build", "package", "mac-installer-scripts") }), JSON.stringify(json.readValue("pkg")));
     Assert.areEqual(JSON.stringify([{ target: "pkg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }]), JSON.stringify(json.readObject("mac").readValue("target")));
     Assert.isTrue(json.readObject("mac").readBoolean("notarize"));
     Assert.areEqual("Sample App-1.2.3-macos-arm64.pkg,Sample App-1.2.3-macos-arm64.zip", configuration.fileNames.join(","));
@@ -309,6 +310,7 @@ export class PackageConfigurationTests {
     Assert.areEqual("1.0.3", json.readObject("toolsets").readString("appimage"));
     Assert.areEqual("sample-app|Sample App-1.2.3-linux-arm64.${ext}", `${linux.readString("executableName")}|${linux.readString("artifactName")}`);
     Assert.areEqual(JSON.stringify({ entry: { Name: "Sample App", StartupWMClass: "com.example.sample" } }), JSON.stringify(linux.readValue("desktop")));
+    Assert.isFalse(json.hasField("appImage"));
     Assert.areEqual("Copyright (c) Sample|com.example.sample|Sample App", [json.readString("copyright"), json.readString("appId"), json.readString("productName")].join("|"));
   }
 
@@ -325,6 +327,30 @@ export class PackageConfigurationTests {
       { from: path.join(PackageConfigurationTests.ROOT, "_build", "package", "command", "linux-update-install"), to: "linux-update-install" }]),
       JSON.stringify(json.readObject("linux").readValue("extraResources")));
     Assert.areEqual(JSON.stringify({ homepage: "https://github.com/example/sample-app" }), JSON.stringify(json.readValue("extraMetadata")));
+  }
+
+  @TestMethod
+  public givesAManyWindowsAppsLinuxEntriesANewWindowActionForTheDebianPackageAndTheAppImage(): void {
+    const product = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, manyWindows: true } } }));
+
+    const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false, PackageConfigurationTests.ROOT, product));
+
+    const entry = { Name: "Sample App", StartupWMClass: "com.example.sample", Actions: "new-window;" };
+
+    Assert.isFalse(json.readObject("linux").hasField("desktop"));
+    Assert.areEqual(JSON.stringify({ entry, desktopActions: { "new-window": { Name: "New Window", Exec: "\"/opt/Sample App/sample-app\" --new-window" } } }),
+      JSON.stringify(json.readObject("deb").readValue("desktop")));
+    Assert.areEqual("Sample", json.readObject("deb").readString("maintainer"));
+    Assert.areEqual(JSON.stringify({ desktop: { entry, desktopActions: { "new-window": { Name: "New Window", Exec: "AppRun --new-window" } } } }), JSON.stringify(json.readValue("appImage")));
+  }
+
+  @TestMethod
+  public leavesTheQuotesOffANewWindowActionsProgramWithNoSpace(): void {
+    const product = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, name: "SampleApp", manyWindows: true } } }));
+
+    const json = PackageConfigurationTests.read(PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false, PackageConfigurationTests.ROOT, product));
+
+    Assert.areEqual("/opt/SampleApp/sample-app --new-window", json.readObject("deb").readObject("desktop").readObject("desktopActions").readObject("new-window").readString("Exec"));
   }
 
   @TestMethod
@@ -397,6 +423,61 @@ export class PackageConfigurationTests {
     Assert.isTrue(command.endsWith("exec \"$resources/../MacOS/Sample App\" \"$resources/app.asar/node_modules/@noldova/desktop.cli/services/cli-entry.js\" \"$@\"\n"), command);
     Assert.areEqual(JSON.stringify(["**/*.node"]), JSON.stringify(JsonReader.parse(await readFile(file, "utf8")).readStringArray("asarUnpack")));
     Assert.isFalse(existsSync(path.join(root.path, "_build", "package", "command", "sample-app.cmd")));
+    Assert.isFalse(existsSync(path.join(root.path, "_build", "package", "mac-installer-scripts")));
+  }
+
+  @TestMethod
+  public async writesAnExecutablePostinstallThatGivesTheInstalledAppToThePersonAtTheMacsScreenAsync(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const configuration = PackageConfigurationTests.create(new PackageTarget("macos", "arm64", true), false, null, false, root.path, PackageConfigurationTests.FOLDERED);
+
+    await configuration.writeAsync(path.join(root.path, "_build", "package", "electron-builder.json"));
+
+    const postinstall = path.join(root.path, "_build", "package", "mac-installer-scripts", "postinstall");
+    Assert.areEqual([
+      "#!/bin/sh",
+      "set -u",
+      "folder=\"${3%/}\"'/Applications/Sample Makers'",
+      "application=\"$folder/\"'Sample App.app'",
+      "[ -d \"$application\" ] || exit 0",
+      "user=$(/usr/bin/stat -f %Su /dev/console)",
+      "case $user in",
+      "  ''|root|loginwindow|_mbsetupuser) exit 0 ;;",
+      "esac",
+      "/usr/sbin/dseditgroup -o checkmember -m \"$user\" admin >/dev/null 2>&1 || exit 0",
+      "group=$(/usr/bin/id -gn \"$user\") || exit 0",
+      "/usr/sbin/chown -R \"$user:$group\" \"$application\" || { /usr/sbin/chown -R root:wheel \"$application\"; exit 0; }",
+      "/usr/sbin/chown root:admin \"$folder\" && /bin/chmod 775 \"$folder\"",
+      "exit 0",
+      ""
+    ].join("\n"), await readFile(postinstall, "utf8"));
+    Assert.isTrue(process.platform === "win32" || ((await stat(postinstall)).mode & 0o777) === 0o755);
+  }
+
+  @TestMethod
+  public quotesTheInstallFolderAndTheAppNameForTheShell(): void {
+    const script = Resources.formatMacPostinstallScript("Bob's Tools", "Bob's App");
+
+    Assert.isTrue(script.includes("folder=\"${3%/}\"'/Applications/Bob'\\''s Tools'\n"), script);
+    Assert.isTrue(script.includes("application=\"$folder/\"'Bob'\\''s App.app'\n"), script);
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async runsThePostinstallToItsEndWithoutFailingTheInstallAsync(): Promise<void> {
+    await using root = await PackageConfigurationTests.createRootAsync();
+    const scripts = path.join(root.path, "scripts");
+    const volume = path.join(root.path, "volume");
+    const application = path.join(volume, "Applications", "Bob's Tools", "Bob's App.app");
+    await mkdir(scripts);
+    await writeFile(path.join(scripts, "postinstall"), Resources.formatMacPostinstallScript("Bob's Tools", "Bob's App"));
+    const postinstall = new PostinstallRunFixture(path.join(scripts, "postinstall"), volume);
+
+    Assert.areEqual(String.empty, await postinstall.runAsync());
+    await mkdir(path.join(application, "Contents"), { recursive: true });
+    await writeFile(path.join(application, "Contents", "Info.plist"), "plist");
+    Assert.areEqual(String.empty, await postinstall.runAsync());
+    Assert.areEqual("plist", await readFile(path.join(application, "Contents", "Info.plist"), "utf8"));
   }
 
   @TestMethod
@@ -560,7 +641,7 @@ export class PackageConfigurationTests {
   }
 
   private static async createRootAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-configuration-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-configuration-");
     return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true }) };
   }
 }

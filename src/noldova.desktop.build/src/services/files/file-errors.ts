@@ -19,8 +19,29 @@ export class FileErrors {
     return FileErrors.hasCode(error, Resources.unreachableFileCodes);
   }
 
-  private static hasCode(error: unknown, codes: ReadonlySet<string>): boolean {
+  public static isDenied(error: unknown): boolean {
+    return FileErrors.hasCode(error, Resources.deniedFileCodes);
+  }
+
+  public static isHeld(error: unknown): boolean {
+    return FileErrors.hasCode(error, Resources.heldFileCodes);
+  }
+
+  public static isUnsized(error: unknown): boolean {
+    return FileErrors.hasCode(error, Resources.unsizedFileCodes) && FileErrors.callOf(error) === Resources.fileStatusCall;
+  }
+
+  public static codeOf(error: unknown): string {
     const code: unknown = error instanceof Error && Resources.errorCodeField in error ? error[Resources.errorCodeField] : undefined;
-    return Object.isString(code) && codes.has(code);
+    return Object.isString(code) ? code : String.empty;
+  }
+
+  public static callOf(error: unknown): string {
+    const call: unknown = error instanceof Error && Resources.errorCallField in error ? error[Resources.errorCallField] : undefined;
+    return Object.isString(call) ? call : String.empty;
+  }
+
+  private static hasCode(error: unknown, codes: ReadonlySet<string>): boolean {
+    return codes.has(FileErrors.codeOf(error));
   }
 }

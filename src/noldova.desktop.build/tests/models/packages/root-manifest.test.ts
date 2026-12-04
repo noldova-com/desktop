@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -16,6 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { RootManifest } from "../../../src/models/packages/root-manifest.js";
 import { Resources } from "../../../src/resources.js";
+import { SourceTreeFixture } from "../../fixtures/source-tree.fixture.js";
 
 @TestClass
 export class RootManifestTests {
@@ -95,6 +95,49 @@ export class RootManifestTests {
   }
 
   @TestMethod
+  public async readsTheAppsSettingDefaultsByNameAsync(): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync(JSON.stringify({ desktop: { settingDefaults: { "clock.restoreAtStart": false, "notes.width": 40, "notes.title": "" } } }));
+
+    const defaults = await RootManifest.readSettingDefaultsAsync(folder.path);
+
+    Assert.areEqual(JSON.stringify([["clock.restoreAtStart", false], ["notes.width", 40], ["notes.title", ""]]), JSON.stringify([...defaults]));
+  }
+
+  @TestMethod
+  @TestData("{}")
+  @TestData("{\"desktop\":1}")
+  @TestData("{\"desktop\":{}}")
+  @TestData("{\"desktop\":{\"settingDefaults\":{}}}")
+  public async readsNoSettingDefaultsWhereTheAppGivesNoneAsync(manifest: string): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync(manifest);
+
+    Assert.areEqual(0, (await RootManifest.readSettingDefaultsAsync(folder.path)).size);
+  }
+
+  @TestMethod
+  @TestData("[]")
+  @TestData("null")
+  @TestData("1")
+  @TestData("\"clock.restoreAtStart\"")
+  public async refusesSettingDefaultsThatAreNotAnObjectAsync(value: string): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync(`{"desktop":{"settingDefaults":${value}}}`);
+
+    const error = await Assert.throwsAsync(() => RootManifest.readSettingDefaultsAsync(folder.path), BuildException);
+
+    Assert.areEqual(Resources.rootSettingDefaultsInvalid, error.message);
+    Assert.areEqual("The root package.json's desktop.settingDefaults must be an object that maps a module's setting name to its default in this app.", error.message);
+  }
+
+  @TestMethod
+  public async refusesSettingDefaultsWhenTheManifestCannotBeReadAsync(): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync("{");
+
+    const error = await Assert.throwsAsync(() => RootManifest.readSettingDefaultsAsync(folder.path), BuildException);
+
+    Assert.areEqual(Resources.rootSettingDefaultsInvalid, error.message);
+  }
+
+  @TestMethod
   public readsTheAppsOverridesAsTheyAre(): void {
     const manifest = { version: "1.2.3" };
 
@@ -123,15 +166,7 @@ export class RootManifestTests {
         Assert.throws(() => RootManifest.parse(JSON.stringify({ version: "1.0.0", desktop: { protocolVersion } })), BuildException).message);
   }
 
-  private static async createFolderAsync(manifest?: string): Promise<{ readonly path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-root-manifest-"));
-    if (!Object.isUndefined(manifest))
-      await writeFile(path.join(folder, "package.json"), manifest);
-    return {
-      path: folder,
-      [Symbol.asyncDispose]: async (): Promise<void> => {
-        await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
-      }
-    };
+  private static createFolderAsync(manifest?: string): Promise<SourceTreeFixture> {
+    return SourceTreeFixture.createAsync(Object.isUndefined(manifest) ? {} : { "package.json": manifest });
   }
 }

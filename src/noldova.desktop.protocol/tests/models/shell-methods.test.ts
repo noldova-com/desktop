@@ -60,8 +60,9 @@ export class ShellMethodsTests {
   @TestMethod
   public namesTheWindowStateMethods(): void {
     Assert.areEqual(
-      JSON.stringify(["desktop.readWindowBounds", "desktop.writeWindowBounds", "desktop.readWindowLayout", "desktop.writeWindowLayout"]),
-      JSON.stringify([ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds, ShellMethods.readWindowLayout, ShellMethods.writeWindowLayout].map(t => t.text)));
+      JSON.stringify(["desktop.readWindowBounds", "desktop.writeWindowBounds", "desktop.readWindowLayout", "desktop.writeWindowLayout", "desktop.forgetWindowState"]),
+      JSON.stringify([ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds, ShellMethods.readWindowLayout, ShellMethods.writeWindowLayout, ShellMethods.forgetWindowState]
+        .map(t => t.text)));
   }
 
   @TestMethod
@@ -78,6 +79,12 @@ export class ShellMethodsTests {
   public namesTheWindowClosedMethod(): void {
     Assert.areEqual("desktop.windowClosed", ShellMethods.windowClosed.text);
     Assert.isTrue(ShellMethods.windowClosed.isShell);
+  }
+
+  @TestMethod
+  public namesTheWindowKeysMethod(): void {
+    Assert.areEqual("desktop.windowKeys", ShellMethods.windowKeys.text);
+    Assert.isTrue(ShellMethods.windowKeys.isShell);
   }
 
   @TestMethod

@@ -7,7 +7,6 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -18,6 +17,7 @@ import { MenuGroup } from "../../models/modules/menu-group.ts";
 import { MenuItem } from "../../models/modules/menu-item.ts";
 import { MenuPlace } from "../../models/modules/menu-place.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 import { ToolbarPlacement } from "../../models/modules/toolbar-placement.ts";
 
@@ -43,7 +43,7 @@ export class ModuleMenus {
     }
     let value: JsonObject;
     try {
-      value = JsonReader.parse(await readFile(path.join(root, file), Resources.textEncoding)).toJson();
+      value = JsonReader.parse(await TextFile.readAsync(path.join(root, file))).toJson();
     }
     catch (error) {
       throw new BuildException(Resources.formatJsonFileUnreadable(file), new ExceptionOptions(error));
@@ -96,15 +96,18 @@ export class ModuleMenus {
     const title = record.get(Resources.titleField);
     if (!Object.isString(title) || String.isNullOrWhitespace(title))
       throw fail(Resources.formatMenusPlaceTitleMissing(name));
+    const icon = record.get(Resources.iconField) ?? null;
+    if (!Object.isNull(icon) && (!Object.isString(icon) || String.isNullOrWhitespace(icon)))
+      throw fail(Resources.formatMenusPlaceIconInvalid(name));
     const shows = record.get(Resources.showsField) ?? Resources.menuShowsMenu;
     if (!Object.isString(shows) || !Resources.menuShows.includes(shows))
       throw fail(Resources.formatMenusPlaceShowsInvalid(name));
     if (shows !== Resources.menuShowsToolbar) {
       if (Resources.menuToolbarFields.some(t => record.has(t)))
         throw fail(Resources.formatMenusToolbarFieldsMisplaced(name));
-      return new MenuPlace(name, title, shows === Resources.menuShowsMenuBar);
+      return new MenuPlace(name, title, shows === Resources.menuShowsMenuBar, null, icon);
     }
-    return new MenuPlace(name, title, false, ModuleMenus.readToolbar(record, name, pages, fail));
+    return new MenuPlace(name, title, false, ModuleMenus.readToolbar(record, name, pages, fail), icon);
   }
 
   private static readToolbar(record: ReadonlyMap<string, unknown>, name: string, pages: readonly string[], fail: (problem: string) => BuildException): ToolbarPlacement {

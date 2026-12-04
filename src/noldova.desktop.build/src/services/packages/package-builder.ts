@@ -7,8 +7,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, cp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
@@ -23,6 +24,7 @@ import { LockedInstallCheck } from "./locked-install-check.ts";
 import type { PackageManifest } from "../../models/packages/package-manifest.ts";
 import type { PackageVersions } from "../../models/packages/package-versions.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { FolderCreation } from "../files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 
 export class PackageBuilder {
@@ -43,17 +45,18 @@ export class PackageBuilder {
     this.protocolVersion = protocolVersion;
   }
 
-  public async buildSourceAsync(manifest: PackageManifest, packages: readonly PackageManifest[]): Promise<void> {
-    await this.packSourceAsync(manifest);
-    await this.installAsync(manifest.name, this.layout.root, packages);
+  public async buildSourceAsync(manifest: PackageManifest, packages: readonly PackageManifest[], progress: Writable): Promise<void> {
+    await this.packSourceAsync(manifest, progress);
+    await this.installAsync(manifest.name, this.layout.root, packages, progress);
   }
 
-  public async packSourceAsync(manifest: PackageManifest): Promise<void> {
+  public async packSourceAsync(manifest: PackageManifest, progress: Writable): Promise<void> {
     const declarations = this.locateDeclarations(manifest);
     const output = this.layout.locateOutput(manifest);
     await rm(output, { recursive: true, force: true });
     const script = this.layout.locateSource(manifest, ...Resources.buildScriptSegments);
     const buildsItself = existsSync(script);
+    progress.write(Resources.formatStepStarted(Resources.formatBuildingOperation(manifest.name)));
     if (buildsItself)
       await this.runBuildScriptAsync(manifest, script, output);
     else
@@ -66,8 +69,10 @@ export class PackageBuilder {
       await this.copyDeclarationsAsync(declarations, output);
     await this.addons.buildAsync(manifest, output);
 
-    await mkdir(this.layout.archivesFolder, { recursive: true });
-    PackageBuilder.require(await this.npm.runAsync([...Resources.npmPackArguments, this.layout.archivesFolder], output), Resources.formatPackingOperation(manifest.name));
+    await FolderCreation.createAsync(this.layout.archivesFolder);
+    const packing = Resources.formatPackingOperation(manifest.name);
+    progress.write(Resources.formatStepStarted(packing));
+    PackageBuilder.require(await this.npm.runAsync([...Resources.npmPackArguments, this.layout.archivesFolder], output), packing);
     const differences = await this.findArchiveDifferencesAsync(manifest, this.layout.locateArchive(manifest, this.versions.of(manifest.name)));
     if (differences.length > 0)
       throw new BuildException(Resources.formatLines([...differences, Resources.buildScriptInputsRule]));
@@ -123,12 +128,14 @@ export class PackageBuilder {
     return differences;
   }
 
-  public async installAsync(subject: string, folder: string, manifests: readonly PackageManifest[]): Promise<void> {
+  public async installAsync(subject: string, folder: string, manifests: readonly PackageManifest[], progress: Writable): Promise<void> {
     const built = manifests.filter(t => existsSync(this.layout.locateArchive(t, this.versions.of(t.name))));
     const installed = built.map(t => this.layout.locateArchive(t, this.versions.of(t.name)));
     const own = new Set(built.map(t => t.name));
     const peers = installed.length === 0 ? [] : await LockedInstallCheck.listLockedSpecsAsync(folder, built.flatMap(t => t.peerDependencies).filter(t => !own.has(t)));
-    PackageBuilder.require(await this.npm.runAsync([...Resources.npmInstallArguments, ...installed, ...peers], folder), Resources.formatInstallingOperation(subject));
+    const installing = Resources.formatInstallingOperation(subject);
+    progress.write(Resources.formatStepStarted(installing));
+    PackageBuilder.require(await this.npm.installAsync([...Resources.npmInstallArguments, ...installed, ...peers], folder, installing, progress), installing);
     await LockedInstallCheck.checkAsync(folder);
   }
 
@@ -200,7 +207,7 @@ export class PackageBuilder {
 
   private async copyDeclarationsAsync(declarations: string, output: string): Promise<void> {
     const folder = path.join(output, ...Resources.declarationSegments.slice(0, -1));
-    await mkdir(folder, { recursive: true });
+    await FolderCreation.createAsync(folder);
     for (const name of (await readdir(path.dirname(declarations))).filter(t => t.endsWith(Resources.declarationExtension)).sort())
       await copyFile(path.join(path.dirname(declarations), name), path.join(folder, name));
   }

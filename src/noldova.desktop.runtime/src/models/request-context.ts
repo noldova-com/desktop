@@ -18,14 +18,17 @@ export class RequestContext {
   public readonly connection: number;
   public readonly window: number | null;
   public readonly page: number | null;
+  public readonly windowKey: string | null;
 
-  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window: number | null = null, page: number | null = null) {
+  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window: number | null = null, page: number | null = null,
+    windowKey: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(client, Resources.clientParameterName);
 
     this.client = client;
     this.connection = connection;
     this.window = window;
     this.page = page;
+    this.windowKey = windowKey;
     this.payload = payload;
     this.signal = signal;
   }

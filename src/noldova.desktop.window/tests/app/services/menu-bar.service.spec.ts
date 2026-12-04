@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { DialogService } from "@noldova/ui.components.angular";
@@ -17,6 +18,7 @@ import { MenuDeclarations } from "../../../src/app/models/menu-declarations";
 import { CommandService } from "../../../src/app/services/command.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../src/app/services/menu.service";
+import { UndoService } from "../../../src/app/services/undo.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { ViewDialogFixture } from "../../fixtures/view-dialog.fixture";
 
@@ -24,14 +26,14 @@ describe("MenuBarService", () => {
   let runs: string[];
   let sortBy: string;
 
-  function start(isDialogOpen: boolean = false, viewModule: string | null = null): MenuBarService {
+  function start(isDialogOpen: boolean = false, viewModule: string | null = null, toolsTitle: string = "Notes"): MenuBarService {
     runs = [];
     sortBy = "week";
     PreloadBridgeFixture.install();
     TestBed.configureTestingModule({
       providers: [{ provide: DialogService, useValue: { isOpen: isDialogOpen } }, ViewDialogFixture.provideShowing(viewModule), {
         provide: BuildTokens.menus, useValue: [MenuDeclarations.fromJson("notes", {
-          places: [{ name: "notes.tools", title: "Notes", shows: "menuBar" }, { name: "notes.templates", title: "New from template", shows: "menu" }],
+          places: [{ name: "notes.tools", title: toolsTitle, shows: "menuBar" }, { name: "notes.templates", title: "New from template", shows: "menu" }],
           groups: [
             { name: "notes.create", place: "desktop.file", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
             { name: "notes.sorting", place: "notes.tools", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "title" } }, { command: "notes.sortBy", arguments: { by: "week" } }] },
@@ -63,6 +65,33 @@ describe("MenuBarService", () => {
     expect(bar.shownPlaces().map(t => t.title)).toEqual(["File", "Edit", "View", "Notes", "Help"]);
   });
 
+  it("gives each shown menu its marked access letter, the first in the bar's order keeping one two menus mark, and the rest their title's first free letter, or none when no letter of it is free", () => {
+    const keysOf = (bar: MenuBarService): readonly (readonly [string, string])[] => [...bar.accessKeys()];
+
+    expect(keysOf(start())).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["n", "notes.tools"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "&Help desk"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "notes.tools"], ["l", "desktop.help"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "Edits 2"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"], ["d", "notes.tools"]]);
+    TestBed.resetTestingModule();
+    expect(keysOf(start(false, null, "F.E.V"))).toEqual([["f", "desktop.file"], ["e", "desktop.edit"], ["v", "desktop.view"], ["h", "desktop.help"]]);
+  });
+
+  it("opens a menu by key only through the opener set last, and none once that opener stops, though an earlier one stops after it", () => {
+    const bar = start();
+    const event = new KeyboardEvent("keydown", { key: "f", altKey: true });
+    const stopFirst = bar.setOpener(() => false);
+    const stopSecond = bar.setOpener(() => true);
+
+    const opened = [bar.openByKey(event)];
+    stopFirst();
+    opened.push(bar.openByKey(event));
+    stopSecond();
+    opened.push(bar.openByKey(event));
+
+    expect(opened).toEqual([true, true, false]);
+  });
+
   it("describes each menu's rows for the main process, with ids, keys, enabled and checked state, separators and submenus", () => {
     const tree = start().tree();
     const menus = JsonReader.fromValue(tree).readObjectArray("menus").map(t => t.toJson());
@@ -90,6 +119,34 @@ describe("MenuBarService", () => {
       place: "desktop.edit", title: "Edit", rows: ["Undo", "Redo", "Cut", "Copy", "Paste", "Select all"]
         .map((t, i) => ({ type: "Command", id: `desktop.edit/desktop.editing/${i}`, label: t, key: null, enabled: false, check: "None", checked: false }))
     });
+  });
+
+  it("names the Undo row that replaces the native one while the window's undo provider takes Undo, greyed with nothing to undo, and runs it", async () => {
+    const bar = start();
+    const undoable = signal(true);
+    let reach: () => void = () => undefined;
+    const reached = new Promise<void>(resolve => {
+      reach = resolve;
+    });
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    window.dispatchEvent(new FocusEvent("focus"));
+    const undoOf = (): JsonValue => bar.tree()["undo"] ?? null;
+
+    const withoutProvider = undoOf();
+    const withdraw = TestBed.inject(UndoService).provide({ canUndo: () => undoable(), undoAsync: () => Promise.resolve(reach()) });
+    const provided = undoOf();
+    bar.run("desktop.undo");
+    await reached;
+    undoable.set(false);
+    const nothingToUndo = undoOf();
+    withdraw();
+    button.remove();
+
+    expect(withoutProvider).toBeNull();
+    expect([provided, nothingToUndo]).toEqual([{ id: "desktop.undo", enabled: true }, { id: "desktop.undo", enabled: false }]);
+    expect(undoOf()).toBeNull();
   });
 
   it("runs the row an id names with its arguments, including one in a submenu", async () => {

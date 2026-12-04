@@ -7,7 +7,9 @@
  */
 
 import type { IProtocolHost } from "./i-protocol-host.js";
+import type { IWindowWebRequest } from "./i-window-web-request.js";
 
 export interface IWindowSession {
   readonly protocol: IProtocolHost;
+  readonly webRequest: IWindowWebRequest;
 }

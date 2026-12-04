@@ -13,6 +13,6 @@ import { SettingKind } from "@noldova/desktop.protocol";
 export class SettingKindTests {
   @TestMethod
   public namesEveryKindByItsMember(): void {
-    Assert.areEqual("Boolean,Choice,Number,Text,Modules,KeyBindings,Languages,Action", Object.values(SettingKind).join(","));
+    Assert.areEqual("Boolean,Choice,Number,Text,Modules,KeyBindings,Languages,Action,List", Object.values(SettingKind).join(","));
   }
 }

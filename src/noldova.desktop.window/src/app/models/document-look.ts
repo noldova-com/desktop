@@ -9,12 +9,15 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
-import { TabMarker, TabStatus, TabTone } from "@noldova/ui.components.angular";
+import { type IconName, TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
 
+import { DocumentMarkerPlacement } from "../enums/document-marker-placement.js";
+import { DocumentMarkerTone } from "../enums/document-marker-tone.js";
 import { DocumentTone } from "../enums/document-tone.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IDocumentMarker } from "../interfaces/i-document-marker.js";
 import type { IDocumentStatus } from "../interfaces/i-document-status.js";
+import { KnownIcon } from "./known-icon.js";
 import { Resources } from "../../resources.js";
 
 export class DocumentLook {
@@ -26,12 +29,24 @@ export class DocumentLook {
     [DocumentTone.Failed]: TabTone.Failed
   };
 
+  private static readonly MARKER_TONES: Readonly<Record<DocumentMarkerTone, TabMarkerTone>> = {
+    [DocumentMarkerTone.Accent]: TabMarkerTone.Accent,
+    [DocumentMarkerTone.Neutral]: TabMarkerTone.Neutral,
+    [DocumentMarkerTone.Warning]: TabMarkerTone.Warning,
+    [DocumentMarkerTone.Danger]: TabMarkerTone.Danger
+  };
+
+  private static readonly MARKER_PLACEMENTS: Readonly<Record<DocumentMarkerPlacement, TabMarkerPlacement>> = {
+    [DocumentMarkerPlacement.Start]: TabMarkerPlacement.Start,
+    [DocumentMarkerPlacement.Close]: TabMarkerPlacement.Close
+  };
+
   public readonly image: string | null;
-  public readonly imageGlyph: string | null;
+  public readonly imageGlyph: IconName | null;
   public readonly status: TabStatus | null;
   public readonly marker: TabMarker | null;
 
-  private constructor(image: string | null, imageGlyph: string | null, status: TabStatus | null, marker: TabMarker | null) {
+  private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null) {
     this.image = image;
     this.imageGlyph = imageGlyph;
     this.status = status;
@@ -49,7 +64,7 @@ export class DocumentLook {
   public updated(change: IDocumentUpdate): DocumentLook {
     return new DocumentLook(
       Object.isUndefined(change.image) ? this.image : DocumentLook.requireImage(change.image),
-      Object.isUndefined(change.imageGlyph) ? this.imageGlyph : DocumentLook.requireText(change.imageGlyph, Resources.imageGlyphParameter),
+      Object.isUndefined(change.imageGlyph) ? this.imageGlyph : KnownIcon.of(DocumentLook.requireText(change.imageGlyph, Resources.imageGlyphParameter)),
       Object.isUndefined(change.status) ? this.status : DocumentLook.toStatus(change.status),
       Object.isUndefined(change.marker) ? this.marker : DocumentLook.toMarker(change.marker));
   }
@@ -71,14 +86,20 @@ export class DocumentLook {
       return null;
     ArgumentException.throwIfNullOrWhitespace(status.glyph, Resources.statusParameter);
     ArgumentException.throwIfNullOrWhitespace(status.description, Resources.statusParameter);
-    return new TabStatus(status.glyph, status.description, DocumentLook.TONES[status.tone ?? DocumentTone.Neutral]);
+    const glyph = KnownIcon.of(status.glyph);
+    return Object.isNull(glyph) ? null : new TabStatus(glyph, status.description, DocumentLook.TONES[status.tone ?? DocumentTone.Neutral]);
   }
 
   private static toMarker(marker: IDocumentMarker | null): TabMarker | null {
     if (Object.isNull(marker))
       return null;
-    ArgumentException.throwIfNullOrWhitespace(marker.glyph, Resources.markerParameter);
     ArgumentException.throwIfNullOrWhitespace(marker.label, Resources.markerParameter);
-    return new TabMarker(marker.glyph, marker.label);
+    const tone = DocumentLook.MARKER_TONES[marker.tone ?? DocumentMarkerTone.Accent];
+    const placement = DocumentLook.MARKER_PLACEMENTS[marker.placement ?? DocumentMarkerPlacement.Start];
+    if (Object.isNull(marker.glyph))
+      return new TabMarker(null, marker.label, tone, placement);
+    ArgumentException.throwIfNullOrWhitespace(marker.glyph, Resources.markerParameter);
+    const glyph = KnownIcon.of(marker.glyph);
+    return Object.isNull(glyph) ? null : new TabMarker(glyph, marker.label, tone, placement);
   }
 }

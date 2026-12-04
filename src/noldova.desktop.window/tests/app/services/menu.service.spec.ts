@@ -7,10 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { ErrorHandler } from "@angular/core";
+import { ErrorHandler, computed, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { MenuCheck } from "../../../src/app/enums/menu-check";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
@@ -42,9 +42,10 @@ describe("MenuService", () => {
     groups: [{ name: "tasks.share", place: "notes.listItem", exclusive: false, items: [{ command: "tasks.add", arguments: {} }] }]
   });
   let sortBy: string;
+  let bridge: PreloadBridgeFixture;
 
   function start(...declarations: readonly MenuDeclarations[]): MenuService {
-    PreloadBridgeFixture.install();
+    bridge = PreloadBridgeFixture.install();
     TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.menus, useValue: declarations }] });
     const reader = (value: JsonValue): JsonReader => JsonReader.fromValue(value);
     TestBed.inject(CommandService).setCommands([
@@ -82,7 +83,7 @@ describe("MenuService", () => {
       ["Add a task"],
       ["Open note (disabled) Ctrl+Alt+O"],
       ["Sort by Radio:false", "Sort by Radio:true"],
-      ["Wrap lines Checkbox:true", "notes.missing (disabled)"]
+      ["Wrap lines Checkbox:true"]
     ]);
   });
 
@@ -96,6 +97,30 @@ describe("MenuService", () => {
     expect(opening?.commandArguments).toEqual({ week: 0, title: "Week 3", pinned: true });
     expect(opening?.isEnabled).toBe(false);
     expect(closed?.commandArguments).toEqual({ title: "Week 3", pinned: true, week: 0 });
+  });
+
+  it("shows a submenu with its place's icon, none for a place without one or with a name the kit doesn't have, and logs that name once", () => {
+    const menus = start(MenuDeclarations.fromJson("notes", {
+      places: [
+        { name: "notes.listItem", title: "Note", shows: "menu" },
+        { name: "notes.recent", title: "Recent", shows: "menu", icon: "history" },
+        { name: "notes.templates", title: "New from template", shows: "menu" },
+        { name: "notes.archive", title: "Archive", shows: "menu", icon: "not_an_icon" }
+      ],
+      groups: [
+        { name: "notes.open", place: "notes.listItem", exclusive: false, items: [{ submenu: "notes.recent" }, { submenu: "notes.templates" }, { submenu: "notes.archive" }] },
+        { name: "notes.recentItems", place: "notes.recent", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "notes.templateItems", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "notes.archiveItems", place: "notes.archive", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    menus.setActiveModules(["notes"]);
+    menus.setActiveModules(["notes"]);
+
+    const rows = menus.resolve("notes.listItem").flatMap(t => t.rows);
+
+    expect(rows.map(t => [t.title, t.icon])).toEqual([["Recent", "history"], ["New from template", null], ["Archive", null]]);
+    expect(bridge.logged).toEqual(["notes: The icon not_an_icon isn't one of the kit's icon names, so it shows as if no icon were given."]);
   });
 
   it("offers a submenu with rows by its place's title, and leaves out one whose place has no rows or is not active", () => {
@@ -120,7 +145,7 @@ describe("MenuService", () => {
     expect(menus.resolve("notes.archive")).toEqual([]);
   });
 
-  it("shows an item's own label, leaves out a row whose command does not apply, and fills a dynamic group from its provider until it is withdrawn", () => {
+  it("shows an item's own label, leaves out a row whose command does not apply or is not registered, and fills a dynamic group from its provider until it is withdrawn", () => {
     const menus = start(new MenuDeclarations("notes", [new MenuPlace("notes.recent", "Recent", false)], [
       new MenuGroup("notes.labelled", "desktop.file", false, [MenuItem.ofCommand("notes.newNote", {}, "New"), MenuItem.ofCommand("notes.missing", {}, "Gone"),
         MenuItem.ofCommand("notes.archive", {}, "Archive")]),
@@ -138,22 +163,41 @@ describe("MenuService", () => {
     const provided = menus.resolve("notes.recent", { by: "Alex" });
     withdraw();
 
-    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New", "Gone (disabled)"]]);
+    expect(describeSections(menus.resolve("desktop.file"))).toEqual([["New"]]);
     expect([before, menus.resolve("notes.recent")]).toEqual([[], []]);
     expect(describeSections(provided)).toEqual([["Week 3 for Alex"]]);
   });
 
-  it("shows a row's own icon in place of its command's, its command's when it has none, and its own when its command is not registered", () => {
+  it("shows a row once its command registers and leaves it out again, with its group's separator, once the command is withdrawn", () => {
+    const menus = start(new MenuDeclarations("notes", [], [
+      new MenuGroup("notes.create", "desktop.file", false, [MenuItem.ofCommand("notes.newNote", {}, "New")]),
+      new MenuGroup("notes.share", "desktop.file", false, [MenuItem.ofCommand("notes.export", {}, "Export")])
+    ]));
+    const commands = TestBed.inject(CommandService);
+    const newNote = new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null));
+    commands.setCommands([newNote]);
+    menus.setActiveModules(["notes"]);
+    const file = computed(() => describeSections(menus.resolve("desktop.file")));
+    const before = file();
+
+    commands.setCommands([newNote, new CommandContribution("notes.export", "Export the note", null, null, () => Promise.resolve(null))]);
+    const registered = file();
+    commands.setCommands([newNote]);
+
+    expect([before, registered, file()]).toEqual([[["New"]], [["New"], ["Export"]], [["New"]]]);
+  });
+
+  it("shows a row's own icon in place of its command's, and its command's when it has none", () => {
     const menus = start(new MenuDeclarations("notes", [new MenuPlace("notes.recent", "Recent", false)], [MenuGroup.dynamic("notes.recentNotes", "notes.recent", false)]));
     menus.setActiveModules(["notes"]);
 
     menus.provideGroup("notes.recentNotes", () => [
       MenuItem.ofCommand("notes.openNote", { week: 1 }, "Week 1", "calendar_month"), MenuItem.ofCommand("notes.openNote", { week: 2 }, "Week 2"),
-      MenuItem.ofCommand("notes.newNote", {}, null, "note_add"), MenuItem.ofCommand("notes.missing", {}, "Gone", "block")
+      MenuItem.ofCommand("notes.newNote", {}, null, "note_add")
     ]);
     const rows = menus.resolve("notes.recent").flatMap(t => t.rows);
 
-    expect(rows.map(t => [t.title, t.icon])).toEqual([["Week 1", "calendar_month"], ["Week 2", "open_in_new"], ["New note", "note_add"], ["Gone", "block"]]);
+    expect(rows.map(t => [t.title, t.icon])).toEqual([["Week 1", "calendar_month"], ["Week 2", "open_in_new"], ["New note", "note_add"]]);
   });
 
   it("resolves a choice as a row for its place, labelled by the checked row or else by the place's title, and leaves out a choice with no rows or no place", () => {
@@ -235,6 +279,71 @@ describe("MenuService", () => {
 
     expect(describeSections(menus.resolve("desktop.file"))).toEqual([["Wrap lines Checkbox:false", "New note"]]);
     expect(reported).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a row's own count and a submenu's count from its place's provider, given the rows' context, follows the provider's signals, and shows none for null, blank or no provider", () => {
+    const menus = start(MenuDeclarations.fromJson("ssh", {
+      places: [{ name: "ssh.root", title: "Connect" }, { name: "ssh.machines", title: "SSH" }, { name: "ssh.saved", title: "Saved" }, { name: "ssh.plain", title: "Plain" }],
+      groups: [
+        { name: "ssh.open", place: "ssh.root", exclusive: false, items: [{ submenu: "ssh.machines" }, { submenu: "ssh.saved" }, { submenu: "ssh.plain" }] },
+        { name: "ssh.list", place: "ssh.machines", exclusive: false, dynamic: true },
+        { name: "ssh.savedList", place: "ssh.saved", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
+        { name: "ssh.plainList", place: "ssh.plain", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    menus.setActiveModules(["ssh"]);
+    const machines = signal(["build", "web", "db"]);
+    const contexts: JsonObject[] = [];
+    menus.provideGroup("ssh.list", () => machines().map(t => MenuItem.ofCommand("notes.newNote", { host: t }, t, null, t === "build" ? "3 open" : t === "web" ? " " : null)));
+    menus.provideCount("ssh.machines", t => {
+      contexts.push(t);
+      return `${machines().length} machines`;
+    });
+    menus.provideCount("ssh.saved", () => String.empty);
+    const counts = computed(() => menus.resolve("ssh.root", { tabGroup: 4 }).flatMap(t => t.rows).map(t => [t.title, t.count]));
+    const first = counts();
+
+    machines.set(["build"]);
+
+    expect(first).toEqual([["SSH", "3 machines"], ["Saved", null], ["Plain", null]]);
+    expect(counts()).toEqual([["SSH", "1 machines"], ["Saved", null], ["Plain", null]]);
+    expect(contexts[0]).toEqual({ tabGroup: 4 });
+    expect(menus.resolve("ssh.machines").flatMap(t => t.rows).map(t => [t.title, t.count])).toEqual([["build", "3 open"]]);
+    machines.set(["build", "web", "db"]);
+    expect(menus.resolve("ssh.machines").flatMap(t => t.rows).map(t => [t.title, t.count])).toEqual([["build", "3 open"], ["web", null], ["db", null]]);
+  });
+
+  it("shows a choice's count, none from a count provider that throws, reporting the failure, and drops a count only while its own provider is still the one supplying it", () => {
+    const menus = start(MenuDeclarations.fromJson("notes", {
+      places: [{ name: "notes.main", title: "Main" }, { name: "notes.sortChoice", title: "Sort" }, { name: "notes.templates", title: "Templates" }],
+      groups: [
+        { name: "notes.mainSort", place: "notes.main", exclusive: false, items: [{ choice: "notes.sortChoice" }, { submenu: "notes.templates" }] },
+        { name: "notes.sortItems", place: "notes.sortChoice", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "week" }, label: "By week" }] },
+        { name: "notes.templateItems", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] }
+      ]
+    }));
+    const reported = vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    menus.setActiveModules(["notes"]);
+    const counts = (): readonly (readonly (string | null)[])[] => menus.resolve("notes.main").flatMap(t => t.rows).map(t => [t.title, t.count]);
+    const old = menus.provideCount("notes.sortChoice", () => "2 ways");
+    const current = menus.provideCount("notes.sortChoice", () => "1 way");
+    menus.provideCount("notes.templates", () => {
+      throw new Error("No templates.");
+    });
+
+    old();
+    const kept = counts();
+    current();
+
+    expect(kept).toEqual([["By week", "1 way"], ["Templates", null]]);
+    expect(counts()).toEqual([["By week", null], ["Templates", null]]);
+    expect(reported).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells which places a module declares", () => {
+    const menus = start(notes, tasks);
+
+    expect([menus.declaresPlace("notes", "notes.templates"), menus.declaresPlace("tasks", "notes.templates"), menus.declaresPlace("notes", "notes.gone")]).toEqual([true, false, false]);
   });
 
   it("withdraws a dynamic group's rows only while the withdrawing function's own provider is still the one supplying them", () => {

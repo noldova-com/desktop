@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PosixFolderProtector } from "@noldova/desktop.runtime";
 
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class PosixFolderProtectorTests {

@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { ModuleCliCommands } from "../../../src/services/modules/module-cli-commands.js";
@@ -145,7 +145,7 @@ export class ModuleCliCommandsTests {
   }
 
   private static async readAsync(content: unknown, declared: readonly string[]): Promise<readonly Readonly<Record<string, unknown>>[]> {
-    const root = await mkdtemp(path.join(tmpdir(), "module-cli-commands-"));
+    const root = await FolderCreation.createTemporaryAsync("module-cli-commands-");
     try {
       await mkdir(path.join(root, ModuleCliCommandsTests.FOLDER));
       if (Object.isString(content))

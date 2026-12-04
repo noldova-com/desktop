@@ -118,7 +118,8 @@ export class RuntimeClient {
     return client;
   }
 
-  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds: number = this.settings.callTimeout, signal?: AbortSignal, window?: number, page?: number): Promise<Response> {
+  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds: number = this.settings.callTimeout, signal?: AbortSignal, window?: number, page?: number,
+    windowKey?: string): Promise<Response> {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeoutMilliseconds, Resources.timeoutMillisecondsParameterName);
     if (this.isClosed)
       return Promise.reject(RuntimeClient.createDisconnectedException());
@@ -128,7 +129,7 @@ export class RuntimeClient {
       return Promise.resolve(Response.failure(id, new Failure(FailureCode.Cancelled, Resources.cancelled)));
     let frame: string;
     try {
-      frame = this.writer.write(new Request(id, method, payload, timeoutMilliseconds, window, page));
+      frame = this.writer.write(new Request(id, method, payload, timeoutMilliseconds, window, page, windowKey));
     }
     catch (error) {
       if (!(error instanceof ProtocolException))

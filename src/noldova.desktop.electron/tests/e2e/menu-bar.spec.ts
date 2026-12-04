@@ -97,9 +97,65 @@ test.describe("the window row's menus on Windows and Linux", () => {
     await window.keyboard.press("ArrowRight");
     await window.keyboard.press("Escape");
     await expect(tag).toBeFocused();
-    await window.keyboard.press("Alt+KeyF");
-    await expect(tag).toBeFocused();
     await mainProcess.checkpointAsync("menu-bar-keys");
+  });
+
+  test("Alt and a menu's letter opens that menu from a page's field with its first or checked row focused, unless the page took the key", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    const tag = note.getByRole("textbox", { name: "Tag" });
+    const menu = (place: string): Locator => window.locator(`.cdk-overlay-container nol-menu[data-place="${place}"]`);
+    const firstRow = (place: string): Locator => menu(place).locator("button[nol-menu-item]").first();
+    await tag.click();
+
+    await window.keyboard.press("Alt+KeyF");
+    await expect(menu("desktop.file")).toBeVisible();
+    await expect(firstRow("desktop.file")).toBeFocused();
+    await expect(menuItem(window, "File")).toHaveAttribute("aria-expanded", "true");
+    await window.keyboard.press("Escape");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+    await window.keyboard.press("Escape");
+    await expect(tag).toBeFocused();
+    await window.keyboard.press("Alt+KeyN");
+    await expect(menu("notes.tools")).toBeVisible();
+    await expect(menu("notes.tools").locator("button[nol-menu-item][aria-checked=\"true\"]")).toBeFocused();
+    await window.keyboard.press("Escape");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+    await window.keyboard.press("Escape");
+    await expect(tag).toBeFocused();
+
+    await tag.evaluate(t => t.addEventListener("keydown", event => {
+      if (event instanceof KeyboardEvent && event.altKey && event.code === "KeyE")
+        event.preventDefault();
+    }));
+    await window.keyboard.press("Alt+KeyE");
+    await expect(tag).toBeFocused();
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+    await window.keyboard.press("Alt+KeyQ");
+    await expect(tag).toBeFocused();
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+  });
+
+  test("Alt and a menu's letter opens that menu from the folded menu button with its first row focused", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const row = window.locator("nol-window-row");
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    const tag = note.getByRole("textbox", { name: "Tag" });
+    const edit = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.edit\"]");
+    await row.evaluate(t => t.style.setProperty("width", "280px"));
+    await expect(button(window)).toBeVisible();
+    await tag.click();
+
+    await window.keyboard.press("Alt+KeyE");
+    await expect(edit).toBeVisible();
+    await expect(edit.locator("button[nol-menu-item]").first()).toBeFocused();
+    await expect(window.locator("nol-menu.nol-window-row-menu-list button[data-place=\"desktop.edit\"]")).toHaveAttribute("aria-expanded", "true");
+    await window.keyboard.press("Escape");
+    await window.keyboard.press("Escape");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+
+    await row.evaluate(t => t.style.removeProperty("width"));
+    await expect(bar(window)).toBeVisible();
   });
 
   test("a row too narrow for the bar folds it into the menu button, and the bar returns when the row can hold it", async ({ mainProcess }) => {

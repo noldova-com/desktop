@@ -6,15 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import type { NpmFakeRun } from "./npm-fake-run.fixture.ts";
 
 export class NpmFakeFixture implements AsyncDisposable {
   private static readonly SCRIPT: string = [
     "import { appendFileSync, readFileSync, writeFileSync } from \"node:fs\";",
     "import path from \"node:path\";",
     "const folder = import.meta.dirname;",
+    "appendFileSync(path.join(folder, \"starts.txt\"), process.argv[2] + \"\\n\");",
     "if (process.argv[2] === \"ci\") {",
     "  appendFileSync(path.join(folder, \"calls.txt\"), JSON.stringify(process.argv.slice(2)) + \"\\n\");",
     "  const calls = readFileSync(path.join(folder, \"calls.txt\"), \"utf8\").trim().split(\"\\n\").length;",
@@ -38,18 +41,19 @@ export class NpmFakeFixture implements AsyncDisposable {
     this.sleeper = NpmFakeFixture.toShell(path.join(folder, "sleeper.sh"));
   }
 
-  public static async createAsync(plan: readonly (readonly [number, readonly string[]])[], ending: string): Promise<NpmFakeFixture> {
-    const fake = new NpmFakeFixture(await mkdtemp(path.join(tmpdir(), "npm-fake-")));
+  public static async createAsync(plan: readonly NpmFakeRun[], ending: string, stallSeconds: number = 0): Promise<NpmFakeFixture> {
+    const fake = new NpmFakeFixture(await FolderCreation.createTemporaryAsync("npm-fake-"));
     await writeFile(fake.script, NpmFakeFixture.SCRIPT);
     await writeFile(path.join(fake.folder, "calls.txt"), "");
     await writeFile(path.join(fake.folder, "packs.txt"), "");
-    await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(([status, lines]) => [status, lines, ending])));
+    await writeFile(path.join(fake.folder, "starts.txt"), "");
+    await writeFile(path.join(fake.folder, "plan.json"), JSON.stringify(plan.map(t => [t.status, t.lines, ending])));
     await mkdir(fake.bin);
     const command = path.join(fake.bin, "npm");
-    await writeFile(command, `#!/bin/sh\nexec "${NpmFakeFixture.toShell(process.execPath)}" "${NpmFakeFixture.toShell(fake.script)}" "$@"\n`);
+    await writeFile(command, `#!/bin/sh\ncase "$1" in\n  ci|pack) exec "${NpmFakeFixture.toShell(process.execPath)}" "${NpmFakeFixture.toShell(fake.script)}" "$@" ;;\nesac\n`);
     await chmod(command, 0o755);
     await writeFile(path.join(fake.folder, "sleeps.txt"), "");
-    await writeFile(fake.sleeper, `sleep() { echo "$@" >> "${NpmFakeFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; }\n`);
+    await writeFile(fake.sleeper, `sleep() { echo "$@" >> "${NpmFakeFixture.toShell(path.join(fake.folder, "sleeps.txt"))}"; SECONDS=$((SECONDS + $1 + ${stallSeconds})); }\n`);
     return fake;
   }
 
@@ -59,6 +63,10 @@ export class NpmFakeFixture implements AsyncDisposable {
 
   public async readSleepsAsync(): Promise<readonly string[]> {
     return (await readFile(path.join(this.folder, "sleeps.txt"), "utf8")).split("\n").filter(t => t.length > 0);
+  }
+
+  public async readStartsAsync(): Promise<readonly string[]> {
+    return (await readFile(path.join(this.folder, "starts.txt"), "utf8")).split("\n").filter(t => t.length > 0);
   }
 
   public async readPacksAsync(): Promise<readonly string[]> {

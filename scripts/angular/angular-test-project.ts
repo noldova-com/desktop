@@ -40,6 +40,14 @@ export class AngularTestProject {
   }
 
   public async testAsync(include: readonly string[], isRetrying: boolean): Promise<AngularTestRun> {
+    const run = await this.testOnceAsync(include, isRetrying);
+    if (run.exitCode !== Resources.angularTestUnaskedExitCode)
+      return run;
+    process.stderr.write(Resources.angularTestUnaskedRetry);
+    return await this.testOnceAsync(include, isRetrying);
+  }
+
+  private async testOnceAsync(include: readonly string[], isRetrying: boolean): Promise<AngularTestRun> {
     const report = path.join(this.root, ...Resources.angularTestReportSegments);
     const coverage = path.join(this.root, ...Resources.angularTestCoverageSegments, Resources.angularTestCoverageSummaryFile);
     await rm(report, { force: true });
@@ -53,13 +61,24 @@ export class AngularTestProject {
       path.join(this.root, Resources.angularTestLogFile),
       process.stdout,
       process.stderr,
-      AngularTestProject.environment(isRetrying));
+      AngularTestProject.environment(isRetrying),
+      t => AngularTestProject.isDebugLine(t));
     const results = existsSync(report) ? await this.readResultsAsync(report) : null;
+    const browserEvents = Object.isNull(results) && exitCode !== Resources.successExitCode ? await this.readBrowserEventsAsync() : [];
     return new AngularTestRun(
       exitCode,
       Object.isNull(results) ? null : new AngularTestReport(this.describe(report), t => this.specName(path.resolve(t))).read(results),
       existsSync(coverage) ? await this.readCoverageAsync(coverage) : null,
-      Object.isNull(results) ? [] : results.flatMap(t => this.readRetried(t)));
+      Object.isNull(results) ? [] : results.flatMap(t => this.readRetried(t)),
+      browserEvents);
+  }
+
+  private async readBrowserEventsAsync(): Promise<readonly string[]> {
+    const log = path.join(this.root, Resources.angularTestLogFile);
+    if (!existsSync(log))
+      return [];
+    const lines = (await readFile(log, Resources.encoding)).split(Resources.angularTestLogLinePattern);
+    return lines.filter(t => t.includes(Resources.angularTestBrowserEventPrefix)).slice(-Resources.angularTestBrowserEventLimit);
   }
 
   public async specFilesAsync(): Promise<readonly string[]> {
@@ -133,9 +152,13 @@ export class AngularTestProject {
 
   private static environment(isRetrying: boolean): NodeJS.ProcessEnv {
     const namespaces = (process.env[Resources.angularTestDebugVariable] ?? String.empty).split(Resources.angularTestDebugNamespaceSeparator).map(t => t.trim()).filter(t => t.length > 0);
-    const logged = namespaces.includes(Resources.angularTestLoggedNamespaces) ? namespaces : [...namespaces, Resources.angularTestLoggedNamespaces];
-    const environment = { ...process.env, [Resources.angularTestDebugVariable]: logged.join(Resources.angularTestDebugNamespaceSeparator) };
+    const logged = [...namespaces, ...Resources.angularTestLoggedNamespaces.filter(t => !namespaces.includes(t))];
+    const environment = { ...process.env, ...Resources.angularTestOneLineDebug, [Resources.angularTestDebugVariable]: logged.join(Resources.angularTestDebugNamespaceSeparator) };
     return isRetrying ? { ...environment, [Resources.angularTestRetryVariable]: Resources.angularTestRetryOn } : environment;
+  }
+
+  private static isDebugLine(line: string): boolean {
+    return line.trim().split(Resources.angularTestLogWordPattern).some(t => Resources.angularTestLoggedNamespaces.includes(t));
   }
 
   private static selectionArguments(include: readonly string[]): readonly string[] {

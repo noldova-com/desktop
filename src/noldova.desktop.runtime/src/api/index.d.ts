@@ -10,8 +10,8 @@
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import type { BigIntStats, RmOptions } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
+import type { BigIntStats, mkdirSync, RmOptions } from "node:fs";
+import type { FileHandle, mkdir } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue, StatementResultingChanges } from "node:sqlite";
@@ -118,6 +118,53 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
    * ```
    */
   public constructor(root: string, options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown when SQLite fails to read or write a database's files,
+ * its "disk I/O error", so the failure names the file and SQLite's extended
+ * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
+ * and that error's `code`, `errcode` and `errstr`, so code that reads them
+ * reads the same values. Other SQLite failures are thrown as SQLite threw them.
+ */
+export declare class DatabaseIoException extends RuntimeException {
+  /**
+   * The absolute path of the database whose files failed, or `:memory:`.
+   */
+  public readonly file: string;
+
+  /**
+   * `ERR_SQLITE_ERROR`, the code of the SQLite error it stands for.
+   */
+  public readonly code: string;
+
+  /**
+   * SQLite's extended result code, such as 266 (`SQLITE_IOERR_READ`).
+   */
+  public readonly errcode: number;
+
+  /**
+   * SQLite's text for the code, such as `disk I/O error`.
+   */
+  public readonly errstr: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param file The absolute path of the database.
+   * @param errcode SQLite's extended result code.
+   * @param errstr SQLite's text for the code.
+   * @param options The SQLite error, if any.
+   * @example
+   * ```ts
+   * import { DatabaseIoException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new DatabaseIoException("/home/person/.noldova/desktop/shell.db", 266, "disk I/O error");
+   * }
+   * ```
+   */
+  public constructor(file: string, errcode: number, errstr: string, options?: ExceptionOptions);
 }
 
 /**
@@ -1152,6 +1199,27 @@ export declare class DataDirectory {
   public get discoveryFile(): string;
 
   /**
+   * The path of the terminal host's discovery file, `discovery/terminal-host.json`.
+   */
+  public get terminalHostFile(): string;
+
+  /**
+   * The path of the terminal host's local socket on macOS and Linux,
+   * `discovery/terminal-host.sock`.
+   */
+  public get terminalHostSocket(): string;
+
+  /**
+   * The path of the terminal host's folder, `terminal-host`.
+   */
+  public get terminalHostFolder(): string;
+
+  /**
+   * The path of the terminal host's log, `logs/terminal-host.log`.
+   */
+  public get terminalHostLog(): string;
+
+  /**
    * The path of the main process's Electron profile folder, `mainProcess`.
    */
   public get profileFolder(): string;
@@ -1426,6 +1494,9 @@ export declare class DatabaseBackup {
    * @returns A promise of the published backup's path.
    * @throws {BackupVerificationException} The promise rejects when the copy
    * fails its integrity check.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to
+   * read the database or write its copy; the message names the copy's file
+   * and SQLite's code.
    * @throws {Error} The promise rejects when a backup with that name already
    * exists, the copy fails, or a removal of leftovers holds the folder for
    * longer than the wait.
@@ -1531,6 +1602,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails, the database is closed, or that flush fails; the statement
    *   then ran nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1551,6 +1623,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails, the database is closed, or that flush fails; the statement
    *   then ran nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1571,6 +1644,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
    *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1592,6 +1666,7 @@ export declare class MigratedDatabase implements Disposable {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, a first write's failed flush included, after rolling back.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -1649,6 +1724,7 @@ export declare class MigratedDatabase implements Disposable {
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
    * import { MigratedDatabase, Migration } from "@noldova/desktop.runtime";
@@ -1720,6 +1796,9 @@ export declare class ShellDatabase extends MigratedDatabase {
    * fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails;
    * earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to
+   * read or write the database's files or its backup's copy outside a
+   * migration.
    * @example
    * ```ts
    * import { Migration, ShellDatabase, type OwnershipLock } from "@noldova/desktop.runtime";
@@ -1753,6 +1832,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
    * import { Migration, ModuleDatabase, type DataDirectory } from "@noldova/desktop.runtime";
@@ -1786,6 +1866,8 @@ export declare class UpdateBackup {
    * @returns A promise of the backups' paths, the shell database's first, then the modules' in order of their ids.
    * @throws {BackupVerificationException} The promise rejects when a backup fails verification; the backups made before
    * it stay.
+   * @throws {DatabaseIoException} The promise rejects when SQLite fails to read a database or write its copy; the message
+   * names the copy's file and SQLite's code.
    * @throws {Error} The promise rejects when a database can't be opened or copied, or a backup with that name exists.
    * @example
    * ```ts
@@ -2097,6 +2179,80 @@ export declare class StandardErrorCap implements AsyncDisposable {
 }
 
 /**
+ * Writes how long a process's startup takes to reach each of its phases, at debug level: only when the process started with
+ * `NOLDOVA_DESKTOP_LOG_LEVEL` set to `debug`. A process takes the variable out of its own environment, so the shells, terminals
+ * and tools it starts don't inherit it, and passes it on only to the processes whose startup it measures, such as its runtime.
+ */
+export declare class StartupTimeline {
+  /**
+   * Whether the timeline writes its phases.
+   */
+  public readonly isOn: boolean;
+
+  /**
+   * Creates a timeline.
+   *
+   * @param isOn Whether it writes its phases.
+   * @param now Reads the milliseconds since the process started; `performance.now()` when omitted.
+   */
+  public constructor(isOn: boolean, now?: () => number);
+
+  /**
+   * A timeline that writes nothing.
+   */
+  public static get off(): StartupTimeline;
+
+  /**
+   * Takes `NOLDOVA_DESKTOP_LOG_LEVEL` out of an environment and creates a timeline that is on when it was `debug`, in any case and
+   * with any surrounding white space.
+   *
+   * @param environment The environment, such as `process.env`, which loses the variable.
+   * @param now Reads the milliseconds since the process started; `performance.now()` when omitted.
+   * @returns The timeline.
+   * @example
+   * ```ts
+   * import { StartupTimeline } from "@noldova/desktop.runtime";
+   *
+   * export const timeline: StartupTimeline = StartupTimeline.take(process.env);
+   * ```
+   */
+  public static take(environment: NodeJS.ProcessEnv, now?: () => number): StartupTimeline;
+
+  /**
+   * Gives an environment for a process whose startup is measured too.
+   *
+   * @param environment The environment the process would start with.
+   * @returns A copy with `NOLDOVA_DESKTOP_LOG_LEVEL` set to `debug` when the timeline is on; otherwise the same environment.
+   */
+  public pass(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+
+  /**
+   * Writes that startup reached a phase, with the milliseconds since the process started and since the phase before it.
+   * Nothing is written when the timeline is off.
+   *
+   * @param phase The phase, such as `log opened`.
+   */
+  public mark(phase: string): void;
+
+  /**
+   * Writes a phase another process reached, at the milliseconds it measured since its own start, such as a window's page.
+   * Nothing is written when the timeline is off.
+   *
+   * @param source What reached it, such as `the main window`.
+   * @param phase The phase.
+   * @param at The milliseconds since that process started.
+   */
+  public report(source: string, phase: string, at: number): void;
+
+  /**
+   * Sends the phases to a log: those kept until now first, then each one as it is reached.
+   *
+   * @param write Writes one line to the log.
+   */
+  public attach(write: (text: string) => void): void;
+}
+
+/**
  * Publishes and withdraws a runtime's discovery metadata.
  */
 export declare class DiscoveryPublisher {
@@ -2210,6 +2366,20 @@ export declare class DiscoveryReader {
    * ```
    */
   public static readAsync(dataDirectory: DataDirectory, platform?: string): Promise<RuntimeDiscovery | null>;
+
+  /**
+   * Reads a discovery file by its path, with the same retries, results and
+   * failures as {@link DiscoveryReader.readAsync}; the runtime reads the
+   * terminal host's file, `discovery/terminal-host.json`, with it.
+   *
+   * @param file The discovery file's path.
+   * @param platform The operating system, as `process.platform` names it, and
+   * by default the one this process runs on.
+   * @returns A promise of the metadata, or of `null` when there is no such file.
+   * @throws {DiscoveryFormatException} The promise rejects when the file is not
+   * valid JSON or not valid metadata.
+   */
+  public static readFileAsync(file: string, platform?: string): Promise<RuntimeDiscovery | null>;
 }
 
 /**
@@ -2506,6 +2676,80 @@ export declare class FileIdentity {
 }
 
 /**
+ * Creates a folder and the folders above it, keeping any that already exist.
+ * On Windows, a Dev Drive can answer `EPERM` for a folder that exists and was
+ * just created; such a folder is kept as well, without trying again.
+ */
+export declare class FolderCreation {
+  /**
+   * Creates the folder and every missing folder above it.
+   *
+   * @param folder The folder to create.
+   * @param mode The mode of each folder it creates, `0o777` by default, less
+   * the process's umask; a folder that exists keeps its own.
+   * @param create Creates the folders, Node.js's `mkdir` by default.
+   * @returns A promise of the first folder it created, or `undefined` when the
+   * folder already existed.
+   * @throws Error When the folder can't be created, or `EPERM` is answered and
+   * no folder is there.
+   * @example
+   * ```ts
+   * import { FolderCreation } from "@noldova/desktop.runtime";
+   *
+   * export async function prepareAsync(folder: string): Promise<void> {
+   *   await FolderCreation.createAsync(folder);
+   * }
+   * ```
+   */
+  public static createAsync(folder: string, mode?: number, create?: typeof mkdir): Promise<string | undefined>;
+
+  /**
+   * Creates a new folder for the process's user only, `0o700` less the
+   * process's umask, named by the prefix and 6 random letters and digits, as
+   * Node.js's `mkdtemp` does; when `EPERM` is answered for the folder and it
+   * is there, as on a Windows Dev Drive, it is kept, without trying again.
+   *
+   * @param prefix The start of the folder's name.
+   * @param parent The folder to create it in, which must exist; the
+   * operating system's temporary folder by default.
+   * @param create Creates the folder, Node.js's `mkdir` by default.
+   * @returns A promise of the folder's path.
+   * @throws Error When the folder can't be created, the parent is missing, or
+   * `EPERM` is answered and no folder is there.
+   * @example
+   * ```ts
+   * import { FolderCreation } from "@noldova/desktop.runtime";
+   *
+   * export async function stageAsync(): Promise<string> {
+   *   return await FolderCreation.createTemporaryAsync("notes-export-");
+   * }
+   * ```
+   */
+  public static createTemporaryAsync(prefix: string, parent?: string, create?: typeof mkdir): Promise<string>;
+
+  /**
+   * Creates the folder and every missing folder above it, waiting for each, as
+   * {@link FolderCreation.createAsync} does.
+   *
+   * @param folder The folder to create.
+   * @param create Creates the folders, Node.js's `mkdirSync` by default.
+   * @returns The first folder it created, or `undefined` when the folder
+   * already existed.
+   * @throws Error When the folder can't be created, or `EPERM` is answered and
+   * no folder is there.
+   * @example
+   * ```ts
+   * import { FolderCreation } from "@noldova/desktop.runtime";
+   *
+   * export function prepare(folder: string): void {
+   *   FolderCreation.create(folder);
+   * }
+   * ```
+   */
+  public static create(folder: string, create?: typeof mkdirSync): string | undefined;
+}
+
+/**
  * Chooses the folder protection for an operating system.
  */
 export declare class FolderProtectorFactory {
@@ -2674,6 +2918,8 @@ export declare class OwnershipLock implements Disposable {
    * @returns The held ownership.
    * @throws {DataDirectoryOwnedException} When another connection, in this or
    * another process, holds the ownership.
+   * @throws {DatabaseIoException} When SQLite fails to read or write the
+   * ownership database's files.
    * @throws {Error} When the ownership database cannot be used.
    * @example
    * ```ts
@@ -2694,6 +2940,8 @@ export declare class OwnershipLock implements Disposable {
    *
    * @param dataDirectory The directory to probe.
    * @returns `true` when another connection holds the ownership.
+   * @throws {DatabaseIoException} When SQLite fails to read or write the
+   * ownership database's files.
    * @throws {Error} When the ownership database cannot be used.
    * @example
    * ```ts
@@ -3643,6 +3891,58 @@ export declare class PseudoTerminalsUndeclaredException extends ProcessStartExce
    * ```
    */
   public constructor(moduleId: string, program: string);
+}
+
+/**
+ * The exception thrown when a module starts a lasting pseudo-terminal with a
+ * key one of its lasting pseudo-terminals already has.
+ */
+export declare class PseudoTerminalKeyTakenException extends ProcessStartException {
+  /**
+   * The key that is taken.
+   */
+  public readonly key: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param key The key that is taken.
+   * @example
+   * ```ts
+   * import { PseudoTerminalKeyTakenException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PseudoTerminalKeyTakenException("shell-1");
+   * }
+   * ```
+   */
+  public constructor(key: string);
+}
+
+/**
+ * The exception thrown when a module attaches to or forgets a lasting
+ * pseudo-terminal that it does not hold under the key.
+ */
+export declare class PseudoTerminalNotFoundException extends RuntimeException {
+  /**
+   * The key no lasting pseudo-terminal of the module has.
+   */
+  public readonly key: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param key The key no lasting pseudo-terminal of the module has.
+   * @example
+   * ```ts
+   * import { PseudoTerminalNotFoundException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PseudoTerminalNotFoundException("shell-1");
+   * }
+   * ```
+   */
+  public constructor(key: string);
 }
 
 /**
@@ -4929,18 +5229,33 @@ export declare class ClientClosure {
   public readonly window: number | null;
 
   /**
+   * The key of the window that closed, as its requests' `RequestContext.windowKey` gives it; `null` when the whole
+   * connection closed or the main process didn't name the window.
+   */
+  public readonly windowKey: string | null;
+
+  /**
+   * Whether the app forgot the window, since it closed while others stayed open, so it won't come back after a
+   * restart and a part drops what it kept under its key; `false` when the window closed but comes back, such as the
+   * last window closed while the app keeps running, and when the whole connection closed, such as for a quit.
+   */
+  public readonly isForgotten: boolean;
+
+  /**
    * Creates the closure.
    *
    * @param connection The connection's number.
    * @param window The window's id, or `null` for the whole connection.
+   * @param windowKey The window's key; `null` by default.
+   * @param isForgotten Whether the app forgot the window; `false` by default.
    * @example
    * ```ts
    * import { ClientClosure } from "@noldova/desktop.runtime";
    *
-   * export const closed: ClientClosure = new ClientClosure(1, 3);
+   * export const closed: ClientClosure = new ClientClosure(1, 3, "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934", true);
    * ```
    */
-  public constructor(connection: number, window: number | null);
+  public constructor(connection: number, window: number | null, windowKey?: string | null, isForgotten?: boolean);
 }
 
 /**
@@ -5138,6 +5453,77 @@ export declare class ClientClosures {
    * ```
    */
   public report(closure: ClientClosure): void;
+}
+
+/**
+ * The window keys the main process will bring back, as the runtime last heard them, and the listeners that hear them.
+ */
+export declare class WindowKeys {
+  /**
+   * Creates the set, empty and not yet known, following the closures to drop a forgotten window's key and what a
+   * closed connection's requests named.
+   *
+   * @param closures The closures that report a forgotten window or a closed connection.
+   * @param diagnostics Receives a line for each listener that throws or rejects.
+   * @example
+   * ```ts
+   * import { ClientClosures, WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export const keys: WindowKeys = new WindowKeys(new ClientClosures(process.stderr), process.stderr);
+   * ```
+   */
+  public constructor(closures: ClientClosures, diagnostics: Writable);
+
+  /**
+   * Adds a listener until the registration is disposed; once the keys are known, it hears them at once, and again
+   * each time the main process sends them.
+   *
+   * @param listener Hears the live set, the same set each time, kept current: a key a window's request names after it
+   * was heard is added, and a forgotten window's key is removed.
+   * @returns The registration.
+   * @example
+   * ```ts
+   * import type { Registration, WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function follow(keys: WindowKeys, heard: string[][]): Registration {
+   *   return keys.listen(t => { heard.push([...t]); });
+   * }
+   * ```
+   */
+  public listen(listener: (keys: ReadonlySet<string>) => void | Promise<void>): Registration;
+
+  /**
+   * Notes the window key a request from the main process named, so the set keeps it whichever arrives first.
+   *
+   * @param connection The main process's connection.
+   * @param key The window's key.
+   * @example
+   * ```ts
+   * import type { WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function hearMain(keys: WindowKeys): void {
+   *   keys.hear(1, "main");
+   * }
+   * ```
+   */
+  public hear(connection: number, key: string): void;
+
+  /**
+   * Replaces the set with the keys the main process sent, together with every key its requests on the connection
+   * named, and calls every listener with it; a listener that throws or rejects is logged in the diagnostics.
+   *
+   * @param connection The main process's connection.
+   * @param keys The keys it sent.
+   * @example
+   * ```ts
+   * import type { WindowKeys } from "@noldova/desktop.runtime";
+   *
+   * export function receiveMain(keys: WindowKeys): void {
+   *   keys.receive(1, ["main"]);
+   * }
+   * ```
+   */
+  public receive(connection: number, keys: readonly string[]): void;
 }
 
 /**
@@ -5902,6 +6288,24 @@ export interface IPosixProcessAddon {
   peerProcessId?(descriptor: number): unknown;
 
   /**
+   * Reads the user id of the process at the other end of a local socket;
+   * macOS and Linux builds.
+   *
+   * @param descriptor The socket's descriptor.
+   * @returns The peer's user id; the call throws when the system can't
+   * read it.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function readPeerUser(addon: IPosixProcessAddon, descriptor: number): unknown {
+   *   return addon.peerUserId?.(descriptor);
+   * }
+   * ```
+   */
+  peerUserId?(descriptor: number): unknown;
+
+  /**
    * Lists the process table; macOS builds only. See {@link IPosixProcessTableApi.listProcessesAsync}.
    *
    * @returns One row of six numbers a process.
@@ -6310,10 +6714,84 @@ export interface IPseudoTerminalStartOptions {
   readonly inheritCursor?: boolean;
 
   /**
+   * Makes the pseudo-terminal lasting: the terminal host, a process of its
+   * own, holds it under the key, so it outlives the runtime, and the module
+   * attaches to it again with
+   * {@link IRuntimePartContext.attachPseudoTerminalAsync}. A lasting
+   * pseudo-terminal ignores `signal`; {@link PseudoTerminal.stopAsync} ends
+   * it.
+   */
+  readonly lasting?: LastingPseudoTerminalOptions;
+
+  /**
    * Stops the program when it aborts; while the start waits for the
    * program's process id, it rejects the start with the signal's reason.
    */
   readonly signal?: AbortSignal;
+}
+
+/**
+ * Reaches the terminal host, the process that holds lasting
+ * pseudo-terminals, starting it when none runs.
+ */
+export interface ITerminalHostConnector {
+  /**
+   * Connects to the running terminal host, or starts one and connects to it.
+   *
+   * @param listener Receives the terminal host's events and the end of the
+   * connection.
+   * @returns A promise of the connection.
+   * @throws {ConnectionException} Rejected when the terminal host can't be
+   * reached.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener, ITerminalHostConnector, RuntimeClient } from "@noldova/desktop.runtime";
+   *
+   * export function connectAsync(connector: ITerminalHostConnector, listener: IRuntimeClientListener): Promise<RuntimeClient> {
+   *   return connector.connectAsync(listener);
+   * }
+   * ```
+   */
+  connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient>;
+
+  /**
+   * Connects to the terminal host when one runs, and starts none.
+   *
+   * @param listener Receives the terminal host's events and the end of the
+   * connection.
+   * @returns A promise of the connection, or `null` when no terminal host
+   * runs.
+   * @throws {ConnectionException} Rejected when a running terminal host
+   * refuses the connection.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener, ITerminalHostConnector, RuntimeClient } from "@noldova/desktop.runtime";
+   *
+   * export function findAsync(connector: ITerminalHostConnector, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+   *   return connector.findAsync(listener);
+   * }
+   * ```
+   */
+  findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null>;
+
+  /**
+   * Reads the process id the running terminal host published, without
+   * connecting to it, so an update can wait for that process to exit.
+   *
+   * @returns A promise of the process id, or `null` when no terminal host is
+   * published.
+   * @throws {DiscoveryFormatException} Rejected when the terminal host's
+   * discovery file is not valid.
+   * @example
+   * ```ts
+   * import type { ITerminalHostConnector } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(connector: ITerminalHostConnector): Promise<number | null> {
+   *   return connector.readProcessIdAsync();
+   * }
+   * ```
+   */
+  readProcessIdAsync(): Promise<number | null>;
 }
 
 /**
@@ -7216,6 +7694,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The first row, or `undefined` when there is none.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7234,6 +7713,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns The rows, in the query's order.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7252,6 +7732,7 @@ export interface IModuleDatabase {
    * @param values The placeholders' values, in order.
    * @returns How many rows changed and the last inserted row id.
    * @throws Error synchronously when the statement fails.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7272,6 +7753,7 @@ export interface IModuleDatabase {
    * @returns What the action returned.
    * @throws {ArgumentException} When the action returned a thenable; nothing was committed.
    * @throws Error synchronously as the action threw it, after rolling back.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
    * import type { IModuleDatabase } from "@noldova/desktop.runtime";
@@ -7911,7 +8393,11 @@ export interface IRuntimePartContext {
    * its jobs that still run, since a shell can lose its hangup before it
    * passes it on. Once the program
    * exits, the runtime closes its pseudo console on Windows and stops the
-   * library's output reader.
+   * library's output reader. A lasting pseudo-terminal is ended by the
+   * terminal host instead, when it is stopped or forgotten: the host sends
+   * SIGHUP to the program alone, or closes its pseudo console on Windows,
+   * and kills it once it still runs when the grace period ends, with no
+   * process groups and no jobs.
    *
    * @param request The library, program, arguments, working folder, size,
    * environment and options.
@@ -7922,7 +8408,11 @@ export interface IRuntimePartContext {
    * found or cannot start, when it is a batch file that would run through
    * cmd.exe's own parsing, when the request's command line is given on macOS
    * or Linux, beside arguments or for a batch file, or once the part is
-   * deactivating.
+   * deactivating; for a lasting start, also when the runtime has no terminal
+   * host, or the terminal host can't be reached or can't start the program,
+   * with that reason as its cause.
+   * @throws {PseudoTerminalKeyTakenException} Rejected for a lasting start
+   * whose key the module already holds, and nothing starts.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -7937,6 +8427,75 @@ export interface IRuntimePartContext {
    * ```
    */
   startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
+
+  /**
+   * Lists the module's lasting pseudo-terminals the terminal host holds,
+   * those whose program has exited and that the module has not forgotten
+   * included.
+   *
+   * @returns A promise of the records, empty while no terminal host runs;
+   * it starts none.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminalRecord[]> {
+   *   return context.listLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Attaches to the module's lasting pseudo-terminal with the key, such as
+   * after the runtime restarted. The attachment's replay holds the output the
+   * terminal host kept, and the terminal's output continues right after it,
+   * with nothing lost or repeated. An earlier attachment to the same key
+   * detaches. While nothing is attached, the terminal host keeps the program
+   * running and, on Windows, answers its cursor-position and device-attribute
+   * queries.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(context: IRuntimePartContext): Promise<AttachedPseudoTerminal> {
+   *   return context.attachPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * Forgets the module's lasting pseudo-terminal with the key: the terminal
+   * host ends its program, when it still runs, and drops its output.
+   * {@link PseudoTerminal.stopAsync} on a lasting pseudo-terminal forgets it.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(context: IRuntimePartContext): Promise<void> {
+   *   return context.forgetPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  forgetPseudoTerminalAsync(key: string): Promise<void>;
 
   /**
    * Registers a handler for one of the methods the module's declaration
@@ -8017,6 +8576,32 @@ export interface IRuntimePartContext {
    * ```
    */
   onClientClosed(listener: (closure: ClientClosure) => void | Promise<void>): void;
+
+  /**
+   * Hears the key of every window the app will bring back, open or kept for a restart, so a part that keeps lasting
+   * state per window can drop what it kept under any other key, such as that of a window forgotten while the runtime
+   * wasn't running, whose closure it never heard. The listener hears the set at once if the runtime already knows it,
+   * and again each time the main process connects; until the main process has connected, such as in a runtime the
+   * command line started alone, it hears nothing, so nothing should be dropped. The set is the same live set each
+   * time: a window that opens after it was sent adds its key once its first request arrives, before that request
+   * reaches a handler, so a part checks each key with `has` when it drops it rather than copying the set first.
+   *
+   * @param listener Hears the live set until the module deactivates; one that throws or rejects is logged in the
+   * runtime's diagnostics.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function dropForgotten(context: IRuntimePartContext, kept: Map<string, string>): void {
+   *   context.onWindowKeys(t => {
+   *     for (const key of [...kept.keys()])
+   *       if (!t.has(key))
+   *         kept.delete(key);
+   *   });
+   * }
+   * ```
+   */
+  onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void;
 
   /**
    * Posts a notification of a kind the module's declaration contributes; posting the same kind and key again replaces the
@@ -9078,6 +9663,16 @@ export declare class RequestContext {
   public readonly page: number | null;
 
   /**
+   * The key of the window the request came from, which stays the same across restarts: `main` for the app's first
+   * window and `window-` with a UUID for the others; `null` when no window sent it. A part keys by it what a window
+   * keeps after a restart, such as the folder it works in, and by `window` what lasts only while the window is open.
+   * The runtime aborts `signal` before it reports the window's closure, and a handler may still be running then, so a
+   * handler that awaits before it writes under the key checks `signal.aborted` in the same synchronous step as the
+   * write; otherwise its write can bring back what a part dropped for a forgotten window.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates the context.
    *
    * @param client The calling client's name; it must contain a non-whitespace character.
@@ -9086,6 +9681,7 @@ export declare class RequestContext {
    * @param connection The calling connection's number.
    * @param window The window the request came from; `null` by default.
    * @param page The page of that window that sent it; `null` by default.
+   * @param windowKey The key of that window, which stays the same across restarts; `null` by default.
    * @throws {ArgumentException} When the client name is empty or whitespace only.
    * @example
    * ```ts
@@ -9097,7 +9693,8 @@ export declare class RequestContext {
    * }
    * ```
    */
-  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window?: number | null, page?: number | null);
+  public constructor(client: string, payload: JsonValue, signal: AbortSignal, connection: number, window?: number | null, page?: number | null,
+    windowKey?: string | null);
 }
 
 /**
@@ -9188,8 +9785,10 @@ export declare class ModuleDeclaration {
   public readonly dependencies: readonly string[];
 
   /**
-   * The one exact version it needs of each dependency, by id, such as
-   * `1.2.3`; a dependency is met only at that version.
+   * The version it needs of each dependency, by id: one exact version, such
+   * as `1.2.3`, met only at that version, or a range, `>=<lowest version>
+   * <first version refused>`, such as `>=1.2.0 <2.0.0`, met from the lowest up
+   * to, but not at, the first refused.
    */
   public readonly dependencyVersions: ReadonlyMap<string, string>;
 
@@ -9239,8 +9838,9 @@ export declare class ModuleDeclaration {
   public readonly optionalDependencies: readonly string[];
 
   /**
-   * The one exact version it needs of each optional dependency, by id; one at
-   * another version is unavailable to it, and never blocks it.
+   * The version it needs of each optional dependency, by id, one exact version
+   * or a range, as in {@link ModuleDeclaration.dependencyVersions}; one at a
+   * version it doesn't accept is unavailable to it, and never blocks it.
    */
   public readonly optionalDependencyVersions: ReadonlyMap<string, string>;
 
@@ -9280,7 +9880,9 @@ export declare class ModuleDeclaration {
    * @param displayName The name people see; not whitespace only.
    * @param description What the module does; not whitespace only.
    * @param dependencies The modules it depends on: each id mapped to the one
-   * exact version it needs, `<major>.<minor>.<patch>`, never a range.
+   * exact version it needs, `<major>.<minor>.<patch>`, or the range it accepts,
+   * `>=<lowest version> <first version refused>` with the lowest below the
+   * first refused.
    * @param runtimePackage Its runtime package, or `null`.
    * @param contributions The names it contributes, by kind.
    * @param settings The definitions of its settings, each its own; none by
@@ -9292,7 +9894,8 @@ export declare class ModuleDeclaration {
    * @param usesPseudoTerminals Whether it declares `pseudoTerminals`; `false`
    * by default.
    * @param optionalDependencies The modules it uses when the app includes
-   * them: each id mapped to the one exact version it needs; none by default.
+   * them: each id mapped to the one exact version it needs or the range it
+   * accepts, as in `dependencies`; none by default.
    * @param switchSetting The name of the setting that turns it on and off, one
    * of its own `Boolean` settings with the locality `Shared` and no scopes; or
    * `null`, the default, for a module that is always on.
@@ -9366,7 +9969,9 @@ export declare class ModuleDeclaration {
    * @param dependency The dependency's id.
    * @param version The dependency's version, `<major>.<minor>.<patch>`.
    * @returns True when it is the one exact version the module needs of that
-   * dependency or optional dependency, or the module does not depend on that id.
+   * dependency or optional dependency, or lies in the range the module names
+   * for it, from its lowest version up to, but not at, its first refused; or
+   * when the module does not depend on that id.
    * @throws {ArgumentException} When the version is not a module's version.
    * @example
    * ```ts
@@ -9442,7 +10047,7 @@ export declare class RuntimeOptions {
   public readonly dataDirectory: DataDirectory;
 
   /**
-   * How long the runtime stays without connections and work before it stops, in milliseconds.
+   * How long the runtime stays without connections and work, once its first client has connected, before it stops, in milliseconds.
    */
   public readonly idleGraceMilliseconds: number;
 
@@ -9474,6 +10079,11 @@ export declare class RuntimeOptions {
   public readonly installationFolder: string | null;
 
   /**
+   * How long the runtime waits for its first client after it publishes its discovery file, in milliseconds; a runtime no client reaches in that time stops.
+   */
+  public readonly launchTimeoutMilliseconds: number;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -9483,6 +10093,7 @@ export declare class RuntimeOptions {
    * @param startLogName The start log's file name, `start-<UUID>.log`, or `null`. Defaults to `null`.
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
+   * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -9491,12 +10102,12 @@ export declare class RuntimeOptions {
    * export const options = new RuntimeOptions(new DataDirectory("/home/person/.noldova/desktop"), 60_000, new ServerSettings());
    * ```
    */
-  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null);
+  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number);
 
   /**
    * Reads the options from entry arguments.
    *
-   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--start-log <start log name>` and `--installation-dir <folder>`.
+   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--launch-timeout <milliseconds>`, `--start-log <start log name>` and `--installation-dir <folder>`.
    * @returns The options.
    * @throws {ArgumentException} When the data directory is missing or not absolute, or an argument is unknown, lacks its value or is not valid.
    * @example
@@ -9878,6 +10489,29 @@ export declare class ProductInfo {
   public readonly installFolder: string | null;
 
   /**
+   * The app's website, from `desktop.product.about.website`, or `null` when the app names none.
+   */
+  public readonly website: string | null;
+
+  /**
+   * The tray menu's items, in order, from `desktop.product.tray`, or `null`
+   * when the app lists none and the tray shows its default menu.
+   */
+  public readonly tray: readonly ProductTrayItem[] | null;
+
+  /**
+   * Whether the app opens more than one window, from `desktop.product.manyWindows`; false when the app says nothing,
+   * and the app then keeps one window, which launching it again brings forward.
+   */
+  public readonly isManyWindows: boolean;
+
+  /**
+   * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
+   * empty when the app gives none, and each module's own default then holds.
+   */
+  public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
+
+  /**
    * The product version.
    */
   public readonly version: string;
@@ -9932,6 +10566,104 @@ export declare class ProductInfo {
    * ```
    */
   public static read(file: string): ProductInfo;
+
+  /**
+   * A module's setting with the app's default in place of its own, when
+   * {@link ProductInfo.settingDefaults} names it.
+   *
+   * @param definition The setting as its module's `settings.json` defines it.
+   * @returns The same setting with the app's default, or `definition` itself
+   * when the app gives none for it.
+   * @example
+   * ```ts
+   * import type { SettingDefinition } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export function inThisApp(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {
+   *   return definitions.map(t => ProductInfo.current.withAppDefault(t));
+   * }
+   * ```
+   */
+  public withAppDefault(definition: SettingDefinition): SettingDefinition;
+}
+
+/**
+ * One item of the tray menu that the app lists in `desktop.product.tray`:
+ * a built-in row, a separator or a row that runs a command.
+ *
+ * @example
+ * ```ts
+ * import { ProductInfo, type ProductTrayItem } from "@noldova/desktop.runtime";
+ *
+ * export function listsStopAgents(): boolean {
+ *   const tray: readonly ProductTrayItem[] | null = ProductInfo.current.tray;
+ *   return tray === null || tray.some(t => t.item === "agents");
+ * }
+ * ```
+ */
+export declare class ProductTrayItem {
+  /**
+   * The built-in row's name, `work`, `notifications`, `agents`, `open`,
+   * `doNotDisturb` or `quit`, or `null` for a separator or a command's row.
+   */
+  public readonly item: string | null;
+
+  /**
+   * Whether the item is a separator.
+   */
+  public readonly isSeparator: boolean;
+
+  /**
+   * The row's text, which replaces a built-in row's own, or `null` to keep it: a command's label; for Open, Quit and the work, their label;
+   * for Stop agents and Do not disturb, the label of their usual state, "Stop agents" and "Turn on Do not disturb".
+   */
+  public readonly text: string | null;
+
+  /**
+   * The label Stop agents or Do not disturb shows once switched, which replaces "Resume agents" or "Turn off Do not disturb", or `null` to keep it.
+   */
+  public readonly toggledText: string | null;
+
+  /**
+   * The qualified name of the command a command's row runs, or `null` for a
+   * built-in row or a separator.
+   */
+  public readonly command: string | null;
+
+  /**
+   * The row's icon as a PNG `data:` URL, or `null` for none.
+   */
+  public readonly icon: string | null;
+
+  /**
+   * The row's icon for a dark menu on Windows and Linux, as a PNG `data:` URL,
+   * or `null` to use {@link ProductTrayItem.icon} there too.
+   */
+  public readonly iconDark: string | null;
+
+  /**
+   * Whether macOS draws {@link ProductTrayItem.icon} as a template image,
+   * which it does when the icon's file name ends in `Template`.
+   */
+  public readonly isTemplate: boolean;
+
+  private constructor();
+
+  /**
+   * Reads one item of the product file's `tray`.
+   *
+   * @param value The item's object.
+   * @param path The item's path, which a failure names.
+   * @returns The item.
+   * @throws JsonException When the item is not an object or a field has the wrong type.
+   * @example
+   * ```ts
+   * import { ProductTrayItem } from "@noldova/desktop.runtime";
+   *
+   * export const quit: ProductTrayItem = ProductTrayItem.fromJson({ item: "quit" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ProductTrayItem;
 }
 
 /**
@@ -10140,6 +10872,12 @@ export declare class PseudoTerminalRequest {
   public readonly library: IPseudoTerminalLibrary;
 
   /**
+   * The key and library of a lasting pseudo-terminal, or `null` for one that
+   * ends with the runtime.
+   */
+  public readonly lasting: LastingPseudoTerminalOptions | null;
+
+  /**
    * The program: a name searched for on the environment's PATH, or an
    * absolute path. On Windows it must be a console program, because a
    * windowed one, such as Electron run as Node, never attaches to the
@@ -10238,6 +10976,22 @@ export declare class PseudoTerminalExit {
    * no code.
    */
   public readonly code: number | null;
+
+  /**
+   * Reads the exit a pseudo-terminal library reports: a signal number the
+   * platform names becomes that signal, and otherwise an integer exit code
+   * becomes the code.
+   *
+   * @param exit The exit the library reported.
+   * @returns The exit.
+   * @example
+   * ```ts
+   * import { PseudoTerminalExit } from "@noldova/desktop.runtime";
+   *
+   * export const exit = PseudoTerminalExit.from({ exitCode: 0 });
+   * ```
+   */
+  public static from(exit: IPseudoTerminalExit): PseudoTerminalExit;
 
   /**
    * The signal that ended the program, or `null`.
@@ -10343,6 +11097,138 @@ export declare class ForegroundProcess {
 }
 
 /**
+ * The key and library of a lasting pseudo-terminal.
+ */
+export declare class LastingPseudoTerminalOptions {
+  /**
+   * The key the module names the pseudo-terminal by, unique among its
+   * lasting pseudo-terminals.
+   */
+  public readonly key: string;
+
+  /**
+   * The file URL of the pseudo-terminal library's entry, such as
+   * `import.meta.resolve("node-pty")`, which the terminal host copies and
+   * imports.
+   */
+  public readonly libraryUrl: string;
+
+  /**
+   * Creates the options.
+   *
+   * @param key The key, 1 to 256 characters long.
+   * @param libraryUrl The file URL of the library's entry.
+   * @throws {ArgumentException} When the key is empty or longer than 256
+   * characters, or the URL is empty or whitespace.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalOptions } from "@noldova/desktop.runtime";
+   *
+   * export const lasting = new LastingPseudoTerminalOptions("shell-1", import.meta.resolve("node-pty"));
+   * ```
+   */
+  public constructor(key: string, libraryUrl: string);
+}
+
+/**
+ * A lasting pseudo-terminal the terminal host holds for a module.
+ */
+export declare class LastingPseudoTerminalRecord {
+  /**
+   * The key the module named it by.
+   */
+  public readonly key: string;
+
+  /**
+   * The program's path.
+   */
+  public readonly program: string;
+
+  /**
+   * The program's process id.
+   */
+  public readonly processId: number;
+
+  /**
+   * When the program started.
+   */
+  public readonly started: Date;
+
+  /**
+   * The terminal's width, in columns.
+   */
+  public readonly columns: number;
+
+  /**
+   * The terminal's height, in rows.
+   */
+  public readonly rows: number;
+
+  /**
+   * How the program ended, or `null` while it runs.
+   */
+  public readonly exit: PseudoTerminalExit | null;
+
+  /**
+   * Creates the record.
+   *
+   * @param key The key.
+   * @param program The program's path.
+   * @param processId The program's process id.
+   * @param started When the program started.
+   * @param columns The width, in columns.
+   * @param rows The height, in rows.
+   * @param exit How the program ended, or `null`.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
+   *
+   * export const record = new LastingPseudoTerminalRecord("shell-1", "/bin/bash", 4120, new Date(), 80, 24, null);
+   * ```
+   */
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null);
+}
+
+/**
+ * A lasting pseudo-terminal the module attached to again, with the output the
+ * terminal host kept for it.
+ */
+export declare class AttachedPseudoTerminal {
+  /**
+   * The pseudo-terminal, whose output continues after the replay.
+   */
+  public readonly terminal: PseudoTerminal;
+
+  /**
+   * The latest output the terminal host kept, up to 2 MiB, to write before
+   * the terminal's further output.
+   */
+  public readonly replay: string;
+
+  /**
+   * Whether earlier output was dropped from the replay.
+   */
+  public readonly isTruncated: boolean;
+
+  /**
+   * Creates the attachment.
+   *
+   * @param terminal The pseudo-terminal.
+   * @param replay The kept output.
+   * @param isTruncated Whether earlier output was dropped.
+   * @example
+   * ```ts
+   * import { AttachedPseudoTerminal, type PseudoTerminal } from "@noldova/desktop.runtime";
+   *
+   * export function attach(terminal: PseudoTerminal): AttachedPseudoTerminal {
+   *   return new AttachedPseudoTerminal(terminal, "", false);
+   * }
+   * ```
+   */
+  public constructor(terminal: PseudoTerminal, replay: string, isTruncated: boolean);
+}
+
+/**
  * A program the runtime started for a module in a pseudo-terminal.
  */
 export declare class PseudoTerminal {
@@ -10350,6 +11236,20 @@ export declare class PseudoTerminal {
    * The program's path.
    */
   public readonly program: string;
+
+  /**
+   * The key of a lasting pseudo-terminal, or `null` for one that ends with
+   * the runtime.
+   */
+  public readonly lastingKey: string | null;
+
+  /**
+   * Resolves when the runtime lets go of a lasting pseudo-terminal while its
+   * program goes on: when the runtime stops, when another attach takes it
+   * over, or when the terminal host is lost; it never resolves for one that
+   * isn't lasting.
+   */
+  public readonly detached: Promise<void>;
 
   /**
    * When the program started.
@@ -10380,6 +11280,10 @@ export declare class PseudoTerminal {
    * terminal program's own program and command line, or null when there's no
    * group; by
    * default it answers null.
+   * @param lastingKey The key of a lasting pseudo-terminal, or `null`, the
+   * default.
+   * @param detached Resolves when the runtime lets go of a lasting
+   * pseudo-terminal; by default it never resolves.
    * @example
    * ```ts
    * import { type IPseudoTerminalHandle, PseudoTerminal } from "@noldova/desktop.runtime";
@@ -10394,7 +11298,9 @@ export declare class PseudoTerminal {
    */
   public constructor(handle: IPseudoTerminalHandle, program: string, started: Date, stop: (terminal: PseudoTerminal) => Promise<boolean>,
     readForegroundGroupAsync?: (processId: number, started: Date) => Promise<number | null>,
-    readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>);
+    readForegroundAsync?: (processId: number, started: Date) => Promise<ForegroundProcess | null>,
+    lastingKey?: string | null,
+    detached?: Promise<void>);
 
   /**
    * The program's process id, which on Windows node-pty knows only once the
@@ -10552,7 +11458,9 @@ export declare class PseudoTerminal {
    * shell can lose a hangup before its prompt; whatever still runs after the
    * grace period, 3 seconds in the runtime, is killed. Elsewhere it then
    * hangs up the process groups of the program's jobs that still run.
-   * Calling it again returns the same promise.
+   * Calling it again returns the same promise. A lasting pseudo-terminal is
+   * forgotten instead: the terminal host ends its program, and the promise
+   * resolves once the program has exited or the runtime has let go of it.
    *
    * @returns A promise of whether everything ended within the grace period.
    * @example
@@ -10665,10 +11573,12 @@ export declare class RuntimeClient {
    * window sends it.
    * @param page The serial the main process gave the window's current page; the runtime ends a page's file grants by it.
    * Give it only with a window.
+   * @param windowKey The key of the window, which stays the same across restarts, not blank and at most 64 characters.
+   * Give it only with a window.
    * @returns A promise of the response, successful or failed. A request too large for one frame is not sent; it fails with
    * `FrameTooLarge`, as an answer too large for one frame does.
    * @throws {ArgumentOutOfRangeException} Synchronously when the time limit, the window or the page is not a positive integer,
-   * or a page is given without a window.
+   * the window key is blank or longer than 64 characters, or a page or a window key is given without a window.
    * @throws {TypeError} Synchronously when the payload cannot be written as JSON, such as one that contains itself.
    * @throws {ConnectionException} Rejected with a `Disconnected` failure when the connection is closed or closes, and with none when the runtime does not answer within the limit and its grace.
    * @example
@@ -10681,7 +11591,8 @@ export declare class RuntimeClient {
    * }
    * ```
    */
-  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response>;
+  public callAsync(method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, signal?: AbortSignal, window?: number, page?: number,
+    windowKey?: string): Promise<Response>;
 
   /**
    * Asks the runtime to stop; the only request another build may send, and one a refused connection may send.
@@ -10993,6 +11904,12 @@ export declare class RuntimeServer implements IEventSink {
   public readonly closures: ClientClosures;
 
   /**
+   * The window keys the main process sent through `desktop.windowKeys`, with those its requests named since it
+   * connected.
+   */
+  public readonly windowKeys: WindowKeys;
+
+  /**
    * Creates the server.
    *
    * @param identity The runtime's build identity.
@@ -11209,6 +12126,8 @@ export declare class RuntimeServer implements IEventSink {
    *
    * @param context The request that told it, from the connection the window belongs to.
    * @param window The window's id.
+   * @param windowKey The window's key, which `ClientClosure.windowKey` reports; `null` by default.
+   * @param isForgotten Whether the app forgot the window, which `ClientClosure.isForgotten` reports; `false` by default.
    * @example
    * ```ts
    * import type { RequestContext, RuntimeServer } from "@noldova/desktop.runtime";
@@ -11218,7 +12137,7 @@ export declare class RuntimeServer implements IEventSink {
    * }
    * ```
    */
-  public closeWindow(context: RequestContext, window: number): void;
+  public closeWindow(context: RequestContext, window: number, windowKey?: string | null, isForgotten?: boolean): void;
 
   /**
    * Stops accepting connections, ends the open ones and removes the socket file.
@@ -11422,6 +12341,7 @@ export declare class IdleMonitor implements Disposable {
 
 /**
  * The runtime of one data directory: ownership, the shell's database, the endpoint, discovery, registries, work and idle shutdown.
+ * It stops as `idle` once its first client has connected and it then stays without connections and work for its idle grace, and as `unreached` when no client connects within its launch timeout of publishing discovery.
  */
 export declare class RuntimeHost implements IIdleParticipant {
   /**
@@ -11488,6 +12408,7 @@ export declare class RuntimeHost implements IIdleParticipant {
    * @param environment The environment the discovery folder's protection uses.
    * @param presence Looks up the processes of an update: the launch barrier's holder and the clients it stamps while
    * preparing; {@link ProcessPresence.create} for the platform.
+   * @param timeline Writes, at debug level, when startup reaches each of its steps to the runtime's log; {@link StartupTimeline.off} when omitted.
    * @returns A promise of the running host.
    * @throws {DeclarationsFormatException} Rejected, before taking ownership, when the build's module declarations cannot be read.
    * @throws {DataDirectoryOwnedException} Rejected when another runtime owns the directory and has published its discovery file, or still owns it once the options' takeover time has passed.
@@ -11502,7 +12423,7 @@ export declare class RuntimeHost implements IIdleParticipant {
    * }
    * ```
    */
-  public static startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence): Promise<RuntimeHost>;
+  public static startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence, timeline?: StartupTimeline): Promise<RuntimeHost>;
 
   /**
    * Stops the runtime because it stayed idle.
@@ -11592,6 +12513,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param appSurface The app's windows and shortcuts its `appWindows` and
    * `shortcuts` read; lists no main process reports to, so both stay empty,
    * by default.
+   * @param windowKeys The live window keys its `onWindowKeys` hears; a set no
+   * main process sends to, so the listener is never called, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -11632,7 +12555,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     grants?: FileGrantTable,
     dependencyStates?: DependencyStates,
     secrets?: ISecretBackend,
-    appSurface?: AppSurface);
+    appSurface?: AppSurface,
+    windowKeys?: WindowKeys);
 
   /**
    * The module's id.
@@ -11776,6 +12700,64 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
   public startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
 
   /**
+   * See {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
+   *
+   * @returns A promise of the module's lasting pseudo-terminals.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalRecord, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(context: ModuleContext): Promise<LastingPseudoTerminalRecord[]> {
+   *   return context.listLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(context: ModuleContext): Promise<AttachedPseudoTerminal> {
+   *   return context.attachPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * See {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
+   *
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(context: ModuleContext): Promise<void> {
+   *   return context.forgetPseudoTerminalAsync("shell-1");
+   * }
+   * ```
+   */
+  public forgetPseudoTerminalAsync(key: string): Promise<void>;
+
+  /**
    * See {@link IRuntimePartContext.registerMethod}.
    *
    * @param name The method's name.
@@ -11842,6 +12824,21 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public onClientClosed(listener: (closure: ClientClosure) => void | Promise<void>): void;
+
+  /**
+   * See {@link IRuntimePartContext.onWindowKeys}.
+   *
+   * @param listener Hears the live window keys until the module deactivates.
+   * @example
+   * ```ts
+   * import type { ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function follow(context: ModuleContext, heard: number[]): void {
+   *   context.onWindowKeys(t => { heard.push(t.size); });
+   * }
+   * ```
+   */
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void;
 
   /**
    * See {@link IRuntimePartContext.postNotification}.
@@ -12103,6 +13100,20 @@ export declare class ShellSettings {
    * Whether the main process shows its tray icon, a device setting, `desktop.trayIcon`.
    */
   public static readonly trayIcon: QualifiedName;
+
+  /**
+   * Whether the main process takes the app out of the Dock and the app switcher once its last window closes while its menu bar icon shows,
+   * a device setting on macOS only, `desktop.hideDockWithoutWindows`.
+   */
+  public static readonly hideDock: QualifiedName;
+
+  /**
+   * Whether quitting the whole app, through its own Quit or
+   * `noldova-desktop quit`, leaves the lasting pseudo-terminals running, a
+   * device setting, `desktop.keepTerminalsOnQuit`; `false` by default. An
+   * update ends them whatever it says.
+   */
+  public static readonly keepTerminalsOnQuit: QualifiedName;
 
   /**
    * The keys chosen for commands, `desktop.keyBindings`.
@@ -12558,6 +13569,8 @@ export declare class ModuleHost {
    * `noldovaDesktop` doesn't accept it fails before any of its code runs, with a
    * cause that names both, and the modules that depend on it are blocked. `null`
    * by default, which only a module that names no `noldovaDesktop` accepts.
+   * @param windowKeys The live window keys every module's `onWindowKeys` hears, which the runtime's main process sends;
+   * a set no main process sends to, so no part hears it, by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -12593,7 +13606,8 @@ export declare class ModuleHost {
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
     platform?: string,
-    noldovaDesktop?: string | null);
+    noldovaDesktop?: string | null,
+    windowKeys?: WindowKeys);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -12605,6 +13619,11 @@ export declare class ModuleHost {
    * no switch setting. Causes are safe to show and hold no error text.
    */
   public get report(): ModuleStatusList;
+
+  /**
+   * The ids of the modules that are active.
+   */
+  public get activeModuleIds(): ReadonlySet<string>;
 
   /**
    * Resolves once every change of a switch setting heard so far has turned
@@ -12642,6 +13661,7 @@ export declare class ModuleHost {
    *
    * @param settings The shell's settings, which the modules read and write.
    * @param processes The runtime's programs, which the modules' programs join.
+   * @param timeline Writes, at debug level, when each module has activated; {@link StartupTimeline.off} when omitted.
    * @returns A promise that resolves once every module is active, failed or
    * blocked.
    * @example
@@ -12654,7 +13674,7 @@ export declare class ModuleHost {
    * }
    * ```
    */
-  public activateAsync(settings: SettingsService, processes: ProcessSupervisor): Promise<void>;
+  public activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline?: StartupTimeline): Promise<void>;
 
   /**
    * The definitions of the settings every declared module declares, in
@@ -13360,7 +14380,7 @@ export declare class RuntimeEntry {
    *
    * @param entryArguments The entry arguments, as {@link RuntimeOptions.parse} reads them.
    * @param platform The platform, as in `process.platform`.
-   * @param environment The environment.
+   * @param environment The environment, which loses `NOLDOVA_DESKTOP_LOG_LEVEL` before the runtime starts, so the programs it and its modules start don't inherit it; when it was `debug`, the runtime writes when startup reaches each of its steps to its log, as {@link StartupTimeline} does.
    * @param signals Emits `SIGINT`, `SIGTERM` and `SIGHUP`, which stop the runtime.
    * @param error Receives usage and failure messages, as does every module's console in the runtime's process. A failure of the stream, a write that throws, such as on a full disk or quota, or a later `error` event, such as a broken pipe, never ends the runtime: a write that throws fails like any other failed write, so the stream keeps no later write in memory.
    * @param responsibility On macOS, reads whether the runtime is its own
@@ -13635,6 +14655,9 @@ export declare class ProcessSupervisor {
    * @param clock The clock that times programs' starts and names the boot;
    * {@link ProcessClock.create} for the platform this process runs on by
    * default.
+   * @param terminalHost Reaches the terminal host that holds lasting
+   * pseudo-terminals, or `null`, the default, when the supervisor starts
+   * none.
    * @example
    * ```ts
    * import { type IWindowsProcessApi, PosixProcessApi, ProcessSettings, ProcessSupervisor, type ShellDatabase } from "@noldova/desktop.runtime";
@@ -13652,7 +14675,8 @@ export declare class ProcessSupervisor {
     diagnostics: Writable,
     windows: IWindowsProcessApi,
     settings?: ProcessSettings,
-    clock?: ProcessClock);
+    clock?: ProcessClock,
+    terminalHost?: ITerminalHostConnector | null);
 
   /**
    * Creates the supervisor the runtime runs with, which reads the process
@@ -13671,6 +14695,9 @@ export declare class ProcessSupervisor {
    * @param clock The clock that times programs' starts and names the boot;
    * {@link ProcessClock.create} for the platform this process runs on by
    * default.
+   * @param terminalHost Reaches the terminal host that holds lasting
+   * pseudo-terminals, or `null`, the default, when the supervisor starts
+   * none.
    * @returns The supervisor.
    * @example
    * ```ts
@@ -13687,7 +14714,8 @@ export declare class ProcessSupervisor {
     environment: NodeJS.ProcessEnv,
     diagnostics: Writable,
     settings?: ProcessSettings,
-    clock?: ProcessClock): ProcessSupervisor;
+    clock?: ProcessClock,
+    terminalHost?: ITerminalHostConnector | null): ProcessSupervisor;
 
   /**
    * The programs running, in the order they started, then the programs that
@@ -13811,6 +14839,102 @@ export declare class ProcessSupervisor {
   public startPseudoTerminalAsync(moduleId: string, request: PseudoTerminalRequest): Promise<PseudoTerminal>;
 
   /**
+   * Lists a module's lasting pseudo-terminals; see
+   * {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
+   *
+   * @param moduleId The module.
+   * @returns A promise of the records, empty without a terminal host.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function listShellsAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminalRecord[]> {
+   *   return processes.listLastingPseudoTerminalsAsync("terminal");
+   * }
+   * ```
+   */
+  public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Attaches to a module's lasting pseudo-terminal; see
+   * {@link IRuntimePartContext.attachPseudoTerminalAsync}.
+   *
+   * @param moduleId The module.
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise of the attachment.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @example
+   * ```ts
+   * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function reattachAsync(processes: ProcessSupervisor): Promise<AttachedPseudoTerminal> {
+   *   return processes.attachPseudoTerminalAsync("terminal", "shell-1");
+   * }
+   * ```
+   */
+  public attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal>;
+
+  /**
+   * Forgets a module's lasting pseudo-terminal; see
+   * {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
+   *
+   * @param moduleId The module.
+   * @param key The key the pseudo-terminal was started with.
+   * @returns A promise that resolves once the program has exited and the
+   * terminal host has dropped the pseudo-terminal.
+   * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
+   * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function closeShellAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.forgetPseudoTerminalAsync("terminal", "shell-1");
+   * }
+   * ```
+   */
+  public forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void>;
+
+  /**
+   * Ends every lasting pseudo-terminal the terminal host holds for a module,
+   * such as once the module is switched off. It starts no terminal host, and
+   * the runtime's log says when the terminal host can't be reached.
+   *
+   * @param moduleId The module.
+   * @returns A promise that resolves once the terminal host has let them go.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function endShellsAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.endLastingOfAsync("terminal");
+   * }
+   * ```
+   */
+  public endLastingOfAsync(moduleId: string): Promise<void>;
+
+  /**
+   * Ends the lasting pseudo-terminals of every module the set does not name,
+   * such as modules that are off or no longer installed when the runtime
+   * starts. It starts no terminal host, and the runtime's log says when the
+   * terminal host can't be reached.
+   *
+   * @param moduleIds The modules whose lasting pseudo-terminals stay.
+   * @returns A promise that resolves once the terminal host has let the
+   * others go.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function keepOnlyAsync(processes: ProcessSupervisor): Promise<void> {
+   *   return processes.endLastingExceptAsync(new Set(["terminal"]));
+   * }
+   * ```
+   */
+  public endLastingExceptAsync(moduleIds: ReadonlySet<string>): Promise<void>;
+
+  /**
    * Refuses the module's further starts, then ends every program it runs and
    * what they left running, giving them the settings' grace period to exit
    * before killing them. A process group whose program has exited is ended
@@ -13849,10 +14973,32 @@ export declare class ProcessSupervisor {
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>>;
 
   /**
+   * Reads the process id of the terminal host that holds the lasting
+   * pseudo-terminals, which an update lists among the processes that must
+   * exit before the installation is replaced.
+   *
+   * @returns A promise of the process id, or `null` when the runtime has no
+   * terminal host or none is published.
+   * @example
+   * ```ts
+   * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(processes: ProcessSupervisor): Promise<number | null> {
+   *   return processes.readLastingHostProcessIdAsync();
+   * }
+   * ```
+   */
+  public readLastingHostProcessIdAsync(): Promise<number | null>;
+
+  /**
    * Refuses every further start, ends the reading of the current environment,
    * then ends every program still running, as {@link stopOwnedByAsync} does
-   * for one module.
+   * for one module. It then lets go of the lasting pseudo-terminals, which
+   * the terminal host keeps running, or, when asked to end them, ends them
+   * all and stops the terminal host.
    *
+   * @param endsLasting Whether to end the lasting pseudo-terminals, as on an
+   * update or a quit that doesn't keep them; `false` by default.
    * @returns A promise that resolves once they have ended or the runtime's
    * log says which could not be.
    * @example
@@ -13860,11 +15006,11 @@ export declare class ProcessSupervisor {
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
    *
    * export function stopEverythingAsync(processes: ProcessSupervisor): Promise<void> {
-   *   return processes.stopAllAsync();
+   *   return processes.stopAllAsync(true);
    * }
    * ```
    */
-  public stopAllAsync(): Promise<void>;
+  public stopAllAsync(endsLasting?: boolean): Promise<void>;
 
   /**
    * Kills what the recorded programs of an earlier runtime left running and
@@ -14825,7 +15971,7 @@ export declare enum PermissionDetailKind {
  */
 export interface IPermissionDetail {
   /**
-   * The item's label, not blank.
+   * The item's label, not blank, one line with no control or bidirectional control characters.
    */
   readonly label: string;
 
@@ -14860,7 +16006,7 @@ export interface IPermissionRequest {
   readonly subject?: string | undefined;
 
   /**
-   * One line, at most 200 characters, that tells the person what the agent wants to do.
+   * One line, at most 200 characters, with no control or bidirectional control characters, that tells the person what the agent wants to do.
    */
   readonly title: string;
 
@@ -14885,7 +16031,7 @@ export interface IPermissionRequest {
   readonly options: readonly PermissionOption[];
 
   /**
-   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, such as
+   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
    * "Allow for this chat" or "I'll type it myself"; `TakeOver` requires one, the answerer gets them exactly as given, and an empty object counts as none.
    */
   readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
@@ -16919,6 +18065,10 @@ export declare class WebViewCenter {
    * @param portsChannel The `desktop.webViewBlockedPorts` event each change of
    * the blocked loopback ports goes out on; with none, a block waits for no
    * acknowledgement.
+   * @param listTimeout How long, in milliseconds, the list of a module's open
+   * views may wait for the main process's answer; once it passes, the list
+   * fails as `TimedOut`, the runtime's log names the module, and the list isn't
+   * asked again until another main process connects. 30 seconds by default.
    * @example
    * ```ts
    * import { ShellEvents } from "@noldova/desktop.protocol";
@@ -16929,7 +18079,7 @@ export declare class WebViewCenter {
    * }
    * ```
    */
-  public constructor(diagnostics: Writable, channel?: EventChannel | null, portsChannel?: EventChannel | null);
+  public constructor(diagnostics: Writable, channel?: EventChannel | null, portsChannel?: EventChannel | null, listTimeout?: number);
 
   /**
    * Starts a module's mirror, listing its open views when a main process is

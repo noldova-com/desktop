@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TaskbarIdentity } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class TaskbarIdentityTests {
@@ -62,7 +62,7 @@ export class TaskbarIdentityTests {
 
   @TestMethod
   public async givesALinkedCheckoutTheIdOfTheFolderItLinksTo(): Promise<void> {
-    const root = await mkdtemp(path.join(tmpdir(), "desktop-taskbar-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-taskbar-");
     try {
       const checkout = path.join(root, "checkout");
       const linked = path.join(root, "linked");
@@ -91,6 +91,30 @@ export class TaskbarIdentityTests {
     Assert.areNotEqual(await appIdAsync(first), await appIdAsync(path.resolve("lanes", "second")));
     Assert.areEqual("com.noldova.desktop", await appIdAsync(first, true));
     Assert.areEqual("com.noldova.desktop", await appIdAsync(path.resolve("lanes", "second"), true));
+  }
+
+  @TestMethod
+  public async makesANewWindowTaskThatRunsTheRelaunchCommandsProgramWithItsArgumentsAndTheNewWindowSwitch(): Promise<void> {
+    const identity = await TaskbarIdentity.createAsync(false, TaskbarIdentityTests.PROGRAM, TaskbarIdentityTests.ICON, "main.js", [], TaskbarIdentityTests.WORK);
+    const checkout = path.resolve(TaskbarIdentityTests.WORK, "..", "..", "..");
+
+    Assert.areEqual(JSON.stringify({
+      program: TaskbarIdentityTests.PROGRAM,
+      arguments: `"${path.join(checkout, "_build", "development-package")}" --new-window`,
+      title: "New window",
+      description: "Open a new window",
+      iconPath: TaskbarIdentityTests.ICON,
+      iconIndex: 0
+    }), JSON.stringify(identity.toNewWindowTask()));
+  }
+
+  @TestMethod
+  @TestData("\"C:\\Apps\\Sample.exe\"", "C:\\Apps\\Sample.exe", "--new-window")
+  @TestData("sample", "sample", "--new-window")
+  public givesANewWindowTaskOnlyTheSwitchWhenTheCommandHasNoArguments(relaunchCommand: string, program: string, taskArguments: string): void {
+    const task = new TaskbarIdentity("com.noldova.desktop", "icon.exe", relaunchCommand).toNewWindowTask();
+
+    Assert.areEqual(`${program}|${taskArguments}`, `${task.program}|${task.arguments}`);
   }
 
   @TestMethod

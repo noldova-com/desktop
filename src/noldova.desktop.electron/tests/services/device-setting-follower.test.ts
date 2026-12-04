@@ -77,4 +77,17 @@ export class DeviceSettingFollowerTests {
     Assert.areEqual(1, MainProcessStartFixture.readErrors(malformed.process, "The setting desktop.trayIcon could not be read for this device, so the main process keeps its last value: ").length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(malformed.process, "The tray icon could not read the runtime's work and notifications: ").length);
   }
+
+  @TestMethod
+  public async keepsTheDockSettingOffAndLogsWhenTheRuntimeCannotReadItOnMacOS(): Promise<void> {
+    const fixture = new TrayFixture("darwin");
+    fixture.connection.answers.set("desktop.readSetting", Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
+
+    const message = "The setting desktop.hideDockWithoutWindows could not be read for this device, so the main process keeps its last value: The database is busy.";
+
+    await fixture.startAsync();
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(fixture.process, message).length > 0);
+
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, message).length);
+  }
 }

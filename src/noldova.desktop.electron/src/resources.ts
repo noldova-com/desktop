@@ -8,11 +8,13 @@
 
 import "@noldova/context.core";
 import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
-import { ProductInfo } from "@noldova/desktop.runtime";
-import type { KeyboardInputEvent } from "electron";
+import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
+import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
+import { CommandLineResources } from "./command-line.resources.js";
 import { MainProcessFailureKind } from "./enums/main-process-failure-kind.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
+import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
 export class Resources {
@@ -37,6 +39,7 @@ export class Resources {
   public static readonly appearanceChannel: string = "desktop:appearance";
   public static readonly closeRequestChannel: string = "desktop:closeRequest";
   public static readonly closeAnswerChannel: string = "desktop:closeAnswer";
+  public static readonly closeHoldChannel: string = "desktop:closeHold";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
   public static readonly startupStateChannel: string = "desktop:startupState";
@@ -48,8 +51,22 @@ export class Resources {
   public static readonly pageChannel: string = "desktop:page";
   public static readonly runtimeEventChannel: string = "desktop:runtimeEvent";
   public static readonly readBuildChannel: string = "desktop:readBuild";
+  public static readonly startupPhaseChannel: string = "desktop:startupPhase";
+  public static readonly startupLogOpened: string = "log opened";
+  public static readonly startupInstanceLockHeld: string = "single-instance lock held";
+  public static readonly startupInstallFolderChecked: string = "install folder checked";
+  public static readonly startupServicesCreated: string = "services created";
+  public static readonly startupBarrierPassed: string = "update barrier passed";
+  public static readonly startupRuntimeStartBegun: string = "runtime start begun";
+  public static readonly startupElectronReady: string = "Electron ready";
+  public static readonly startupWindowsOpened: string = "windows opened";
+  public static readonly startupWindowSource: string = "the window";
+  public static readonly startupPhaseLimit: number = 200;
+  public static readonly startupPhaseLength: number = 100;
   public static readonly copyTextChannel: string = "desktop:copyText";
   public static readonly openLogFolderChannel: string = "desktop:openLogFolder";
+  public static readonly openLicensesChannel: string = "desktop:openLicenses";
+  public static readonly licensesFolder: string = "licenses";
   public static readonly copyDetailsChannel: string = "desktop:copyDetails";
   public static readonly openLinkChannel: string = "desktop:openLink";
   public static readonly openFileChannel: string = "desktop:openFile";
@@ -68,6 +85,7 @@ export class Resources {
   public static readonly webViewShortcutAnswerChannel: string = "desktop:webViewShortcutAnswer";
   public static readonly webViewInputChannel: string = "desktop:webViewInput";
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
+  public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
@@ -103,6 +121,7 @@ export class Resources {
   public static readonly controlCharacterPattern: RegExp = /\p{Cc}/u;
   public static readonly filePathChoiceRefused: string =
     "A file chooser was not shown: a window part asked with options that are not 1 to 32 extensions of letters and digits and an absolute starting folder.";
+  public static readonly folderChoiceRefused: string = "A folder chooser was not shown: a window part asked with options other than an absolute starting folder.";
   public static readonly saveFileChannel: string = "desktop:saveFile";
   public static readonly showOverwriteConfirmationProperty: "showOverwriteConfirmation" = "showOverwriteConfirmation";
   public static readonly plainFileNamePattern: RegExp =
@@ -137,20 +156,56 @@ export class Resources {
     "No file was granted: a window part asked for a name that is not a module's, with options that are not a lifetime of up to 600 000 milliseconds, or with more than 256 files or files that are not files.";
   public static readonly fileGrantUntrusted: string = "No file was granted: the request did not come from the window's current page.";
   public static readonly sharedFileScheme: string = "desktop-file";
+  public static readonly sharedFileRequestPattern: string = `${Resources.sharedFileScheme}://*/*`;
   public static readonly sharedFileHostPattern: RegExp = /^[0-9a-f]{32}$/;
   public static readonly sharedImageTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; sandbox"
-  };
   public static readonly contentTypeHeader: string = "Content-Type";
   public static readonly contentLengthHeader: string = "Content-Length";
   public static readonly getMethod: string = "GET";
   public static readonly notFoundStatus: number = 404;
   public static readonly sharedFileAddressRefused: string = "not a GET of a share's address";
+  public static readonly sharedFileOriginRefused: string = "the request came from a page other than the window's";
+  public static readonly sharedFileWindowRefused: string = "the request came from a window other than the share's";
+  public static readonly sharedFileGrantUnreadable: string = "the runtime's answer was not a share";
   public static readonly sharedFilePageEnded: string = "its page ended";
   public static readonly sharedFileChanged: string = "the file changed or was replaced";
+  public static readonly windowPageScheme: string = "desktop-window";
+  public static readonly windowPageHost: string = "app";
+  public static readonly windowPageOrigin: string = `${Resources.windowPageScheme}://${Resources.windowPageHost}`;
+  public static readonly sharedFileHeaders: Readonly<Record<string, string>> = {
+    "Access-Control-Allow-Origin": Resources.windowPageOrigin,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox"
+  };
+  public static readonly windowPageEscapePattern: RegExp = /%2f|%5c|%00|\\/i;
+  public static readonly windowPageBadSegments: readonly string[] = ["", ".", ".."];
+  public static readonly windowPageHeaders: Readonly<Record<string, string>> = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-cache"
+  };
+  public static readonly windowPageMediaTypes: Readonly<Record<string, string>> = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json",
+    ".map": "application/json",
+    ".txt": "text/plain; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".ttf": "font/ttf",
+    ".wasm": "application/wasm"
+  };
+  public static readonly windowPageAddressRefused: string = "not a GET of a path on the window app's host";
+  public static readonly windowPageOutside: string = "it is not a file inside the window app's folder";
+  public static readonly windowPageUnread: string = "the file could not be read";
   public static readonly offeredFileNotRegular: string = "it is not a regular file.";
   public static readonly offeredFileLinkElsewhere: string = "a link in the path leads to a network or device path, which is never granted.";
   public static readonly offeredFileNotLocal: string = "the path isn't absolute; on Windows only a path on a drive, such as C:\\, is granted, never a network or device path.";
@@ -168,6 +223,7 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
@@ -200,6 +256,7 @@ export class Resources {
   public static readonly webViewTrailingDotPattern: RegExp = /\.$/u;
   public static readonly webViewZoneSeparator: string = "%";
   public static readonly blankPage: string = "about:blank";
+  public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
   public static readonly aboutScheme: string = "about:";
@@ -217,9 +274,61 @@ export class Resources {
   public static readonly enableCommand: string = "enable";
   public static readonly disableCommand: string = "disable";
   public static readonly getFrameTreeMethod: string = "Page.getFrameTree";
+  public static readonly createIsolatedWorldMethod: string = "Page.createIsolatedWorld";
+  public static readonly evaluateMethod: string = "Runtime.evaluate";
+  public static readonly childFramesField: string = "childFrames";
+  public static readonly executionContextIdField: string = "executionContextId";
+  public static readonly contextIdField: string = "contextId";
+  public static readonly expressionField: string = "expression";
+  public static readonly awaitPromiseField: string = "awaitPromise";
+  public static readonly returnByValueField: string = "returnByValue";
+  public static readonly resultField: string = "result";
+  public static readonly valueField: string = "value";
+  public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
   public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
+  public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
+  public static readonly sourceField: string = "source";
+  public static readonly worldNameField: string = "worldName";
+  public static readonly runImmediatelyField: string = "runImmediately";
+  public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
+  public static readonly accessKeyScript: string = `(() => {
+  let decided = null;
+  let waiting = null;
+  addEventListener("keydown", event => {
+    if (!event.isTrusted)
+      return;
+    decided = null;
+    if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || event.repeat || event.isComposing || !/^(?:Key[A-Z]|Digit[0-9])$/.test(event.code))
+      return;
+    const decision = new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented ? null : JSON.stringify({ key: event.key, code: event.code }))));
+    if (waiting === null)
+      decided = decision;
+    else {
+      waiting(decision);
+      waiting = null;
+    }
+  });
+  globalThis.noldovaTakeAccessKey = () => {
+    if (waiting !== null) {
+      waiting(null);
+      waiting = null;
+    }
+    const taken = decided ?? new Promise(resolve => {
+      waiting = resolve;
+      setTimeout(() => {
+        if (waiting === resolve) {
+          waiting = null;
+          resolve(null);
+        }
+      }, 500);
+    });
+    decided = null;
+    return taken;
+  };
+})();`;
   public static readonly fileChooserOpenedEvent: string = "Page.fileChooserOpened";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";
   public static readonly dispatchTouchEventMethod: string = "Input.dispatchTouchEvent";
@@ -281,6 +390,7 @@ export class Resources {
   public static readonly nullOrigin: string = "null";
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
+  public static readonly domReadyEvent: "dom-ready" = "dom-ready";
   public static readonly didNavigateEvent: "did-navigate" = "did-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
@@ -324,19 +434,28 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly buttonField: string = "button";
+  public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
+  public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
+  public static readonly mouseButtons: readonly NonNullable<MouseInputEvent["button"]>[] = ["left", "middle", "right"];
+  public static readonly mouseModifiers: readonly NonNullable<MouseInputEvent["modifiers"]>[number][] = ["shift", "control", "alt", "meta"];
   public static readonly nonActivatingKeys: readonly string[] = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock"];
   public static readonly relayedPressTypes: ReadonlyMap<string, string> = new Map([["Input.dispatchMouseEvent", "mousePressed"], [Resources.dispatchTouchEventMethod, "touchStart"]]);
+  public static readonly relayedReleaseTypes: ReadonlyMap<string, string> = new Map([["Input.dispatchMouseEvent", "mouseReleased"]]);
   public static readonly touchPointsField: string = "touchPoints";
   public static readonly touchPointIdField: string = "id";
   public static readonly pressFreeInputMethods: readonly string[] = ["Input.dispatchMouseEvent", "Input.dispatchTouchEvent", "Input.dispatchKeyEvent", "Input.insertText"];
   public static readonly inputStartKind: string = "Start";
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
+  public static readonly inputRefocusKind: string = "Refocus";
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly linkRecordWorld: number = 1996;
-  public static readonly linkRecordScript: string = "(() => { if (globalThis.noldovaTakeLink !== undefined) return; let record = null; const note = event => { const link = event.target instanceof Element ? event.target.closest(\"a[href], area[href]\") : null; record = link === null ? null : { event, address: link.href }; }; addEventListener(\"click\", event => { if (event.isTrusted) note(event); }, true); addEventListener(\"auxclick\", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()";
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
+  public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
+  public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
@@ -414,6 +533,7 @@ export class Resources {
   public static readonly clientName: string = ShellClients.mainProcess;
   public static readonly handoffRole: string = "handoff";
   public static readonly runtimeRole: string = "runtime";
+  public static readonly terminalHostRole: string = "terminal host";
   public static readonly updateClientName: string = "update";
   public static readonly moveAsideAction: string = "moveAside";
   public static readonly stopWorkAction: string = "stopWork";
@@ -438,6 +558,8 @@ export class Resources {
   public static readonly updateLockRemovalBusy: string = "another running process was removing it the whole time";
   public static readonly updateChecksStateKey: string = "updateChecks";
   public static readonly updateFeedTimeout: number = 30_000;
+  public static readonly lowestFetchStatus: number = 200;
+  public static readonly highestFetchStatus: number = 599;
   public static readonly updateCheckAction: string = "Check";
   public static readonly updateRestartAction: string = "Restart";
   public static readonly handoffFolder: string = "handoff";
@@ -475,6 +597,7 @@ export class Resources {
   public static readonly userAgentHeader: string = "User-Agent";
   public static readonly dailyCheckToken: string = "daily";
   public static readonly dailyCheckFile: string = "last-daily-update-check";
+  public static readonly localFeedHosts: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
   public static readonly invalidAddress: string = "an invalid address";
   public static readonly downloadProgressEvent: "download-progress" = "download-progress";
   public static readonly pendingUpdateFolder: string = "pending";
@@ -496,6 +619,13 @@ export class Resources {
   public static readonly updateNotStaged: string = "macOS couldn't prepare the update for installing.";
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
+  public static readonly updateNotAuthorized: string = "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again.";
+  public static readonly updateNeedsAdministratorTitle: string = "macOS will ask for an administrator's password";
+  public static readonly continueButton: string = "Continue";
+  public static readonly cancelButton: string = "Cancel";
+  public static readonly osStatusErrorDomain: string = "NSOSStatusErrorDomain";
+  public static readonly errorDomainField: "domain" = "domain";
+  public static readonly authorizationRefusals: readonly number[] = [-60006, -60005];
   public static readonly updateFeedRedirected: string = "The update feed redirected to an address with another protocol.";
   public static readonly updateCheckerUnknown: string = "The main process could not identify its own process, so it cannot check for updates.";
   public static readonly restartToUpdateTitle: string = "Restart to update";
@@ -511,7 +641,6 @@ export class Resources {
   public static readonly downloadsPath: "downloads" = "downloads";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
-  public static readonly commandLineArgument: string = "--command-line";
   public static readonly desktopToolsEntrySegments: readonly string[] = ["node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js"];
   public static readonly inheritedStdio: "inherit" = "inherit";
   public static readonly signalExitBase: number = 128;
@@ -521,6 +650,7 @@ export class Resources {
   public static readonly endedByRuntime: string = "the runtime ended it.";
   public static readonly connectionEndedByRuntime: string = "The runtime ended its connection to the main process, so the main process connects again.";
   public static readonly deviceDirectoryArgument: string = "--device-dir=";
+  public static readonly switchPrefix: string = "-";
   public static readonly handoverArguments: readonly string[] = [Resources.dataDirectoryArgument, Resources.userDataArgument, Resources.deviceDirectoryArgument];
   public static readonly windowsPlatform: string = "win32";
   public static readonly deviceFileName: string = "device.json";
@@ -530,6 +660,8 @@ export class Resources {
   public static readonly appearanceFile: string = "appearance.json";
   public static readonly deviceStateFile: string = "device-state.json";
   public static readonly windowStateFile: string = "window-state.json";
+  public static readonly windowListFile: string = "window-list.json";
+  public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
   public static readonly fileNameParameter: string = "fileName";
@@ -566,6 +698,7 @@ export class Resources {
   public static readonly hashPrefix: string = "#";
   public static readonly queryPrefix: string = "?";
   public static readonly macPlatform: string = "darwin";
+  public static readonly macWindowRestorationDefaults: Readonly<Record<string, boolean>> = { ApplePersistenceIgnoreState: true };
   public static readonly linuxPlatform: string = "linux";
   public static readonly unprotectedStorageBackends: readonly string[] = ["basic_text", "unknown"];
   public static readonly relaunchPlatforms: readonly string[] = [Resources.linuxPlatform, Resources.macPlatform, Resources.windowsPlatform];
@@ -649,6 +782,18 @@ export class Resources {
   public static readonly trayLinuxExtension: string = ".png";
   public static readonly trayWorkRows: number = 5;
   public static readonly trayNotificationRows: number = 3;
+  public static readonly trayWorkItem: string = "work";
+  public static readonly trayNotificationsItem: string = "notifications";
+  public static readonly trayAgentsItem: string = "agents";
+  public static readonly trayOpenItem: string = "open";
+  public static readonly trayNewWindowItem: string = "newWindow";
+  public static readonly newWindowTrayLabel: string = "New window";
+  public static readonly trayDoNotDisturbItem: string = "doNotDisturb";
+  public static readonly trayQuitItem: string = "quit";
+  public static readonly defaultTrayItems: readonly ProductTrayItem[] = [
+    { item: Resources.trayWorkItem }, { item: Resources.trayNotificationsItem }, { separator: true }, { item: Resources.trayAgentsItem }, { item: Resources.trayOpenItem },
+    { item: Resources.trayDoNotDisturbItem }, { separator: true }, { item: Resources.trayQuitItem }
+  ].map(t => ProductTrayItem.fromJson(t));
   public static readonly trayLabelLimit: number = 60;
   public static readonly trayEllipsis: string = "…";
   public static readonly noWorkLabel: string = "No work running";
@@ -668,6 +813,7 @@ export class Resources {
     chooseFiles: Resources.chooseFilesChannel,
     chooseFolder: Resources.chooseFolderChannel,
     closeAnswer: Resources.closeAnswerChannel,
+    closeHold: Resources.closeHoldChannel,
     closeRequest: Resources.closeRequestChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
@@ -686,6 +832,7 @@ export class Resources {
     openFile: Resources.openFileChannel,
     openLink: Resources.openLinkChannel,
     openLogFolder: Resources.openLogFolderChannel,
+    openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
     quitQuestion: Resources.quitQuestionChannel,
@@ -705,7 +852,9 @@ export class Resources {
     showInFolder: Resources.showInFolderChannel,
     spelling: Resources.spellingChannel,
     startupAction: Resources.startupActionChannel,
+    startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
@@ -719,6 +868,7 @@ export class Resources {
     webViewEvent: Resources.webViewEventChannel,
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
+    webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
     webViewOpen: Resources.webViewOpenChannel,
@@ -737,6 +887,15 @@ export class Resources {
   public static readonly windowIndexParameter: string = "windowIndexPath";
   public static readonly preloadParameter: string = "preloadPath";
   public static readonly hiddenTitleBarStyle: "hidden" = "hidden";
+  public static readonly acrylicFirstBuild: number = 22621;
+  public static readonly windowsBuildIndex: number = 2;
+  public static readonly versionSeparator: string = ".";
+  public static readonly sessionTypeVariable: string = "XDG_SESSION_TYPE";
+  public static readonly waylandSession: string = "wayland";
+  public static readonly acrylicMaterial: "acrylic" = "acrylic";
+  public static readonly noMaterial: "none" = "none";
+  public static readonly windowVibrancy: "under-window" = "under-window";
+  public static readonly clearBackground: string = "#00000000";
   public static readonly denyWindowOpen: "deny" = "deny";
   public static readonly trafficLightPosition: Readonly<{ x: number; y: number }> = { x: 12, y: 9 };
   public static readonly willNavigateEvent: "will-navigate" = "will-navigate";
@@ -753,13 +912,20 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly showEvent: "show" = "show";
   public static readonly hideEvent: "hide" = "hide";
+  public static readonly focusEvent: "focus" = "focus";
   public static readonly failedEvent: "failed" = "failed";
   public static readonly dataEvent: "data" = "data";
   public static readonly errorEvent: "error" = "error";
   public static readonly abortEvent: "abort" = "abort";
   public static readonly secondInstanceEvent: "second-instance" = "second-instance";
+  public static readonly newWindowSwitch: string = "--new-window";
+  public static readonly newWindowTaskTitle: string = "New window";
+  public static readonly newWindowTaskDescription: string = "Open a new window";
+  public static readonly newWindowDockLabel: string = "New Window";
+  public static readonly argumentQuote: string = "\"";
   public static readonly windowAllClosedEvent: "window-all-closed" = "window-all-closed";
   public static readonly activateEvent: "activate" = "activate";
+  public static readonly openFileEvent: "open-file" = "open-file";
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
   public static readonly resizeEvent: "resize" = "resize";
@@ -803,6 +969,7 @@ export class Resources {
   public static readonly existingErrorCode: string = "EEXIST";
   public static readonly errorCodeField: "code" = "code";
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
+  public static readonly missingFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EINVAL", "EACCES", "EPERM"];
   public static readonly windowStoppedDetail: string = "Reload it to continue. Your layout comes back from the last save.";
   public static readonly windowStoppedAgainDetail: string = "It stopped again right after it was reloaded. The log folder has what it recorded.";
@@ -833,8 +1000,10 @@ export class Resources {
   public static readonly bundleVersionKey: string = "CFBundleShortVersionString";
   public static readonly removeProgram: string = "/bin/rm";
   public static readonly removeRecursiveOption: string = "-rf";
-  public static readonly failureExitCode: number = 1;
+  public static readonly failureExitCode: number = CommandLineResources.failureExitCode;
   public static readonly mainWindow: string = "main";
+  public static readonly newWindowPrefix: string = "window-";
+  public static readonly windowKeyPattern: RegExp = /^(?:main|window-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
   public static readonly deviceNotIdentified: string = "This device has no identity, so the window's layout and Do not disturb are not kept.";
   public static readonly descriptionsField: string = "descriptions";
   public static readonly isWaitingField: string = "isWaiting";
@@ -845,6 +1014,7 @@ export class Resources {
   public static readonly windowHeight: number = 800;
   public static readonly windowAreaShare: number = 0.9;
   public static readonly windowRowReach: number = 160;
+  public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
@@ -867,6 +1037,8 @@ export class Resources {
   public static readonly radioMenuType: "radio" = "radio";
   public static readonly normalMenuType: "normal" = "normal";
   public static readonly undoRole: "undo" = "undo";
+  public static readonly undoLabel: string = "Undo";
+  public static readonly undoAccelerator: string = "CmdOrCtrl+Z";
   public static readonly redoRole: "redo" = "redo";
   public static readonly cutRole: "cut" = "cut";
   public static readonly copyRole: "copy" = "copy";
@@ -932,6 +1104,7 @@ export class Resources {
   public static readonly environmentField: string = "environment";
   public static readonly environmentNotText: string = "An environment variable's value must be text.";
   public static readonly processIdField: string = "processId";
+  public static readonly startFolderField: "startFolder" = "startFolder";
   public static readonly failureField: string = "failure";
   public static readonly payloadField: string = "payload";
   public static readonly replyNeedsOneOutcome: string = "A start reply carries either a process id or a failure.";
@@ -954,8 +1127,10 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
   public static readonly invalidAppearance: string = "The window appearance is not valid.";
   public static readonly menusField: string = "menus";
+  public static readonly undoField: string = "undo";
   public static readonly placeField: string = "place";
   public static readonly titleField: string = "title";
   public static readonly rowsField: string = "rows";
@@ -1087,6 +1262,14 @@ export class Resources {
     return ProductInfo.current.name;
   }
 
+  public static formatStartupStatePhase(kind: string): string {
+    return `runtime startup ${kind}`;
+  }
+
+  public static formatUpdateNotAuthorized(website: string | null): string {
+    return Object.isNull(website) ? Resources.updateNotAuthorized : `${Resources.updateNotAuthorized} To stop being asked, install the newest .pkg from ${website}.`;
+  }
+
   public static get installFolder(): string | null {
     return ProductInfo.current.installFolder;
   }
@@ -1100,11 +1283,7 @@ export class Resources {
   }
 
   public static formatInstallFolderMoved(bundle: string, target: string): string {
-    return `Moved ${bundle} into its install folder, as ${target}, and moved the old copy to the Trash.`;
-  }
-
-  public static formatInstallFolderOldCopyKept(bundle: string, target: string, reason: string): string {
-    return `Copied ${bundle} into its install folder, as ${target}, but the old copy could not be moved to the Trash: ${reason}`;
+    return `Copied ${bundle} into its install folder, as ${target}, and starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderNotWritable(bundle: string, target: string, reason: string): string {
@@ -1116,7 +1295,7 @@ export class Resources {
   }
 
   public static formatInstallFolderAlreadyThere(bundle: string, target: string): string {
-    return `${target} already holds the app, as new as ${bundle} or newer, so the old copy was moved to the Trash.`;
+    return `${target} already holds the app, as new as ${bundle} or newer, so it starts that copy, which moves this one to the Trash.`;
   }
 
   public static formatInstallFolderTargetExists(bundle: string, target: string, identifiers: readonly string[], versions: readonly string[]): string {
@@ -1131,7 +1310,23 @@ export class Resources {
     return `${target} holds the app, as new as ${copy} or newer, so the copy in the home folder's Applications was moved to the Trash.`;
   }
 
-  public static formatInstallFolderHomeCopyLinked(copy: string, target: string, resolved: string): string {
+  public static formatInstallFolderOldCopyTrashed(copy: string, target: string): string {
+    return `${target} holds the app, as new as ${copy} or newer, so the old copy, ${copy}, was moved to the Trash.`;
+  }
+
+  public static formatInstallFolderOldCopyKept(copy: string, target: string, reason: string): string {
+    return `${target} holds the app, but the old copy, ${copy}, could not be moved to the Trash: ${reason}`;
+  }
+
+  public static formatInstallFolderHomeUnknown(target: string, home: string | null): string {
+    return `${target} holds the app, but a copy in the home folder's Applications couldn't be looked for, since HOME is ${Object.isNull(home) ? "unset" : `not an absolute path: ${home}`}.`;
+  }
+
+  public static formatInstallFolderCopyUnread(copy: string, target: string, reason: string): string {
+    return `${copy} stays where it is, since it couldn't be compared with ${target}: ${reason}`;
+  }
+
+  public static formatInstallFolderCopyLinked(copy: string, target: string, resolved: string): string {
     return `${copy} stays where it is, since it is not a copy of its own beside ${target}: it resolves to ${resolved}.`;
   }
 
@@ -1161,6 +1356,11 @@ export class Resources {
 
   public static get updateRelaunchFailed(): string {
     return `macOS will install the update once ${Resources.applicationName} quits, but ${Resources.applicationName} can't open again by itself.`;
+  }
+
+  public static formatUpdateNeedsAdministratorDetail(version: string): string {
+    return `This copy of ${Resources.applicationName} was installed for the whole Mac rather than for you, so only an administrator can replace it. `
+      + `When you continue, macOS asks for an administrator's name and password, then installs ${Resources.applicationName} ${version} and restarts it.`;
   }
 
   public static get updateRelaunchFailedDetail(): string {
@@ -1217,6 +1417,10 @@ export class Resources {
 
   public static formatRelaunchFailed(reason: string): string {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
+  }
+
+  public static formatOpenPathRefused(path: string): string {
+    return `No module opens the path the app was launched with, so the window opened without it: ${path}`;
   }
 
   public static formatHandoverFailed(reason: string): string {
@@ -1277,6 +1481,14 @@ export class Resources {
 
   public static formatSharedFileAddress(grant: string): string {
     return `${Resources.sharedFileScheme}://${grant}/`;
+  }
+
+  public static formatWindowPageAddress(file: string): string {
+    return `${Resources.windowPageOrigin}/${encodeURIComponent(file)}`;
+  }
+
+  public static formatWindowPageRefused(reason: string): string {
+    return `A window page file was not served: ${reason}.`;
   }
 
   public static formatSharedFileRefused(reason: string): string {
@@ -1341,6 +1553,10 @@ export class Resources {
 
   public static formatWebViewScrollScriptFailed(error: string): string {
     return `its scroll script failed (${error})`;
+  }
+
+  public static formatWebViewGuestLost(module: string, view: string): string {
+    return `Web view ${view} of ${module} lost its page before the page could attach, so it was closed.`;
   }
 
   public static formatWebViewAttachRefused(windowId: number, partition: string): string {
@@ -1597,8 +1813,8 @@ export class Resources {
     return `The tray icon could not read the runtime's work and notifications: ${reason}`;
   }
 
-  public static formatStopAgentsLabel(refusedKey: string | null): string {
-    return Object.isNull(refusedKey) ? Resources.stopAgentsLabel : `${Resources.stopAgentsLabel} (${refusedKey} works only in the app)`;
+  public static formatStopAgentsLabel(label: string, refusedKey: string | null): string {
+    return Object.isNull(refusedKey) ? label : `${label} (${refusedKey} works only in the app)`;
   }
 
   public static formatStopKeyRefusedBody(key: string, platform: string): string {
@@ -1619,6 +1835,10 @@ export class Resources {
 
   public static formatAppShortcutsNotRead(reason: string): string {
     return `The window's shortcuts could not be read, so the runtime keeps the last ones: ${reason}`;
+  }
+
+  public static formatWindowKeysNotSent(reason: string): string {
+    return `The runtime was not told the window keys, so they are sent again when it next connects: ${reason}`;
   }
 
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
@@ -1681,6 +1901,22 @@ export class Resources {
     return `The window's bounds from the runtime could not be kept on this device, so its next start waits for the runtime's: ${reason}`;
   }
 
+  public static formatWindowStateFile(window: string): string {
+    return window === Resources.mainWindow ? Resources.windowStateFile : `window-state-${window}.json`;
+  }
+
+  public static formatWindowListUnreadable(reason: string): string {
+    return `The list of the windows open at the last quit could not be read, so one window opens: ${reason}`;
+  }
+
+  public static formatWindowListUnkept(reason: string): string {
+    return `The list of the open windows could not be kept, so the next start may open other windows: ${reason}`;
+  }
+
+  public static formatWindowStateNotForgotten(reason: string): string {
+    return `The bounds and layout of a window that closed could not be forgotten: ${reason}`;
+  }
+
   public static formatLocalBoundsUnreadable(reason: string): string {
     return `The window's bounds kept on this device could not be read, so it waits for the runtime's: ${reason}`;
   }
@@ -1695,6 +1931,10 @@ export class Resources {
 
   public static formatLogFolderNotOpened(reason: string): string {
     return `The log folder could not be opened: ${reason}`;
+  }
+
+  public static formatLicensesNotOpened(reason: string): string {
+    return `The licenses could not be opened: ${reason}`;
   }
 
   public static formatLinkNotOpened(reason: string): string {
@@ -1723,6 +1963,10 @@ export class Resources {
 
   public static formatDownloadsNotFound(reason: string): string {
     return `The Downloads folder was not found, so the save dialog starts in the system's last folder: ${reason}`;
+  }
+
+  public static formatFolderStartNotRead(code: string | undefined): string {
+    return `The folder chooser's starting folder could not be read, so it starts where the system starts it: ${code ?? "an error without a code"}.`;
   }
 
   public static formatNotAFolder(path: string): string {
@@ -1980,6 +2224,10 @@ export class Resources {
     return `The update feed no longer offers version ${version}.`;
   }
 
+  public static formatUpdateNeedsAdministrator(bundle: string): string {
+    return `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`;
+  }
+
   public static formatStagedUpdateKept(error: string): string {
     return `A failed handoff left its update staged: ${error}`;
   }
@@ -2016,8 +2264,16 @@ export class Resources {
     return `The update check could not let go of its lock: ${error}`;
   }
 
+  public static formatDevelopmentFeedRefused(host: string): string {
+    return `This development build doesn't check for updates at ${host}; a build that isn't packaged checks only a feed on this machine.`;
+  }
+
   public static formatUpdaterNotCreated(error: string): string {
     return `The updater could not be created, so this main process doesn't check for updates: ${error}`;
+  }
+
+  public static formatUpdateStatusOutOfRange(status: number, host: string): string {
+    return `An update response from ${host} had HTTP status ${status}, outside ${Resources.lowestFetchStatus} to ${Resources.highestFetchStatus}.`;
   }
 
   public static formatUpdateRequestCancelled(host: string): string {

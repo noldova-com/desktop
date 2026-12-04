@@ -40,7 +40,8 @@ export class MenuDeclarations {
         reader.readOptionalString(Resources.beforeField) ?? null, reader.hasField(Resources.newRowField) && reader.readBoolean(Resources.newRowField),
         reader.readOptionalString(Resources.bandField) ?? null)
       : null;
-    return new MenuPlace(reader.readString(Resources.nameField), reader.readString(Resources.titleField), shows === Resources.showsMenuBar, null, toolbar);
+    return new MenuPlace(reader.readString(Resources.nameField), reader.readString(Resources.titleField), shows === Resources.showsMenuBar,
+      reader.readOptionalString(Resources.iconField) ?? null, toolbar);
   }
 
   private static readGroup(reader: JsonReader): MenuGroup {

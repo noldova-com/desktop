@@ -93,6 +93,19 @@ export class ModuleDeclarationTests {
   }
 
   @TestMethod
+  public acceptsAVersionFromTheLowestOfTheRangeItReadsForADependencyBelowItsFirstRefused(): void {
+    const declaration = ModuleDeclaration.fromJson({ ...ModuleDeclarationTests.VALID, dependencies: { tasks: ">=1.2.0 <2.0.0" }, optionalDependencies: { clock: ">=0.2.0 <0.3.0" } });
+    const constructed = new ModuleDeclaration("notes", "1.2.3", "Notes", "Keeps notes.", new Map([["tasks", ">=1.0.0 <1.1.0"]]), null, new Map());
+
+    Assert.areEqual(">=1.2.0 <2.0.0", declaration.dependencyVersions.get("tasks"));
+    Assert.areEqual(">=0.2.0 <0.3.0", declaration.optionalDependencyVersions.get("clock"));
+    Assert.areEqual("false,true,true,true,false,false", ["1.1.9", "1.2.0", "1.10.0", "1.99.99", "2.0.0", "10.0.0"].map(t => String(declaration.accepts("tasks", t))).join(","));
+    Assert.areEqual("false,true,true,false", ["0.1.9", "0.2.0", "0.2.9", "0.3.0"].map(t => String(declaration.accepts("clock", t))).join(","));
+    Assert.areEqual("true,false", ["1.0.5", "1.1.0"].map(t => String(constructed.accepts("tasks", t))).join(","));
+    Assert.areEqual("version", Assert.throws(() => declaration.accepts("tasks", "1.2"), ArgumentException).parameterName);
+  }
+
+  @TestMethod
   public readsTheNamesItsCommandsAndDocumentsHadBeforeOrNone(): void {
     const declaration = ModuleDeclaration.fromJson({ ...ModuleDeclarationTests.VALID, formerNames: { "notes.create": ["notes.add", "tasks.add"], "notes.page": ["notes.sheet"] } });
     const constructed = new ModuleDeclaration("notes", "1.2.3", "Notes", "Keeps notes.", new Map(), null, new Map());
@@ -118,10 +131,13 @@ export class ModuleDeclarationTests {
   @TestMethod
   @TestData("^1.0.0")
   @TestData("~1.0.0")
-  @TestData(">=1.0.0 <2.0.0")
+  @TestData(">=1.0.0")
+  @TestData(">=2.0.0 <2.0.0")
+  @TestData(">=2.0.0 <1.0.0")
+  @TestData(">=1.0 <2.0.0")
   @TestData("*")
   @TestData("1.0")
-  public refusesADependencyVersionThatIsNotExact(version: string): void {
+  public refusesADependencyVersionThatIsNeitherExactNorARange(version: string): void {
     const failure = Assert.throws(() => new ModuleDeclaration("notes", "1.2.3", "Notes", "Keeps notes.", new Map([["tasks", version]]), null, new Map()), ArgumentException);
 
     Assert.areEqual("dependencies", failure.parameterName);
@@ -250,7 +266,7 @@ export class ModuleDeclarationTests {
       [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: "1.x" } }, "A module declaration's dependencies is missing or invalid."],
       [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: "^1.0.0" } }, "A module declaration's dependencies is missing or invalid."],
       [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: "~1.0.0" } }, "A module declaration's dependencies is missing or invalid."],
-      [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: ">=1.0.0 <2.0.0" } }, "A module declaration's dependencies is missing or invalid."],
+      [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: ">=2.0.0 <1.0.0" } }, "A module declaration's dependencies is missing or invalid."],
       [{ ...ModuleDeclarationTests.VALID, dependencies: { tasks: "*" } }, "A module declaration's dependencies is missing or invalid."],
       [{ ...ModuleDeclarationTests.VALID, dependencies: { " ": "1.0.0" } }, "A module declaration's dependencies is missing or invalid."],
       [ModuleDeclarationTests.without("runtimePackage"), "A module declaration's runtimePackage is missing or invalid."],

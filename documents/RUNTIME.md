@@ -58,11 +58,13 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 
 - A connection opens with an authenticated handshake that names the protocol version.
   Requests then get their answers by correlation, and events reach every connected client, or one window of one connection.
-- A request the main process forwards for a window carries that window's id, which a reload keeps, and `desktop.runCommand` passes it on to the command's handler.
+- A request the main process forwards for a window carries that window's id, which a reload keeps, and its key, which a restart keeps, and `desktop.runCommand` passes both on to the command's handler.
   A part's handler reads it with the request's connection and its client, `ShellClients.mainProcess` for the app and `ShellClients.commandLine` for the command line.
   The command line's requests carry none, and neither do the settings, recent-command and notification requests the main process makes for the device, which the runtime answers itself.
-- The main process sends `desktop.windowClosed` when a window closes for good, its web contents destroyed; a reload, including one after a page crash, sends nothing.
-  The runtime then cancels that window's requests still running, tells each active part `{ connection, window }`, after every request the window sent before it has reached its handler, answers any later request from that window with `NotFound` and sends it no more events.
+- The main process sends `desktop.windowKeys` each time it connects, with the key of every window it will bring back, open or kept for a restart; the runtime adds the key each of its requests names, drops a forgotten window's key, and gives the set to each part's `onWindowKeys`, as [MODULES.md](MODULES.md#several-windows) says.
+  It refuses the method from any other client, or from a window.
+- The main process sends `desktop.windowClosed` when a window closes for good, its web contents destroyed, with the window's key and whether it forgot the window, since it closed while others stayed open; a reload, including one after a page crash, sends nothing.
+  The runtime then cancels that window's requests still running, tells each active part `{ connection, window, windowKey, isForgotten }`, after every request the window sent before it has reached its handler, answers any later request from that window with `NotFound` and sends it no more events.
 - Each page a window loads names itself to the main process with an id of its own before any of its requests, and its requests carry that id.
   When the next page names itself, or the page's renderer goes, the main process cancels the old page's requests still running, so their signals abort, including one the old page sent after the load started; a later request from the old page is answered `Cancelled` at once.
   A navigation the window prevents loads no page, so it cancels nothing.
@@ -133,9 +135,13 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   After a crash, the next runtime's start removes a recorded extraction, or ends a recorded mount process whose id and start time still match, only when the record's holder no longer runs.
   It keeps the record of an extraction outside its own temporary folder, for a runtime with that temporary folder to remove.
 - No launcher starts a runtime while its installation's launch barrier holds.
+- A runtime stops on its own in two ways.
+  Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
+  Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   It watches the data directory's `discovery` folder, or its nearest existing parent until the folder is created, from before its first read, and reads the discovery file again only when that folder changes; once a watch starts it looks again, so a folder created meanwhile moves the watch down to it and the file is read again at once.
   A watch can also miss a change, as a macOS folder watch can under load, so every 100 ms it also compares the folder's entries, each one's name, file ID and modification time, with those it read when its last wait ended.
+  On macOS it starts no watch and only compares the entries: closing a macOS folder watch holds the event loop until the system has rebuilt its event stream, which took up to 33 seconds on a busy machine and held the main process's startup that long.
   An entry it can't read, such as one Windows is still deleting, counts by its error instead, so it neither ends the launch nor wakes the wait while the error stays the same.
   It reads again when any of them changed or the folder appeared; a file renamed into place gets a new file ID even where the clock is too coarse to move a time.
   A watch that can't start, such as at the system's limit of watches, or that fails later doesn't end the launch: the launcher writes the reason to its log once, closes the watch and, as editors do, reads again every 100 ms instead; an AppImage mount's folder is watched and falls back in the same way.
@@ -195,7 +201,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   The start refuses that command line on macOS and Linux, beside arguments, and for a batch file, traced or not; a batch file runs inside `cmd.exe`'s command line instead.
   Output that comes before the first listener is kept and handed to that listener in order, so a program that prints at once and exits loses nothing.
   `readForegroundProcessGroupAsync` tells which process group holds the terminal on macOS and Linux: the program's own process id while the program, such as a shell at its prompt, holds it, and a command's group while a command the shell started holds it, so a module can wait for a command to hold the terminal before it sends Ctrl+C.
-  It reads `/proc/<pid>/stat`'s `tpgid` field on Linux, a file read, and runs `ps -o lstart=,tpgid= -p <pid>` on macOS, a process for each read with a 1-second limit; it answers null on Windows, which has no process groups, and once the program has exited.
+  It reads `/proc/<pid>/stat`'s `tpgid` field on Linux, a file read, and runs `ps -o lstart=,tpgid= -p <pid>` on macOS, a process for each read with a 1-second limit; it answers null on Windows, which has no process groups, and once the program has exited, a zombie its parent hasn't reaped included, which its `stat` file or `ps -o stat=` shows.
   `readForegroundProcessAsync` reads the same group with its leader's program and command line and the terminal program's own, since a shell gives a command's group the terminal right after it forks, before the command's program starts, and a Ctrl+C sent to that copy of the shell can be lost: on Linux each one's `/proc/<pid>/exe` link, which the system resolves, and `/proc/<pid>/cmdline`, and on macOS the `comm` and the `args` that two more `ps` show for both.
   Its `isTerminalProgram` is true while the leader has the terminal's own program and command line, the program itself or its copy, and false for a command, a script run with the shell's own program included, so a module waits for it to be false before it sends Ctrl+C, for a bounded time only: a subshell or a part of a pipeline that runs shell code never starts another program, and a command run with exactly the terminal's own command line reads the same, so each reads true for its whole run, and once the bound passes the module sends Ctrl+C anyway.
   The leader's program and command line are null when the leader exited between the reads, and on Linux each is also null when the system won't let the module read it, as for `sudo`, or the leader has exited but isn't yet reaped; such a leader is never the terminal's program.
@@ -203,7 +209,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   On Windows the start waits until the pseudo console has started the program, because node-pty knows its process id only then.
   There the program must be a console program: a windowed one, such as Electron run as Node, never attaches to the pseudo console.
   The pseudo console asks for the terminal's attributes as it starts, and holds the program's output for about 3 seconds unless the module's terminal answers, as a terminal emulator does.
-  Ending it first resumes its output; then on macOS and Linux its process group gets SIGHUP, as when a terminal closes, and on Windows its pseudo console closes; whatever still runs after the grace period is killed.
+  Ending it first resumes its output; then on macOS and Linux its process group gets SIGHUP, as when a terminal closes, and on Windows its pseudo console closes; whatever still runs after the grace period is killed, and on macOS and Linux a zombie left behind, whose parent hasn't reaped it, counts as ended: a group that holds only zombies ends the wait after the kill, and a zombie isn't reported as still running.
   On macOS and Linux a program still running a third of the way into the grace period, 1 second of the 3, gets SIGHUP once more, to its own process alone, since a shell can lose a hangup that comes after a command and before its next prompt and then wait at the prompt; at its prompt it takes the second one and ends as on any hangup.
   The rest of its group isn't hung up again, so a process still ending on the first hangup, such as an editor saving its work, isn't cut short.
   On macOS and Linux it then hangs up the jobs in process groups of their own, as a shell's background jobs are, that the program started or that share its controlling terminal, when they still run: a shell can lose its hangup before it passes it on.
@@ -223,6 +229,23 @@ A runtime part starts a program only through its context, and the runtime, not t
   An exit without a code counts as a failed one, so what the program's group still holds is ended at once.
   A program the runtime can't record is killed and watched in the same way, so its output reader closes even when node-pty reports no exit.
   A process found running proves nothing, since its id may already be another's, so only a process found gone counts.
+- **Lasting pseudo-terminals:** a start whose options give `lasting`, a `LastingPseudoTerminalOptions` with a key and the file URL of the module's node-pty entry, makes a pseudo-terminal that outlives the runtime.
+  The terminal host holds it: a process of Desktop's own, the installed program run as Node, which the runtime starts detached on the first lasting start and which ends 30 seconds after it has neither a client nor a terminal.
+  It listens as the runtime does, on loopback TCP on Windows and on `terminal-host.sock` in the discovery folder on macOS and Linux, and publishes its endpoint and a token of its own in `terminal-host.json` beside the runtime's, in the same folder that only the person's account can read; its log is `logs/terminal-host.log`.
+  It takes a client only when the peer runs as the same account, and is a runtime of the same installed program, checked as the runtime checks a main process; another account is refused even with the token.
+  A known limit: any process of the same account that runs the installed program with `ELECTRON_RUN_AS_NODE` set, as the runtime itself runs, passes that check, since it is the same program in the same mode; the terminal host so trusts the account, as the discovery folder's permissions already do.
+  A module's lasting pseudo-terminals are keyed by the module and the key, 1 to 256 characters, so a second start with a key the module holds is refused with `PseudoTerminalKeyTakenException`.
+  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; a package that holds a symbolic link is refused, since the copy can't make links on every system, apart from `build/node_gyp_bins`, the folder of links node-gyp 9.1 and later leaves in a package it built from source, which the copy and the hash leave out; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts.
+  The program, its environment, size and command line are as for any pseudo-terminal; the start's `signal` doesn't apply, and `stopAsync` ends a lasting one.
+  The terminal host keeps the latest 2 MiB of each terminal's output; once it has dropped earlier output, what it keeps starts at the next escape sequence or the next line, whichever comes first, so a replay never begins inside a character, a sequence or a line.
+  `listLastingPseudoTerminalsAsync` lists the module's lasting pseudo-terminals, ended ones included until the module forgets them; `attachPseudoTerminalAsync` attaches to one by its key, as after a restart, and gives the kept output to write first, with `isTruncated` when earlier output was dropped, and the terminal's output then continues from right after it, each piece numbered so none is lost or repeated.
+  A later attach takes the terminal over, and the earlier one's `detached` resolves, also when the later attach comes from another runtime, as two can be connected to the terminal host while one restarts: the terminal host tells the earlier runtime with `terminals.detached`.
+  While nothing is attached, the program keeps running and its output is kept; on Windows the terminal host then answers the pseudo console's cursor-position and device-attribute queries, as a terminal would, so the program isn't held.
+  `forgetPseudoTerminalAsync`, and `stopAsync` on a lasting pseudo-terminal, end its program, when it still runs, and drop it; a key the module doesn't hold rejects with `PseudoTerminalNotFoundException`.
+  Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
+  When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
+  The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
+  The runtime also ends a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
 
 ## State
 
@@ -241,6 +264,10 @@ SQLite holds every durable record.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
   Once a database is open, every commit is flushed before it returns (FULL).
+  A statement on the runtime's own connection runs on its event loop, and while another connection writes to the same database it waits up to 30 seconds for it rather than failing.
+  Windows' bounds and layouts are written off the event loop, flushed the same way, by a thread of the runtime's with its own connection to the shell database, so a slow disk never holds the runtime's answer to a window: a write or forget is answered at once, and a read answers what was last written, saved or not.
+  The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.
+  A write it can't save is logged, with the window, and the window opens next time as it was last saved; that write's failure ends the thread with the writes queued behind it, and the next write starts a new one.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
   A new database's file and log are flushed off the event loop right after it opens, and the open doesn't wait for that flush.
   The new database's first statement waits for its file's flush if that flush hasn't ended, whichever of `run`, `read` and `readAll` runs it, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
@@ -248,6 +275,8 @@ SQLite holds every durable record.
   A file that holds only zero bytes, up to 64 KiB, as such a power loss can leave it, moves with its log to `<file>-unreadable-<timestamp>` beside it, and the database is created anew, unless SQLite reads it with its log as a database: then it opens with its data where it is.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.
   A damaged file that holds data stays an error.
+- When SQLite fails to read or write a database's files, its "disk I/O error", the shell's and modules' databases, the ownership lock, the backup guard and the copy a migration's or an update's backup writes throw `DatabaseIoException`, which names the file and SQLite's extended code, such as 266 (`SQLITE_IOERR_READ`), so a failure names what failed.
+  It keeps the SQLite error as its cause, with that error's `code`, `errcode` and `errstr`; every other SQLite failure is thrown as SQLite threw it.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
@@ -287,6 +316,10 @@ SQLite holds every durable record.
   On an account named after one of the product's words, those keep the word as written, while that word elsewhere, a longer name holding the product's name, such as `Acme2` beside `Acme`, and a path under the home folder still go.
   An account named exactly as the product keeps its name wherever the product's own spelling stands, since the two can't be told apart there.
   Modules log through Noldova Desktop under their id, without secrets and without personal or project data they don't need.
+- `NOLDOVA_DESKTOP_LOG_LEVEL=debug` in the environment an app starts with turns on its startup timings, which are off by default: the main process and the runtime each write to their log when their startup reaches each step, in milliseconds since that process started and since the step before, and the window's page sends its own steps, in milliseconds since the page started, which the main process writes to its log.
+  The main process takes the variable out of its own environment before it starts anything, and passes it on only to the runtime it starts and to itself when it starts itself apart from a terminal; the runtime takes it out of its own environment in turn.
+  So the shells, terminals, tools and programs the app and its modules start never inherit it, and a Noldova app started from inside one of them doesn't write its timings unless its own environment asks.
+  The main process writes at most 200 of the window's steps in a run and takes them only from the window's own page.
 - The data directory's `staged` folder holds the files the main process stages for file grants, each named by its grant; the runtime clears it when it starts.
 
 ## File grants
@@ -358,6 +391,9 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
 - It refuses another build's runtime and names it, unless asked to take over, and then takes over only an older build's idle runtime.
 - `status` reports the runtime's build, its data directory, each module's state, the work in progress and the main window; `status --json` writes them as `{ build, dataDirectory, modules, work, window }`, where `modules` holds each module's `id`, `state` and, when it has one, `cause`, `work` the work's descriptions, and `window` the main window's `{ title, isVisible }`, or null while no main process has reported one.
 - It quits the app through the runtime with `desktop.quit`, and never starts a runtime to do so.
+- Each call it makes to a runtime ends when the runtime doesn't answer in time, and the command then fails as `Unavailable` with "The runtime did not answer <method> in time.".
+  Its own quick calls, those `status` and `commands` make and the module lookup before a module command or after `run` names an absent command, wait 30 seconds each, and that lookup after `run` no longer than its `--timeout`; Ctrl+C ends it too.
+  `run`, `quit` and a module command's own calls wait the runtime client's default of 600 seconds, since they may wait on long work or on the person, such as a close check while quitting, and `--timeout` sets their limit instead; the client gives each call 5 seconds more for its answer to arrive.
 - While its installation's launch barrier holds, or a runtime refuses it because an update is under way, it starts no runtime and waits up to 30 seconds for the barrier to go.
   It watches the installation's folder from before its first try and tries again as soon as that folder changes, since the barrier going and a runtime's update ending both change it.
   It also tries again every second, since a barrier whose holder has gone changes no file; a folder that can't be watched, or a watch that fails, is written to its errors once, and the wait then rests on that second alone.

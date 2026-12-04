@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Task } from "electron";
+
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import type { IApplicationHost, ICommandLineHost } from "@noldova/desktop.electron";
 
 import type { FakeDockHost } from "./fake-dock-host.fixture.js";
@@ -21,9 +24,11 @@ export class FakeApplicationHost implements IApplicationHost {
   public exiting: () => void = () => undefined;
   public readonly isPackaged: boolean;
   public hasLock: boolean;
+  public readonly lockData: (JsonObject | undefined)[] = [];
   public systemLanguages: string[] = ["en-US"];
   public isInApplications: boolean = true;
   public dock: FakeDockHost | undefined = undefined;
+  public readonly userTasks: Task[][] = [];
   public pathFailure: Error | null = null;
   public downloads: string | null = "Downloads";
   public isReady: boolean = false;
@@ -50,6 +55,11 @@ export class FakeApplicationHost implements IApplicationHost {
     this.calls.push(`setAppUserModelId ${id}`);
   }
 
+  public setUserTasks(tasks: Task[]): boolean {
+    this.userTasks.push(tasks);
+    return true;
+  }
+
   public setDesktopName(name: string): void {
     this.calls.push(`setDesktopName ${name}`);
   }
@@ -66,8 +76,9 @@ export class FakeApplicationHost implements IApplicationHost {
     return this.downloads;
   }
 
-  public requestSingleInstanceLock(): boolean {
+  public requestSingleInstanceLock(additionalData?: JsonObject): boolean {
     this.calls.push("requestSingleInstanceLock");
+    this.lockData.push(additionalData);
     return this.hasLock;
   }
 

@@ -77,6 +77,31 @@ describe("Layout", () => {
     expect(() => initial.openView(new ViewTab("gone.view"), registry)).toThrow(ArgumentException);
   });
 
+  it("maximizes an open dock, folding each other open dock, and gives both back on a second press", () => {
+    const opened = initial.openView(terminal, registry).toggleDock(DockSide.Bottom);
+    const maximized = opened.toggleMaximized(DockSide.Left);
+    const restored = maximized.toggleMaximized(DockSide.Left);
+    const state = (layout: Layout): readonly unknown[] => layout.docks.map(t => [t.isCollapsed, t.isMaximized, t.isFolded]);
+
+    expect([maximized.maximizedSide, state(maximized)]).toEqual([DockSide.Left, [[false, true, false], [true, false, true], [true, false, false]]]);
+    expect([restored.maximizedSide, state(restored)]).toEqual([null, state(opened)]);
+    expect(opened.toggleMaximized(DockSide.Bottom)).toEqual(opened);
+    expect(maximized.toggleMaximized(DockSide.Right).maximizedSide).toBeNull();
+  });
+
+  it("ends a maximize when its dock hides or loses its last view, or another dock shows, and keeps it while its dock changes otherwise", () => {
+    const maximized = initial.openView(search, registry).toggleMaximized(DockSide.Left);
+    const unfolded = (layout: Layout): readonly unknown[] => [layout.maximizedSide, layout.dock(DockSide.Right).isCollapsed, layout.docks.some(t => t.isFolded)];
+
+    expect(unfolded(maximized.toggleDock(DockSide.Left))).toEqual([null, false, false]);
+    expect(unfolded(maximized.toggleDock(DockSide.Right))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openView(changes, registry))).toEqual([null, false, false]);
+    expect(unfolded(maximized.openView(terminal, registry))).toEqual([null, false, false]);
+    expect(unfolded(maximized.close(files).close(search))).toEqual([null, false, false]);
+    expect(unfolded(maximized.activate(files))).toEqual([DockSide.Left, true, true]);
+    expect(unfolded(maximized.resizeDock(DockSide.Left, 40))).toEqual([DockSide.Left, true, true]);
+  });
+
   it("activates a view that is already open and shows its collapsed dock", () => {
     const opened = initial.openView(search, registry).toggleDock(DockSide.Left);
     const shown = opened.openView(files, registry);
@@ -84,6 +109,50 @@ describe("Layout", () => {
     expect(opened.dock(DockSide.Left).isCollapsed).toBe(true);
     expect([shown.dock(DockSide.Left).isCollapsed, shown.groupOf(files)?.active]).toEqual([false, files]);
     expect(initial.toggleDock(DockSide.Bottom).openView(terminal, registry).dock(DockSide.Bottom).isCollapsed).toBe(false);
+  });
+
+  it("brings a view to the front of its group and leaves its collapsed dock collapsed when asked not to reveal it, whether the view was open or new, and a dock the person collapsed stays so once emptied", () => {
+    const collapsed = initial.openView(search, registry).toggleDock(DockSide.Left);
+    const fronted = collapsed.openView(files, registry, false);
+    const added = initial.toggleDock(DockSide.Left).openView(search, registry, false);
+    const docked = initial.openView(terminal, registry).toggleDock(DockSide.Bottom).close(terminal).openView(terminal, registry, false);
+
+    expect([fronted.dock(DockSide.Left).isCollapsed, fronted.groupOf(files)?.active]).toEqual([true, files]);
+    expect([added.dock(DockSide.Left).isCollapsed, added.groupOf(search)?.active]).toEqual([true, search]);
+    expect([docked.dock(DockSide.Bottom).isCollapsed, docked.dock(DockSide.Bottom).root]).toEqual([true, group(3, terminal)]);
+    expect([fronted.middle, fronted.documents]).toEqual([collapsed.middle, collapsed.documents]);
+  });
+
+  it("opens a view collapsed to its dock's strip when asked not to reveal it and its dock never held a group, and keeps an expanded dock expanded", () => {
+    const fresh = initial.openView(terminal, registry, false);
+    const shown = initial.openView(search, registry, false);
+
+    expect([initial.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).isCollapsed, fresh.dock(DockSide.Bottom).root]).toEqual([true, true, group(3, terminal)]);
+    expect([shown.dock(DockSide.Left).isCollapsed, shown.groupOf(search)?.active]).toEqual([false, search]);
+  });
+
+  it("keeps a saved expanded dock expanded when its tabs were closed at startup and a view opens in it without being revealed", () => {
+    const saved = LayoutReader.read({
+      version: 2,
+      docks: {
+        Left: { root: null, size: null, collapsed: false },
+        Right: { root: null, size: null, collapsed: false },
+        Bottom: { root: { tabs: [{ view: "terminal.shell", instance: "1" }], active: 0 }, size: 12, collapsed: false }
+      },
+      middle: { tabs: [{ document: "notes.note", instance: "plan" }], active: 0, documents: true }
+    });
+    const reconciled = saved.close(terminal);
+    const opened = reconciled.openView(LayoutFixture.secondTerminal, registry, false);
+
+    expect([reconciled.dock(DockSide.Bottom).root, reconciled.dock(DockSide.Bottom).isCollapsed, opened.dock(DockSide.Bottom).isExpanded, opened.dock(DockSide.Bottom).size])
+      .toEqual([null, false, true, 12]);
+  });
+
+  it("moves a tab into a collapsed dock's group without revealing the dock when asked, and reveals it by default", () => {
+    const collapsed = initial.toggleDock(DockSide.Right);
+    const quiet = collapsed.moveTab(search, 2, 1, false);
+
+    expect([quiet.dock(DockSide.Right).isCollapsed, quiet.group(2)?.active, collapsed.moveTab(search, 2, 1).dock(DockSide.Right).isCollapsed]).toEqual([true, search, false]);
   });
 
   it("opens documents at the end of the documents group and activates them", () => {
@@ -115,7 +184,7 @@ describe("Layout", () => {
 
   it("keeps the preview of every group as an ordinary tab, and changes nothing when no group has one", () => {
     const previews = LayoutReader.read({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }, { view: "files.search" }], active: 0, preview: 1 }, size: null, collapsed: false },
         Right: { root: null, size: null, collapsed: false },
@@ -141,7 +210,7 @@ describe("Layout", () => {
 
   it("makes a moved, reordered, split or docked preview a normal tab, so a strip never holds two previews", () => {
     const previews = LayoutReader.read({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }, { view: "files.search" }], active: 0, preview: 1 }, size: null, collapsed: false },
         Right: { root: { tabs: [{ view: "git.changes" }, { view: "terminal.shell", instance: "1" }], active: 0, preview: 1 }, size: null, collapsed: false },
@@ -329,15 +398,16 @@ describe("Layout", () => {
     expect(split.resizeSplit(createSplit(9, SplitAxis.Horizontal, [group(7, search), group(8, terminal)], [1, 1]))).toBe(split);
   });
 
-  it("resets to the default arrangement, keeping open views, documents and the active document", () => {
+  it("resets to a first start's layout, closing the views not shown by default, instances included, and keeping the documents in order and the active one", () => {
     const changed = initial.openDocument(plan).openDocument(todo).openDocument(settings).openView(terminal, registry).openView(search, registry)
-      .dockOnSide(files, DockSide.Right).moveTab(search, 0, 1).moveTab(new ViewTab("gone.view"), 0, 0).activate(todo).toggleDock(DockSide.Left);
+      .dockOnSide(files, DockSide.Right).moveTab(search, 0, 1).moveTab(new ViewTab("gone.view"), 0, 0).close(changes).activate(todo).toggleDock(DockSide.Left);
     const reset = changed.reset(registry);
+    const sides: readonly DockSide[] = [DockSide.Left, DockSide.Right, DockSide.Bottom];
 
-    expect(reset.dock(DockSide.Left)).toEqual(new Dock(DockSide.Left, new TabGroup(1, [files, search], search, null, [search, files]), null, false));
-    expect(reset.dock(DockSide.Right).root).toEqual(group(2, changes));
-    expect(reset.dock(DockSide.Bottom).root).toEqual(group(3, terminal));
+    expect(sides.map(t => reset.dock(t))).toEqual(sides.map(t => initial.dock(t)));
+    expect([reset.isOpen(search), reset.isOpen(terminal), reset.isOpen(changes), reset.isOpen(files)]).toEqual([false, false, true, true]);
     expect(reset.middle).toEqual(new DocumentGroup([plan, todo, settings], todo));
+    expect(reset.reset(registry).toJson()).toEqual(reset.toJson());
   });
 
   it("activates the first document after a reset when a view was active among them", () => {
@@ -359,11 +429,11 @@ describe("Layout", () => {
 
   it("writes its version, docks and middle", () => {
     expect(initial.openDocument(plan).toggleDock(DockSide.Right).resizeDock(DockSide.Left, 20).toJson()).toEqual({
-      version: 1,
+      version: 2,
       docks: {
         Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 20, collapsed: false },
         Right: { root: { tabs: [{ view: "git.changes" }], active: 0 }, size: null, collapsed: true },
-        Bottom: { root: null, size: null, collapsed: false }
+        Bottom: { root: null, size: null, collapsed: true }
       },
       middle: { tabs: [{ document: "notes.note", instance: "plan" }], active: 0, documents: true },
       bottomSpan: "Full",

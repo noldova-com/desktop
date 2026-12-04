@@ -8,12 +8,14 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 
 import "@noldova/context.core";
+import { FolderCreation } from "@noldova/desktop.runtime";
+
+import { BusAddressMissingException } from "../exceptions/bus-address-missing.exception.js";
 
 export class PrivateSessionBus {
   private static readonly DAEMON: string = "/usr/bin/dbus-daemon";
@@ -30,7 +32,7 @@ export class PrivateSessionBus {
   }
 
   public static async startAsync(): Promise<PrivateSessionBus> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-bus-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-bus-");
     const configuration = path.join(folder, "bus.conf");
     await writeFile(configuration, [
       "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">",
@@ -51,7 +53,7 @@ export class PrivateSessionBus {
           resolve(printed.trim());
       });
       daemon.once("error", reject);
-      daemon.once("exit", () => reject(new Error(`${PrivateSessionBus.DAEMON} ended before it printed its address.`)));
+      daemon.once("exit", () => reject(new BusAddressMissingException(PrivateSessionBus.DAEMON)));
     });
     return new PrivateSessionBus(folder, daemon, address);
   }

@@ -43,6 +43,53 @@ export declare enum ContentPadding {
 }
 
 /**
+ * How far up an accent edge's sides reach on the card around a view's tab
+ * group, as {@link IWindowPartContext.showViewAccentEdge} takes it.
+ */
+export declare enum AccentEdgeReach {
+  /**
+   * The whole card: the sides run up beside the tab row to the card's
+   * rounded top corners, and `Top` marks the card's top edge.
+   */
+  Card = "Card",
+
+  /**
+   * The content below the tab row: the sides start at the content's top with
+   * corners rounded at the small radius, so they meet the rounded top a view
+   * draws there, and `Top` marks the line between the tab row and the
+   * content, so the four sides frame the content alone.
+   */
+  Content = "Content"
+}
+
+/**
+ * A side of the card around a view's tab group, as
+ * {@link IWindowPartContext.showViewAccentEdge} names it; start and end follow
+ * the window's writing direction.
+ */
+export declare enum AccentEdgeSide {
+  /**
+   * The card's top edge.
+   */
+  Top = "Top",
+
+  /**
+   * The card's edge at the end of a line: the right in a left-to-right window.
+   */
+  End = "End",
+
+  /**
+   * The card's bottom edge.
+   */
+  Bottom = "Bottom",
+
+  /**
+   * The card's edge at the start of a line: the left in a left-to-right window.
+   */
+  Start = "Start"
+}
+
+/**
  * The docks a view can belong to.
  */
 export declare enum DockSide {
@@ -249,6 +296,38 @@ export declare class FileNotShownException extends WindowException {
 }
 
 /**
+ * The exception {@link IWindowPartContext.registerInAppBrowser} throws when
+ * another part is already the in-app browser, so a part tells a taken in-app
+ * browser apart from other failures.
+ */
+export declare class InAppBrowserTakenException extends WindowException {
+  /**
+   * The exception's name, `InAppBrowserTakenException`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, for the window to throw.
+   *
+   * @example
+   * ```ts
+   * import { InAppBrowserTakenException, type IInAppBrowser, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tryRegisterBrowser(context: IWindowPartContext, browser: IInAppBrowser): (() => void) | null {
+   *   try {
+   *     return context.registerInAppBrowser(browser);
+   *   } catch (error) {
+   *     if (error instanceof InAppBrowserTakenException)
+   *       return null;
+   *     throw error;
+   *   }
+   * }
+   * ```
+   */
+  public constructor();
+}
+
+/**
  * The exception {@link IWindowPartContext.requestAsync} rejects with when the
  * runtime refuses or fails the request, so a part reads the failure's code and
  * the details its module's runtime part gave, such as which note was missing.
@@ -296,6 +375,70 @@ export declare class RuntimeRequestException extends WindowException {
    * ```
    */
   public constructor(code: string, message: string, details?: JsonObject);
+}
+
+/**
+ * The exception {@link IWindowPartContext.registerPathOpener} throws when
+ * another part already opens the path the app was launched with in the
+ * window, so a part tells a taken opener apart from other failures.
+ */
+export declare class PathOpenerTakenException extends WindowException {
+  /**
+   * The exception's name, `PathOpenerTakenException`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, for the window to throw.
+   *
+   * @example
+   * ```ts
+   * import { PathOpenerTakenException, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tryOpenPaths(context: IWindowPartContext, open: (path: string) => void): (() => void) | null {
+   *   try {
+   *     return context.registerPathOpener(open);
+   *   } catch (error) {
+   *     if (error instanceof PathOpenerTakenException)
+   *       return null;
+   *     throw error;
+   *   }
+   * }
+   * ```
+   */
+  public constructor();
+}
+
+/**
+ * The exception {@link IWindowPartContext.provideUndo} throws when another
+ * part already provides Undo in the window, so a part tells a taken Undo apart
+ * from other failures.
+ */
+export declare class UndoProviderTakenException extends WindowException {
+  /**
+   * The exception's name, `UndoProviderTakenException`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, for the window to throw.
+   *
+   * @example
+   * ```ts
+   * import { UndoProviderTakenException, type IUndoProvider, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tryProvideUndo(context: IWindowPartContext, provider: IUndoProvider): (() => void) | null {
+   *   try {
+   *     return context.provideUndo(provider);
+   *   } catch (error) {
+   *     if (error instanceof UndoProviderTakenException)
+   *       return null;
+   *     throw error;
+   *   }
+   * }
+   * ```
+   */
+  public constructor();
 }
 
 /**
@@ -407,6 +550,49 @@ export interface IDocumentOptions {
 }
 
 /**
+ * The tone of a document's marker, which colours its glyph or dot with the
+ * kit's colour tokens.
+ */
+export declare enum DocumentMarkerTone {
+  /**
+   * The accent colour, as a marker has by default.
+   */
+  Accent = "Accent",
+
+  /**
+   * The colour of the tab's icons.
+   */
+  Neutral = "Neutral",
+
+  /**
+   * The status colour of a warning.
+   */
+  Warning = "Warning",
+
+  /**
+   * The status colour of an error.
+   */
+  Danger = "Danger"
+}
+
+/**
+ * Where a document's marker sits on its tab.
+ */
+export declare enum DocumentMarkerPlacement {
+  /**
+   * Before the title, as a marker sits by default.
+   */
+  Start = "Start",
+
+  /**
+   * In the close button's place, which the close button takes back while the
+   * pointer is over the tab or the tab has the keyboard focus; closing it
+   * runs the document's close checks as the close button always does.
+   */
+  Close = "Close"
+}
+
+/**
  * The tone of a document's status glyph, which colours it.
  */
 export declare enum DocumentTone {
@@ -450,14 +636,24 @@ export interface IDocumentStatus {
 }
 
 /**
- * A marker a document's tab shows first, in the accent colour.
+ * A marker a document's tab shows, first in the accent colour unless its
+ * tone and placement say otherwise.
+ *
+ * @example
+ * An editor marks unsaved changes with an accent dot in the close button's
+ * place:
+ * ```ts
+ * context.updateDocument("notes.note", id, {
+ *   marker: { glyph: null, label: "Unsaved changes", placement: DocumentMarkerPlacement.Close }
+ * });
+ * ```
  */
 export interface IDocumentMarker {
   /**
-   * The marker's glyph, such as `subdirectory_arrow_right`. It must not be
-   * blank.
+   * The marker's glyph, such as `subdirectory_arrow_right`, or `null` for a
+   * filled dot. A glyph must not be blank.
    */
-  readonly glyph: string;
+  readonly glyph: string | null;
 
   /**
    * The marker's tooltip, such as "Opened from Plans and pricing", which
@@ -465,6 +661,18 @@ export interface IDocumentMarker {
    * not be blank.
    */
   readonly label: string;
+
+  /**
+   * The marker's tone, {@link DocumentMarkerTone.Accent} when left out;
+   * under forced colours the glyph or dot takes the tab's text colour.
+   */
+  readonly tone?: DocumentMarkerTone;
+
+  /**
+   * Where the marker sits, {@link DocumentMarkerPlacement.Start} when left
+   * out.
+   */
+  readonly placement?: DocumentMarkerPlacement;
 }
 
 /**
@@ -669,6 +877,22 @@ export interface IViewInstanceOptions {
    * {@link IDocumentOptions.breadcrumbIcon} describes it; none when left out.
    */
   readonly breadcrumbIcon?: string;
+
+  /**
+   * Whether opening the instance expands its dock when the dock is
+   * collapsed to its strip; `true` when left out. With `false`, the
+   * instance's tab comes to the front of its group, whether it was open or
+   * is new, and a collapsed dock stays collapsed, so the person finds the
+   * tab in front when they open the dock, such as a commit's details opened
+   * as a person clicks through a history; a dock that has never held a
+   * group starts collapsed to its strip, and one whose tabs were closed
+   * keeps the state the person left it in. {@link IWindowPartContext.showView}
+   * and the opens the person asks for still expand the dock.
+   *
+   * @example
+   *   context.openView("git.commit", sha, subject, { revealDock: false });
+   */
+  readonly revealDock?: boolean;
 }
 
 /**
@@ -790,6 +1014,19 @@ export interface IFilePathChoiceOptions {
    * The absolute path of the folder the chooser starts in, absolute on the
    * window's platform and without control characters; where the system
    * starts it when left out.
+   */
+  readonly folder?: string;
+}
+
+/**
+ * Where {@link IWindowPartContext.chooseFolderAsync} starts its chooser.
+ */
+export interface IFolderChoiceOptions {
+  /**
+   * The absolute path of the folder the chooser starts in, absolute on the
+   * window's platform and without control characters, such as the folder the
+   * part shows; where the system starts it when left out, or when no such
+   * folder exists.
    */
   readonly folder?: string;
 }
@@ -1381,6 +1618,27 @@ export interface ISelectionSource {
 }
 
 /**
+ * A window part's own undo, such as a Git client's last write, which the part
+ * gives the window with {@link IWindowPartContext.provideUndo} so Edit → Undo
+ * and Mod+Z reach it while nothing editable has the focus.
+ */
+export interface IUndoProvider {
+  /**
+   * Whether there is anything to undo now; the window asks when it shows
+   * Undo, which it greys when the answer is `false`, and again before Undo
+   * runs. The window reads it in a signal's context, so a part that keeps the
+   * answer in a signal has the menu follow it.
+   */
+  canUndo(): boolean;
+
+  /**
+   * Undoes the part's last action. The window runs it as it runs a command,
+   * once for each Undo, and reports a rejection as it reports a command's.
+   */
+  undoAsync(): Promise<void>;
+}
+
+/**
  * A layer a window part opened over one of its web views with
  * {@link IWebViewHandle.openLayerAsync}. It closes when
  * {@link IWebViewLayer.close} is called, when the view opens another layer,
@@ -1616,6 +1874,12 @@ export interface IWindowPart {
  * still refusing a lifetime a live context refuses, and a withdraw ends every
  * file grant the part holds, including those a request still pending
  * answers.
+ *
+ * A part may call the context from an Angular `effect` or `computed`: each
+ * call reads the window's own state untracked, so the caller never comes to
+ * depend on it and the call's own changes never run the effect again. The
+ * signals the context hands out, such as `agentControl`, `keyOf` and
+ * `viewDockOf`, stay tracked when the part reads them.
  */
 export interface IWindowPartContext {
   /**
@@ -1630,6 +1894,28 @@ export interface IWindowPartContext {
    * module's runtime part reads a value, as `documents/MODULES.md` says.
    */
   readonly secrets: IWindowSecrets;
+
+  /**
+   * The window's {@link TimeFormatService}, the one its root injector holds
+   * and the part's components inject, for the code that runs outside them,
+   * such as {@link IWindowPart.activateAsync}. A value written once, such as a
+   * status bar item's tooltip, is written again when
+   * {@link IWindowPartContext.onSettingChanged} reports a change of
+   * `desktop.timeFormat` or `desktop.dateTimeFormat`.
+   *
+   * @example
+   * ```ts
+   * import { type IWindowPartContext, StatusBarItemContribution, StatusBarItemState, StatusBarSide } from "@noldova/desktop.window";
+   *
+   * export function showLastFetch(context: IWindowPartContext, fetchedAt: number): () => void {
+   *   const state = (): StatusBarItemState => new StatusBarItemState("Fetched", { tooltip: `Last fetched ${context.timeFormats.dateTime(fetchedAt)}` });
+   *   const item = context.registerStatusBarItem(new StatusBarItemContribution("git.fetched", StatusBarSide.Left, state()));
+   *   const stops = ["desktop.timeFormat", "desktop.dateTimeFormat"].map(t => context.onSettingChanged(t, () => item.update(state())));
+   *   return () => stops.forEach(t => t());
+   * }
+   * ```
+   */
+  readonly timeFormats: TimeFormatService;
 
   /**
    * Whether agent control is stopped and whether any agent session is open,
@@ -1647,6 +1933,80 @@ export interface IWindowPartContext {
    * ```
    */
   readonly agentControl: Signal<AgentControlState | null>;
+
+  /**
+   * The dock the window has maximized, which then fills the workspace, or
+   * null while no dock is; `desktop.maximizeDock`, its key and Escape inside
+   * the dock change it.
+   *
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function isTerminalMaximized(context: IWindowPartContext): Signal<boolean> {
+   *   const dock = context.viewDockOf("terminal.panel");
+   *   return computed(() => context.maximizedDock() !== null && context.maximizedDock() === dock());
+   * }
+   * ```
+   */
+  readonly maximizedDock: Signal<DockSide | null>;
+
+  /**
+   * The name of the app the window part runs in, the app's
+   * `desktop.product.name`, which the window starts with as its inputs'
+   * `productName`. A module names no app itself, so it reads this where it
+   * shows or sends the app's name, such as the description of a token it
+   * asks a server for.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function tokenDescription(context: IWindowPartContext): string {
+   *   return `${context.productName} sign-in`;
+   * }
+   * ```
+   */
+  readonly productName: string;
+
+  /**
+   * The key of the window the part runs in, which stays the same across
+   * restarts: `main` for the app's first window, and `window-` with a UUID
+   * for each other window of an app that allows many. The runtime part reads
+   * the same key as `RequestContext.windowKey` on each request the window
+   * sends, so a module keys by it what belongs to one window and comes back
+   * with it after a restart, such as the folder the window works in.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function isFirstWindow(context: IWindowPartContext): boolean {
+   *   return context.windowKey === "main";
+   * }
+   * ```
+   */
+  readonly windowKey: string;
+
+  /**
+   * Whether the window is translucent now: true while any part's
+   * {@link requestTranslucentWindow} holds and the system can draw it, which
+   * is Windows 11 with acrylic, macOS with its window material, and a Linux
+   * desktop that composes windows (a Wayland session). It stays false where
+   * the system can't, though a part asks, so a view keeps its opaque
+   * background there.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function backgroundAlpha(context: IWindowPartContext, opacity: number): number {
+   *   return context.isWindowTranslucent() ? opacity : 1;
+   * }
+   * ```
+   */
+  readonly isWindowTranslucent: Signal<boolean>;
 
   /**
    * Registers one of the module's views.
@@ -1869,6 +2229,12 @@ export interface IWindowPartContext {
    * 4 seconds does not hold closing back: Noldova Desktop Sample closes, and the window
    * logs it and posts a warning naming the module.
    *
+   * Reset layout runs the same steps, of each part that owns a view the reset
+   * closes, before it closes any: a step that rejects leaves the layout as it
+   * was, and a step still running after 4 seconds doesn't hold the reset back.
+   * A part whose steps open another view each time they run is saved at most
+   * three times; then the reset stops as it does for a step that rejects.
+   *
    * @param save The step; it resolves once the state is saved.
    * @returns A function that removes the step; deactivation removes it too.
    * @example
@@ -1881,6 +2247,41 @@ export interface IWindowPartContext {
    * ```
    */
   registerSave(save: () => Promise<void>): () => void;
+
+  /**
+   * Registers a check that runs before the person closes a tab of one of the
+   * part's own documents, so it can ask "Save changes?" and keep the tab open.
+   * The tab's close button, Close tab, Close other tabs, Close tabs to the
+   * right and a group's Close all ask the checks of the tabs they close one at
+   * a time, in tab order, and stop at the first that answers `false`: that tab
+   * and the ones after it stay open. A check that throws or rejects keeps its
+   * tab open and is logged under the module; a check still running keeps its
+   * tab open until it answers, and closing that tab again meanwhile doesn't
+   * ask again. The part's own `closeDocument` and `forgetDocument`, and the
+   * part's deactivation, close its tabs without asking.
+   *
+   * Closing the window and quitting ask each open document that has a check,
+   * in turn, before the parts' saves; the first `false` keeps the window open,
+   * or the app running. A check that hasn't answered after 10 seconds, counted
+   * only while no dialog is open in the window, shows a notice naming the
+   * document, with Keep open, which counts as `false`, and Close anyway, which
+   * counts as `true`.
+   *
+   * @param document The document's name; one the part's module declares, with one check each.
+   * @param check Answers whether the document instance may close.
+   * @returns A function that removes the check; deactivation removes it too.
+   * @throws Error synchronously when the document belongs to another module, is
+   * undeclared, or already has a check.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function askBeforeClosing(context: IWindowPartContext, askAsync: (instance: string) => Promise<boolean>): () => void {
+   *   return context.registerCloseCheck("notes.note", askAsync);
+   * }
+   * ```
+   */
+  registerCloseCheck(document: string, check: (instance: string) => Promise<boolean>): () => void;
 
   /**
    * Makes the Edit menu's and the text field menu's Copy follow a selection
@@ -1916,6 +2317,68 @@ export interface IWindowPartContext {
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
 
   /**
+   * Gives the window the part's undo, which Edit → Undo and Mod+Z run while
+   * the focus is on none of a text field, an editable element and an element
+   * inside a registered selection source, and while a web view's page doesn't
+   * have it; otherwise the native undo runs, as without a provider. Edit →
+   * Undo is greyed while the provider takes Undo and
+   * {@link IUndoProvider.canUndo} is `false`. On macOS the menu bar's Undo
+   * takes Cmd+Z; on Windows and Linux the window takes Ctrl+Z, except inside
+   * an element marked with {@link KeepsCtrlKeysDirective}.
+   *
+   * One provider at a time takes Undo in a window, from whichever module.
+   *
+   * @param provider The part's undo.
+   * @returns A function that withdraws the provider, after which Undo is
+   * native again; deactivation withdraws it too.
+   * @throws {@link UndoProviderTakenException} when another part already
+   * provides Undo in the window. After the part is withdrawn, it provides
+   * nothing and returns a function that does nothing.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * import type { WriteHistory } from "./write-history.js";
+   *
+   * export function provideWriteUndo(context: IWindowPartContext, writes: WriteHistory): () => void {
+   *   return context.provideUndo({ canUndo: () => writes.canUndo(), undoAsync: () => writes.undoLastAsync() });
+   * }
+   * ```
+   */
+  provideUndo(provider: IUndoProvider): () => void;
+
+  /**
+   * Opens the path the app was launched with in this window: a file or folder
+   * given on the command line of a later start, or one macOS asks the app to
+   * open, such as a file dropped on its Dock icon. Only an app that allows
+   * many windows takes a path; it opens a new window for it, or gives the
+   * first start's path to the window it restores last, as WINDOW.md says.
+   * The window calls `open` once with the path, resolved against the folder
+   * the start ran in, after its parts have activated. When no part has
+   * registered by then, the window opens without the path and the main
+   * process logs it.
+   *
+   * One part at a time opens paths in a window, from whichever module.
+   *
+   * @param open Called with the path, which may not exist; an error it
+   * throws reaches the log under the module.
+   * @returns A function that withdraws the opener; deactivation withdraws it
+   * too.
+   * @throws {@link PathOpenerTakenException} when another part already opens
+   * paths in the window. After the part is withdrawn, it registers nothing
+   * and returns a function that does nothing.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function openLaunchedFolder(context: IWindowPartContext): () => void {
+   *   return context.registerPathOpener(path => context.openDocument("files.folder", path, path));
+   * }
+   * ```
+   */
+  registerPathOpener(open: (path: string) => void): () => void;
+
+  /**
    * Supplies the rows of one of the module's dynamic menu groups. The window
    * asks again whenever it builds the menu or toolbar, and leaves out a row
    * whose command belongs to neither the module nor a dependency, and a group
@@ -1939,6 +2402,34 @@ export interface IWindowPartContext {
    * ```
    */
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+
+  /**
+   * Supplies the count one of the module's menu places shows on the row
+   * that opens it as a submenu, such as "26 machines" on an SSH submenu,
+   * drawn at the row's end in the muted text. The window asks again whenever
+   * it builds the menu, with the same context object the submenu's rows get,
+   * so a provider that reads signals keeps the count current. Null or blank
+   * text shows no count.
+   *
+   * @param place The place's name, which the module's `menus.json`
+   * declares.
+   * @param provider Returns the count's text for the context object the menu
+   * was opened with, `{}` in the main menu and toolbars, or null for none.
+   * @returns A function that withdraws the count; deactivation withdraws it
+   * too.
+   * @throws Error synchronously when the place belongs to another module or
+   * the module does not declare it.
+   * @example
+   * ```ts
+   * import type { Signal } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function countMachines(context: IWindowPartContext, machines: Signal<readonly string[]>): () => void {
+   *   return context.provideMenuCount("ssh.machines", () => machines().length === 1 ? "1 machine" : `${machines().length} machines`);
+   * }
+   * ```
+   */
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
 
   /**
    * Supplies the options of one of the module's dynamic choice settings.
@@ -1995,8 +2486,9 @@ export interface IWindowPartContext {
   refreshSettingOptions(setting: string): void;
 
   /**
-   * Supplies the check of one of the module's checked text settings.
-   * When the person commits a value in Settings, Settings asks the check:
+   * Supplies the check of one of the module's checked text or list
+   * settings. When the person commits a value in Settings, or an item of a
+   * list, Settings asks the check:
    * a message refuses the value, which Settings doesn't save, and the field
    * keeps the refused text with the message under it until the person's
    * next commit, even when an earlier save lands meanwhile. Settings also
@@ -2010,13 +2502,13 @@ export interface IWindowPartContext {
    * doesn't make Settings ask again.
    *
    * @param setting The setting's name, which the module's `settings.json`
-   * declares as a `Text` with `"checked": true`.
+   * declares as a `Text` or a `List` with `"checked": true`.
    * @param check Returns the message that tells the person why a value is
    * refused, in their terms, or `null` to accept it.
    * @returns A function that stops supplying it; deactivation stops it
    * too, and a later call for the same setting replaces the check.
    * @throws Error synchronously when the setting belongs to another module
-   * or is not a checked text.
+   * or is not a checked text or list.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -2133,14 +2625,21 @@ export interface IWindowPartContext {
   /**
    * Runs a command of the module or a dependency, in the window or in the
    * runtime, or Noldova Desktop's `desktop.search`, which opens search under the
-   * filter of the source its `source` argument names.
+   * filter of the source its `source` argument names, `desktop.openSettings`,
+   * which opens Settings on the page its `page` argument names, or
+   * `desktop.maximizeDock`, which maximizes or restores the dock its `dock`
+   * argument names, the dock of the tab its `tab` argument names, which must
+   * be a tab of the module or a dependency, or the dock of the current group.
    *
    * @param name The command's name.
    * @param commandArguments The arguments; null when left out.
    * @returns A promise of the command's result; it rejects when the command
    * is not registered, not enabled or fails.
    * @throws Error synchronously when the command belongs to neither the
-   * module nor a dependency, and is not `desktop.search`.
+   * module nor a dependency, and is none of `desktop.search`,
+   * `desktop.openSettings` and `desktop.maximizeDock`, or when
+   * `desktop.maximizeDock`'s `tab` argument names no tab of the module or a
+   * dependency.
    * @example
    * ```ts
    * import type { JsonValue } from "@noldova/context.json";
@@ -2160,7 +2659,8 @@ export interface IWindowPartContext {
    * module's commands and every Ctrl+Shift key, and keeps other plain Ctrl
    * keys by preventing their default. The window reads the key with the
    * person's bindings and, inside an element marked with
-   * {@link KeepsCtrlKeysDirective}, by its rule, and names only an enabled
+   * {@link KeepsCtrlKeysDirective}, by its rule; in one of a module's views,
+   * that module's own default key on F6 or Shift+F6 goes first. It names only an enabled
    * command it would run now, whether or not the key repeats or a handler
    * already prevented its default.
    *
@@ -2589,10 +3089,11 @@ export interface IWindowPartContext {
    * `desktop.toggleLeftDock`, `desktop.toggleRightDock` and
    * `desktop.toggleBottomDock` hide it: the dock keeps its tabs, so
    * {@link showView}, {@link openView} or the person shows the view again
-   * where it was. A focus inside the dock moves to its strip, as when the
-   * person hides it. The person may have moved the tab to any dock. Nothing
-   * happens when the tab is not open, is outside a dock, such as among the
-   * documents, or its dock is already hidden.
+   * where it was. A focus inside the dock goes back where it was before it
+   * entered the dock, or to the active document, as when the person hides
+   * it. The person may have moved the tab to any dock. Nothing happens when
+   * the tab is not open, is outside a dock, such as among the documents, or
+   * its dock is already hidden.
    *
    * @param name The view's name.
    * @param instance Which instance's tab, for a view with instances; left
@@ -2648,6 +3149,102 @@ export interface IWindowPartContext {
   growViewDock(name: string, minimum: number, instance?: string): () => void;
 
   /**
+   * Asks for a translucent window. Each call is one request, and the window
+   * is translucent while any request from any part holds and the system can
+   * draw it; {@link isWindowTranslucent} says whether it is. While it is, the
+   * shell's own surfaces keep their look and Desktop leaves unpainted the
+   * area behind the content of each group whose shown tab belongs to the
+   * part's module, so a view that paints its background with alpha shows the
+   * system's material through it. A view paints that background from the
+   * `--nol-view-surface` token, the opaque color Desktop would have painted
+   * behind it. The part's requests end when the part is withdrawn.
+   *
+   * @returns A function that withdraws this request only; it does nothing the
+   * second time, or once the part is withdrawn.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function seeThrough(context: IWindowPartContext, isOn: boolean): (() => void) | null {
+   *   return isOn ? context.requestTranslucentWindow() : null;
+   * }
+   * ```
+   */
+  requestTranslucentWindow(): () => void;
+
+  /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's view tabs, as a view does to mark a state
+   * that applies to all of it. Desktop draws the edge over the card's own
+   * border, at the same box and radius, above the card's content, in the
+   * accent color, or Highlight in forced colors; where two chosen sides meet,
+   * the edge turns the corner. The group shows it while the tab is its shown
+   * tab. The ask ends when the returned function runs, when the tab moves to
+   * another group or closes, when a later call for the same tab takes its
+   * place, or when the part is deactivated. Nothing shows when the tab isn't
+   * open at the call.
+   *
+   * @param name The view's name.
+   * @param sides The sides to mark, one or more, each once.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out, or `undefined`, for a view without instances.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, the instance is blank, or the sides
+   * are empty, repeat one or name one that isn't an {@link AccentEdgeSide}, or
+   * the reach isn't an {@link AccentEdgeReach}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markLive(context: IWindowPartContext, id: string): () => void {
+   *   return context.showViewAccentEdge("notes.page", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], id);
+   * }
+   * ```
+   */
+  showViewAccentEdge(name: string, sides: readonly AccentEdgeSide[], instance?: string, reach?: AccentEdgeReach): () => void;
+
+  /**
+   * Shows an accent edge on chosen sides of the card around the tab group
+   * that holds one of the part's documents, as
+   * {@link IWindowPartContext.showViewAccentEdge} does for a view's tab: over
+   * the card's own border, at the same box and radius, above the card's
+   * content, in the accent color, or Highlight in forced colors, turning the
+   * corner where two chosen sides meet. The group shows it while the
+   * document is its shown tab. The ask ends when the returned function runs,
+   * when the document moves to another group or closes, when a later call
+   * for the same document takes its place, or when the part is deactivated.
+   * Nothing shows when the document isn't open at the call.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @param sides The sides to mark, one or more, each once.
+   * @param reach How far up the sides reach, {@link AccentEdgeReach.Card} when
+   * left out; with {@link AccentEdgeReach.Content} they frame only the content
+   * below the tab row.
+   * @returns A function that ends the ask; it does nothing once the ask ended
+   * otherwise, or the second time.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, the instance is blank, or the sides are empty, repeat
+   * one or name one that isn't an {@link AccentEdgeSide}, or the reach isn't
+   * an {@link AccentEdgeReach}.
+   * @example
+   * ```ts
+   * import { AccentEdgeSide, type IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function markBroadcast(context: IWindowPartContext, session: string): () => void {
+   *   return context.showDocumentAccentEdge("terminal.session", session, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start]);
+   * }
+   * ```
+   */
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach?: AccentEdgeReach): () => void;
+
+  /**
    * Reads which dock holds one of the part's view tabs, such as to know
    * whether {@link growViewDock} grows the tab's height or its width. The
    * signal holds {@link DockSide.Bottom} while the tab is in the bottom dock,
@@ -2678,6 +3275,66 @@ export interface IWindowPartContext {
    * ```
    */
   viewDockOf(name: string, instance?: string): Signal<DockSide | null>;
+
+  /**
+   * Reads which tab group holds one of the part's view tabs, such as to know
+   * which of its views a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the tab is not open, as before
+   * the part opens it or after it closes. It follows the tab as the person or
+   * the part moves it to another group, and as groups split, merge or are
+   * restored; a hidden dock still holds its groups, so the id stays. Once the
+   * part deactivates, a new call reads `null`.
+   *
+   * @param name The view's name.
+   * @param instance Which instance's tab, for a view with instances; left
+   * out for a view without instances.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the tab.
+   * @throws Error synchronously when the view belongs to another module or
+   * is not a registered view, the instance is left out for a view with
+   * instances or given for one without, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function sharesGroup(context: IWindowPartContext, id: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.viewGroupOf("terminal.session", id);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  viewGroupOf(name: string, instance?: string): Signal<string | null>;
+
+  /**
+   * Reads which tab group holds one of the part's documents, such as to know
+   * which of its documents a tab-row command acts on. The signal holds the
+   * group's id, the same `tabGroup` that the tab-row commands of that group
+   * get in their arguments, and `null` while the document is not open, as
+   * before the part opens it or after it closes. It follows the document as
+   * the person or the part moves it to another group, and as groups split,
+   * merge or are restored. Once the part deactivates, a new call reads
+   * `null`.
+   *
+   * @param name The document's name.
+   * @param instance Which instance of the document.
+   * @returns A signal of the group's id, or of `null` while no group holds
+   * the document.
+   * @throws Error synchronously when the document belongs to another module
+   * or is not declared, or the instance is blank.
+   * @example
+   * ```ts
+   * import { type Signal, computed } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function inGroup(context: IWindowPartContext, note: string, tabGroup: string): Signal<boolean> {
+   *   const group = context.documentGroupOf("notes.note", note);
+   *   return computed(() => group() === tabGroup);
+   * }
+   * ```
+   */
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
 
   /**
    * Listens for the person closing an instance's tab, such as to end its
@@ -2908,9 +3565,9 @@ export interface IWindowPartContext {
    *
    * @param browser Where links open, and how to open one in the app.
    * @returns A function that unregisters the browser.
-   * @throws InAppBrowserTakenException when another part is already the in-app
-   * browser. After the part is withdrawn, it registers nothing and returns a
-   * function that does nothing.
+   * @throws {@link InAppBrowserTakenException} when another part is already
+   * the in-app browser. After the part is withdrawn, it registers nothing and
+   * returns a function that does nothing.
    * @example
    * ```ts
    * import { LinkGesture, LinkPlace, type IWindowPartContext } from "@noldova/desktop.window";
@@ -3009,22 +3666,26 @@ export interface IWindowPartContext {
    * attached to this window. The part gets the folder's path; it gets no other
    * access to the folder, which its runtime part reaches by that path.
    *
+   * @param options The folder the chooser starts in; where the system starts
+   * it by default, and also when that folder doesn't exist, without an error.
    * @returns A promise of the chosen folder's absolute path, or null when the
    * person cancels, the window closes while the chooser is open or the window
    * already shows a file or folder chooser or a save dialog. After the part is
    * withdrawn, it answers null at once without showing the chooser.
+   * @throws {ArgumentException} Rejected when the folder is not an absolute
+   * path on the window's platform or holds a control character.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
-   * export async function openProjectAsync(context: IWindowPartContext): Promise<void> {
-   *   const folder = await context.chooseFolderAsync();
+   * export async function browseAsync(context: IWindowPartContext, shown: string): Promise<void> {
+   *   const folder = await context.chooseFolderAsync({ folder: shown });
    *   if (folder !== null)
    *     await context.requestAsync("notes.openFolder", { folder });
    * }
    * ```
    */
-  chooseFolderAsync(): Promise<string | null>;
+  chooseFolderAsync(options?: IFolderChoiceOptions): Promise<string | null>;
 
   /**
    * Asks the person to choose one file, with the system's own file chooser
@@ -4095,7 +4756,8 @@ export declare class SettingsRow {
 
 /**
  * A row a window part supplies to one of its dynamic menu groups: a command
- * with its arguments, an optional label and an optional icon.
+ * with its arguments, an optional label, an optional icon and an optional
+ * count.
  */
 export declare class MenuRowContribution {
   /**
@@ -4122,6 +4784,12 @@ export declare class MenuRowContribution {
   public readonly icon: string | null;
 
   /**
+   * The row's count, such as "3 open", shown at the row's end in the muted
+   * text in a menu or a submenu, or null for none; blank text shows none.
+   */
+  public readonly count: string | null;
+
+  /**
    * Creates the row.
    *
    * @param command The command, from the module or a dependency.
@@ -4130,6 +4798,8 @@ export declare class MenuRowContribution {
    * null.
    * @param icon The icon, a Material Symbols name, not blank; the command's
    * icon when left out or null.
+   * @param count The count's text, shown at the row's end; none when left
+   * out, null or blank.
    * @throws ArgumentException synchronously when the command is not
    * `<module id>.<name>`, or the label or the icon is blank.
    * @example
@@ -4139,7 +4809,7 @@ export declare class MenuRowContribution {
    * export const row: MenuRowContribution = new MenuRowContribution("notes.open", { note: "n1" }, "Groceries", "shopping_cart");
    * ```
    */
-  public constructor(command: string, commandArguments?: JsonObject, label?: string | null, icon?: string | null);
+  public constructor(command: string, commandArguments?: JsonObject, label?: string | null, icon?: string | null, count?: string | null);
 }
 
 /**
@@ -4683,6 +5353,183 @@ export declare class WindowPartTokens {
    * a web view's layer is while the tab its view is in is the active document.
    */
   public static readonly activeDocument: InjectionToken<Signal<boolean>>;
+}
+
+/**
+ * Writes dates and times in the person's formats, `desktop.timeFormat` and
+ * `desktop.dateTimeFormat` from Settings → General, with the 12-hour
+ * defaults, `h:mm a` and `MMM d, yyyy, h:mm a`, until the settings load.
+ * Every module shows a date through it, never with `toLocaleString`,
+ * `toLocaleDateString`, `toLocaleTimeString` or `Intl.DateTimeFormat`.
+ *
+ * It is a service of the window's root injector, which a window part's
+ * components inject. Each method reads the formats as signals, so a template
+ * or a `computed` that calls it redraws when a format changes. The shorter
+ * forms keep the date-and-time format's order and separators, without the
+ * tokens they drop.
+ *
+ * @example
+ * ```ts
+ * import { Component, inject } from "@angular/core";
+ * import { TimeFormatService } from "@noldova/desktop.window";
+ *
+ * @Component({
+ *   selector: "nol-notes-saved",
+ *   template: "<span>Saved {{ times.time(savedAt) }}</span>"
+ * })
+ * export class NotesSavedComponent {
+ *   protected readonly times: TimeFormatService = inject(TimeFormatService);
+ *   protected readonly savedAt: number = Date.now();
+ * }
+ * ```
+ */
+export declare class TimeFormatService {
+  /**
+   * Writes the time of a moment in `desktop.timeFormat`, such as `1:05 PM`, or
+   * `13:05` for `HH:mm`.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The time.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function lastRun(times: TimeFormatService, at: number): string {
+   *   return `Last run at ${times.time(at)}`;
+   * }
+   * ```
+   */
+  public time(at: string | number): string;
+
+  /**
+   * Writes a moment's date and time in `desktop.dateTimeFormat`, such as
+   * `Oct 22, 2026, 1:05 PM`, or `22 Oct 2026, 13:05` for `d MMM yyyy, HH:mm`.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date and time.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function commitTooltip(times: TimeFormatService, committedAt: string): string {
+   *   return `Committed ${times.dateTime(committedAt)}`;
+   * }
+   * ```
+   */
+  public dateTime(at: string | number): string;
+
+  /**
+   * Writes the time of a moment in `desktop.timeFormat` with its seconds after
+   * the minutes, with the format's own separator and clock, such as
+   * `2:04:07 PM`, or `14:04:07` for `HH:mm` and `14.04.07` for `H.mm`, so
+   * moments within the same minute differ. A separator of letters or quoted
+   * text, as in `H'h'mm`, gives way to a colon between minutes and seconds,
+   * such as `14h04:07`. A format that already shows seconds or shows
+   * no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function savedAt(times: TimeFormatService, at: number): string {
+   *   return `Saved at ${times.timeWithSeconds(at)}`;
+   * }
+   * ```
+   */
+  public timeWithSeconds(at: string | number): string;
+
+  /**
+   * Writes a moment's date and time in `desktop.dateTimeFormat` with its
+   * seconds after the minutes, with the format's own separator and clock,
+   * such as `Nov 30, 2026, 2:04:07 PM`, or `30 Nov 2026, 14:04:07` for
+   * `d MMM yyyy, HH:mm`, so things made within the same minute, such as saved
+   * copies of a folder, can be told apart. A separator of letters or quoted
+   * text gives way to a colon between minutes and seconds. A format
+   * that already shows seconds or shows no minutes is written as it is.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date and time with its seconds.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function copyLabel(times: TimeFormatService, copiedAt: string): string {
+   *   return `Copy of ${times.dateTimeWithSeconds(copiedAt)}`;
+   * }
+   * ```
+   */
+  public dateTimeWithSeconds(at: string | number): string;
+
+  /**
+   * Writes a moment's date and time in `desktop.dateTimeFormat` without its
+   * year or weekday, such as `Oct 22, 1:05 PM`, for a moment of this year.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date and time, without the year or weekday.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function recentLabel(times: TimeFormatService, at: number): string {
+   *   return times.shortDateTime(at);
+   * }
+   * ```
+   */
+  public shortDateTime(at: string | number): string;
+
+  /**
+   * Writes a moment's date in `desktop.dateTimeFormat` without its time, such
+   * as `Oct 22, 2026`. A format with no date token writes `d MMM yyyy`.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The date, with its year and without the time.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function releaseDate(times: TimeFormatService, publishedAt: string): string {
+   *   return times.date(publishedAt);
+   * }
+   * ```
+   */
+  public date(at: string | number): string;
+
+  /**
+   * Writes a moment's date in `desktop.dateTimeFormat` without its year,
+   * weekday or time, such as `Oct 22`. A format with no date token writes
+   * `d MMM`.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The day and month.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function dayLabel(times: TimeFormatService, at: number): string {
+   *   return times.shortDate(at);
+   * }
+   * ```
+   */
+  public shortDate(at: string | number): string;
+
+  /**
+   * Writes a moment's short weekday and its time in `desktop.timeFormat`,
+   * such as `Thu 1:05 PM`, for a moment of this week.
+   *
+   * @param at The moment, as milliseconds since the epoch or an ISO 8601 text.
+   * @returns The weekday and time.
+   * @example
+   * ```ts
+   * import type { TimeFormatService } from "@noldova/desktop.window";
+   *
+   * export function thisWeekLabel(times: TimeFormatService, at: number): string {
+   *   return times.weekdayTime(at);
+   * }
+   * ```
+   */
+  public weekdayTime(at: string | number): string;
 }
 
 /**

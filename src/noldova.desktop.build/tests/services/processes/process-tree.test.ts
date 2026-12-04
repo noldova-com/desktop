@@ -7,13 +7,13 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { Resources } from "../../../src/resources.js";
 import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
 import { ProcessTree } from "../../../src/services/processes/process-tree.js";
@@ -417,7 +417,7 @@ export class ProcessTreeListingTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async endsTheChildAnExitedCommandLeftRunningOnWindowsThroughTheRealListing(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "process-tree-"));
+    const folder = await FolderCreation.createTemporaryAsync("process-tree-");
     const file = path.join(folder, "child.pid");
     const child = `setTimeout(() => undefined, ${String(ProcessTreeListingTests.CHILD_LIFETIME)})`;
     const script = `const child = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { detached: true, stdio: "ignore", windowsHide: true }); ` +

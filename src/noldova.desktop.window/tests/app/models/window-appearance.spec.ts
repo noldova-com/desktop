@@ -27,6 +27,19 @@ describe("WindowAppearance", () => {
     expect(appearance.titleBar).toBe("rgb(248, 248, 248)");
     expect(appearance.titleBarText).toBe("rgb(30, 30, 30)");
     expect(appearance.titleBarHeight).toBe(35);
+    expect(appearance.isTranslucent).toBe(false);
+  });
+
+  it("carries whether a part asks for a translucent window into the appearance it sends, with the window's color as the background once the page is cleared", () => {
+    const row = document.createElement("div");
+    document.body.style.cssText = "--nol-window: #181818; background-color: transparent";
+    document.body.append(row);
+
+    const json = WindowAppearance.read(row, [], true).toJson();
+
+    expect(json["translucent"]).toBe(true);
+    expect(json["background"]).toBe("rgb(24, 24, 24)");
+    expect(Object.keys(json)).toEqual(["background", "titleBar", "titleBarText", "titleBarHeight", "translucent"]);
   });
 
   it("reads the window row's colors as they show under each cover in turn, and leaves the page's background as it is", () => {
@@ -124,6 +137,6 @@ describe("WindowAppearance", () => {
   });
 
   it("writes its JSON", () => {
-    expect(new WindowAppearance("#000", "#111", "#222", 20).toJson()).toEqual({ background: "#000", titleBar: "#111", titleBarText: "#222", titleBarHeight: 20 });
+    expect(new WindowAppearance("#000", "#111", "#222", 20).toJson()).toEqual({ background: "#000", titleBar: "#111", titleBarText: "#222", titleBarHeight: 20, translucent: false });
   });
 });

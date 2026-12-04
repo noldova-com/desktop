@@ -9,12 +9,14 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 - Each part is a package of its own, and parts that exchange messages keep their models in the module's protocol package.
 - Everything that belongs to a module lives in its folder: its parts and their tests, styles, assets, migrations and its document.
 - A module's document, its `README.md`, holds these sections, leaving out those that don't apply: purpose; parts and dependencies; published API; contributions; data, meaning its database, its files and what it keeps per device; behaviour; and open points.
+- A window part may call its context from an Angular `effect` or `computed`: each context call, and each call back through what it returns, such as a top bar action's `update` or a notification's `dismiss`, reads the window's own state untracked, so the caller never comes to depend on it and the call's own changes never run the effect again.
+  Signals the context hands out, such as `agentControl`, `keyOf`, `viewDockOf`, `viewGroupOf` and `documentGroupOf`, stay tracked when the part reads them.
 
 ### Testing a module
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
 - `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, tools, permissions, web views and their relay, files, app windows and shortcuts;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, settings, log, secrets, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` that `openBelowWindowRowAsync` of `FakeWindowPartContext` returns: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -40,7 +42,7 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 | `displayName` | The name people see. |
 | `description` | A sentence that tells people what the module does. |
 | `parts` | Its parts, each once: `runtime`, `window` or `cli`, each with a folder of that name in the app's tree, or an export of that name in a package. |
-| `dependencies` | The modules it depends on, as an object from each one's id to the one exact version of it the module needs, as [Versions](#versions) says; its package's peer on another module's package, which is another of the organization's packages, may instead be a range, as that section says. |
+| `dependencies` | The modules it depends on, as an object from each one's id to the one exact version of it the module needs or the range of versions it accepts, as [Versions](#versions) says; its package's peer on another module's package, which is another of the organization's packages, may instead be a range, as that section says. |
 | `optionalDependencies` | Optional: the modules it uses when the app includes them and works without, in the same form as `dependencies`; a module it names in `dependencies` it doesn't name here. |
 | `switchSetting` | Optional: the name of one of its own `Boolean` settings with the locality `Shared` and no scopes, so one value holds for the whole app, which turns the module on and off; without it, the module is always on. |
 | `noldovaDesktop` | Optional for now: the Noldova Desktop versions it accepts, `>=<lowest version> <first version refused>`, such as `>=0.0.70 <0.1.0`, as [Noldova Desktop versions](#noldova-desktop-versions) says. |
@@ -53,8 +55,8 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 - `tools` lists the names of its agent tools, as [TOOLS.md](TOOLS.md#declaring-and-registering) says.
 - `placeholders` lists at most one name, from a module with a window part, and a build refuses a second module that declares one, since the window shows one placeholder.
 - An id is never one of the words the command line keeps for its own commands.
-- Dependencies form no cycle, and a build refuses a module whose dependency it doesn't include, or includes at another version.
-- An optional dependency that the build includes counts as a dependency in the build: the build refuses it at another version, orders the module after it and refuses a cycle through it.
+- Dependencies form no cycle, and a build refuses a module whose dependency it doesn't include, or includes at a version the module doesn't accept.
+- An optional dependency that the build includes counts as a dependency in the build: the build refuses it at a version the module doesn't accept, orders the module after it and refuses a cycle through it.
   One that the build leaves out, because `desktop.modules` doesn't list it or a test build's `--without` names it, is no fault, and its version isn't checked; the build says which module runs without which, so a mistyped id shows, and the declarations the build writes keep it with the version the module needs.
 - The build checks every declaration, orders the modules after their dependencies and writes what the runtime and the command line read of them, as [BUILD.md](BUILD.md#an-apps-inputs) says.
   A host reads the declarations before it runs any module code.
@@ -63,15 +65,16 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 
 ## Versions
 
-- Every version a module names is exact, but for its [Noldova Desktop versions](#noldova-desktop-versions), its window part's [Angular versions](#angular-versions) and its packages' peers on the organization's other packages, below: a dependency or an optional dependency in `module.json`, and a peer dependency of a module's package, names one version, `<major>.<minor>.<patch>`, such as `1.2.3`.
-- A range is refused, whether caret, tilde, bounds or `*`, and so is any other form, such as one with a prerelease, `||` or `x`, except `noldovaDesktop` and the peers on the organization's packages, those under `@noldova/` and `@noldova-com/`, such as Noldova Desktop's, context's, the kit's and another module's, in the one form below, and a window part's peers on Angular in that form up to the next Angular major.
+- Every version a module names is exact, but for its [Noldova Desktop versions](#noldova-desktop-versions), its dependencies and optional dependencies, its window part's [Angular versions](#angular-versions) and its packages' peers on the organization's other packages, below: a peer dependency of a module's package names one version, `<major>.<minor>.<patch>`, such as `1.2.3`.
+- A dependency or an optional dependency in `module.json` names one version, such as `1.2.3`, which it accepts alone, or a range in the form `noldovaDesktop` takes, `>=<lowest version> <first version refused>` with the lowest below the first refused, such as `>=1.2.0 <2.0.0`, which accepts the lowest and every version up to, but not, the first refused; so a module that others name releases without each of them releasing again first.
+  The build refuses any other form, naming the dependency and what it names.
+- A range is refused, whether caret, tilde, bounds or `*`, and so is any other form, such as one with a prerelease, `||` or `x`, except `noldovaDesktop`, the dependencies and optional dependencies in `module.json`, and the peers on the organization's packages, those under `@noldova/` and `@noldova-com/`, such as Noldova Desktop's, context's, the kit's and another module's, in the one form below, and a window part's peers on Angular in that form up to the next Angular major.
 - Noldova Desktop's own packages name their peers on context's packages and the kit in that one form too, as [Context and kit versions](#context-and-kit-versions) says.
 - A peer of a module's package or its window part's package on another of the organization's packages, such as another module's package or its window part, takes one exact version or `>=<lowest> <first refused>`, where the first refused is the next minor below 1.0.0 and the next major from it, such as `>=0.0.5 <0.1.0` or `>=1.2.0 <2.0.0`, as the organization's TypeScript standard writes a published package's peer on another of its packages.
   The build refuses such a range that ends anywhere else, naming the peer, its range and the form, and one that doesn't hold the version the app's install has, as it does an exact peer at another version.
-- The build refuses a module whose dependency is at another version, and names the dependency, the version the module needs and the version the build includes.
-- The runtime checks each dependency's version again against the versions it hosts, before it runs any module code; a module whose dependency is at another version is blocked, and the Modules document and the runtime's log show the dependency, the version the module needs and the version the app has.
-- Noldova Desktop's APIs speak only of exact versions between modules: Runtime's `ModuleDeclaration` maps each dependency to the one version it needs, in `dependencyVersions`, and Protocol has no range type.
-  The one range is a module's `noldovaDesktop`, below.
+- The build refuses a module whose dependency is at a version it doesn't accept, and names the dependency, the version or range the module names and the version the build includes.
+- The runtime checks each dependency's version again against the versions it hosts, before it runs any module code; a module whose dependency is at a version it doesn't accept is blocked, and the Modules document and the runtime's log show the dependency, the version or range the module names and the version the app has.
+- Runtime's `ModuleDeclaration` maps each dependency to the version or range the module names, in `dependencyVersions` and `optionalDependencyVersions`, and its `accepts` tells whether a version meets it; Protocol has no range type.
 
 ### Noldova Desktop versions
 
@@ -123,7 +126,7 @@ Noldova Desktop's packages take context's packages and the kit as ranges, as mod
   The build's release entry alone runs without an install: a release job unpacks the build's `@noldova` peers, at the versions the app's lockfile holds, beside the build's archive, as [BUILD.md](BUILD.md) says.
   Context's core package can't load twice, so an exact dependency would give an app at another context version a second copy it can't load.
 - **The app installs them:** an app pins context's packages in its root `package.json`'s `dependencies`, which its packaging ships, and the kit in its window app, each at one exact version inside these ranges.
-- **What stays exact:** Noldova Desktop's own pins, its packages' other dependencies, and the versions between modules.
+- **What stays exact:** Noldova Desktop's own pins, and its packages' other dependencies.
 - **Between its own packages:** a dependency of one of Noldova Desktop's packages on another is written `__VERSION__`, which the build stamps as the version, and a peer, such as the window package's on the protocol, `>=__VERSION__ <__NEXT_MINOR__`, which the build stamps as the version up to its next minor, such as `>=0.0.21 <0.1.0`, the form the release's archive step requires of a peer on a package of the same release.
   The build and the Dependency pins check refuse either in another form, naming the package; a fixture module's peer on Noldova Desktop's packages stays `__VERSION__`.
 - **The Dependency pins check** refuses such a peer at an exact version or in another form, or in a range that doesn't hold Noldova Desktop's pin, naming the peer, its range and the pin.
@@ -170,6 +173,16 @@ Noldova Desktop's packages take context's packages and the kit as ranges, as mod
 - The module's code gives the other program the file's unpacked copy, with Runtime's `PackagedPath.unpacked(file)`, which turns the path's first `app.asar` segment into `app.asar.unpacked` and leaves a checkout's path as it is.
   Electron's own file access reads either path.
 
+### Source the app must offer
+
+- A package whose licence calls for its complete corresponding source to go with the app, such as a GPL program it ships, names where its upstream publishes that source, in its `package.json`, and holds its licence file; `noldovaDesktop.unpacked` may then be left out.
+  - `noldovaDesktop.sourcePages`, a non-empty list of the HTTPS addresses of the pages that publish it, such as the release, tag or commit it was built from.
+  - `noldovaDesktop.sources`, a non-empty list of `{ "url", "size", "sha256" }`, one for each file of that source: its HTTPS address, its size in bytes and its SHA-256 in lowercase hex.
+  - For example, `"noldovaDesktop": { "sourcePages": ["https://github.com/<owner>/<repo>/tree/<tag>"], "sources": [{ "url": "https://<host>/<name>.tar.xz", "size": 8494608, "sha256": "<64 hex digits>" }] }`.
+  - The app keeps no copy of the source, so the upstream addresses must keep serving it.
+- Packaging adds the package's licence, its pages and each source file's address and SHA-256 to the app's third-party licence notice, and lists the pages in the target's package report, as [BUILD.md](BUILD.md#packaging) says; it refuses, naming the package, lists of another shape and a package without a licence file.
+- Each release's notes link the pages the packages name, once each, and say that the licence notice lists each source file, as [BUILD.md](BUILD.md#publication) says.
+
 ### What fails closed
 
 The build refuses:
@@ -193,6 +206,7 @@ After it installs the packages it builds, the build also refuses, for the whole 
 ### What stays product-neutral
 
 - A module names no app: the app configures it through its published API and the bindings of [TOOLS.md](TOOLS.md#calls).
+- A module that shows or sends the app's name, such as in the description of a token it asks a server for, reads it from its window part context's `productName`, the app's `desktop.product.name`, the same as the window's `IWindowInputs.productName`.
 - Adding a module changes the app's `desktop.modules` and its dependencies, and no source of Noldova Desktop or of the module.
 
 ## Lifecycle
@@ -204,10 +218,10 @@ The runtime decides which modules are active, and the window and the command lin
    It receives only Noldova Desktop's services and the published services of the modules it declares, an optional dependency's only as [Optional dependencies](#optional-dependencies) says.
    Before a part with migrations activates, the runtime opens the module's database and applies the pending migrations; a migration that fails, or a schema the migrations don't know, leaves the module failed.
 3. A module is active when its runtime part, if it has one, and all its dependencies have activated.
-   Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at another version, and Noldova Desktop and the other modules carry on.
+   Otherwise the runtime records why it failed, or which dependency blocks it, absent, inactive or at a version it doesn't accept, and Noldova Desktop and the other modules carry on.
    A runtime part that can tell the person why it can't run, such as a missing system feature, throws a `ModuleActivationException` from its activation with one sentence for the person, which the module's status then shows as its cause; it names no path, secret or error text, and the error behind it goes in the exception's `cause`, which only the log shows.
    Any other error shows "Its runtime part failed to activate." and reaches only the log, as does an exception of the same name from another copy of `@noldova/desktop.runtime`.
-   An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at another version leaves the module to run without it, and the runtime's log says which and why.
+   An optional dependency never blocks it: one the app doesn't include, that isn't active or that is at a version it doesn't accept leaves the module to run without it, and the runtime's log says which and why.
 4. The window and the command line ask the runtime which modules are active, and activate only those modules' parts, in dependency order.
    The command line activates only the part of the module whose command it runs, with the parts of that module's dependencies, never those of its optional dependencies.
 5. When the runtime starts again, the window asks each window part it keeps whether it continues; a part that doesn't, or fails to, is built again, with every part that depends on it, as [WINDOW.md](WINDOW.md#when-the-runtime-starts-again) says.
@@ -232,8 +246,8 @@ The runtime decides which modules are active, and the window and the command lin
 - A runtime part's constructor only sets fields, since the runtime builds the part before it migrates the database.
 - Its migrations are a fixed list it declares, never computed from data.
 - A part reaches its database only through its context.
-- A part's method handler gets the request's connection, the window it came from and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
-  A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) says; it stops hearing closures when it deactivates.
+- A part's method handler gets the request's connection, the window it came from and that window's key, and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
+  A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
 
 ## Optional dependencies
@@ -241,8 +255,8 @@ The runtime decides which modules are active, and the window and the command lin
 A module uses an optional dependency when the app includes it and it is active, and works without it otherwise.
 
 - The module takes only types from an optional dependency's packages, with `import type`, since they are missing from an app that leaves that module out.
-  The exact version the module names is what makes a service the shape it compiled against.
-- A runtime part finds an optional dependency's service with `findService(name, guard)`, which answers `null` while that module isn't active at the version the module names, while nothing is published under the name, or when the guard refuses what is; the module's log says a refusal once.
+  The version or range the module names is what makes a service the shape it compiled against, so a range holds only versions whose services keep that shape.
+- A runtime part finds an optional dependency's service with `findService(name, guard)`, which answers `null` while that module isn't active at a version the module accepts, while nothing is published under the name, or when the guard refuses what is; the module's log says a refusal once.
   `getService` refuses an optional dependency's service, as it does any module's the part doesn't depend on.
 - A window or command-line part reaches an optional dependency's methods, events, commands and settings by name like a required one's; they fail while that module isn't active.
 - A runtime or window part hears an optional dependency turn on or off with `onDependencyChanged`, which calls its listener with the module's id and whether it is now active.
@@ -299,6 +313,42 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## Undo
+
+- A window part with an undo of its own gives it to the window with the context's `provideUndo({ canUndo, undoAsync })`, which returns a function that withdraws it; deactivation withdraws it too.
+- A window holds one provider at a time, from whichever module, and refuses a second with `UndoProviderTakenException`, so a module provides Undo only for the part that owns the window's main content.
+- Edit → Undo and Mod+Z reach the provider only while nothing editable has the focus; a text field, an editable element, a registered selection source and a web view's page keep their native undo, as [WINDOW.md](WINDOW.md) describes.
+
+## Closing a document
+
+- A window part asks before the person closes one of its own documents, such as "Save changes?", with the context's `registerCloseCheck(document, instance => Promise<boolean>)`, which returns a function that withdraws it; deactivation withdraws it too.
+  The document is one its module declares, with one check each; `false` keeps the tab open.
+- The tab's close button, Close tab, Close other tabs, Close tabs to the right and a group's Close all ask the checks of the tabs they close one at a time, in tab order, and stop at the first `false`: that tab and the ones after it stay open, and the ones before it close.
+  A check that throws or rejects keeps its tab open and is logged under its module; a check still running keeps its tab open until it answers, and closing that tab again meanwhile doesn't ask again.
+- The part's own `closeDocument` and `forgetDocument`, and its deactivation, close its tabs without asking.
+- Closing a window and quitting ask each open document that has a check, in turn, before the parts' saves, and the first `false` keeps the window open or the app running, as [WINDOW.md](WINDOW.md#closing-and-quitting) says.
+
+## Several windows
+
+- An app that allows many windows, as [WINDOW.md](WINDOW.md#several-windows) says, runs one runtime for all of them, while each window loads its own page with its own copy of every window part.
+  A window part's fields, services and signals belong to its window alone.
+- Each window has a key that stays the same across restarts: `main` for the app's first window, and `window-` with a UUID for each other one.
+  A window part reads it as its context's `windowKey`; an app that keeps one window has only `main`.
+- A runtime part's handler reads the window a request came from as `RequestContext.window`, an id that lasts while the window is open, through its reloads, and the window's key as `RequestContext.windowKey`.
+  A command's handler reads both too, and the command line's requests carry neither.
+- A runtime part keeps what lasts only while a window is open, such as a terminal, by connection and `window`, and sends that window its events alone with `EventChannel.publishTo`.
+- It keeps what belongs to one window and comes back with it after a restart, such as the folder the window works in, in its database under `windowKey`.
+- Its `onClientClosed` listener hears a window close with the window's id, its key and `isForgotten`, which is true when the app forgot the window, since it closed while others stayed open.
+  The part then ends what it kept for the window's id, and drops what it kept under the key only when the window was forgotten.
+  The last window closed while the app keeps running, and each window a quit closes, aren't forgotten: they come back after a restart with their keys, so their state stays.
+- A window forgotten while the runtime wasn't running, such as after the runtime ended or crashed, sends no closure the part can hear, so the part also reconciles with `onWindowKeys`.
+  Its listener hears the key of every window the app will bring back, open or kept for a restart, each time the main process connects, and at once when the part listens after that; it then drops what it kept under any other key.
+  Until the main process has connected, such as in a runtime the command line started alone, the listener hears nothing, so the part drops nothing.
+  The set is live: a window that opens after it was sent adds its key once its first request arrives, before a handler gets that request, so a listener that awaits checks each key with `has` as it drops it, rather than copying the set first.
+- The runtime reports a window's closure once each of the window's earlier requests has reached its handler, not once the handlers have finished, and it aborts their signals before it reports it.
+  So a handler that awaits before it writes under `windowKey` checks that its request's signal hasn't aborted in the same synchronous step as the write; otherwise a write that ends after a forgotten window's closure brings back what the part dropped.
+- A window part keeps per-window state in its window's layout, as its documents' and views' instances and places, or keys it by `windowKey`: what it keeps in the page's own storage, such as `localStorage` or IndexedDB, is shared by every window of the app.
+
 ## Contributions
 
 Noldova Desktop owns registration, collisions, the person's overrides, persistence and removal when a part deactivates; each module owns its entries.
@@ -307,8 +357,9 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 | Mechanism | A module contributes | Noldova Desktop |
 |---|---|---|
 | Views | Content for a panel, in a dock or in the middle, with its title and icon, a badge, a mark that it is working and a mark that it waits for the person; a view with instances, such as a terminal, opens a tab for each instance, titles them, may give each a breadcrumb it changes while the instance is open, and hears when the person closes one, with buttons from one of its menu places in their tab row, and may give its group's front back to the tab in front before it brought an instance forward (`returnView`); the module shows a view without instances, hides the dock that holds one of its view tabs, and reads which dock holds one, the bottom, a side or none; a view adds the places it shows, such as a list's items or a pane's pages, to Back and Forward with `recordPlace`, hears through `onPlaceShown` when Back or Forward reaches one, and takes out one it no longer has with `forgetPlace`; a view may declare a `preferredWidth` in rem for while it is the active document. | Docks, splits, hides and restores it, as [WINDOW.md](WINDOW.md#workspace) says, and shows an instance's title and breadcrumb in the window row while its tab is the document area's active tab; keeps a view's places in Back and Forward with the documents, shows the view before telling it which place to show, and drops its places when its part deactivates, as [WINDOW.md](WINDOW.md#keys-and-menus) says. |
-| Documents | Content for a tab in the middle, with a title and a breadcrumb, with a glyph before it if the module gives one, that it may change while the document is open, and on its tab an image, such as a favicon, with a glyph in its place, a status glyph, a marker with its tooltip, a mark that it is working, which shows the spinner before the title, and a mark that it waits for the person; the module opens one right after another of its open instances, such as a page opened from another page, hears when the person closes one of its document tabs, lists the open ones, and forgets a document whose subject is gone; a document may declare a `preferredWidth` in rem, such as 60 for wide tables. | Opens, arranges and restores its tabs, gives the active document its preferred width as [WINDOW.md](WINDOW.md#workspace) says, shows a document's title and breadcrumb in the window row while its tab is the document area's active tab, and steps back and forward through the documents shown, opening a closed one again until its module forgets it. |
+| Documents | Content for a tab in the middle, with a title and a breadcrumb, with a glyph before it if the module gives one, that it may change while the document is open, and on its tab an image, such as a favicon, with a glyph in its place, a status glyph, a marker with its tooltip, a glyph or a filled dot in a tone of the kit's colours, before the title or in the close button's place, which the close button takes back under the pointer or the keyboard focus and closes through the document's close checks, a mark that it is working, which shows the spinner before the title, and a mark that it waits for the person; the module opens one right after another of its open instances, such as a page opened from another page, hears when the person closes one of its document tabs, lists the open ones, and forgets a document whose subject is gone; a document may declare a `preferredWidth` in rem, such as 60 for wide tables. | Opens, arranges and restores its tabs, gives the active document its preferred width as [WINDOW.md](WINDOW.md#workspace) says, shows a document's title and breadcrumb in the window row while its tab is the document area's active tab, and steps back and forward through the documents shown, opening a closed one again until its module forgets it. |
 | Placeholder | Content the middle shows while no document is open, such as a start page. | Shows it in the document group while no document is open, as [WINDOW.md](WINDOW.md#workspace) says, and refuses a second one. |
+| Launch paths | An opener, from its window part, for the file or folder the app was launched with. | Gives it a window's path once, as [Launch paths](#launch-paths) says, and refuses a second opener in a window. |
 | Commands | Named actions with a title, an optional icon and an optional default key, from its window or runtime part. | Runs them by name with optional JSON arguments, from keys, menus, toolbars, the top bar, the status bar and command search. |
 | Top bar and status bar | Actions and items with an icon or text, a tooltip and a command, which it may update or hide; a status bar item may take the muted tone, and while hidden needs no text. | Shows them in module order, then in declared order, with its own at the ends; a muted status bar item is drawn in the design's muted text colour, a hidden one takes no space, a status bar item whose command isn't registered is disabled, and a top bar action whose command can't run stays focusable and runs nothing, its title naming why. |
 | Menus and toolbars | Groups of items in its own places and in the places of Noldova Desktop and its dependencies, from `menus.json`. | Builds the main menu, context menus, the window's toolbar band and each view's band from them. |
@@ -319,6 +370,9 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 | Storage | Its database's tables and migrations, and its files. | Creates, migrates, backs up and closes its database. |
 | Command line | Commands under its id, from `cli.json`. | Reads the command line against them, prints their help and runs them. |
 
+- An icon or glyph a module gives is a name from the kit's icon names, `IconNames.all` in `@noldova/ui.components.angular`, though the contract types it as a string.
+  A name the kit doesn't know, such as one from a newer kit, counts as no name: the entry shows the icon it shows without one, such as a view's default glyph or none, and Noldova Desktop logs one line under the module naming it, once per module and name.
+  A blank name is still refused.
 - A saved layout keeps the place of a view or document whose module is absent, and shows it again when the module returns.
 - A window part places a palette just under the window row through its context, never by reaching into Noldova Desktop's elements, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
 - The data format of a theme is decided when a second theme is built.
@@ -335,6 +389,8 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A module's command has at most one default key, the same on every platform.
 - Keys go to commands in this order: the person's bindings, Noldova Desktop's default keys, then the modules' default keys in module order, a module's runtime commands before its window commands.
   The first keeps the key, and Settings shows every refused command as a collision.
+- A module may give a command F6 or Shift+F6 as its default key, though Noldova Desktop moves the focus through the regions with them: the key runs the module's command while one of its views in a tab has the focus, and moves the focus everywhere else; `Mod+F6` and `Mod+Shift+F6`, Ctrl+F6 and Ctrl+Shift+F6 on Windows and Linux and Cmd+F6 and Cmd+Shift+F6 on macOS, always move it.
+  Two of one module's commands on the same key are a collision.
 - In one of a module's web views, the keys the module declares for the pane in `webViews.json` go first, and the app's shortcuts come after them, as [WEB-VIEWS.md](WEB-VIEWS.md#keys-from-a-view) says.
 - A window part marks an element that keeps the Ctrl keys, such as a terminal, with `nolKeepsCtrlKeys`, and asks its context's `findWindowCommand` which command the window would run for a key; what the window does with such keys is in [WINDOW.md](WINDOW.md#keys-and-menus).
 - A window part reads the key that runs a command with its context's `keyOf`, a signal of the key's platform label, such as `⌥⌘N` on macOS and `Ctrl+Alt+N` elsewhere, and its `aria-keyshortcuts` form, such as `Alt+Meta+N` and `Control+Alt+N`, or of `null` while the command has none; it follows the person's bindings as they change.
@@ -365,20 +421,23 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link` and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
+    A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
+    A place may name its `icon`, one of the kit's icon names, which its submenu shows in a tab row and a menu in place of the chevron; a name the kit doesn't have is logged against the module, as a row's is, and the submenu keeps the chevron.
     A toolbar may say whether it is `shown`, which toolbar it stands `after` or `before`, whether it starts a `newRow`, and the `band` it stands in: one of the module's own views or documents, `<module id>.<name>`, which the build checks.
-    A toolbar without a band stands in the window's band and View > Toolbars; one with a band stands only in that view's or document's band, which its page shows with `<nol-view-toolbar-band />`, and only that band's Toolbars menu and the context menu of its view's or document's tabs list it, so a band whose toolbars are all hidden can show them again.
+    A toolbar without a band stands in the window's band and View > Toolbars; one with a band stands only in that view's or document's band, which its page shows with `<nol-view-toolbar-band />` on the page's own background, and only that band's Toolbars menu and the context menu of its view's or document's tabs list it, so a band whose toolbars are all hidden can show them again.
     A band's rows get `view` or `document`, the page's name, and `instance`, its tab's instance when it has one, as arguments; every tab of the view or document shares one arrangement, and a toolbar never moves between bands.
   - `groups`: each with its name, the `place` it adds to, whether it is `exclusive`, and either its `items` or `dynamic`, for rows its window part supplies with `provideMenuGroup`, each a command with optional arguments, label and icon.
     An item runs a `command` with optional JSON `arguments` and an optional `label`, or opens one of the module's own places as a `submenu` or a `choice`; no place contains itself.
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.
   It never adds items to another owner's group.
 - A place shows Noldova Desktop's groups first, then each module's in module order, each group's items in declared order, with separators between groups; an empty place or group is left out.
-- A row whose command doesn't apply to its arguments is left out; a row whose command isn't registered shows disabled.
+- A row whose command doesn't apply to its arguments, or that no module registered, is left out, and so is a group left with no rows, with its separator; the row shows once its command registers and goes again when it's withdrawn.
 - A view with instances, or a document, may show one of the module's plain menu places in the tab row of each group that holds its tabs, with `{ "tabGroup": "<group id>" }` merged into each item's arguments, submenus included, and, for a document's place, `"document"` and `"instance"` while the group's active tab is one of the module's own documents; the place is never a toolbar, so it stays out of the toolbar band and the Toolbars list.
 - A view may name its group on its default side and its place in that group's tab row in a new layout (`defaultGroup` and `defaultOrder`), as [WINDOW.md](WINDOW.md#workspace) says; orders are compared across modules, so modules space them, such as 10, 20 and 30.
 - A view with instances, or a document, may declare its tabs renamable in place (`isRenamable`); the window part hears each kept title through `onTabRenamed`, an empty one meaning its automatic title, and owns the name it applies.
 - A view or document of the module, with instances or without, closes the view dialog it shows in through its window part's `closeDialog`, with its name and, to close only one instance's, the instance, such as after an action that leads elsewhere; the focus returns as when the person closes the dialog, or goes to the tab of a document the module opened or activated since the dialog showed.
   The call does nothing while the view shows in a tab, or the dialog shows something else or nothing, so a view never needs to know where it shows.
+- A view's or document's page keeps its elements while another tab hides it, and when it shows again, after the tab in front of it closes, on a click on its tab, or on the keys that switch tabs, the window gives the focus back to the element of the page that last had it, such as the row of a list the person was moving through; when that element is gone or can't take the focus, a click focuses the page's first field and the others focus its tab.
 
 ### Settings and their scopes
 
@@ -388,13 +447,15 @@ A module adds settings only through `settings.json`, whose field `settings` list
 |---|---|
 | `name` | The setting's name, `<id>.<name>`. |
 | `title`, `description` | What Settings shows for it. |
-| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
-| `default` | A value its type accepts, `null` for an action. |
+| `type` | Its `kind` and that kind's limits: `Boolean`; `Choice` with either `options`, each a `value`, empty or not blank, and a `title`, or `"dynamic": true`, whose options its window part supplies; `Number` with `minimum`, `maximum` and `step`, and `"display": "slider"` when Settings draws it as a slider rather than a typed field; `Text` with `maxLength`, and `"checked": true` when its window part checks a value before Settings saves it; `Modules`, a list of distinct module ids; `List`, an ordered list of non-blank items, repeats allowed, with `maxLength`, each item's longest, `"checked": true` when its window part checks each item, and `split`, the separators, such as `[";", "\n"]`, that turn a value stored as one line of text into its items; or `Action` with one of the module's own commands and the label of the button that runs it, which holds no value. |
+| `default` | A value its type accepts, `null` for an action; an app may give another for this app, as below. |
 | `locality` | `Shared`, one value for every device that shares the data directory, or `Device`, a value for each device. |
 | `scopes` | The setting scopes that may override it, its module's own or a dependency's; a device setting has none. |
 | `page`, `group` | Where Settings shows it; General takes a module's settings after Noldova Desktop's own, while Keyboard shortcuts and About take none. |
 
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
+- An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
+  That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.
 - A setting's `title` and `description`, and a `Choice` option's `title`, may name a key by a token, `{key:<key>}`, with the key written as [Commands and keys](#commands-and-keys) says, such as `Send with {key:Mod+Enter}`.
   Settings shows each token in words, on Windows and Linux as menus show the key, and on macOS with `Control`, `Option`, `Shift` and `Cmd` in that order, joined by `+` to the key, where menus show symbols: `{key:Mod+Enter}` shows as `Ctrl+Enter` on Windows and Linux and `Cmd+Enter` on macOS, and `{key:Alt+Enter}` as `Alt+Enter` and `Option+Enter`.
   On macOS only the modifiers take the system's names, and the key keeps its own, so `{key:Mod+Backspace}` shows as `Cmd+Backspace` and `{key:Shift+Escape}` as `Shift+Esc`.
@@ -406,14 +467,18 @@ A module adds settings only through `settings.json`, whose field `settings` list
   Settings calls the provider synchronously while it renders, outside any reactive context, so the provider may read and write signals, and only the module's settings and `refreshSettingOptions` make Settings ask again.
   Noldova Desktop never has those options, so writing the setting accepts any string and reading it returns the stored value or the default.
   Settings keeps a value that isn't among the supplied options, marked unavailable and still selectable, and shows the value in a disabled field until the part supplies options, and while its provider returns `null` because its data is still loading.
-- A checked text's window part supplies its check through `provideSettingCheck`.
+- A checked text's or list's window part supplies its check through `provideSettingCheck`; a list's check gets one item at a time.
   Settings asks it when the person commits a value: a message refuses the value, which isn't saved, and the field keeps the refused text with the message under it until the person's next commit, even when an earlier save lands meanwhile.
   Settings shows the message for a stored value the check refuses too, without changing it, until the person commits a value the check accepts.
   With no check supplied, the value is saved.
+- A module that turns a `Text` setting into a `List` keeps the person's value by naming the separators it used in `split`: the runtime reads a stored one-line value as the items between them, each trimmed and an empty one dropped, and stores the list at the person's next change; without `split`, or with an item over `maxLength`, the stored text is ignored and the default holds.
   A check that throws accepts the value, and the part's log names the setting and the error's name, or the type of what was thrown, never the value.
 - A part reads the settings of its module, its dependencies and Noldova Desktop, and changes only its own module's.
   A runtime part that reads a device setting with no device gets the value for the device its runtime serves, which the runtime asks the app for once the app's main process connects, and the default until it knows; `onChanged` with no device passes only that device's changes to a device setting, and once the runtime learns the device it passes that device's stored value as a change; the device's id stays inside the runtime.
-- Noldova Desktop's `desktop.timeFormat` and `desktop.dateTimeFormat` are the patterns every time a module shows follows, and a part formats a date in one with `DatePattern.format` from `@noldova/desktop.protocol`, and the kit's messages and permission cards follow them without it; a change reaches its readers as any setting's does.
+- Noldova Desktop's `desktop.timeFormat` and `desktop.dateTimeFormat` are the patterns every date and time a module shows follows.
+  A module shows each through `@noldova/desktop.window`'s `TimeFormatService`, which its components inject from the window's root injector and its other code reads as its context's `timeFormats`, and never with `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` or `Intl.DateTimeFormat`.
+  The service writes a time, a date and time, each also with its seconds after the minutes, in the pattern's own separator and clock, or a colon where the pattern's is letters or quoted text, such as `2:04:07 PM` and `Nov 30, 2026, 2:04:07 PM`, for moments within the same minute, such as saved copies of a folder, and the shorter forms, the date and time without its year or weekday, the date without its time, the day and month alone, and the weekday with the time, in the date-and-time pattern's order; it reads the patterns as signals, so a template or a `computed` that calls it redraws on a change.
+  A module's tests give it formats with `FakeTimeFormats` from `@noldova/desktop.window/testing`, and the kit's messages and permission cards follow the patterns without it.
   A pattern's letters that are no token, such as `Q` or a third `y`, show as text, as quoted text does.
 - Setting a value equal to the default where the setting would otherwise take its default removes the stored value.
 - A stored value that the setting's type no longer accepts is kept but ignored, and logged once.
@@ -429,6 +494,13 @@ A module adds settings only through `settings.json`, whose field `settings` list
 - Posting the same kind and key again replaces the earlier notification, which returns to the top unread; an update through a runtime part's handle keeps its place, its time and whether it was read.
 - When a module's runtime part deactivates, its notifications are dismissed, and so are those a window part posted when it is withdrawn.
 - Noldova Desktop's own kinds belong to no module, and turning modules' notifications off never mutes them.
+
+### Launch paths
+
+- A window part opens the file or folder an app that allows many windows was launched with, as [WINDOW.md](WINDOW.md#several-windows) says, by registering an opener with `registerPathOpener(open)`, which returns a function that withdraws it.
+- One part at a time opens paths in a window, from whichever module; a second is refused with `PathOpenerTakenException`, and deactivation withdraws the opener.
+- The window calls the opener once, with the path the window was opened for, after its parts have activated and its layout has loaded; the path may not exist, and an error the opener throws reaches the log under its module, as does the path when the part withdraws its opener while the window takes it.
+- What a path means is the app's and the module's: Noldova Desktop names no file type, and an app chooses which of its modules registers.
 
 ### Command-line commands
 

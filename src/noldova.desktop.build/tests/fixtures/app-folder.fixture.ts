@@ -8,12 +8,12 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 
 export class AppFolderFixture implements AsyncDisposable {
@@ -46,7 +46,7 @@ export class AppFolderFixture implements AsyncDisposable {
   }
 
   public static async createAsync(hasTestTarget: boolean, locked: readonly string[], installed: readonly string[], rootPackages: readonly string[] = []): Promise<AppFolderFixture> {
-    const app = new AppFolderFixture(await mkdtemp(path.join(tmpdir(), "desktop-build-")));
+    const app = new AppFolderFixture(await FolderCreation.createTemporaryAsync("desktop-build-"));
     const architect = hasTestTarget ? { build: {}, test: {} } : { build: {} };
     await mkdir(app.windowApp, { recursive: true });
     await writeFile(path.join(app.windowApp, "angular.json"), JSON.stringify({ projects: { app: { architect } } }));

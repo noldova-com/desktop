@@ -96,12 +96,16 @@ export class Resources {
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildInstallCommand: string = "install";
   public static readonly npmCiLogsPrefix: string = "npm-ci-logs-";
+  public static readonly npmCiLogsMode: number = 0o700;
+  public static readonly npmCiLogsNameLength: number = 6;
+  public static readonly npmCiLogsNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  public static readonly npmCiLogsDeniedCode: string = "EPERM";
+  public static readonly npmCiErrorCodeField: "code" = "code";
   public static readonly npmCiLogsVariable: string = "npm_config_logs_dir";
-  public static readonly npmCiErrorCodePattern: RegExp = /^\d+ error code (ETIMEDOUT|ECONNRESET)\r?$/m;
-  public static readonly npmCiReadPattern: RegExp = /^\d+ error (syscall read|network aborted)\r?$/m;
   public static readonly npmCiRequestPattern: RegExp = /^\d+ http fetch /;
   public static readonly npmCiRequestLines: number = 5;
-  public static readonly npmCiRetryPause: number = 5000;
+  public static readonly npmCiRetryPauses: readonly number[] = [5000, 30000, 60000];
+  public static readonly npmCiRetryLimit: number = 600000;
   public static readonly uiWorkflowsCiScript: readonly string[] = ["scripts", "ui-workflows.ts"];
   public static readonly uiWorkflowsCiSessionBus: string = "sh";
   public static readonly uiWorkflowsCiSessionBusArguments: readonly string[] = ["-c", "stop() { { kill \"$bus\"; for tick in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p \"$bus\" | grep -qv '^Z' || break; sleep 0.5; done; kill -KILL \"$bus\"; wait \"$bus\"; } 2>/dev/null; }; folder=$(mktemp -d) || exit 1; mkfifo \"$folder/bus\" || { rm -rf \"$folder\"; exit 1; }; dbus-daemon --session --nofork --print-address=3 3> \"$folder/bus\" & bus=$!; (trap 'kill \"$sleeper\"; exit 0' TERM; sleep \"${NOLDOVA_SESSION_BUS_START_SECONDS:-30}\" & sleeper=$!; wait \"$sleeper\" && kill \"$bus\") < /dev/null > /dev/null 2>&1 & watchdog=$!; if ! read -r DBUS_SESSION_BUS_ADDRESS < \"$folder/bus\"; then echo \"The session bus did not start.\" >&2; { kill \"$watchdog\"; wait \"$watchdog\"; kill \"$bus\"; wait \"$bus\"; } 2>/dev/null; rm -rf \"$folder\"; exit 1; fi; kill \"$watchdog\" 2>/dev/null; wait \"$watchdog\"; export DBUS_SESSION_BUS_ADDRESS; status=0; \"$@\" || status=$?; stop; rm -rf \"$folder\"; exit \"$status\"", "sh"];
@@ -115,7 +119,8 @@ export class Resources {
   public static readonly angularTestLogFile: string = "_build/angular-tests.log";
   public static readonly angularTestRetryVariable: string = "NOLDOVA_TEST_RETRY";
   public static readonly angularTestDebugVariable: string = "DEBUG";
-  public static readonly angularTestLoggedNamespaces: string = "vite:deps";
+  public static readonly angularTestLoggedNamespaces: readonly string[] = ["vite:deps", "vitest:browser:pool", "vitest:browser:api", "vitest:browser:playwright"];
+  public static readonly angularTestOneLineDebug: Readonly<Record<string, string>> = { DEBUG_BREAK_LENGTH: "Infinity", DEBUG_COMPACT: "true" };
   public static readonly angularTestProjectFolder: string = "noldova.desktop.window";
   public static readonly angularTestWorkspaceFile: string = "angular.json";
   public static readonly typeScriptProjectFile: string = "tsconfig.json";
@@ -132,6 +137,11 @@ export class Resources {
   public static readonly angularTestTarget: string = "test";
   public static readonly angularTestPassedStatus: string = "passed";
   public static readonly angularTestRetryOn: string = "1";
+  public static readonly angularTestUnaskedExitCode: number = 75;
+  public static readonly angularTestBrowserEventPrefix: string = "vitest:browser:";
+  public static readonly angularTestBrowserEventLimit: number = 200;
+  public static readonly angularTestLogLinePattern: RegExp = /\r?\n/;
+  public static readonly angularTestLogWordPattern: RegExp = /\s+/;
   public static readonly angularTestOptionsPath: readonly string[] = ["architect", Resources.angularTestTarget, "options"];
   public static readonly angularWorkspaceProjectsField: string = "projects";
   public static readonly angularTestExcludeField: string = "exclude";
@@ -188,6 +198,8 @@ export class Resources {
   ];
   public static readonly packageTestElectronPackage: string = "@noldova/desktop.electron";
   public static readonly packageTestCliPackage: string = "@noldova/desktop.cli";
+  public static readonly packageTestBuildPackage: string = "@noldova/desktop.build";
+  public static readonly packageTestBuildProcessPaths: readonly string[] = ["services/files/file-routes.test.js"];
   public static readonly serialTestNodeCoverageVariable: string = "NODE_V8_COVERAGE";
   public static readonly packageTestTotalsTitle: string = "Package tests";
   public static readonly serialTestResultsFileVariable: string = "NOLDOVA_TEST_RESULTS_FILE";
@@ -243,6 +255,8 @@ export class Resources {
   public static readonly flakyRecordFailureField: string = "failure";
   public static readonly flakyRecordSummaryEscapes: ReadonlyMap<string, string> = new Map([["&", "&amp;"], ["<", "&lt;"], [">", "&gt;"], ["|", "&#124;"], ["`", "&#96;"], ["\n", " "]]);
   public static readonly loggedProcessStdio: ["inherit", "pipe", "pipe"] = ["inherit", "pipe", "pipe"];
+  public static readonly logLineEnd: string = "\n";
+  public static readonly logOnlyLinePattern: RegExp = /(?<=\n)/;
   public static readonly packageCoverageUnit: string = "files";
   public static readonly packageCoverageIncomplete: string = "Production coverage is incomplete.\n";
   public static readonly angularTestRunner: string = "angular";
@@ -250,6 +264,7 @@ export class Resources {
   public static readonly angularTestTotalsTitle: string = "Angular tests";
   public static readonly angularTestNoReport: string = "The Angular tests passed but wrote no report of the spec files they ran.\n";
   public static readonly angularTestLogHint: string = `The Angular tests' full output is in ${Resources.angularTestLogFile}.\n`;
+  public static readonly angularTestUnaskedRetry: string = "The Angular tests' browser never asked for its first file; running the Angular tests once more.\n";
   public static readonly angularTestEndedBySignal: string = "The Angular tests were ended by a signal and wrote no report.\n";
   public static readonly angularTestCheckTitle: string = "Angular tests and coverage";
   public static readonly testWaitContractFile: string = "README.md";
@@ -448,6 +463,10 @@ export class Resources {
   public static readonly webViewNamesRefusedMethodsOwner: string = "the protocol's refused methods";
   public static readonly webViewNamesRefusedDomainsOwner: string = "the protocol's refused domains";
   public static readonly nativeElementAssertionCheckTitle: string = "nativeElement assertions";
+  public static readonly windowDateCheckTitle: string = "Window dates";
+  public static readonly windowDateFolderPrefix: string = "src/noldova.desktop.window/src/";
+  public static readonly windowDateFormatters: readonly RegExp[] = [/\bIntl\.DateTimeFormat\b/, /\.toLocale(?:Date|Time)?String\s*\(/, /\bformatDate\s*\(/, /\bDatePipe\b/];
+  public static readonly windowDateTemplateFormatters: readonly RegExp[] = [/\|\s*date\b/];
   public static readonly nativeElementCall: string = String.raw`\((?:[^()]|\([^()]*\))*\)`;
   public static readonly nativeElementStep: string = String.raw`(?:\s*(?:\??\.[\w$]+|${Resources.nativeElementCall}|\[[^\]]*\]))`;
   public static readonly nativeElementChain: string = String.raw`[\w$]+${Resources.nativeElementStep}*?\.nativeElement`;
@@ -712,6 +731,12 @@ export class Resources {
 
   public static formatAngularTestFieldUnreadable(message: string, reason: string): string {
     return `${message}${Resources.space}${reason}`;
+  }
+
+  public static formatAngularTestBrowserEvents(events: readonly string[]): string {
+    return events.length === 0
+      ? `Vitest logged no browser event in ${Resources.angularTestLogFile}.\n`
+      : `Vitest's last ${String(events.length)} browser events in ${Resources.angularTestLogFile}:\n${events.join("\n")}\n`;
   }
 
   public static formatAngularTestEnded(exitCode: number | null): string {
@@ -1098,6 +1123,14 @@ export class Resources {
     return `Read ${count} test files under ${Resources.sourceFolderPrefix} for an unchecked nativeElement or query read.${Resources.lineEnd}`;
   }
 
+  public static formatWindowDateFinding(file: string, line: number): string {
+    return `${file}:${line} formats a date with Intl.DateTimeFormat, toLocale*String, formatDate, DatePipe or the date pipe; write it with TimeFormatService instead, so it follows the time and date format settings, as README.md, Window dates, says.${Resources.lineEnd}`;
+  }
+
+  public static formatWindowDateChecked(count: number): string {
+    return `Read ${count} script and template files under ${Resources.windowDateFolderPrefix} for a date formatted without TimeFormatService.${Resources.lineEnd}`;
+  }
+
   public static formatWindowImportFinding(location: string, specifier: string): string {
     return `${location}: imports "${specifier}"; ARCHITECTURE.md section 2 keeps the window and modules' window parts browser-safe, so they import no runtime, main process or command-line package, Electron or Node.js module, and reach the runtime through @noldova/desktop.protocol and the preload bridge.`;
   }
@@ -1262,8 +1295,12 @@ export class Resources {
     return `Packages built and installed: ${count}.${Resources.lineEnd}`;
   }
 
-  public static npmCiDropped(requests: readonly string[]): string {
-    return `npm ci stopped on a read that stalled or a connection that was reset, which npm doesn't retry, so it runs once more in ${Resources.npmCiRetryPause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  public static npmCiDropped(requests: readonly string[], pause: number): string {
+    return `npm ci stopped on a read that stalled or a connection that was reset or went idle, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  }
+
+  public static npmCiOutOfTime(): string {
+    return `npm ci stopped on a read that stalled, and another run would start more than ${Resources.npmCiRetryLimit / 60000} minutes after the first, so the install fails.${Resources.lineEnd}`;
   }
 
   public static formatScriptTestFileMissing(file: string): string {

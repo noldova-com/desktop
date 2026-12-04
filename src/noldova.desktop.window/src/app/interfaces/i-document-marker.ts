@@ -6,7 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { DocumentMarkerPlacement } from "../enums/document-marker-placement.js";
+import type { DocumentMarkerTone } from "../enums/document-marker-tone.js";
+
 export interface IDocumentMarker {
-  readonly glyph: string;
+  readonly glyph: string | null;
   readonly label: string;
+  readonly tone?: DocumentMarkerTone;
+  readonly placement?: DocumentMarkerPlacement;
 }

@@ -7,7 +7,6 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -25,6 +24,7 @@ import { ModuleMenus } from "../../services/modules/module-menus.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { ModuleSettings } from "../../services/modules/module-settings.ts";
 import { ModuleWebViews } from "../../services/modules/module-web-views.ts";
+import { TextFile } from "../../services/files/text-file.ts";
 import { Resources } from "../../resources.ts";
 
 export class ModuleDeclaration {
@@ -52,6 +52,7 @@ export class ModuleDeclaration {
   public readonly noldovaDesktop: VersionRange | null;
   public readonly isFixture: boolean;
   public readonly modulesPrefix: string;
+  private readonly settingChecks: ReadonlyMap<string, (candidate: unknown) => boolean>;
 
   private constructor(
     folder: string,
@@ -91,6 +92,7 @@ export class ModuleDeclaration {
     this.menus = menus;
     this.settings = settings.settings;
     this.settingsPages = settings.pages;
+    this.settingChecks = settings.checks;
     this.cliCommands = cliCommands;
     this.webViews = webViews;
     this.usesPseudoTerminals = usesPseudoTerminals;
@@ -115,7 +117,7 @@ export class ModuleDeclaration {
     const fail = (problem: string): BuildException => new BuildException(Resources.formatModuleFileProblem(file, problem));
     let value: JsonObject;
     try {
-      value = JsonReader.parse(await readFile(path.join(root, file), Resources.textEncoding)).toJson();
+      value = JsonReader.parse(await TextFile.readAsync(path.join(root, file))).toJson();
     }
     catch (error) {
       throw new BuildException(Resources.formatJsonFileUnreadable(file), new ExceptionOptions(error));
@@ -204,6 +206,10 @@ export class ModuleDeclaration {
     return Resources.formatFolderFile(this.folder, Resources.moduleDeclarationFileName);
   }
 
+  public get settingsFile(): string {
+    return Resources.formatFolderFile(this.folder, Resources.settingsFileName);
+  }
+
   public get runtimePackage(): string | null {
     return this.locatePackage(Resources.runtimePart);
   }
@@ -216,6 +222,14 @@ export class ModuleDeclaration {
     if (!this.parts.includes(Resources.windowPart))
       return null;
     return Object.isNull(this.packageName) ? Resources.formatFolderFile(this.folder, Resources.moduleWindowEntry) : Resources.formatPackageSubpath(this.packageName, Resources.windowPart);
+  }
+
+  public declaresSetting(name: string): boolean {
+    return this.settingChecks.has(name);
+  }
+
+  public acceptsSetting(name: string, value: unknown): boolean {
+    return this.settingChecks.get(name)?.(value) === true;
   }
 
   public toJson(): IModuleDeclarationJson {
@@ -273,7 +287,7 @@ export class ModuleDeclaration {
     for (const [dependency, version] of Object.entries(value)) {
       if (!Resources.moduleIdPattern.test(dependency) || dependency === id)
         throw fail(Resources.formatModuleDependencyNotModule(relation, dependency));
-      if (!Object.isString(version) || !ModuleDeclaration.isVersion(version))
+      if (!Object.isString(version) || !VersionRange.isVersionOrRange(version))
         throw fail(Resources.formatModuleDependencyVersionInvalid(version, dependency));
       versions.set(dependency, version);
     }
@@ -285,7 +299,7 @@ export class ModuleDeclaration {
     const manifestFile = Resources.formatFolderFile(folder, Resources.packageManifestFileName);
     let manifest: JsonObject;
     try {
-      manifest = JsonReader.parse(await readFile(path.join(root, folder, Resources.packageManifestFileName), Resources.textEncoding)).toJson();
+      manifest = JsonReader.parse(await TextFile.readAsync(path.join(root, folder, Resources.packageManifestFileName))).toJson();
     }
     catch (error) {
       throw new BuildException(Resources.formatJsonFileUnreadable(manifestFile), new ExceptionOptions(error));

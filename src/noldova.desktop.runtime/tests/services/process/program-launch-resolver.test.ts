@@ -20,7 +20,7 @@ import type { ProcessLaunch } from "../../../src/models/process-launch.js";
 import { ProcessEnvironment } from "../../../src/services/process/process-environment.js";
 import { ProgramLaunchResolver } from "../../../src/services/process/program-launch-resolver.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class ProgramLaunchResolverTests {

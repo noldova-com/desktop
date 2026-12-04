@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 @TestClass
 export class RuntimeTestingApiTests {
   @TestMethod
-  public exportsAFakeOfEachInterfaceTheRuntimeHandsAModule(): void {
+  public exportsAFakeOfEachInterfaceTheRuntimeHandsAModuleAndATemporaryFolderFixture(): void {
     const exportNames = [
       "FakeAppShortcuts",
       "FakeAppWindows",
@@ -25,7 +25,8 @@ export class RuntimeTestingApiTests {
       "FakeRuntimePartContext",
       "FakeRuntimeWebViews",
       "FakeToolsContext",
-      "FakeWebViewRelay"
+      "FakeWebViewRelay",
+      "TemporaryFolderFixture"
     ];
 
     Assert.areEqual(exportNames.join(","), Object.keys(testing).sort().join(","));

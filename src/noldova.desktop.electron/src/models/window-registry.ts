@@ -33,9 +33,8 @@ export class WindowRegistry {
     return [...this.windows.values()];
   }
 
-  public get first(): OpenWindow | null {
-    const [open] = this.windows.values();
-    return open ?? null;
+  public get last(): OpenWindow | null {
+    return this.all.at(-1) ?? null;
   }
 
   public get isAnyFocused(): boolean {
@@ -43,6 +42,11 @@ export class WindowRegistry {
   }
 
   public add(contentsId: number, open: OpenWindow): void {
+    this.windows.set(contentsId, open);
+  }
+
+  public noteFocus(contentsId: number, open: OpenWindow): void {
+    this.windows.delete(contentsId);
     this.windows.set(contentsId, open);
   }
 

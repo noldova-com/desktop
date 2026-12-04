@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed } from "@noldova/desktop.protocol";
+import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   type DataDirectory,
@@ -21,10 +21,12 @@ import {
   DiagnosticRedactor,
   Installation,
   LaunchSettings,
+  type ProductTrayItem,
   RuntimeBuild,
   RuntimeEntry,
   ShellCommands,
-  ShellSettings
+  ShellSettings,
+  StartupTimeline
 } from "@noldova/desktop.runtime";
 
 import { UnusableFolderException } from "../exceptions/unusable-folder.exception.js";
@@ -40,16 +42,19 @@ import type { IUpdateHost } from "../interfaces/i-update-host.js";
 import type { IUpdateCheckLock } from "../interfaces/i-update-check-lock.js";
 import type { ICreatedUpdater } from "../interfaces/i-created-updater.js";
 import type { IUpdateSetup } from "../interfaces/i-update-setup.js";
+import { UpdateFeedAddress } from "../models/update-feed-address.js";
 import { UpdateStatus } from "../models/update-status.js";
 import { MainProcessFailureKind } from "../enums/main-process-failure-kind.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import { UpdateStateKind } from "../enums/update-state-kind.js";
 import { KnownDevice } from "../models/known-device.js";
+import { LaunchFolder } from "../models/launch-folder.js";
 import { MainProcessPhase } from "../models/main-process-phase.js";
 import { MainProcessSettings } from "../models/main-process-settings.js";
 import { ScreenArea } from "../models/screen-area.js";
 import { TaskbarIdentity } from "../models/taskbar-identity.js";
 import type { StartupState } from "../models/startup-state.js";
+import { TranslucencySupport } from "../models/translucency-support.js";
 import { WindowRegistry } from "../models/window-registry.js";
 import { WindowState } from "../models/window-state.js";
 import { Resources } from "../resources.js";
@@ -63,6 +68,8 @@ import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
+import { LaunchPath } from "./launch-path.js";
+import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
 import { LocalWindowStateStore } from "./local-window-state-store.js";
 import { MainProcessLog } from "./main-process-log.js";
@@ -88,6 +95,8 @@ import { UpdateTargetConnector } from "./update-target-connector.js";
 import { WebViewBridge } from "./web-view-bridge.js";
 import { WindowControls } from "./window-controls.js";
 import { WindowFactory } from "./window-factory.js";
+import { WindowList } from "./window-list.js";
+import { WindowPageServer } from "./window-page-server.js";
 import { WindowPlacement } from "./window-placement.js";
 import { WindowRecovery } from "./window-recovery.js";
 import { WindowTextLog } from "./window-text-log.js";
@@ -106,6 +115,8 @@ export class MainProcess {
   private readonly startup: RuntimeStartup;
   private readonly runtime: RuntimeCaller;
   private readonly placement: WindowPlacement;
+  private readonly list: WindowList;
+  private readonly layout: LayoutKeeper;
   private readonly quits: QuitControl;
   private readonly deviceState: DeviceState;
   private readonly trays: MainProcessTray;
@@ -118,18 +129,28 @@ export class MainProcess {
   private readonly router: IpcRouter;
   private readonly events: RuntimeEvents;
   private readonly earlyEvents: Event[] = [];
+  private readonly openPaths: string[] = [];
+  private readonly laterPaths: string[] = [];
   private readonly policy: SenderPolicy;
+  private isReleased: boolean = false;
+  private isDockHidden: boolean = false;
 
   private constructor(options: IMainProcessOptions) {
     const { electron, process, settings, installation, log } = options;
     this.options = options;
     this.launchArguments = options.argv.filter(t => Resources.handoverArguments.some(u => t.startsWith(u)));
+    const launchPath = settings.isManyWindows && settings.platform !== Resources.macPlatform
+      ? LaunchPath.find(options.argv, options.isPackaged, AppImageEnvironment.locateStartFolder(process))
+      : null;
+    if (!Object.isNull(launchPath))
+      this.openPaths.push(launchPath);
     const policy = new SenderPolicy(settings.windowUrl);
     this.policy = policy;
     this.windows = new WindowRegistry(policy);
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
-    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, t => log.write(t));
+    this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.write(t)),
+      t => log.write(t), options.timeline.isOn);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost: IUpdateHost = {
@@ -142,7 +163,9 @@ export class MainProcess {
     };
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
-    this.placement = new WindowPlacement(new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.windowStateFile), t => log.write(t)), this.startup, this.device, t => log.write(t));
+    this.placement = new WindowPlacement(t => new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.formatWindowStateFile(t)), u => log.write(u)),
+      this.startup, this.device, t => log.write(t));
+    this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.windowListFile), t => log.write(t), settings.isManyWindows);
     this.quits = new QuitControl({
       startup: this.startup,
       runtime: this.runtime,
@@ -162,12 +185,15 @@ export class MainProcess {
       device: this.device,
       notifier: this.notifier,
       open: () => this.reopen(),
+      openNewWindow: () => this.openPath(null),
       openNotification: t => this.openNotification(t),
       stopAgents: () => void this.agents.runCommandAsync(ShellCommands.stopAgentControl),
       resumeAgents: () => void this.agents.runCommandAsync(ShellCommands.resumeAgentControl),
       restartToUpdate: () => void this.updates.bridge.act(Resources.updateRestartAction),
       quit: () => electron.app.quit(),
-      followTrayIcon: t => this.followTrayIcon(t)
+      runCommand: t => void this.agents.runCommandAsync(t),
+      followTrayIcon: t => this.followTrayIcon(t),
+      followHideDock: () => this.followDock()
     });
     this.surface = new AppSurfaceFeed(process.platform, process.processId, (method, payload) => this.runtime.callAsync(method, payload), t => log.write(t));
     this.surface.receiveStopKey(this.trays.stopKey.boundKey);
@@ -190,14 +216,15 @@ export class MainProcess {
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
+    this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
       appearance: this.appearance,
       spelling: options.spelling,
       trayHosts: this.trays.hosts,
       controls: this.controls,
-      textLog: new WindowTextLog(t => log.write(t)),
+      textLog: new WindowTextLog(t => log.write(t), options.timeline),
       startup: this.startup,
-      layout: new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t)),
+      layout: this.layout,
       requests: new RuntimeRequests(this.windows, this.runtime, this.device, this.notifier, t => log.write(t)),
       runtime: this.runtime,
       clipboard: this.services.clipboard,
@@ -208,7 +235,9 @@ export class MainProcess {
       webViews: this.webViews.host,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
-      answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice)
+      answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
+      openWindowFrom: t => this.openFrom(t),
+      takeOpenPath: (open, hasOpener) => this.takeOpenPath(open, hasOpener)
     });
     this.events = new RuntimeEvents(this.windows, this.device, {
       notifier: this.notifier,
@@ -217,6 +246,7 @@ export class MainProcess {
       agents: this.agents,
       secrets: this.services.secrets,
       trayIcon: this.trays.icon,
+      hideDock: this.trays.hideDock,
       keyBindings,
       updateChecks: this.updates.checks,
       answerWebView: t => void this.webViews.answerAsync(t),
@@ -234,8 +264,12 @@ export class MainProcess {
     createDeviceFile: (folder: string, fileName: string) => IDeviceFileStore,
     createPathCommand: (executablePath: string) => PathCommand,
     recordMainProcessAsync: (installation: Installation) => Promise<boolean>,
-    createUpdater: (installation: Installation, isPackaged: boolean, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
-    createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock): Promise<void> {
+    readUpdateFeed: () => string | null,
+    createUpdater: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
+    createUpdateLock: (installation: Installation, log: (text: string) => void) => IUpdateCheckLock,
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false): Promise<void> {
+    const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
     process.onUncaughtException(t => recovery.receive(t, MainProcessFailureKind.UncaughtException));
@@ -262,19 +296,23 @@ export class MainProcess {
     else if (!Object.isUndefined(keptProfile))
       MainProcess.keepProfileIn(electron, keptProfile, keptProfile);
     const log = new MainProcessLog(dataDirectory, process.errorOutput, new DiagnosticRedactor(process.homeFolder, [Resources.applicationName]));
+    timeline.attach(t => log.writeKept(t));
+    timeline.mark(Resources.startupLogOpened);
     for (const failure of unread)
       log.write(Resources.formatRestartArgumentsUnread(String(failure)));
     if (!MainProcess.prepareBeforeReady(electron, process, log))
       return;
+    timeline.mark(Resources.startupInstanceLockHeld);
     if (await new InstallFolderMove(electron.app, electron.shell, process, log).runAsync(isPackaged, Resources.applicationName, Resources.installFolder))
       return;
+    timeline.mark(Resources.startupInstallFolderChecked);
     if (isPackaged)
       await restartArguments.removeAsync().catch((failure: unknown) => log.write(Resources.formatRestartArgumentsNotForgotten(String(failure))));
     const launchSettings = new LaunchSettings(
       dataDirectory,
       process.execPath,
       RuntimeEntry.entryPath,
-      { ...process.env, [Resources.runAsNodeVariable]: Resources.runAsNodeValue },
+      timeline.pass({ ...process.env, [Resources.runAsNodeVariable]: Resources.runAsNodeValue }),
       process.platform);
     const presence = process.presence;
     const deviceFolder = MainProcess.locateDeviceFolder(process, argv);
@@ -293,18 +331,20 @@ export class MainProcess {
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
     const spelling = new SpellChecker(
       () => electron.session.defaultSession, languages, SpellingDictionaries.addressOf(profileFolder), process.platform, () => electron.app.getPreferredSystemLanguages(), t => log.write(t));
-    const updater = MainProcess.createUpdater(createUpdater, installation, isPackaged, dataDirectory, log);
+    const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log);
+    timeline.mark(Resources.startupServicesCreated);
     const application = new MainProcess({
       electron,
       process,
       argv,
       restartArguments,
-      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform),
+      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows, TranslucencySupport.isAvailable(process.platform, process.systemVersion, process.env)),
       taskbar,
       dataDirectory,
       deviceFolder,
       isPackaged,
       log,
+      timeline,
       launcher: createLauncher(launchSettings, installation, t => log.write(t)),
       icons,
       spelling,
@@ -313,6 +353,7 @@ export class MainProcess {
       connector,
       updater,
       updateLock: createUpdateLock(installation, t => log.write(t)),
+      tray,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,
@@ -337,13 +378,13 @@ export class MainProcess {
         features.length === 0 ? Resources.globalShortcutsPortalFeature : Resources.formatFeatureList(features, Resources.globalShortcutsPortalFeature));
     }
     MainProcess.refuseBluetooth(app);
-    if (!app.requestSingleInstanceLock()) {
+    if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
       log.writeShared(Resources.formatSingleInstanceLockRefused(process.processId));
       app.quit();
       return false;
     }
     app.enableSandbox();
-    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme]);
+    electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme]);
     return true;
   }
 
@@ -353,7 +394,7 @@ export class MainProcess {
     app.setAppUserModelId(taskbar.appId);
     if (settings.platform === Resources.linuxPlatform)
       app.setDesktopName(`${taskbar.appId}${Resources.mainProcessFileSuffix}`);
-    const relaunch = TerminalRelaunch.find(this.options.process, this.options.argv, this.options.isPackaged);
+    const relaunch = TerminalRelaunch.find(this.options.process, this.options.argv, this.options.isPackaged, this.options.timeline.pass(this.options.process.env));
     if (Object.isNull(relaunch)) {
       this.listen();
       return;
@@ -368,7 +409,7 @@ export class MainProcess {
 
   private stayInTerminal(error: unknown): void {
     this.options.log.write(Resources.formatRelaunchFailed(String(error)));
-    if (this.options.electron.app.requestSingleInstanceLock())
+    if (this.options.electron.app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(this.options.process)).toJson()))
       this.listen();
     else
       this.options.electron.app.quit();
@@ -376,7 +417,13 @@ export class MainProcess {
 
   private listen(): void {
     const app = this.options.electron.app;
-    app.on(Resources.secondInstanceEvent, () => this.reopen());
+    app.on(Resources.secondInstanceEvent, (_event, argv, workingDirectory, additionalData) =>
+      this.startAgain(argv, LaunchFolder.read(additionalData) ?? workingDirectory));
+    if (this.options.settings.isManyWindows)
+      app.on(Resources.openFileEvent, (event, path) => {
+        event.preventDefault();
+        this.openPath(path);
+      });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
     app.on(Resources.windowAllClosedEvent, () => {
       if (!this.keepsRunningWithoutWindows())
@@ -393,28 +440,33 @@ export class MainProcess {
 
   private async passBarrierAsync(): Promise<boolean> {
     const [isClear] = await Promise.all([this.updates.passAsync(), this.recordSelfAsync()]);
-    if (isClear)
+    this.options.timeline.mark(Resources.startupBarrierPassed);
+    if (isClear) {
+      this.options.timeline.mark(Resources.startupRuntimeStartBegun);
       void this.startup.startAsync();
+    }
     return isClear;
   }
 
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
+    this.options.timeline.mark(Resources.startupElectronReady);
     this.options.spelling.start();
     const session = electron.session.defaultSession;
     ApplicationMenu.install(electron.menu, this.options.settings);
     electron.app.dock?.setIcon(this.options.icons.dock);
+    LauncherEntries.install(electron.app, electron.menu, this.options.settings.platform, this.options.settings.isManyWindows, this.options.taskbar, () => this.openPath(null));
     this.device.begin(this.options.readDeviceAsync(this.options.deviceFolder), t => log.write(t));
     session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.setPermissionCheckHandler(() => false);
     this.router.listen();
     electron.app.on(Resources.activateEvent, () => {
-      if (this.phase.hasPassedBarrier && this.windows.size === 0 && !this.quits.isQuitting)
-        this.open();
+      if (this.phase.hasPassedBarrier && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting)
+        this.restore();
     });
     void Promise.all([barrier, this.appearance.readAsync(), this.deviceState.readAsync(),
-      this.placement.readStateAsync()]).then(([isClear, , state, saved]) => {
-      if (this.phase.isExiting)
+      this.readWindowsAsync()]).then(([isClear, , state, saved]) => {
+      if (this.phase.isExiting || this.isReleased)
         return;
       if (!isClear) {
         this.exitNow();
@@ -422,7 +474,8 @@ export class MainProcess {
       }
       this.phase.hasPassedBarrier = true;
       this.trays.start(state);
-      this.open(saved);
+      this.handOpenPaths(this.restore(saved));
+      this.options.timeline.mark(Resources.startupWindowsOpened);
       this.updates.start(state);
       this.enter(this.startup.current);
       for (const event of this.earlyEvents.splice(0))
@@ -445,12 +498,97 @@ export class MainProcess {
       this.options.electron.app.commandLine.getSwitchValue(Resources.ozonePlatformSwitch) === Resources.waylandPlatform;
   }
 
-  private open(saved: WindowState | null = null): OpenWindow {
+  private async readWindowsAsync(): Promise<Map<string, WindowState | null>> {
+    const saved = new Map<string, WindowState | null>();
+    for (const key of await this.list.readAsync())
+      saved.set(key, await this.placement.readStateAsync(key));
+    return saved;
+  }
+
+  private restore(saved: ReadonlyMap<string, WindowState | null> = new Map()): OpenWindow {
+    const last = this.list.lastKey;
+    for (const key of this.list.all)
+      if (key !== last)
+        this.open(key, MainProcess.stateOf(saved, key));
+    return this.open(last, MainProcess.stateOf(saved, last));
+  }
+
+  private static stateOf(saved: ReadonlyMap<string, WindowState | null>, key: string): WindowState | null {
+    return saved.get(key) ?? null;
+  }
+
+  private openFrom(source: OpenWindow): boolean {
+    if (!this.options.settings.isManyWindows || this.quits.isQuitting)
+      return false;
+    this.open(WindowList.createKey(), this.cascadeFrom(source));
+    return true;
+  }
+
+  private cascadeFrom(source: OpenWindow): WindowState {
+    const { screen } = this.options.electron;
+    return WindowState.cascadeFrom(ScreenArea.of(source.window.getNormalBounds()), screen.getAllDisplays().map(t => ScreenArea.of(t.workArea)),
+      ScreenArea.of(screen.getPrimaryDisplay().workArea));
+  }
+
+  private startAgain(argv: readonly string[], startFolder: string): void {
+    if (!this.options.settings.isManyWindows || this.options.settings.platform === Resources.macPlatform) {
+      this.reopen();
+      return;
+    }
+    const path = LaunchPath.find(argv, this.options.isPackaged, startFolder);
+    if (this.phase.hasPassedBarrier)
+      this.openPath(path);
+    else if (!Object.isNull(path))
+      this.laterPaths.push(path);
+  }
+
+  private openPath(path: string | null): void {
+    if (!this.phase.hasPassedBarrier) {
+      if (!Object.isNull(path))
+        this.openPaths.push(path);
+      return;
+    }
+    if (!this.phase.isExiting && !this.isReleased && !this.quits.isQuitting)
+      this.openNew(path);
+  }
+
+  private handOpenPaths(last: OpenWindow): void {
+    const [first, ...rest] = this.openPaths.splice(0);
+    if (!Object.isUndefined(first))
+      last.giveOpenPath(first);
+    for (const path of [...rest, ...this.laterPaths.splice(0)])
+      this.openNew(path);
+  }
+
+  private openNew(path: string | null): void {
+    const source = this.windows.last;
+    const open = this.open(WindowList.createKey(), Object.isNull(source) ? null : this.cascadeFrom(source));
+    if (!Object.isNull(path))
+      open.giveOpenPath(path);
+  }
+
+  private takeOpenPath(open: OpenWindow, hasOpener: unknown): string | null {
+    const path = open.takeOpenPath();
+    if (Object.isNull(path) || hasOpener === true)
+      return path;
+    this.options.log.write(Resources.formatOpenPathRefused(path));
+    return null;
+  }
+
+  private forget(window: string): void {
+    this.list.remove(window);
+    void this.placement.forgetAsync(window);
+    void this.layout.forgetAsync(window);
+  }
+
+  private open(key: string, saved: WindowState | null): OpenWindow {
     const { electron, process, log } = this.options;
-    const window = this.factory.create(saved ?? WindowState.createDefault(ScreenArea.of(electron.screen.getPrimaryDisplay().workArea)), this.appearance.current);
+    const window = this.factory.create(saved ?? WindowState.createDefault(ScreenArea.of(electron.screen.getPrimaryDisplay().workArea)), this.appearance.current,
+      key);
     const contentsId = window.webContents.id;
     this.services.sharedFiles.serveOn(window.webContents.session);
-    const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland());
+    const open = new OpenWindow(window, electron.screen, log, this.quits.flow, this.options.settings.platform, this.isWayland(), key);
+    this.list.add(key);
     if (!Object.isNull(saved))
       this.placement.begin(open, saved);
     window.webContents.on(Resources.didStartNavigationEvent, t => {
@@ -471,6 +609,7 @@ export class MainProcess {
     window.webContents.on(Resources.contextMenuEvent, (_event, params) => this.controls.forwardFieldMenu(open, params));
     new WindowRecovery(open, electron.dialog, log, process, () => electron.app.quit(), () => this.services.shellOpener.openLogFolderAsync(), Resources.reloadCrashLimit, Resources.rendererEndLimit);
     this.windows.add(contentsId, open);
+    this.followDock();
     this.surface.openWindow(contentsId, this.isWayland() ? null : window.getMediaSourceId());
     const describe = (title: string): void => this.surface.describeWindow(contentsId, title, window.isVisible(), open.isPagePainted);
     describe(window.getTitle());
@@ -480,16 +619,25 @@ export class MainProcess {
     });
     window.on(Resources.showEvent, () => describe(window.getTitle()));
     window.on(Resources.hideEvent, () => describe(window.getTitle()));
+    window.on(Resources.focusEvent, () => {
+      this.windows.noteFocus(contentsId, open);
+      this.list.focus(key);
+      this.controls.focusWindow(contentsId);
+    });
     window.on(Resources.pageTitleUpdatedEvent, (_event, title) => describe(title));
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
+      const isForgotten = this.windows.size > 0 && !this.quits.isQuitting;
+      if (isForgotten)
+        this.forget(key);
       this.controls.closeWindow(contentsId);
       this.surface.closeWindow(contentsId);
       this.windows.endPage(contentsId);
       this.webViews.host.closeWindow(contentsId);
-      void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId).toJson());
+      void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       this.closeToBackground();
+      this.followDock();
     });
     if (Object.isNull(saved))
       open.settleWithin(Resources.connectingShowLimit);
@@ -508,6 +656,7 @@ export class MainProcess {
   }
 
   private publish(state: StartupState): void {
+    this.options.timeline.mark(Resources.formatStartupStatePhase(state.kind));
     if (!this.phase.hasPassedBarrier)
       return;
     this.enter(state);
@@ -532,6 +681,7 @@ export class MainProcess {
       void this.agents.refreshAsync();
       this.surface.connect();
       void this.webViews.connectAsync();
+      void this.sendWindowKeysAsync();
     }
     else if (!isReady) {
       this.webViews.disconnect();
@@ -543,6 +693,12 @@ export class MainProcess {
     this.phase.isReady = isReady;
     if (isReady)
       this.webViews.host.flush();
+  }
+
+  private async sendWindowKeysAsync(): Promise<void> {
+    const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
+    if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)
+      this.options.log.write(Resources.formatWindowKeysNotSent(failure.message));
   }
 
   private beforeQuit(event: IPreventableEvent): void {
@@ -563,12 +719,28 @@ export class MainProcess {
   }
 
   private followTrayIcon(isShown: boolean): void {
-    if (!isShown && this.windows.size === 0 && !this.quits.isQuitting && !this.keepsRunningWithoutWindows())
-      this.open();
+    if (!isShown && !this.isReleased && this.windows.size === 0 && !this.quits.isQuitting && (this.isDockHidden || !this.keepsRunningWithoutWindows()))
+      this.restore();
+    this.followDock();
+  }
+
+  private followDock(): void {
+    const dock = this.options.electron.app.dock;
+    const isHidden = this.options.settings.platform === Resources.macPlatform && this.trays.hideDock.value === true && this.trays.tray.isShown && this.windows.size === 0
+      && !this.quits.isQuitting;
+    if (Object.isUndefined(dock) || this.isReleased || isHidden === this.isDockHidden)
+      return;
+    this.isDockHidden = isHidden;
+    if (isHidden)
+      dock.hide();
+    else
+      void dock.show();
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
-    const open = this.focus() ?? this.open();
+    if (this.isReleased)
+      return null;
+    const open = this.focus() ?? this.restore();
     return await open.whenPaintedAsync() ? open : null;
   }
 
@@ -593,6 +765,7 @@ export class MainProcess {
   }
 
   private release(): void {
+    this.isReleased = true;
     this.updates.stop();
     this.trays.release();
   }
@@ -603,8 +776,8 @@ export class MainProcess {
   }
 
   private reopen(): void {
-    if (this.phase.hasPassedBarrier && !this.phase.isExiting && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
-      this.open();
+    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
+      this.restore();
   }
 
   private handOver(handover: RuntimeHandover): boolean {
@@ -625,19 +798,28 @@ export class MainProcess {
   }
 
   private focus(): OpenWindow | null {
-    const open = this.windows.first;
+    const open = this.windows.last;
     open?.focus();
     return open;
   }
 
   private static createUpdater(
-    create: (installation: Installation, isPackaged: boolean, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
+    readFeed: () => string | null,
+    create: (installation: Installation, feed: string, logsFolder: string, log: (text: string) => void) => IUpdateSetup | null,
     installation: Installation,
     isPackaged: boolean,
     dataDirectory: DataDirectory,
     log: MainProcessLog): ICreatedUpdater {
     try {
-      return { setup: create(installation, isPackaged, dataDirectory.logsFolder, t => log.write(t)), status: UpdateStatus.off };
+      const address = readFeed();
+      if (Object.isNull(address))
+        return { setup: null, status: UpdateStatus.off };
+      const feed = new UpdateFeedAddress(address);
+      if (!feed.isAllowed(isPackaged)) {
+        log.write(feed.refusal);
+        return { setup: null, status: UpdateStatus.off };
+      }
+      return { setup: create(installation, feed.address, dataDirectory.logsFolder, t => log.write(t)), status: UpdateStatus.off };
     }
     catch (error) {
       log.write(Resources.formatUpdaterNotCreated(String(error)));

@@ -37,10 +37,10 @@
     "electron-updater": "6.8.9"
   },
   "peerDependencies": {
-    "@noldova/context.core": ">=0.0.12 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.12 <0.1.0",
-    "@noldova/context.json": ">=0.0.12 <0.1.0",
-    "@noldova/context.text": ">=0.0.12 <0.1.0",
+    "@noldova/context.core": ">=0.0.18 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.18 <0.1.0",
+    "@noldova/context.json": ">=0.0.18 <0.1.0",
+    "@noldova/context.text": ">=0.0.18 <0.1.0",
     "@types/node": ">=26.6.6 <27.0.0",
     "electron": "44.9.1"
   },
@@ -53,6 +53,10 @@
     "coverageExclusions": [
       {
         "file": "main.ts",
+        "reason": "The main process's entry, which runs only inside Electron; tests/main.test.ts runs its command-line path in Electron and the desktop UI workflows run the app's."
+      },
+      {
+        "file": "app-main.ts",
         "reason": "Composes the main process from Electron's own modules, which load only inside Electron; the desktop UI workflows run it."
       },
       {

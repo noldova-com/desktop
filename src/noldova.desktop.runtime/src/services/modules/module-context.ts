@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir } from "node:fs/promises";
 import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
@@ -43,10 +42,13 @@ import { Registration } from "../../models/registration.js";
 import { RequestContext } from "../../models/request-context.js";
 import type { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessRequest } from "../../models/process-request.js";
+import type { AttachedPseudoTerminal } from "../../models/attached-pseudo-terminal.js";
+import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import type { RuntimeCommand } from "../../models/runtime-command.js";
 import { WorkItem } from "../../models/work-item.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { AppSurface } from "../app-surface/app-surface.js";
 import { ModuleAppShortcuts } from "../app-surface/module-app-shortcuts.js";
@@ -54,6 +56,7 @@ import { ModuleAppWindows } from "../app-surface/module-app-windows.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
+import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import { ModuleFiles } from "../files/module-files.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
@@ -91,6 +94,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   private readonly stopping: AbortController = new AbortController();
   private readonly moduleDatabase: IModuleDatabase | undefined;
   private readonly closures: ClientClosures;
+  private readonly windowKeys: WindowKeys;
   private readonly dependencyStates: DependencyStates;
   private readonly refusedServices: Set<string> = new Set();
 
@@ -126,7 +130,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     grants: FileGrantTable = new FileGrantTable(dataDirectory.stagedFolder, closures),
     dependencyStates: DependencyStates = new DependencyStates(() => undefined),
     secrets: ISecretBackend = new MachineSecretBackend(),
-    appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics)) {
+    appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -139,6 +144,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.work = work;
     this.processes = processes;
     this.closures = closures;
+    this.windowKeys = windowKeys;
     this.moduleFolder = dataDirectory.locateModuleFolder(declaration.id);
     this.workFolder = dataDirectory.locateWorkFolder(declaration.id);
     this.settings = new ModuleSettings(declaration, settings, this.registrations, this.stopping.signal);
@@ -165,7 +171,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   }
 
   public async getWorkFolderAsync(): Promise<string> {
-    await mkdir(this.workFolder, { recursive: true });
+    await FolderCreation.createAsync(this.workFolder);
     return this.workFolder;
   }
 
@@ -193,12 +199,31 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     return this.processes.startPseudoTerminalAsync(this.declaration.id, request);
   }
 
+  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.listLastingPseudoTerminalsAsync(this.declaration.id);
+  }
+
+  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.attachPseudoTerminalAsync(this.declaration.id, key);
+  }
+
+  public forgetPseudoTerminalAsync(key: string): Promise<void> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.forgetPseudoTerminalAsync(this.declaration.id, key);
+  }
+
   public registerMethod(name: string, handler: IMethodHandler): void {
     const qualified = this.requireContributed(Resources.methodsKind, name);
     if (this.stopping.signal.aborted)
       return;
     this.registrations.push(this.methods.register(qualified, {
-      handleAsync: t => handler.handleAsync(new RequestContext(t.client, t.payload, AbortSignal.any([t.signal, this.stopping.signal]), t.connection, t.window, t.page))
+      handleAsync: t => handler.handleAsync(new RequestContext(t.client, t.payload, AbortSignal.any([t.signal, this.stopping.signal]), t.connection, t.window, t.page,
+        t.windowKey))
     }));
   }
 
@@ -222,6 +247,12 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return;
     this.registrations.push(this.closures.listen(listener));
+  }
+
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    if (this.stopping.signal.aborted)
+      return;
+    this.registrations.push(this.windowKeys.listen(listener));
   }
 
   public postNotification(post: NotificationPost): NotificationHandle {

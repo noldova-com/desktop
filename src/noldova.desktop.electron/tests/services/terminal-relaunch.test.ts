@@ -158,6 +158,30 @@ export class TerminalRelaunchTests {
   }
 
   @TestMethod
+  public async tellsTheRunningMainProcessItsAppImagesStartFolderWhenItRunsInTheTerminalAfterAFailedStart(): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    const process = new FakeMainProcessEnvironment("linux", ["/electron/electron", "--no-sandbox"], {
+      APPIMAGE: "/home/person/Applications/Noldova Desktop Sample.AppImage",
+      APPDIR: "/electron",
+      OWD: "/home/person/work"
+    });
+    process.isTerminal = true;
+    process.relaunchFailure = new Error("spawn EACCES");
+    const app = electron.app;
+    const release = app.releaseSingleInstanceLock.bind(app);
+    app.releaseSingleInstanceLock = (): void => {
+      release();
+      app.hasLock = false;
+    };
+
+    await MainProcessStartFixture.startAsync(electron, process);
+    await Condition.waitAsync(() => app.calls.includes("quit"));
+
+    Assert.areEqual("releaseSingleInstanceLock,requestSingleInstanceLock,quit", TerminalRelaunchTests.callsAfterTheSandbox(electron).join(","));
+    Assert.areEqual(JSON.stringify([{ startFolder: "/home/person/work" }, { startFolder: "/home/person/work" }]), JSON.stringify(app.lockData));
+  }
+
+  @TestMethod
   public async runsInTheConsoleOnWindowsWhenTheStarterCannotStartItsCopy(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("win32", ["/electron/electron"]);

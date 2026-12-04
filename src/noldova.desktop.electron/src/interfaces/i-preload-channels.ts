@@ -14,6 +14,7 @@ export interface IPreloadChannels {
   readonly chooseFiles: string;
   readonly chooseFolder: string;
   readonly closeAnswer: string;
+  readonly closeHold: string;
   readonly closeRequest: string;
   readonly copyDetails: string;
   readonly copyImage: string;
@@ -32,6 +33,7 @@ export interface IPreloadChannels {
   readonly openFile: string;
   readonly openLink: string;
   readonly openLogFolder: string;
+  readonly openLicenses: string;
   readonly page: string;
   readonly quitAnswer: string;
   readonly quitQuestion: string;
@@ -51,7 +53,9 @@ export interface IPreloadChannels {
   readonly showInFolder: string;
   readonly spelling: string;
   readonly startupAction: string;
+  readonly startupPhase: string;
   readonly startupState: string;
+  readonly takeOpenPath: string;
   readonly trayAvailable: string;
   readonly updateAction: string;
   readonly updateSaveAnswer: string;
@@ -65,6 +69,7 @@ export interface IPreloadChannels {
   readonly webViewKeep: string;
   readonly webViewExpect: string;
   readonly webViewFocusRelease: string;
+  readonly webViewPress: string;
   readonly webViewInput: string;
   readonly webViewNavigate: string;
   readonly webViewOpen: string;

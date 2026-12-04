@@ -9,15 +9,15 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 import { PackagedPath } from "@noldova/desktop.runtime";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { AsarArchive } from "../../../src/services/packaging/asar-archive.js";
@@ -335,7 +335,7 @@ export class AsarArchiveTests {
   }
 
   private static async createFolderAsync(): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "unpacked-packaging-"));
+    const folder = await FolderCreation.createTemporaryAsync("unpacked-packaging-");
     return { path: folder, [Symbol.asyncDispose]: () => rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 }) };
   }
 }

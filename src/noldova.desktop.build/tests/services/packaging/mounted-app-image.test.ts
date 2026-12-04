@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import type { IKilledCopySession } from "../../../src/interfaces/i-killed-copy-session.js";
 import type { ISmokeCopy } from "../../../src/interfaces/i-smoke-copy.js";
@@ -279,7 +279,7 @@ export class MountedAppImageTests {
 
   private static async createAsync(input: string = "pipe:[1]", outer: string = "/tmp/desktop-mounted-app-image/mnt"):
     Promise<{ readonly processes: string; readonly mount: string; readonly program: string; readLinkAsync(link: string): Promise<string>; writeMountsAsync(lines: readonly string[]): Promise<void> } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-mounted-app-image-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-mounted-app-image-");
     const processes = path.join(folder, "proc");
     const mount = `${outer}/.mount_sample`;
     const program = `${mount}/sample-app`;

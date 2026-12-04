@@ -7,15 +7,15 @@
  */
 
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { Resources } from "../../src/resources.js";
 import { ReleaseCommandLine } from "../../src/services/release-command-line.js";
 import { PausedClockFixture } from "../fixtures/paused-clock.fixture.js";
@@ -92,7 +92,7 @@ export class ReleaseCommandLineTests {
 
   @TestMethod
   public async runsAsAProgramWithTheProcessArgumentsAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-release-command-line-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-release-command-line-");
     try {
       const run = await ProgramRunFixture.runAsync(import.meta.resolve("../../src/services/release-command-line.js"), ["frobnicate"], folder);
 

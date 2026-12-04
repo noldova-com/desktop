@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, writeFile } from "node:fs/promises";
 import { type IpcNetConnectOpts, Socket, type TcpNetConnectOpts, createServer } from "node:net";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -25,7 +26,7 @@ import { LinuxProcessFolderFixture } from "../../fixtures/linux-process-folder.f
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TestStepFixture } from "../../fixtures/test-step.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class MainProcessCheckTests {
@@ -54,6 +55,22 @@ export class MainProcessCheckTests {
 
     for (const platform of ["linux", "darwin", "win32"])
       Assert.isFalse(await new MainProcessCheck(MainProcessCheckTests.peers(program, ["HOME=/home/person", entry]), platform, program).isMainProcessAsync(MainProcessCheckTests.SOCKET));
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("win32")
+  public async acceptsOnlyAPeerInNodeModeWhenItChecksForTheRuntime(platform: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = await MainProcessCheckTests.writeAsync(folder.path, "program", "app");
+    const runtime = MainProcessCheckTests.peers(program, ["HOME=/home/person", "ELECTRON_RUN_AS_NODE=1"]);
+    const window = MainProcessCheckTests.peers(program, ["HOME=/home/person"]);
+
+    const isRuntime = await new MainProcessCheck(runtime, platform, program, new LinuxProgramIdentity(program), true).isMainProcessAsync(MainProcessCheckTests.SOCKET);
+    const isWindow = await new MainProcessCheck(window, platform, program, new LinuxProgramIdentity(program), true).isMainProcessAsync(MainProcessCheckTests.SOCKET);
+
+    Assert.isTrue(isRuntime);
+    Assert.isFalse(isWindow);
   }
 
   @TestMethod
@@ -214,7 +231,7 @@ export class MainProcessCheckTests {
     const steps = new TestStepFixture();
     await using folder = await steps.runAsync("making its socket folder", () => SocketFolderFixture.createAsync("nol-main-"));
     const copy = path.join(folder.path, "node");
-    await steps.runAsync("copying Node.js", () => copyFile(process.execPath, copy));
+    await steps.runAsync("copying Node.js", () => promisify(execFile)("/bin/cp", ["-c", process.execPath, copy]));
 
     const plain = await steps.runAsync("checking Node.js", () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "a.sock") }, {}, MainProcessCheck.create()));
     const runAsNode = await steps.runAsync("checking Node.js run as Node.js",
@@ -256,17 +273,25 @@ export class MainProcessCheckTests {
       delete environment["ELECTRON_RUN_AS_NODE"];
     const child = spawn(program, ["-e", `require("node:net").connect(${JSON.stringify(address)}); setTimeout(() => undefined, 30000);`],
       { env: environment, stdio: "ignore", windowsHide: true });
-    const socket = await accepted.promise;
-    check.accept(socket);
+    const exited: Promise<unknown[]> = once(child, "exit");
     try {
-      const isMainProcess = await check.isMainProcessAsync(socket);
-      Assert.areEqual(isMainProcess, check.isSameSender(socket));
-      return isMainProcess;
+      const connectedOrExited = await Promise.race([accepted.promise, exited]);
+      if (!(connectedOrExited instanceof Socket))
+        throw new RuntimeException(`The child exited with code ${String(connectedOrExited[0])} and signal ${String(connectedOrExited[1])} before it connected.`);
+      const socket = connectedOrExited;
+      try {
+        check.accept(socket);
+        const isMainProcess = await check.isMainProcessAsync(socket);
+        Assert.areEqual(isMainProcess, check.isSameSender(socket));
+        Assert.areEqual("null null", `${String(child.exitCode)} ${String(child.signalCode)}`);
+        return isMainProcess;
+      }
+      finally {
+        socket.destroy();
+      }
     }
     finally {
-      const exited = once(child, "exit");
       child.kill();
-      socket.destroy();
       server.close();
       await exited;
     }

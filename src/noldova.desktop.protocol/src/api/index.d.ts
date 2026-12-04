@@ -235,7 +235,12 @@ export declare enum QuitAnswer {
   /**
    * A window part's save failed, so Noldova Desktop Sample stayed open.
    */
-  SaveFailed = "SaveFailed"
+  SaveFailed = "SaveFailed",
+
+  /**
+   * A document the person kept open, when it asked whether it may close, kept Noldova Desktop Sample open; nothing saved.
+   */
+  KeptOpen = "KeptOpen"
 }
 
 /**
@@ -358,7 +363,16 @@ export declare enum SettingKind {
    * document. It holds no value: its default and only accepted value is
    * `null`, so nothing is stored.
    */
-  Action = "Action"
+  Action = "Action",
+
+  /**
+   * An ordered list of non-blank strings, each up to a length, such as
+   * file patterns or folders. Its row lists the items, with Add item, and
+   * Edit and Remove for each; its module may check each item, and may
+   * name separators that split a value stored as one line of text, as a
+   * text setting turned into a list leaves it, into the list's items.
+   */
+  List = "List"
 }
 
 /**
@@ -429,7 +443,13 @@ export declare enum WindowAction {
   /**
    * Closes the window.
    */
-  Close = "Close"
+  Close = "Close",
+
+  /**
+   * Opens another window of the app, with an empty workspace, at the window's
+   * size and shifted down and right of it.
+   */
+  NewWindow = "NewWindow"
 }
 
 /**
@@ -1130,7 +1150,8 @@ export declare class RuntimeHandover {
  * The payload of `desktop.stop`, which asks a runtime to stop. Its wire form
  * never changes after protocol version 1: every build reads and writes the
  * form with only `policy`, so any build can stop any earlier one, and a
- * client sends `keepsWhileShared` only to a runtime of its own build.
+ * client sends `keepsWhileShared` and `quitsAll` only to a runtime of its own
+ * build.
  */
 export declare class StopRequest {
   /**
@@ -1146,11 +1167,21 @@ export declare class StopRequest {
   public readonly keepsWhileShared: boolean;
 
   /**
+   * Whether the stop is part of quitting the whole app, as the app's own Quit
+   * and `noldova-desktop quit` do, rather than a restart; a runtime that
+   * accepts it ends the lasting pseudo-terminals at its stop unless the
+   * device setting `desktop.keepTerminalsOnQuit` keeps them.
+   */
+  public readonly quitsAll: boolean;
+
+  /**
    * Creates the request.
    *
    * @param policy How the runtime treats work in progress.
    * @param keepsWhileShared Whether the runtime keeps running while another
    * client is connected; `false` by default.
+   * @param quitsAll Whether the stop is part of quitting the whole app;
+   * `false` by default.
    *
    * @example
    * ```ts
@@ -1159,16 +1190,17 @@ export declare class StopRequest {
    * export const request: StopRequest = new StopRequest(StopPolicy.IfIdle, true);
    * ```
    */
-  public constructor(policy: StopPolicy, keepsWhileShared?: boolean);
+  public constructor(policy: StopPolicy, keepsWhileShared?: boolean, quitsAll?: boolean);
 
   /**
    * Reads a request from its wire form.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
-   * @returns The request; `keepsWhileShared` is `false` when absent.
+   * @returns The request; `keepsWhileShared` and `quitsAll` are `false` when
+   * absent.
    * @throws JsonException synchronously when the policy is missing or
-   * unknown, `keepsWhileShared` is not a boolean, or another field is
+   * unknown, `keepsWhileShared` or `quitsAll` is not a boolean, or another field is
    * present; its path names the field.
    *
    * @example
@@ -1183,7 +1215,8 @@ export declare class StopRequest {
   /**
    * Returns the wire form.
    *
-   * @returns The `policy` field, and `keepsWhileShared` only when it is `true`.
+   * @returns The `policy` field, and `keepsWhileShared` and `quitsAll` only
+   * when each is `true`.
    *
    * @example
    * ```ts
@@ -2007,20 +2040,38 @@ export declare class WindowClosed {
   public readonly window: number;
 
   /**
+   * The window's key, which stays the same across restarts, such as `main`;
+   * `null` when the main process didn't name it.
+   */
+  public readonly windowKey: string | null;
+
+  /**
+   * Whether the main process forgot the window, since it closed while
+   * others stayed open, so it won't come back after a restart; `false` when
+   * it closed but stays listed, such as the last window closed while the
+   * app keeps running.
+   */
+  public readonly isForgotten: boolean;
+
+  /**
    * Creates the payload.
    *
    * @param window The window's id, a positive integer.
+   * @param windowKey The window's key, not blank and at most 64 characters;
+   * `null` by default.
+   * @param isForgotten Whether the main process forgot the window; `false`
+   * by default.
    * @throws ArgumentOutOfRangeException synchronously when the id is not a
-   * positive integer.
+   * positive integer, or the key is blank or longer than 64 characters.
    *
    * @example
    * ```ts
    * import { WindowClosed } from "@noldova/desktop.protocol";
    *
-   * export const closed: WindowClosed = new WindowClosed(3);
+   * export const closed: WindowClosed = new WindowClosed(3, "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934", true);
    * ```
    */
-  public constructor(window: number);
+  public constructor(window: number, windowKey?: string | null, isForgotten?: boolean);
 
   /**
    * Reads a payload from its wire form.
@@ -2029,7 +2080,9 @@ export declare class WindowClosed {
    * @param path The path a failure reports; `$` by default.
    * @returns The payload.
    * @throws JsonException synchronously when `window` is missing or not a
-   * positive integer, or another field is present; its path names the field.
+   * positive integer, `windowKey` isn't a key the constructor takes,
+   * `isForgotten` isn't a boolean, or another field is present; its path
+   * names the field.
    *
    * @example
    * ```ts
@@ -2043,7 +2096,8 @@ export declare class WindowClosed {
   /**
    * Returns the wire form.
    *
-   * @returns The `window` field.
+   * @returns The `window` field, `windowKey` when the key is known, and
+   * `isForgotten` when it is `true`.
    *
    * @example
    * ```ts
@@ -2051,6 +2105,68 @@ export declare class WindowClosed {
    * import { WindowClosed } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WindowClosed(3).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The payload of `desktop.windowKeys`: the key of every window the asking
+ * main process will bring back, open or kept for a restart.
+ */
+export declare class WindowKeyList {
+  /**
+   * The keys, each once, in the order given.
+   */
+  public readonly keys: readonly string[];
+
+  /**
+   * Creates the payload.
+   *
+   * @param keys The keys, each not blank and at most 64 characters; a key
+   * given twice is kept once.
+   * @throws ArgumentOutOfRangeException synchronously when a key is blank or
+   * longer than 64 characters.
+   *
+   * @example
+   * ```ts
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const list: WindowKeyList = new WindowKeyList(["main", "window-5d1f0c2e-8a47-4b3e-9f6a-2c81d0e7b934"]);
+   * ```
+   */
+  public constructor(keys: readonly string[]);
+
+  /**
+   * Reads a payload from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The payload.
+   * @throws JsonException synchronously when `keys` is missing, isn't an
+   * array of text, holds a key the constructor doesn't take, or another field
+   * is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const list: WindowKeyList = WindowKeyList.fromJson({ keys: ["main"] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WindowKeyList;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `keys` field.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WindowKeyList } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WindowKeyList(["main"]).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -4644,7 +4760,7 @@ export declare class ShellKeys {
    * Noldova Desktop's default keys on a platform that a pane may declare,
    * each with its command's name: F6 and Shift+F6 move the focus through the
    * window's regions, but a pane that declares one takes it while one of its
-   * views has the focus.
+   * views has the focus; `Mod+F6` and `Mod+Shift+F6`, in `list`, always do.
    *
    * @param platform The platform, as Node.js names it, such as `darwin`.
    * @returns Each key and its command.
@@ -4983,6 +5099,12 @@ export declare class ShellMethods {
   public static readonly writeWindowLayout: QualifiedName;
 
   /**
+   * `desktop.forgetWindowState`: forgets the bounds and layout kept for a
+   * window that closed on its own; its payload is a `WindowStateKey`.
+   */
+  public static readonly forgetWindowState: QualifiedName;
+
+  /**
    * `desktop.settings`: asks for every setting's definition and its value for
    * the application; its payload is a `SettingsQuery` and its answer a
    * `SettingsSnapshot`.
@@ -5031,6 +5153,13 @@ export declare class ShellMethods {
    * from it, and sends it no more events.
    */
   public static readonly windowClosed: QualifiedName;
+
+  /**
+   * `desktop.windowKeys`: the main process tells the runtime the key of every window it will bring back, open or kept
+   * for a restart, each time it connects; its payload is a `WindowKeyList`. The runtime adds the key of each window
+   * whose requests it has heard from that main process, and gives the set to each part's `onWindowKeys`.
+   */
+  public static readonly windowKeys: QualifiedName;
 
   /**
    * `desktop.grantFile`: the main process grants a module's runtime part one file the person picked, dropped or
@@ -5281,6 +5410,14 @@ export declare class SettingType {
   public readonly isChecked: boolean;
 
   /**
+   * Whether Settings draws a number as a slider from its minimum to its
+   * maximum, moving by its step; `false` for a number Settings draws as a
+   * typed field, the default, and for the other kinds. A module asks for
+   * the slider with `"display": "slider"` in the number's type.
+   */
+  public readonly isSlider: boolean;
+
+  /**
    * A number's minimum; `null` for the other kinds.
    */
   public readonly minimum: number | null;
@@ -5296,9 +5433,16 @@ export declare class SettingType {
   public readonly step: number | null;
 
   /**
-   * A text's maximum length; `null` for the other kinds.
+   * A text's or a list item's maximum length; `null` for the other kinds.
    */
   public readonly maxLength: number | null;
+
+  /**
+   * The separators that split a list's value stored as one line of text
+   * into its items, in order; empty when the list names none, and for the
+   * other kinds.
+   */
+  public readonly separators: readonly string[];
 
   /**
    * The command an action runs; `null` for the other kinds.
@@ -5366,6 +5510,8 @@ export declare class SettingType {
    * @param minimum The smallest value; finite.
    * @param maximum The largest value; finite and not below the minimum.
    * @param step The distance between values; finite and positive.
+   * @param isSlider Whether Settings draws the number as a slider rather
+   * than a typed field, the default; JSON gives it as `"display": "slider"`.
    * @returns The number type.
    * @throws ArgumentException synchronously when a limit is not finite, the
    * maximum is below the minimum or the step is not positive.
@@ -5375,9 +5521,10 @@ export declare class SettingType {
    * import { SettingType } from "@noldova/desktop.protocol";
    *
    * export const type: SettingType = SettingType.number(12, 18, 1);
+   * export const opacity: SettingType = SettingType.number(0, 100, 5, true);
    * ```
    */
-  public static number(minimum: number, maximum: number, step: number): SettingType;
+  public static number(minimum: number, maximum: number, step: number, isSlider?: boolean): SettingType;
 
   /**
    * Creates the type of a setting that holds a string up to a length.
@@ -5397,6 +5544,29 @@ export declare class SettingType {
    * ```
    */
   public static text(maxLength: number, isChecked?: boolean): SettingType;
+
+  /**
+   * Creates the type of a setting that holds an ordered list of non-blank
+   * strings.
+   *
+   * @param maxLength The longest item accepted; a positive integer.
+   * @param isChecked Whether the module's window part checks each item
+   * before Settings saves it; `false` by default.
+   * @param separators The separators that split a value stored as one
+   * line of text into the list's items, such as `[";", "\n"]`; each piece
+   * is trimmed and an empty one is dropped; none by default.
+   * @returns The list type.
+   * @throws ArgumentException synchronously when the length is not a
+   * positive integer, or a separator is empty or repeated.
+   *
+   * @example
+   * ```ts
+   * import { SettingType } from "@noldova/desktop.protocol";
+   *
+   * export const type: SettingType = SettingType.list(260, true, [";", "\n"]);
+   * ```
+   */
+  public static list(maxLength: number, isChecked?: boolean, separators?: readonly string[]): SettingType;
 
   /**
    * Creates the type of a setting that holds a list of distinct module
@@ -5461,16 +5631,20 @@ export declare class SettingType {
 
   /**
    * Reads a type from its wire form: `kind` and the fields of that kind; a
-   * choice has either `options` or `dynamic: true`, and a text may have
-   * `checked: true`.
+   * choice has either `options` or `dynamic: true`, a number may have
+   * `display: "slider"`, a text may have `checked: true`, and a list has
+   * `maxLength` and may have
+   * `checked: true` and `split`, its separators.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
    * @returns The type.
    * @throws JsonException synchronously when the kind is unknown, a field of
    * the kind is missing or invalid, a choice has both `options` and
-   * `dynamic` or a `dynamic` other than `true`, a text has a `checked`
-   * other than `true`, or a field of another kind is present.
+   * `dynamic` or a `dynamic` other than `true`, a number has a `display`
+   * other than `"slider"`, a text or a list has a `checked` other than
+   * `true`, a list's `split` holds an empty or
+   * repeated separator, or a field of another kind is present.
    *
    * @example
    * ```ts
@@ -5486,7 +5660,8 @@ export declare class SettingType {
    * values, or any string for a dynamic choice; a number within the limits on a step; a string within the
    * length; a list of distinct, non-blank strings; an object from
    * command names to `null` or a key `KeyChord.canBind` accepts for the
-   * command; or, for an action, only `null`.
+   * command; for an action, only `null`; or, for a list, an array of
+   * non-blank strings, each within the item length.
    *
    * @param value The value.
    * @returns Whether the type accepts it.
@@ -5514,6 +5689,26 @@ export declare class SettingType {
    * ```
    */
   public toJson(): JsonObject;
+
+  /**
+   * Reads a stored value as this type holds it: a list with separators
+   * reads a string, as a text setting turned into a list leaves it, as its
+   * items, split on every separator, trimmed, with empty pieces dropped;
+   * any other value, and every value of the other kinds, is returned as
+   * it is. {@link accepts} then decides whether the result fits.
+   *
+   * @param value The stored value.
+   * @returns The value as the type holds it.
+   *
+   * @example
+   * ```ts
+   * import type { JsonValue } from "@noldova/context.json";
+   * import { SettingType } from "@noldova/desktop.protocol";
+   *
+   * export const items: JsonValue = SettingType.list(260, false, [";", "\n"]).fromStored("*.log; dist\nbuild");
+   * ```
+   */
+  public fromStored(value: JsonValue): JsonValue;
 }
 
 /**
@@ -7942,6 +8137,12 @@ export declare class Request extends WireMessage {
   public readonly page: number | undefined;
 
   /**
+   * The key of the window the request was sent for, which stays the same
+   * across restarts, such as `main`; absent when no window sent the request.
+   */
+  public readonly windowKey: string | undefined;
+
+  /**
    * Creates the request.
    *
    * @param id The correlation id; not whitespace only, and at most 256
@@ -7954,11 +8155,15 @@ export declare class Request extends WireMessage {
    * omit it when no window sends it.
    * @param page The page of that window that sent it, a positive integer;
    * omit it when no window sends it.
+   * @param windowKey The key of that window, which stays the same across
+   * restarts, not blank and at most 64 characters; omit it when no window
+   * sends it.
    * @throws ArgumentException synchronously when the id is empty or
    * whitespace only.
    * @throws ArgumentOutOfRangeException synchronously when the id is longer
    * than 256 characters, the time limit, the window or the page is not a
-   * positive integer, or a page is given without a window.
+   * positive integer, the window key is blank or longer than 64 characters,
+   * or a page or a window key is given without a window.
    *
    * @example
    * ```ts
@@ -7967,7 +8172,7 @@ export declare class Request extends WireMessage {
    * export const capture: Request = new Request("r7", QualifiedName.parse("notes.capture"), { folder: "f1" }, 30_000);
    * ```
    */
-  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number);
+  public constructor(id: string, method: QualifiedName, payload: JsonValue, timeoutMilliseconds?: number, window?: number, page?: number, windowKey?: string);
 
   /**
    * Reads a request from its wire form.

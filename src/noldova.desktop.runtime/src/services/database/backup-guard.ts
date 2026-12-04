@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
+import { DatabaseIo } from "./database-io.js";
 
 export class BackupGuard implements Disposable {
   private connection: DatabaseSync | null;
@@ -29,7 +30,7 @@ export class BackupGuard implements Disposable {
     }
     catch (error) {
       connection.close();
-      throw error;
+      throw DatabaseIo.describe(error, BackupGuard.locate(folder));
     }
     return new BackupGuard(connection);
   }
@@ -43,7 +44,7 @@ export class BackupGuard implements Disposable {
       connection.close();
       if (BackupGuard.isBusy(error))
         return null;
-      throw error;
+      throw DatabaseIo.describe(error, BackupGuard.locate(folder));
     }
     return new BackupGuard(connection);
   }
@@ -66,8 +67,13 @@ export class BackupGuard implements Disposable {
   }
 
   private static async openAsync(folder: string, timeout: number): Promise<DatabaseSync> {
-    await mkdir(folder, { recursive: true });
-    return new DatabaseSync(path.join(folder, Resources.backupGuardFileName), { timeout });
+    await FolderCreation.createAsync(folder);
+    const file = BackupGuard.locate(folder);
+    return DatabaseIo.run(file, () => new DatabaseSync(file, { timeout }));
+  }
+
+  private static locate(folder: string): string {
+    return path.join(folder, Resources.backupGuardFileName);
   }
 
   private static isBusy(error: unknown): boolean {

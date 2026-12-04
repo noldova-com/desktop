@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { ModuleDeclaration } from "../../../src/models/modules/module-declaration.js";
 import { ModuleArtifacts } from "../../../src/services/modules/module-artifacts.js";
 
@@ -65,7 +65,7 @@ export class ModuleArtifactsTests {
   }
 
   private static async createRootAsync(): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "module-artifacts-"));
+    const root = await FolderCreation.createTemporaryAsync("module-artifacts-");
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.0.0" }));
     await ModuleArtifactsTests.writeModuleAsync(root, "clock", ["runtime", "window"], { menus: ["clock.face"] });
     await writeFile(path.join(root, "src", "modules", "clock", "menus.json"), JSON.stringify({ places: [{ name: "clock.face", title: "Face" }], groups: [] }));

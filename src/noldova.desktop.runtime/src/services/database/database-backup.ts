@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { link, mkdir, open, readdir, rm } from "node:fs/promises";
+import { link, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
@@ -15,9 +15,11 @@ import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupGuard } from "./backup-guard.js";
+import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseBackup {
   public static async createAsync(
@@ -27,7 +29,7 @@ export class DatabaseBackup {
     waitMilliseconds: number = Resources.backupGuardWaitMilliseconds,
     series: string | null = null,
     diagnostics: Writable = process.stderr): Promise<string> {
-    await mkdir(folder, { recursive: true });
+    await FolderCreation.createAsync(folder);
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
     try {
       const target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
@@ -120,14 +122,16 @@ export class DatabaseBackup {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
-      await backup(source, temporary);
-      const copy = new DatabaseSync(temporary);
-      try {
-        copy.exec(Resources.rollbackJournalStatement);
-      }
-      finally {
-        copy.close();
-      }
+      await DatabaseIo.runAsync(temporary, () => backup(source, temporary));
+      DatabaseIo.run(temporary, () => {
+        const copy = new DatabaseSync(temporary);
+        try {
+          copy.exec(Resources.rollbackJournalStatement);
+        }
+        finally {
+          copy.close();
+        }
+      });
       DatabaseBackup.verify(temporary);
       await link(temporary, target);
       return target;

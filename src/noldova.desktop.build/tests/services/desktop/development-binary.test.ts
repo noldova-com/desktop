@@ -7,18 +7,21 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readlink, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { DevelopmentBinary } from "../../../src/services/desktop/development-binary.js";
+import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { DevelopmentFolderFixture } from "../../fixtures/development-folder.fixture.js";
+import { HeldFileFixture } from "../../fixtures/held-file.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramRunFixture } from "../../fixtures/program-run.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
@@ -46,6 +49,35 @@ export class DevelopmentBinaryTests {
     Assert.areEqual(first, removed);
     Assert.areEqual(expected, await readFile(path.join(folder.output, "path.txt"), "utf8"));
     Assert.areEqual(folder.output, binary.output);
+  }
+
+  @TestMethod
+  public async writesTheIconsAPackageNamesBeforeItLooksForTheBinaryAndBeforeItPreparesItAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    await folder.writeAsync(["package.json"], JSON.stringify({
+      name: "sample-app", version: "1.2.3", desktop: { protocolVersion: 1, modules: [], product: { ...DevelopmentFolderFixture.PRODUCT, icons: { package: "sample-brand", app: "sample" } } }
+    }));
+    const dock = await readFile(path.join(process.cwd(), "assets", "icons", "icon-dock-512.png"));
+    await folder.writeAsync(["node_modules", "sample-brand", "package.json"], JSON.stringify({ name: "sample-brand", exports: { "./icons/*": "./icons/*" } }));
+    await folder.writeAsync(["node_modules", "sample-brand", "icons", "sample.ico"], await readFile(path.join(process.cwd(), "assets", "icons", "icon-dark.ico")));
+    for (const [file, content] of [["sample-512.png", "512"], ["sample-128.png", "128"], ["sample-dock-512.png", dock]] as const)
+      await folder.writeAsync(["node_modules", "sample-brand", "icons", file], content);
+    for (const state of ["idle", "unread", "running", "both"])
+      for (const suffix of [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"])
+        await folder.writeAsync(["node_modules", "sample-brand", "icons", "tray", "sample", `tray-${state}${suffix}`], suffix);
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    const icon = path.join(folder.path, "_build", "icons", "icon-dock-512.png");
+
+    const found = await binary.findPreparedAsync();
+    const writtenToLook = existsSync(icon);
+    await rm(path.join(folder.path, "_build", "icons"), { recursive: true, force: true });
+    const prepared = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.isNull(found);
+    Assert.isTrue(writtenToLook);
+    Assert.areEqual(`${path.join(folder.output, "sample-app")} ${DevelopmentBinaryTests.PREPARING}`, prepared);
+    Assert.isTrue(dock.equals(await readFile(icon)));
   }
 
   @TestMethod
@@ -121,6 +153,70 @@ export class DevelopmentBinaryTests {
   }
 
   @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async preparesAgainWhileAnotherProgramStillHoldsAFileInTheOldFolderAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeWindowsDistributionAsync(true);
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "win32", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    await using held = await HeldFileFixture.holdAsync(path.join(folder.output, "Sample App.exe"), folder.output);
+
+    const result = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.areEqual(`${path.join(folder.output, "Sample App.exe")} ${DevelopmentBinaryTests.PREPARING}`, result);
+    Assert.areEqual("EBUSY", held.blocked.join(","));
+    Assert.areNotEqual("stale", await readFile(path.join(folder.output, "development-app.sha256"), "utf8"));
+  }
+
+  @TestMethod
+  public async retriesRemovingTheOldFolderWhileSomethingHoldsItForAMomentAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    using held = new BrieflyHeldFileFixture(folder.output, 5000);
+
+    const result = await DevelopmentBinaryTests.prepareAsync(binary);
+
+    Assert.areEqual(`${path.join(folder.output, "sample-app")} ${DevelopmentBinaryTests.PREPARING}`, result);
+    Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+  }
+
+  @TestMethod
+  public async namesTheOldFolderWhenSomethingHoldsItLongerThanItsRetriesWaitAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    using held = new BrieflyHeldFileFixture(folder.output, 11_000);
+
+    const error = await Assert.throwsAsync(() => binary.prepareAsync(new PassThrough()), BuildException);
+
+    Assert.areEqual(`The old development binary in ${folder.output} could not be removed, because another program still holds it: Error: EPERM: operation not permitted, unlink '${folder.output}'
+Close what holds it and run again.`, error.message);
+    Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+  }
+
+  @TestMethod
+  public async passesOnARemovalFailureThatNoOtherProgramCausesAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    using held = new BrieflyHeldFileFixture(folder.output, 11_000, "EACCES");
+
+    const error = await Assert.throwsAsync(() => binary.prepareAsync(new PassThrough()), Error);
+
+    Assert.areEqual(`EACCES: operation not permitted, unlink '${folder.output}'`, error.message);
+    Assert.isFalse(error instanceof BuildException);
+    Assert.areEqual(JSON.stringify([10_500]), JSON.stringify(held.removals));
+  }
+
+  @TestMethod
   public async relabelsTheMacBundleItsHelpersAndItsIconThenSignsItAsync(): Promise<void> {
     await using folder = await DevelopmentFolderFixture.createAsync();
     await folder.writeMacDistributionAsync();
@@ -148,6 +244,26 @@ export class DevelopmentBinaryTests {
   }
 
   @TestMethod
+  @PlatformFixture.macOnly()
+  public async keepsTheFrameworksLinksWhenItPreparesFromACleanFolderAndAgainOverTheOldOneAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeMacDistributionAsync(true);
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "darwin", "arm64");
+    const framework = path.join(folder.output, "Sample App.app", "Contents", "Frameworks", "Electron Framework.framework");
+
+    await DevelopmentBinaryTests.prepareAsync(binary);
+    const clean = await DevelopmentBinaryTests.readLinksAsync(framework);
+    await writeFile(path.join(folder.output, "development-app.sha256"), "stale");
+    const again = await DevelopmentBinaryTests.prepareAsync(binary);
+    const over = await DevelopmentBinaryTests.readLinksAsync(framework);
+
+    const expected = "A|Versions/Current/Electron Framework|Versions/Current/Resources|<plist/>";
+    Assert.areEqual(expected, clean);
+    Assert.isTrue(again.endsWith(DevelopmentBinaryTests.PREPARING), again);
+    Assert.areEqual(expected, over);
+  }
+
+  @TestMethod
   public async stopsWhenAMacCommandFailsAsync(): Promise<void> {
     await using folder = await DevelopmentFolderFixture.createAsync();
     await folder.writeMacDistributionAsync();
@@ -169,7 +285,7 @@ export class DevelopmentBinaryTests {
 
   @TestMethod
   public async failsAsAProgramInAFolderWithoutAnAppAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-development-program-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-development-program-");
     try {
       const run = await ProgramRunFixture.runAsync(import.meta.resolve("../../../src/services/desktop/development-binary.js"), [], folder);
 
@@ -185,5 +301,10 @@ export class DevelopmentBinaryTests {
     const report = new PassThrough();
     const executable = await binary.prepareAsync(report);
     return `${executable} ${String(report.read(report.readableLength) ?? String.empty)}`;
+  }
+
+  private static async readLinksAsync(framework: string): Promise<string> {
+    const links = await Promise.all([["Versions", "Current"], ["Electron Framework"], ["Resources"]].map(t => readlink(path.join(framework, ...t))));
+    return [...links, await readFile(path.join(framework, "Resources", "Info.plist"), "utf8")].join("|");
   }
 }

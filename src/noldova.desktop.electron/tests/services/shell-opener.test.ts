@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { IIpcEvent } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -65,7 +65,7 @@ export class ShellOpenerTests {
 
   @TestMethod
   public async showsAnExistingFileOrFolderFromItsOwnWindowAndLogsWhyItRefusesTheOthers(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-main-process-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
       const file = join(folder, "report.pdf");
       const link = join(folder, "linked");
@@ -151,7 +151,7 @@ export class ShellOpenerTests {
 
   @TestMethod
   public async opensOnlyAListedDocumentOrTextFileFromItsOwnWindowAndLogsWhyItRefusesTheOthers(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-main-process-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
       const listed = [
         ".pdf", ".docx", ".xlsx", ".pptx", ".rtf", ".odt", ".ods", ".odp",
@@ -211,7 +211,7 @@ export class ShellOpenerTests {
 
   @TestMethod
   public async answersAndLogsThatTheSystemCouldNotOpenAListedFileWithoutLoggingItsPath(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-main-process-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
       const file = join(folder, "report.pdf");
       await writeFile(file, "report");
@@ -234,7 +234,7 @@ export class ShellOpenerTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async neverOpensAFileMarkedExecutableOrALinkToAnUnlistedKindButOpensALinkToAListedOne(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-main-process-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
       const script = join(folder, "run.sh");
       const notes = join(folder, "notes.txt");
@@ -401,7 +401,7 @@ export class ShellOpenerTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async showsAndOpensTheFileWindowsReachesWhenAParentFolderFollowsAJunction(): Promise<void> {
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "desktop-main-process-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
     try {
       const report = join(folder, "report.md");
       await mkdir(join(folder, "Elsewhere", "inner"), { recursive: true });
@@ -502,7 +502,7 @@ export class ShellOpenerTests {
 
   @TestMethod
   public async opensTheLogFolderForItsOwnWindowAndCreatesItFirst(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]));
@@ -523,7 +523,7 @@ export class ShellOpenerTests {
 
   @TestMethod
   public async reportsALogFolderItCannotCreateOrOpen(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const blocked = join(data, "blocked");
       await writeFile(blocked, String.empty);
@@ -549,6 +549,35 @@ export class ShellOpenerTests {
     finally {
       await rm(data, { recursive: true, force: true });
     }
+  }
+
+  @TestMethod
+  public async opensTheBundledLicensesInTheResourcesFolderForItsOwnWindowOnly(): Promise<void> {
+    const electron = new FakeElectron();
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.resourcesFolder = "/opt/sample/resources";
+    await MainProcessStartFixture.startAsync(electron, environment);
+    await MainProcessStartFixture.openAsync(electron);
+
+    const refused = await electron.ipcMain.invoke("desktop:openLicenses", { sender: { id: 1 }, senderFrame: null });
+    const isOpened = await electron.ipcMain.invoke("desktop:openLicenses", MainProcessStartFixture.trustedEvent("linux"));
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([refused, isOpened]));
+    Assert.areEqual(JSON.stringify([join("/opt/sample/resources", "licenses")]), JSON.stringify(electron.shell.opened));
+  }
+
+  @TestMethod
+  public async reportsLicensesItCannotOpen(): Promise<void> {
+    const electron = new FakeElectron();
+    const environment = new FakeMainProcessEnvironment("linux");
+    electron.shell.failure = "The folder does not exist.";
+    await MainProcessStartFixture.startAsync(electron, environment);
+    await MainProcessStartFixture.openAsync(electron);
+
+    const isOpened = await electron.ipcMain.invoke("desktop:openLicenses", MainProcessStartFixture.trustedEvent("linux"));
+
+    Assert.areEqual(false, isOpened);
+    Assert.areEqual(JSON.stringify(["The licenses could not be opened: The folder does not exist."]), JSON.stringify(MainProcessStartFixture.readErrors(environment, "The licenses")));
   }
 
   private static startWithPathsAsync(platform: string, paths: LinkedPathsFixture): Promise<FakeElectron> {

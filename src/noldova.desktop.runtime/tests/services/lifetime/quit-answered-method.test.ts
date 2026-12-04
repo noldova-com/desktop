@@ -20,8 +20,8 @@ export class QuitAnsweredMethodTests {
   public failsWithAConflictWhenTheMainProcessesSaveFailedAndIgnoresAnAnswerNoQuitAwaits(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       await fixture.startAsync();
-      const [mainProcess] = await fixture.handshakeAsync("main", RuntimeBuild.identity);
-      const [cli] = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
 
       const early = await RuntimeHostFixture.callAsync(mainProcess, "main:1", ShellMethods.quitAnswered, new QuitAnswered(QuitAnswer.Stayed).toJson());
       const stranger = await RuntimeHostFixture.callAsync(cli, "cli:1", ShellMethods.quitAnswered, new QuitAnswered(QuitAnswer.Stayed).toJson());
@@ -34,6 +34,22 @@ export class QuitAnsweredMethodTests {
       Assert.areEqual("null|null", `${JSON.stringify(early.payload)}|${JSON.stringify(stranger.payload)}`);
       Assert.areEqual("Conflict|Noldova Desktop Sample stayed open: a window could not save.", `${answer.failure?.code}|${answer.failure?.message}`);
       Assert.areEqual(FailureCode.InvalidParams, invalid.failure?.code);
+    });
+  }
+
+  @TestMethod
+  public cancelsTheQuitWithoutASaveFailureWhenADocumentKeptTheMainProcessOpen(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync();
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: cli } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+
+      cli.sendMessages(new Request("cli:1", ShellMethods.quit, null));
+      await UpdateBarrierFixture.readEventAsync(mainProcess, ShellEvents.quitting);
+      await RuntimeHostFixture.callAsync(mainProcess, "main:1", ShellMethods.quitAnswered, new QuitAnswered(QuitAnswer.KeptOpen).toJson());
+      const answer = await RuntimeHostFixture.readAnswerAsync(cli);
+
+      Assert.areEqual("Cancelled|Noldova Desktop Sample stayed open: a document it asked before quitting was kept open.", `${answer.failure?.code}|${answer.failure?.message}`);
     });
   }
 }

@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Event, ShellEvents, UpdateProcess } from "@noldova/desktop.protocol";
-import { DataDirectory, LaunchTimedOutException, NoRuntimeException, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, LaunchTimedOutException, NoRuntimeException, OwnershipLock, RuntimeDiscovery } from "@noldova/desktop.runtime";
 import { UpdateRuntimeNotFoundException, UpdateRuntimeNotReachedException, UpdateRuntimeStillStartingException, UpdateTargetConnector } from "@noldova/desktop.electron";
 
 import { FakeProcessPresence } from "../fixtures/fake-process-presence.fixture.js";
@@ -73,6 +72,48 @@ export class UpdateTargetConnectorTests {
       Assert.areEqual(false, this.launcher.options[0]?.start);
       Assert.areEqual(false, this.launcher.options[0]?.takeOver);
       Assert.isFalse(connection.isClosed);
+    });
+  }
+
+  @TestMethod
+  public startsTheRuntimeOfADirectoryWhoseTerminalHostStillHoldsTerminals(): Promise<void> {
+    return this.runAsync(async root => {
+      await UpdateTargetConnectorTests.publishHostAsync(root, UpdateTargetConnectorTests.PROGRAM);
+      const connection = new FakeRuntimeConnection();
+      this.launcher = new FakeRuntimeLauncher(connection);
+      this.launcher.onAttach = () => writeFileSync(new DataDirectory(root).discoveryFile, UpdateTargetConnectorTests.formatDiscovery(4242, UpdateTargetConnectorTests.PROGRAM));
+
+      const target = await this.create().connectAsync(root, () => this.change());
+
+      Assert.areEqual(connection, target?.connection);
+      Assert.areEqual(4242, target?.runtime.processId);
+      Assert.areEqual(true, this.launcher.options[0]?.start);
+      Assert.areEqual(false, this.launcher.options[0]?.takeOver);
+    });
+  }
+
+  @TestMethod
+  public skipsADirectoryWhoseTerminalHostHasEnded(): Promise<void> {
+    return this.runAsync(async root => {
+      await UpdateTargetConnectorTests.publishHostAsync(root, UpdateTargetConnectorTests.PROGRAM);
+      this.presence.unstampedRoles.add("terminal host");
+
+      const target = await this.create().connectAsync(root, () => this.change());
+
+      Assert.isNull(target);
+      Assert.areEqual(0, this.launched.length);
+    });
+  }
+
+  @TestMethod
+  public skipsADirectoryWhoseTerminalHostRunsFromAnotherProgram(): Promise<void> {
+    return this.runAsync(async root => {
+      await UpdateTargetConnectorTests.publishHostAsync(root, "/opt/Other.AppImage");
+
+      const target = await this.create().connectAsync(root, () => this.change());
+
+      Assert.isNull(target);
+      Assert.areEqual(0, this.launched.length);
     });
   }
 
@@ -220,11 +261,21 @@ export class UpdateTargetConnectorTests {
   private static async publishAsync(root: string, program: string): Promise<void> {
     const file = new DataDirectory(root).discoveryFile;
     await mkdir(join(file, ".."), { recursive: true });
-    await writeFile(file, JSON.stringify(new RuntimeDiscovery("127.0.0.1:52000", "capability-token", 4242, program, "0.0.1", 1, "build-fingerprint").toJson()));
+    await writeFile(file, UpdateTargetConnectorTests.formatDiscovery(4242, program));
+  }
+
+  private static async publishHostAsync(root: string, program: string): Promise<void> {
+    const file = new DataDirectory(root).terminalHostFile;
+    await mkdir(join(file, ".."), { recursive: true });
+    await writeFile(file, UpdateTargetConnectorTests.formatDiscovery(4343, program));
+  }
+
+  private static formatDiscovery(processId: number, program: string): string {
+    return JSON.stringify(new RuntimeDiscovery("127.0.0.1:52000", "capability-token", processId, program, "0.0.1", 1, "build-fingerprint").toJson());
   }
 
   private async runAsync(action: (root: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), "nol-update-target-"));
+    const root = await FolderCreation.createTemporaryAsync("nol-update-target-");
     try {
       await action(root);
     }

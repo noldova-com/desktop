@@ -20,6 +20,8 @@ export interface IStartupState {
 }
 
 export interface IPageBridge {
+  readonly windowKey: string;
+
   request(method: string, payload: unknown): Promise<unknown>;
   readBuild(): Promise<unknown>;
   readLayout(): Promise<unknown>;
@@ -35,6 +37,8 @@ export interface IPageBridge {
   copyImage(bytes: Uint8Array): Promise<boolean>;
   openWebView(moduleId: string, pane: unknown, profileKey: string, name?: string | null): Promise<unknown>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
+  keepWebViews(views: readonly (readonly [string, string])[]): unknown;
+  expectWebView(moduleId: string, view: string): unknown;
 }
 
 export class PageBridgeFixture {

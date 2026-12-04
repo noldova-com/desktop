@@ -7,12 +7,12 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 
 export class DevelopmentAppFixture implements AsyncDisposable {
@@ -38,7 +38,7 @@ export class DevelopmentAppFixture implements AsyncDisposable {
     const ownProduct = JsonReader.parse(await readFile(path.join(process.cwd(), "package.json"), "utf8")).readObject("desktop").readObject("product").toJson();
     const product = { ...ownProduct, name: name ?? ownProduct["name"], slug: slug ?? ownProduct["slug"] };
     const isRelabelled = process.platform === DevelopmentAppFixture.RELABELLED_PLATFORM;
-    const folder = realpathSync(await mkdtemp(path.join(tmpdir(), "desktop-tools-")));
+    const folder = realpathSync(await FolderCreation.createTemporaryAsync("desktop-tools-"));
     const app = new DevelopmentAppFixture(folder, String(product.name), isRelabelled ? DevelopmentAppFixture.RELABELLED_PLATFORM : DevelopmentAppFixture.BUNDLELESS_PLATFORM);
     await app.writeAsync(["package.json"], JSON.stringify({ name: "development-app", version: "0.0.1", private: true, desktop: { product } }));
     const icons = path.join(app.path, String(ownProduct["icons"]));

@@ -131,8 +131,9 @@ test.describe("settings", () => {
 
     await expect(about.locator(".nol-about-title")).toHaveText(/^Noldova Desktop Sample \d+\.\d+\.\d+/);
     await expect(about.locator(".nol-about-platform")).toHaveText(/^(Windows|macOS|Linux) (x64|ARM64)$/);
-    await expect(about.getByRole("status")).toHaveText("Updates are turned off in this build.");
-    await expect(about.getByRole("button")).toHaveCount(0);
+    await expect(about.locator(".nol-about-status")).toHaveText("Updates are turned off in this build.");
+    await expect(about.locator(".nol-about-update").getByRole("button")).toHaveCount(0);
+    await expect(about.getByRole("button", { name: "Show license files" })).toBeVisible();
     await expect(window.locator(".nol-settings-group-title")).toHaveCount(0);
     await expect(window.locator(".nol-update-item")).toHaveCount(0);
     for (const scheme of ["light", "dark"] as const) {
@@ -618,7 +619,7 @@ test.describe("settings", () => {
     const pill = (name: string): Locator => row(window, "desktop.mode").getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name, exact: true });
     const backgroundAsync = (): Promise<string> => window.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-    await expect(row(window, "desktop.mode").getByRole("radio")).toHaveText(["System", "Light", "Dark"]);
+    await expect(row(window, "desktop.mode").getByRole("radio")).toHaveText(["Light", "Dark", "System"]);
     await pill("Light").click();
     await expect.poll(backgroundAsync).toBe(WindowModeFixture.backgrounds.Light);
     await window.keyboard.press("ArrowRight");
@@ -630,11 +631,11 @@ test.describe("settings", () => {
     await window.keyboard.press("ArrowRight");
     await expect(pill("Light")).toBeChecked();
     await window.keyboard.press("End");
-    await expect(pill("Dark")).toBeChecked();
+    await expect(pill("System")).toBeChecked();
     await window.keyboard.press("ArrowLeft");
-    await expect(pill("Light")).toBeChecked();
-    await expect(pill("Dark")).toHaveAttribute("tabindex", "-1");
-    await expect(pill("Light")).toHaveAttribute("tabindex", "0");
+    await expect(pill("Dark")).toBeChecked();
+    await expect(pill("System")).toHaveAttribute("tabindex", "-1");
+    await expect(pill("Dark")).toHaveAttribute("tabindex", "0");
     await mainProcess.checkpointAsync("settings-mode-pills");
   });
 

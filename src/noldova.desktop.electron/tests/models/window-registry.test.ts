@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile, lstat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Response, FileGrant } from "@noldova/desktop.protocol";
-import { FileIdentity } from "@noldova/desktop.runtime";
+import { FileIdentity, FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -167,6 +166,16 @@ export class WindowRegistryTests {
   }
 
   @TestMethod
+  public servesTheWindowsPageFilesOnItsOwnSessionAndLogsWhatItRefuses(): Promise<void> {
+    return WindowRegistryTests.runAsync(async t => {
+      const refused = await t.electron.windowSession.protocol.serveAsync("desktop-window://app/missing.js");
+
+      Assert.areEqual(404, refused.status);
+      Assert.areEqual(1, WindowRegistryTests.count(t.process, "A window page file was not served: it is not a file inside the window app's folder."));
+    });
+  }
+
+  @TestMethod
   public servesAShareOnTheWindowsOwnSessionOnlyWhileItsPageIsCurrent(): Promise<void> {
     return WindowRegistryTests.runAsync(async t => {
       const grant = "8c1f0a3e9b2d4c6f8e0a1b3c5d7e9f21";
@@ -187,7 +196,7 @@ export class WindowRegistryTests {
       t.window.destroy();
       const closed = await protocol.serveAsync(address);
 
-      Assert.areEqual("desktop-file", protocol.handled.join(","));
+      Assert.areEqual("desktop-file,desktop-window", [...protocol.handled].sort().join(","));
       Assert.areEqual("200|png|image/png|404|404", [served.status, text, served.headers.get("Content-Type"), ended.status, closed.status].join("|"));
       Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => ({ grant }))), JSON.stringify(WindowRegistryTests.payloads(t.connection, "desktop.resolveFileShare")));
       Assert.areEqual(2, WindowRegistryTests.count(t.process, "A shared file was not served: its page ended."));
@@ -229,7 +238,7 @@ export class WindowRegistryTests {
   }
 
   private static async runAsync(test: (window: IGrantingWindow) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-file-grants-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-file-grants-");
     try {
       const connection = new FakeRuntimeConnection();
       connection.answers.set("notes.open", Response.success("r", null));

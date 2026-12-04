@@ -33,6 +33,7 @@ export class Layout {
 
   public readonly middle: LayoutNode;
   public readonly documentGroups: readonly TabGroup[];
+  public readonly firstDocuments: TabGroup;
   public readonly documents: TabGroup;
   public readonly bottomSpan: BottomDockSpan;
   public readonly toolbars: ToolbarLayout;
@@ -66,6 +67,7 @@ export class Layout {
     };
     this.middle = middle;
     this.documentGroups = documents;
+    this.firstDocuments = first;
     this.documents = documents.find(t => t.id === activeDocumentsId) ?? first;
     this.bottomSpan = bottomSpan;
     this.toolbars = toolbars;
@@ -81,7 +83,7 @@ export class Layout {
       const groups = heads.map(head => new TabGroup(++id, views.filter(t => t.defaultGroup === head.defaultGroup).map(t => new ViewTab(t.name)), new ViewTab(head.name)));
       const [first] = groups;
       const root = groups.length > 1 ? new SplitNode(++id, side === DockSide.Bottom ? SplitAxis.Horizontal : SplitAxis.Vertical, groups.map(t => new SplitPart(t, 1))) : first ?? null;
-      return new Dock(side, root, null, false);
+      return new Dock(side, root, null, Object.isNull(root));
     });
     return new Layout(docks, DocumentGroup.createEmpty());
   }
@@ -114,13 +116,14 @@ export class Layout {
     return !Object.isNull(this.groupOf(tab));
   }
 
-  public openView(tab: ViewTab, registry: ViewRegistry): Layout {
+  public openView(tab: ViewTab, registry: ViewRegistry, isRevealing: boolean = true): Layout {
     if (this.isOpen(tab))
-      return this.activate(tab);
+      return isRevealing ? this.activate(tab) : this.showInGroup(tab);
     const dock = this.dock(registry.view(tab.name).defaultSide);
     const root = dock.root;
     const opened = Object.isNull(root) ? new TabGroup(this.nextId, [tab], tab) : root.withGroup(root.cornerGroup.insert(tab, root.cornerGroup.tabs.length));
-    return this.withDock(dock.withRoot(opened).withCollapsed(false));
+    const placed = dock.withRoot(opened);
+    return this.withDock(isRevealing ? placed.withCollapsed(false) : placed);
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): Layout {
@@ -183,12 +186,13 @@ export class Layout {
     return Object.isNull(group) ? this : this.withGroup(group.activate(tab));
   }
 
-  public moveTab(tab: Tab, groupId: number, index: number): Layout {
+  public moveTab(tab: Tab, groupId: number, index: number, isRevealing: boolean = true): Layout {
     const target = this.group(groupId);
     if (Object.isNull(target) || !target.accepts(tab))
       return this;
     const layout = target.has(tab) ? this : this.close(tab);
-    return layout.withGroup(target.insert(tab, index)).reveal(groupId).focusDocuments(groupId);
+    const moved = layout.withGroup(target.insert(tab, index));
+    return (isRevealing ? moved.reveal(groupId) : moved).focusDocuments(groupId);
   }
 
   public splitGroup(tab: Tab, groupId: number, edge: PanelEdge): Layout {
@@ -210,6 +214,21 @@ export class Layout {
     const added = new TabGroup(layout.nextId, [tab], tab);
     const root = Object.isNull(dock.root) ? added : SplitNode.beside(dock.root, added, Resources.dockEdges[side], added.id + 1);
     return layout.withDock(dock.withRoot(root).withCollapsed(false));
+  }
+
+  public get maximizedSide(): DockSide | null {
+    return this.docks.find(t => t.isMaximized && t.isExpanded)?.side ?? null;
+  }
+
+  public spanAroundMaximized(): Layout {
+    return this.maximizedSide === DockSide.Bottom ? this.withBottomSpan(BottomDockSpan.Between) : this;
+  }
+
+  public toggleMaximized(side: DockSide): Layout {
+    const isMaximizing = this.maximizedSide !== side && this.dock(side).isExpanded;
+    const restored = this.docks.map(t => t.unfold());
+    return new Layout(isMaximizing ? restored.map(t => t.side === side ? t.withMaximized(true) : t.fold()) : restored, this.middle, this.bottomSpan, this.toolbars,
+      this.documents.id, this.middleSize, this.viewToolbars);
   }
 
   public toggleDock(side: DockSide): Layout {
@@ -248,8 +267,7 @@ export class Layout {
     const documents = this.documentGroups.flatMap(t => t.tabs).filter(t => !t.isMovable);
     const active = documents.find(t => t.equals(this.documents.active)) ?? documents[0] ?? null;
     const preview = documents.find(t => t.equals(this.documents.preview)) ?? documents.find(t => this.documentGroups.some(u => t.equals(u.preview))) ?? null;
-    const views = this.groups.flatMap(t => t.tabs).filter(t => t instanceof ViewTab && registry.hasView(t.name) && !fresh.isOpen(t));
-    return views.reduce((layout, t) => layout.openView(t, registry), fresh.withGroup(new DocumentGroup(documents, active, preview)));
+    return fresh.withGroup(new DocumentGroup(documents, active, preview));
   }
 
   public withVisibleTabs(registry: ViewRegistry): Layout {
@@ -319,6 +337,10 @@ export class Layout {
   }
 
   private copy(docks: readonly Dock[], middle: LayoutNode | null, documentsId: number | undefined = this.documents.id): Layout {
-    return middle === this.middle && docks.every(t => t === this.dock(t.side)) && documentsId === this.documents.id ? this : new Layout(docks, middle, this.bottomSpan, this.toolbars, documentsId, this.middleSize, this.viewToolbars);
+    if (middle === this.middle && docks.every(t => t === this.dock(t.side)) && documentsId === this.documents.id)
+      return this;
+    const maximized = this.maximizedSide;
+    const isEnded = !Object.isNull(maximized) && docks.some(t => t.side === maximized ? !t.isExpanded : t.isExpanded && !this.dock(t.side).isExpanded);
+    return new Layout(isEnded ? docks.map(t => t.unfold()) : docks, middle, this.bottomSpan, this.toolbars, documentsId, this.middleSize, this.viewToolbars);
   }
 }

@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { ForeignAddons } from "../../../src/services/packaging/foreign-addons.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
@@ -155,7 +155,7 @@ export class ForeignAddonsTests {
   }
 
   private static async createStageAsync(files: Readonly<Record<string, string>> | null = null): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "foreign-addons-"));
+    const folder = await FolderCreation.createTemporaryAsync("foreign-addons-");
     const written = files ?? {
       ...Object.fromEntries(ForeignAddonsTests.KEPT.map(t => [t, String.empty])),
       [`${ForeignAddonsTests.RUNTIME}/package.json`]: "{}",

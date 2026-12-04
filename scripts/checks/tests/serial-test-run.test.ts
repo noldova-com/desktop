@@ -9,12 +9,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 import { RecordedTestRun } from "../recorded-test-run.ts";
 import { SerialTestRunOutcomeFixture } from "../../tests/fixtures/serial-test-run-outcome.fixture.ts";
@@ -45,6 +46,7 @@ const HANGING_IN_A_STEP = [
   `    channel(${JSON.stringify(Resources.serialTestStepStartedChannel)}).publish("copying");`,
   `    channel(${JSON.stringify(Resources.serialTestStepEndedChannel)}).publish("copying");`,
   `    channel(${JSON.stringify(Resources.serialTestStepStartedChannel)}).publish("checking");`,
+  "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);",
   "    return new Promise(resolve => setTimeout(resolve, 600_000));",
   "  }",
   "}",
@@ -60,6 +62,7 @@ const HANGING_AFTER_ITS_STEPS = [
   "  hangsAfterItsLastStep() {",
   `    channel(${JSON.stringify(Resources.serialTestStepStartedChannel)}).publish("copying");`,
   `    channel(${JSON.stringify(Resources.serialTestStepEndedChannel)}).publish("copying");`,
+  "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);",
   "    return new Promise(resolve => setTimeout(resolve, 600_000));",
   "  }",
   "}",
@@ -111,6 +114,20 @@ const HANGING_PACKAGING_WITH_ITS_OWN_LIMIT = [
   "}",
   "Timeout(250)(PackagingTests.prototype.waitsForATimerThatNeverFires);",
   "TestMethod(PackagingTests.prototype.waitsForATimerThatNeverFires);",
+  "Category(\"Packaging\")(PackagingTests);",
+  "TestClass(PackagingTests);"
+].join("\n");
+
+const READING_THE_PACKAGING_LIMIT = [
+  "import \"@noldova/context.core\";",
+  "import { Category, TestClass, TestMethod } from \"@noldova/context.testing\";",
+  "export class PackagingTests {",
+  "  readsTheLimit() {",
+  "    if (process.env.NOLDOVA_TEST_PACKAGING_TIMEOUT_MILLISECONDS !== process.env.EXPECTED_PACKAGING_LIMIT)",
+  "      throw new Error(`The Packaging limit read ${process.env.NOLDOVA_TEST_PACKAGING_TIMEOUT_MILLISECONDS}.`);",
+  "  }",
+  "}",
+  "TestMethod(PackagingTests.prototype.readsTheLimit);",
   "Category(\"Packaging\")(PackagingTests);",
   "TestClass(PackagingTests);"
 ].join("\n");
@@ -252,7 +269,7 @@ const FAILING = [
 
 const runAsync = async (source: string, variables: Readonly<Record<string, string>> = {}): Promise<SerialTestRunOutcomeFixture> => {
   await mkdir(path.join(ROOT, "_build"), { recursive: true });
-  const folder = await mkdtemp(path.join(ROOT, "_build", "serial-test-run-"));
+  const folder = await FolderCreation.createTemporaryAsync("serial-test-run-", path.join(ROOT, "_build"));
   const tests = path.join(folder, "tests");
   const temporary = path.join(folder, "temporary");
   try {
@@ -341,6 +358,15 @@ describe("SerialTestRun", () => {
     assert.match(output, /Packaging suite, limit 300 ms:\nSlowest tests:\n {2}\d+ ms {2}Hanging\/hanging\.test\.js — PackagingTests\.waitsForATimerThatNeverFires\n/u);
   });
 
+  it("gives the tests the Packaging suite's limit it applies, its own or the one it was given", async () => {
+    const outcomes = [
+      await runAsync(READING_THE_PACKAGING_LIMIT, { EXPECTED_PACKAGING_LIMIT: String(Resources.serialTestPackagingTimeout) }),
+      await runAsync(READING_THE_PACKAGING_LIMIT, { [Resources.serialTestPackagingTimeoutVariable]: "300", EXPECTED_PACKAGING_LIMIT: "300" })
+    ];
+
+    assert.deepEqual(outcomes.map(t => t.code), [0, 0], outcomes.map(t => t.errors).join("\n"));
+  });
+
   it("keeps a Packaging test's own time limit over the Packaging suite's", async () => {
     const { code, output, errors } = await runAsync(HANGING_PACKAGING_WITH_ITS_OWN_LIMIT, { [Resources.serialTestPackagingTimeoutVariable]: "300" });
 
@@ -407,7 +433,7 @@ describe("SerialTestRun", () => {
 
   it("records a failed release and what the run left in its results file, so a rerun of the failed tests can't hide them", async () => {
     await mkdir(path.join(ROOT, "_build"), { recursive: true });
-    const folder = await mkdtemp(path.join(ROOT, "_build", "serial-test-results-"));
+    const folder = await FolderCreation.createTemporaryAsync("serial-test-results-", path.join(ROOT, "_build"));
     try {
       const results = path.join(folder, "results.json");
       const { code, errors } = await runAsync(RELEASING(true), { [Resources.serialTestResultsFileVariable]: results });

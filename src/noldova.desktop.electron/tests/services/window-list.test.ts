@@ -1,0 +1,437 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { setImmediate } from "node:timers/promises";
+
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
+import type { IIpcEvent } from "@noldova/desktop.electron";
+
+import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
+import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
+import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
+import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
+
+class SentCloseRequest {
+  public readonly window: number;
+  public readonly requestId: string;
+  public readonly kind: string;
+
+  public constructor(window: number, requestId: string, kind: string) {
+    this.window = window;
+    this.requestId = requestId;
+    this.kind = kind;
+  }
+}
+
+@TestClass
+export class WindowListTests {
+  private static readonly KEY: string = "window-0f1e2d3c-4b5a-4968-8776-655443322110";
+
+  @TestMethod
+  public async opensANewWindowShiftedFromTheOneItRunsInWithItsOwnKeyAndAnEmptyLayout(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", WindowListTests.event(1), { version: 1 });
+
+    const refused = electron.ipcMain.invoke("desktop:windowAction", { sender: { id: 1 }, senderFrame: null }, "NewWindow");
+    const opened = electron.ipcMain.invoke("desktop:windowAction", WindowListTests.event(1), "NewWindow");
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 2);
+    const [, key] = WindowListTests.keys(files);
+    const layout = await WindowListTests.invokeAsync(electron, "desktop:readLayout", WindowListTests.event(2));
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", WindowListTests.event(2), { version: 2 });
+
+    Assert.areEqual(JSON.stringify([false, true, 2]), JSON.stringify([refused, opened, electron.windows.length]));
+    Assert.areEqual("100,80,1280,800|132,112,1280,800", electron.windows.map(t => WindowListTests.boundsOf(t)).join("|"));
+    Assert.isTrue(/^window-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key ?? String.empty), String(key));
+    Assert.areEqual(JSON.stringify({ payload: null }), JSON.stringify(layout));
+    Assert.areEqual(JSON.stringify([{ version: 1 }, { version: 2 }]),
+      JSON.stringify(["main", key].map(t => connection.states.get(`writeWindowLayout:${FakeDeviceIdentity.ID}:${String(t)}`))));
+  }
+
+  @TestMethod
+  public async opensEveryListedWindowAtStartWithItsOwnBoundsAndLayout(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    files.windowList.kept = { windows: [WindowListTests.KEY, "../other", 5, "main", WindowListTests.KEY] };
+    files.create("/devices", `window-state-${WindowListTests.KEY}.json`).kept = { x: 300, y: 200, width: 1000, height: 700, maximized: false };
+    files.windowState.kept = { x: 50, y: 40, width: 900, height: 600, maximized: false };
+    connection.states.set(`writeWindowLayout:${FakeDeviceIdentity.ID}:${WindowListTests.KEY}`, { version: 3 });
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    await Condition.waitAsync(() => electron.windows.length === 2);
+
+    const layouts = [await WindowListTests.invokeAsync(electron, "desktop:readLayout", WindowListTests.event(1)),
+      await WindowListTests.invokeAsync(electron, "desktop:readLayout", WindowListTests.event(2))];
+
+    Assert.areEqual("300,200,1000,700|50,40,900,600", electron.windows.map(t => WindowListTests.boundsOf(t)).join("|"));
+    Assert.areEqual(JSON.stringify([{ payload: { version: 3 } }, { payload: null }]), JSON.stringify(layouts));
+    Assert.areEqual(JSON.stringify([WindowListTests.KEY, "main"]), JSON.stringify(WindowListTests.keys(files)));
+  }
+
+  @TestMethod
+  public async opensOneWindowAndLogsWhenTheListCannotBeRead(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    files.windowList.readFailure = new Error("The file is not JSON.");
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 1);
+
+    Assert.areEqual(1, electron.windows.length);
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(WindowListTests.keys(files)));
+    Assert.areEqual(JSON.stringify(["The list of the windows open at the last quit could not be read, so one window opens: Error: The file is not JSON."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(process, "The list of the windows")));
+  }
+
+  @TestMethod
+  public async keepsTheWindowsInTheOrderTheyWereFocusedAndBringsTheOneFocusedLastForwardOnMacOS(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(), undefined, undefined, new FakeMainProcessEnvironment("darwin"), files);
+    await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const [first, second] = electron.windows;
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+    await MainProcessStartFixture.showAsync(electron, "darwin", first);
+    await MainProcessStartFixture.showAsync(electron, "darwin", second);
+
+    second.gainFocus();
+    first.gainFocus();
+    await Condition.waitAsync(() => WindowListTests.keys(files)[1] === "main");
+    first.calls.length = 0;
+    second.calls.length = 0;
+    electron.app.emit("second-instance");
+
+    Assert.areEqual("main", WindowListTests.keys(files).at(-1));
+    Assert.isTrue(first.calls.includes("focus"), first.calls.join(","));
+    Assert.isFalse(second.calls.includes("focus"), second.calls.join(","));
+  }
+
+  @TestMethod
+  public async forgetsAWindowClosedWhileOthersStayOpenAndKeepsTheLastOneToBringBack(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin"), files);
+    const key = await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const [first, second] = electron.windows;
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", MainProcessStartFixture.trustedEvent("darwin", 2), { version: 2 });
+
+    await WindowListTests.closeAsync(electron, "darwin", second);
+    await Condition.waitAsync(() => connection.calls.includes("desktop.forgetWindowState"));
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    electron.app.emit("activate");
+    await Condition.waitAsync(() => electron.windows.length === 3);
+
+    Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(WindowListTests.keys(files)));
+    Assert.isFalse(connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:${key}`));
+    Assert.areEqual(1, files.windowStates.get(`window-state-${key}.json`)?.deletes);
+    Assert.areEqual(1, connection.calls.filter(t => t === "desktop.forgetWindowState").length);
+  }
+
+  @TestMethod
+  public async sendsEachWindowsKeyWithItsRequestsAndSaysWhichClosedWindowItForgot(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("notes.list", Response.success("r", null));
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("darwin"), files);
+    const key = await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const [first, second] = electron.windows;
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+
+    await WindowListTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("darwin", 2), "notes.list");
+    await WindowListTests.requestAsync(electron, MainProcessStartFixture.trustedEvent("darwin", 1), "notes.list");
+    await WindowListTests.closeAsync(electron, "darwin", second);
+    await WindowListTests.closeAsync(electron, "darwin", first);
+    await Condition.waitAsync(() => connection.calls.filter(t => t === "desktop.windowClosed").length === 2);
+
+    Assert.areEqual(`2 ${key}|1 main`, WindowListTests.sentFor(connection, "notes.list").join("|"));
+    Assert.areEqual(JSON.stringify([{ window: 2, windowKey: key, isForgotten: true }, { window: 1, windowKey: "main" }]),
+      JSON.stringify(connection.calls.flatMap((t, index) => t === "desktop.windowClosed" ? [connection.payloads[index]] : [])));
+  }
+
+  @TestMethod
+  public async tellsEachRuntimeItConnectsToTheKeysOfTheWindowsItBringsBackWithoutOneForgottenWhileDisconnected(): Promise<void> {
+    const first = new FakeRuntimeConnection();
+    const second = new FakeRuntimeConnection();
+    const reconnection = Promise.withResolvers<FakeRuntimeConnection>();
+    const launcher = new FakeRuntimeLauncher(first, reconnection.promise);
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"), files);
+    const key = await WindowListTests.openSecondAsync(electron, files, "darwin");
+    const third = await WindowListTests.openThirdAsync(electron, files, "darwin");
+    const closing = electron.windows[1];
+    Assert.isDefined(closing);
+
+    launcher.listener?.onDisconnected(null);
+    await WindowListTests.closeAsync(electron, "darwin", closing);
+    reconnection.resolve(second);
+    await Condition.waitAsync(() => second.calls.includes("desktop.windowKeys"));
+
+    Assert.areEqual(JSON.stringify([{ keys: ["main"] }]), JSON.stringify(WindowListTests.payloadsOf(first, "desktop.windowKeys")));
+    Assert.areEqual(JSON.stringify([["main", third]]), JSON.stringify(WindowListTests.payloadsOf(second, "desktop.windowKeys").map(t => JsonReader.fromValue(t).readStringArray("keys").toSorted())));
+    Assert.isFalse(WindowListTests.keys(files).includes(key));
+  }
+
+  @TestMethod
+  public async logsKeysTheRuntimeRefusedButNotKeysLostWithTheConnection(): Promise<void> {
+    const refused = new FakeRuntimeConnection();
+    refused.answers.set("desktop.windowKeys", Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
+    const lost = new FakeRuntimeConnection();
+    lost.answers.set("desktop.windowKeys", Response.failure("r", new Failure(FailureCode.Disconnected, "The runtime is gone.")));
+    const refusing = new FakeMainProcessEnvironment("linux");
+    const losing = new FakeMainProcessEnvironment("linux");
+
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(refused), new FakeElectron(), new FakeDeviceIdentity(), refusing);
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(lost), new FakeElectron(), new FakeDeviceIdentity(), losing);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(refusing, "The runtime was not told the window keys").length === 1);
+    await setImmediate();
+
+    Assert.areEqual(
+      "The runtime was not told the window keys, so they are sent again when it next connects: The database is busy.",
+      MainProcessStartFixture.readErrors(refusing, "The runtime was not told the window keys").join("|"));
+    Assert.isTrue(lost.calls.includes("desktop.windowKeys"));
+    Assert.areEqual(0, MainProcessStartFixture.readErrors(losing, "The runtime was not told the window keys").length);
+  }
+
+  @TestMethod
+  public async givesEachWindowTheSameKeyAgainAfterARestart(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("notes.list", Response.success("r", null));
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    const key = await WindowListTests.openSecondAsync(electron, files);
+    await WindowListTests.invokeAsync(electron, "desktop:writeLayout", WindowListTests.event(2), { version: 2 });
+    await WindowListTests.requestAsync(electron, WindowListTests.event(1), "notes.list");
+    await WindowListTests.requestAsync(electron, WindowListTests.event(2), "notes.list");
+    const before = WindowListTests.sentFor(connection, "notes.list");
+
+    const restarted = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    await Condition.waitAsync(() => restarted.windows.length === 2);
+    const start = connection.calls.length;
+    const sent: string[] = [];
+    for (const window of restarted.windows) {
+      const event = WindowListTests.event(window.webContents.id);
+      const layout = await WindowListTests.invokeAsync(restarted, "desktop:readLayout", event);
+      await WindowListTests.requestAsync(restarted, event, "notes.list");
+      const page = PreloadArgumentFixture.read(window.options.webPreferences?.additionalArguments).readString("windowKey");
+      sent.push(`${JSON.stringify(layout)} ${String(connection.windowKeys.at(-1))} ${page}`);
+    }
+
+    Assert.areEqual(`1 main|2 ${key}`, before.join("|"));
+    Assert.areEqual(JSON.stringify([`{"payload":{"version":2}} ${key} ${key}`, "{\"payload\":null} main main"].toSorted()), JSON.stringify(sent.toSorted()));
+    Assert.areEqual(2, connection.calls.slice(start).filter(t => t === "notes.list").length);
+  }
+
+  @TestMethod
+  public async forgetsAClosedWindowOnlyAfterTheLayoutWriteItSentBeforeClosing(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    await WindowListTests.openSecondAsync(electron, files);
+    const [, second] = electron.windows;
+    Assert.isDefined(second);
+    const held = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.writeWindowLayout", () => held.promise);
+
+    const written = WindowListTests.invokeAsync(electron, "desktop:writeLayout", WindowListTests.event(2), { version: 2 });
+    await WindowListTests.closeAsync(electron, "linux", second);
+    await setImmediate();
+    const forgottenWhileWriting = connection.calls.includes("desktop.forgetWindowState");
+    held.resolve(Response.success("r", null));
+    await written;
+    await Condition.waitAsync(() => connection.calls.includes("desktop.forgetWindowState"));
+
+    Assert.isFalse(forgottenWhileWriting);
+    Assert.isTrue(connection.calls.lastIndexOf("desktop.writeWindowLayout") < connection.calls.indexOf("desktop.forgetWindowState"), connection.calls.join(","));
+  }
+
+  @TestMethod
+  public async logsAClosedWindowsStateItCouldNotForget(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    const key = await WindowListTests.openSecondAsync(electron, files);
+    const [, second] = electron.windows;
+    Assert.isDefined(second);
+    const local = files.windowStates.get(`window-state-${key}.json`);
+    Assert.isDefined(local);
+    local.deleteFailure = new Error("The file is in use.");
+    connection.isFailing = true;
+
+    await WindowListTests.closeAsync(electron, "linux", second);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The bounds and layout of a window").length === 2);
+
+    Assert.areEqual(JSON.stringify([
+      "The bounds and layout of a window that closed could not be forgotten: Error: The file is in use.",
+      "The bounds and layout of a window that closed could not be forgotten: The database is busy."
+    ]), JSON.stringify(MainProcessStartFixture.readErrors(process, "The bounds and layout of a window").toSorted()));
+  }
+
+  @TestMethod
+  public async logsThatAClosedWindowsStateIsNotForgottenWhenTheDeviceHasNoIdentity(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    const device = new FakeDeviceIdentity();
+    device.failure = new Error("The identity file is not JSON.");
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), device, process, files);
+    await WindowListTests.openSecondAsync(electron, files);
+    const [, second] = electron.windows;
+    Assert.isDefined(second);
+
+    await WindowListTests.closeAsync(electron, "linux", second);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The bounds and layout of a window").length === 1);
+
+    Assert.areEqual(
+      JSON.stringify(["The bounds and layout of a window that closed could not be forgotten: This device has no identity, so the window's layout and Do not disturb are not kept."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(process, "The bounds and layout of a window")));
+    Assert.isFalse(connection.calls.includes("desktop.forgetWindowState"));
+  }
+
+  @TestMethod
+  public async keepsEveryWindowListedWhenTheAppQuitsAndOpensNoNewWindowWhileItQuits(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const stopping = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.stop", () => stopping.promise);
+    const files = new FakeDeviceFiles();
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), undefined, undefined, undefined, files);
+    const key = await WindowListTests.openSecondAsync(electron, files);
+
+    electron.app.quit();
+    for (const window of electron.windows)
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+    await Condition.waitAsync(() => connection.calls.includes("desktop.stop"));
+    const opened = electron.ipcMain.invoke("desktop:windowAction", WindowListTests.event(1), "NewWindow");
+    stopping.resolve(Response.success("r", null));
+    await Condition.waitAsync(() => electron.app.calls.includes("quit"));
+
+    Assert.areEqual(false, opened);
+    Assert.areEqual(2, electron.windows.length);
+    Assert.areEqual(JSON.stringify(["main", key]), JSON.stringify(WindowListTests.keys(files)));
+    Assert.isFalse(connection.calls.includes("desktop.forgetWindowState"));
+  }
+
+  @TestMethod
+  public async logsAListOfWindowsItCannotKeep(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    files.windowList.writeFailure = new Error("The disk is full.");
+    const process = new FakeMainProcessEnvironment("linux");
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The list of the open windows").length > 0);
+
+    Assert.areEqual(JSON.stringify(["The list of the open windows could not be kept, so the next start may open other windows: Error: The disk is full."]),
+      JSON.stringify(MainProcessStartFixture.readErrors(process, "The list of the open windows")));
+  }
+
+  @TestMethod
+  public async keepsOneWindowAndNoListForAnAppThatAllowsOne(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    files.windowList.kept = { windows: [WindowListTests.KEY, "main"] };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), undefined, undefined, undefined, files);
+
+    const opened = electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent("linux", 1), "NewWindow");
+    await setImmediate();
+
+    Assert.areEqual(false, opened);
+    Assert.areEqual(1, electron.windows.length);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([files.windowList.reads, files.windowList.writes.length]));
+  }
+
+  @TestMethod
+  public async asksTheWindowsInTurnWhenQuittingAndStopsWithoutSavingAtTheFirstThatKeepsADocumentOpen(): Promise<void> {
+    const files = new FakeDeviceFiles();
+    const electron = new FakeElectron();
+    electron.answersCloseAsks = false;
+    await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), electron, undefined, undefined, files);
+    await WindowListTests.openSecondAsync(electron, files);
+
+    electron.app.quit();
+    await Condition.waitAsync(() => WindowListTests.closeRequestsOf(electron).length === 1);
+    const [asked] = WindowListTests.closeRequestsOf(electron);
+    Assert.isDefined(asked);
+    await setImmediate();
+    const isAlone = WindowListTests.closeRequestsOf(electron).length === 1;
+    electron.ipcMain.invoke("desktop:closeAnswer", WindowListTests.event(asked.window), asked.requestId, false);
+    await setImmediate();
+    await setImmediate();
+
+    Assert.isTrue(isAlone);
+    Assert.areEqual("Ask", WindowListTests.closeRequestsOf(electron).map(t => t.kind).join(","));
+    Assert.isTrue(electron.windows.every(t => !t.isGone));
+  }
+
+  private static closeRequestsOf(electron: FakeElectron): readonly SentCloseRequest[] {
+    return electron.windows.flatMap(t => t.webContents.sent.filter(u => u[0] === "desktop:closeRequest").map(u => new SentCloseRequest(t.webContents.id, String(u[1]), String(u[2]))));
+  }
+
+  private static startAsync(platform: string, launcher: FakeRuntimeLauncher, electron: FakeElectron = new FakeElectron(), device: FakeDeviceIdentity = new FakeDeviceIdentity(),
+    process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment(platform), files: FakeDeviceFiles = new FakeDeviceFiles()): Promise<FakeElectron> {
+    return MainProcessStartFixture.startReadyAsync(platform, launcher, electron, device, process, files, undefined, null, true);
+  }
+
+  private static async openSecondAsync(electron: FakeElectron, files: FakeDeviceFiles, platform: string = "linux"): Promise<string> {
+    Assert.areEqual(true, electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform, 1), "NewWindow"));
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 2 && electron.windows.length === 2);
+    return WindowListTests.keys(files)[1] ?? String.empty;
+  }
+
+  private static async openThirdAsync(electron: FakeElectron, files: FakeDeviceFiles, platform: string): Promise<string> {
+    Assert.areEqual(true, electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent(platform, 1), "NewWindow"));
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 3 && electron.windows.length === 3);
+    return WindowListTests.keys(files)[2] ?? String.empty;
+  }
+
+  private static payloadsOf(connection: FakeRuntimeConnection, method: string): unknown[] {
+    return connection.calls.flatMap((t, index) => t === method ? [connection.payloads[index]] : []);
+  }
+
+  private static async closeAsync(electron: FakeElectron, platform: string, window: FakeMainProcessWindow): Promise<void> {
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, platform, window, 1);
+    await Condition.waitAsync(() => window.isGone);
+  }
+
+  private static event(window: number): IIpcEvent {
+    return MainProcessStartFixture.trustedEvent("linux", window);
+  }
+
+  private static keys(files: FakeDeviceFiles): string[] {
+    const kept = files.windowList.kept?.["windows"];
+    return Array.isArray(kept) ? kept.map(t => String(t)) : [];
+  }
+
+  private static boundsOf(window: FakeMainProcessWindow): string {
+    const { x, y, width, height } = window.bounds;
+    return [x, y, width, height].join(",");
+  }
+
+  private static async requestAsync(electron: FakeElectron, event: IIpcEvent, method: string): Promise<Response> {
+    return Response.fromJson(await electron.ipcMain.invoke("desktop:request", event, method, null));
+  }
+
+  private static sentFor(connection: FakeRuntimeConnection, method: string): string[] {
+    return connection.calls.flatMap((t, index) => t === method ? [`${String(connection.windows[index])} ${String(connection.windowKeys[index])}`] : []);
+  }
+
+  private static async invokeAsync(electron: FakeElectron, channel: string, event: IIpcEvent, ...values: unknown[]): Promise<JsonObject> {
+    return JsonReader.fromValue(await electron.ipcMain.invoke(channel, event, ...values)).toJson();
+  }
+}

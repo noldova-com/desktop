@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   AppImageFolderUnwritableException, AppImageLeftoverNotRemovedException, AppImageNotReplacedException, AppImageReplacement, AppImageUnreadableException
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
@@ -181,7 +181,7 @@ export class AppImageReplacementTests {
   }
 
   private static async runInFolderAsync(action: (folder: string, image: string, download: string) => Promise<void>): Promise<void> {
-    const folder = await realpath(await mkdtemp(path.join(tmpdir(), "nol-replace-")));
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("nol-replace-"));
     try {
       const image = path.join(folder, "Noldova Desktop Sample.AppImage");
       const download = path.join(folder, "update", "Noldova Desktop Sample-linux-x64.AppImage");

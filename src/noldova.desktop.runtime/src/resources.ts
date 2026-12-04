@@ -10,6 +10,8 @@ import type { BinaryToTextEncoding } from "node:crypto";
 
 import "@noldova/context.core";
 
+import { SettingOption } from "@noldova/desktop.protocol";
+
 import { PermissionDecision } from "./enums/permission-decision.js";
 import { PermissionDetailKind } from "./enums/permission-detail-kind.js";
 import { PermissionOption } from "./enums/permission-option.js";
@@ -21,6 +23,9 @@ import type { IWindowsProcessAddon } from "./interfaces/i-windows-process-addon.
 export class Resources {
   public static readonly folderSeparator: string = "/";
   public static readonly rootParameterName: string = "root";
+  public static readonly capacityParameterName: string = "capacity";
+  public static readonly keyParameterName: string = "key";
+  public static readonly libraryUrlParameterName: string = "libraryUrl";
   public static readonly idParameterName: string = "id";
   public static readonly versionParameterName: string = "version";
   public static readonly statementsParameterName: string = "statements";
@@ -39,6 +44,28 @@ export class Resources {
   public static readonly cliCommandsField: string = "cliCommands";
   public static readonly webViewsField: string = "webViews";
   public static readonly pseudoTerminalsField: string = "pseudoTerminals";
+  public static readonly moduleField: string = "module";
+  public static readonly keyField: string = "key";
+  public static readonly libraryUrlField: string = "libraryUrl";
+  public static readonly fileField: string = "file";
+  public static readonly argumentsField: string = "arguments";
+  public static readonly commandLineField: string = "commandLine";
+  public static readonly columnsField: string = "columns";
+  public static readonly rowsField: string = "rows";
+  public static readonly workingFolderField: string = "workingFolder";
+  public static readonly environmentField: string = "environment";
+  public static readonly inheritsCursorField: string = "inheritsCursor";
+  public static readonly dataField: string = "data";
+  public static readonly signalField: string = "signal";
+  public static readonly exitCodeField: string = "exitCode";
+  public static readonly programField: string = "program";
+  public static readonly processIdField: string = "processId";
+  public static readonly startedField: string = "started";
+  public static readonly exitField: string = "exit";
+  public static readonly replayField: string = "replay";
+  public static readonly isTruncatedField: string = "isTruncated";
+  public static readonly terminalField: string = "terminal";
+  public static readonly sequenceField: string = "sequence";
   public static readonly optionalDependenciesField: string = "optionalDependencies";
   public static readonly switchSettingField: string = "switchSetting";
   public static readonly platformsField: string = "platforms";
@@ -63,12 +90,16 @@ export class Resources {
   public static readonly rootNotAbsolute: string = "The data directory must be an absolute path.";
   public static readonly migrationIdInvalid: string = "A migration id is lowercase letters and digits separated by single hyphens.";
   public static readonly moduleIdInvalid: string = "A module id is lowercase kebab-case and is not \"desktop\".";
-  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
+  public static readonly dependencyVersionInvalid: string = "A dependency's version must have the form <major>.<minor>.<patch>, three whole numbers of up to nine digits without leading zeros, such as 0.0.1, or >=<lowest version> <first version refused>, with the lowest below the first refused, such as >=0.0.1 <0.1.0.";
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
+  public static readonly terminalHostFileName: string = "terminal-host.json";
+  public static readonly terminalHostSocketName: string = "terminal-host.sock";
+  public static readonly terminalHostFolderName: string = "terminal-host";
+  public static readonly terminalHostLogFileName: string = "terminal-host.log";
   public static readonly previousRuntimeLogFileName: string = "runtime.previous.log";
   public static readonly runtimeErrorsLogFileName: string = "runtime.errors.log";
   public static readonly previousRuntimeErrorsLogFileName: string = "runtime.previous.errors.log";
@@ -93,7 +124,8 @@ export class Resources {
     Resources.modulesFolderName,
     Resources.workFolderName,
     Resources.logsFolderName,
-    Resources.stagedFolderName
+    Resources.stagedFolderName,
+    Resources.terminalHostFolderName
   ];
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly migrationIdPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -105,7 +137,7 @@ export class Resources {
   ];
   public static readonly shellSettingsPages: readonly string[] = ["Keyboard shortcuts", "About"];
   public static readonly moduleVersionPattern: RegExp = /^(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})$/;
-  public static readonly noldovaDesktopRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
+  public static readonly versionRangePattern: RegExp = /^>=((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})) <((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))$/;
   public static readonly movedFolderInfix: string = "-before-shell-";
   public static readonly timestampSeparatorPattern: RegExp = /[-:]|\.\d+/g;
   public static readonly acquireOwnershipStatement: string = "BEGIN EXCLUSIVE";
@@ -171,9 +203,72 @@ export class Resources {
     [WindowStateKind.Bounds]: "bounds",
     [WindowStateKind.Layout]: "layout"
   };
+  public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
+  public static readonly databaseBusyTimeout: number = 30_000;
+  public static readonly messageEvent: string = "message";
+  public static readonly windowStateWriterScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "let database = null;",
+    "parentPort.on('message', write => {",
+    "  if (write === null) {",
+    "    database?.close();",
+    "    parentPort.close();",
+    "    return;",
+    "  }",
+    "  if (database === null) {",
+    "    database = new DatabaseSync(workerData.file, { timeout: workerData.timeout });",
+    "    database.exec(workerData.synchronous);",
+    "  }",
+    "  database.prepare(write.statement).run(...write.values);",
+    "  parentPort.postMessage(null);",
+    "});"
+  ].join("\n");
+  public static readonly windowStateWriterEnded: string = "the thread that saves window state ended before it saved this";
   public static readonly errorCodeField: "errcode" = "errcode";
   public static readonly busyErrorCode: number = 5;
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
+  public static readonly errorTextField: "errstr" = "errstr";
+  public static readonly memoryDatabaseLocation: string = ":memory:";
+  public static readonly sqlitePrimaryCodeModulus: number = 256;
+  public static readonly ioErrorCode: number = 10;
+  public static readonly ioErrorNames: readonly string[] = [
+    "SQLITE_IOERR",
+    "SQLITE_IOERR_READ",
+    "SQLITE_IOERR_SHORT_READ",
+    "SQLITE_IOERR_WRITE",
+    "SQLITE_IOERR_FSYNC",
+    "SQLITE_IOERR_DIR_FSYNC",
+    "SQLITE_IOERR_TRUNCATE",
+    "SQLITE_IOERR_FSTAT",
+    "SQLITE_IOERR_UNLOCK",
+    "SQLITE_IOERR_RDLOCK",
+    "SQLITE_IOERR_DELETE",
+    "SQLITE_IOERR_BLOCKED",
+    "SQLITE_IOERR_NOMEM",
+    "SQLITE_IOERR_ACCESS",
+    "SQLITE_IOERR_CHECKRESERVEDLOCK",
+    "SQLITE_IOERR_LOCK",
+    "SQLITE_IOERR_CLOSE",
+    "SQLITE_IOERR_DIR_CLOSE",
+    "SQLITE_IOERR_SHMOPEN",
+    "SQLITE_IOERR_SHMSIZE",
+    "SQLITE_IOERR_SHMLOCK",
+    "SQLITE_IOERR_SHMMAP",
+    "SQLITE_IOERR_SEEK",
+    "SQLITE_IOERR_DELETE_NOENT",
+    "SQLITE_IOERR_MMAP",
+    "SQLITE_IOERR_GETTEMPPATH",
+    "SQLITE_IOERR_CONVPATH",
+    "SQLITE_IOERR_VNODE",
+    "SQLITE_IOERR_AUTH",
+    "SQLITE_IOERR_BEGIN_ATOMIC",
+    "SQLITE_IOERR_COMMIT_ATOMIC",
+    "SQLITE_IOERR_ROLLBACK_ATOMIC",
+    "SQLITE_IOERR_DATA",
+    "SQLITE_IOERR_CORRUPTFS",
+    "SQLITE_IOERR_IN_PAGE"
+  ];
   public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly stagedKeptErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY", "ERR_FS_EISDIR"];
   public static readonly replaceAttempts: number = 40;
@@ -194,10 +289,17 @@ export class Resources {
   public static readonly readFlag: string = "r";
   public static readonly logRecordShare: number = 4;
   public static readonly missingFileErrorCode: string = "ENOENT";
+  public static readonly deniedFolderCode: string = "EPERM";
   public static readonly existingFileErrorCode: string = "EEXIST";
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
+  public static readonly folderMode: number = 0o777;
+  public static readonly temporaryNameLength: number = 6;
+  public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  public static readonly temporaryFolderFixturePrefix: string = "noldova-test-";
+  public static readonly temporaryFolderRemoveRetries: number = 20;
+  public static readonly temporaryFolderRemoveDelay: number = 25;
   public static readonly exclusiveWriteFlag: string = "wx";
   public static readonly temporarySuffix: string = ".tmp";
   public static readonly removalIntentSuffix: string = ".removing";
@@ -229,6 +331,18 @@ export class Resources {
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly installFolderField: string = "installFolder";
+  public static readonly manyWindowsField: string = "manyWindows";
+  public static readonly websiteField: string = "website";
+  public static readonly settingDefaultsField: string = "settingDefaults";
+  public static readonly trayField: string = "tray";
+  public static readonly trayItemField: string = "item";
+  public static readonly traySeparatorField: string = "separator";
+  public static readonly trayTextField: string = "text";
+  public static readonly trayToggledTextField: string = "toggledText";
+  public static readonly trayCommandField: string = "command";
+  public static readonly trayIconField: string = "icon";
+  public static readonly trayIconDarkField: string = "iconDark";
+  public static readonly trayIsTemplateField: string = "isTemplate";
   public static readonly versionField: string = "version";
   public static readonly holderField: string = "holder";
   public static readonly stateField: string = "state";
@@ -252,8 +366,24 @@ export class Resources {
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly lineSeparator: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r?\n/;
+  public static readonly logLevelVariable: string = "NOLDOVA_DESKTOP_LOG_LEVEL";
+  public static readonly debugLogLevel: string = "debug";
+  public static readonly startupEntryRun: string = "runtime entry run";
+  public static readonly startupDeclarationsRead: string = "module declarations read";
+  public static readonly startupOwnershipTaken: string = "ownership taken";
+  public static readonly startupLogOpened: string = "log opened";
+  public static readonly startupInstallationJoined: string = "installation joined";
+  public static readonly startupAppImageCopiesRemoved: string = "AppImage copies removed";
+  public static readonly startupDataDirectoryInspected: string = "data directory inspected";
+  public static readonly startupDatabaseOpened: string = "database opened";
+  public static readonly startupEarlierDiscoveryWithdrawn: string = "earlier discovery withdrawn";
+  public static readonly startupStagedGrantsCleared: string = "staged file grants cleared";
+  public static readonly startupModulesActivated: string = "modules activated";
+  public static readonly startupListening: string = "listening";
+  public static readonly startupDiscoveryPublished: string = "discovery published";
   public static readonly logLineBreakPattern: RegExp = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/u;
   public static readonly logControlPattern: RegExp = /[^\P{Cc}\t]/gu;
+  public static readonly permissionLineControlPattern: RegExp = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
   public static readonly windowsPlatform: string = "win32";
   public static readonly systemRootVariable: string = "SystemRoot";
   public static readonly systemFolderName: string = "System32";
@@ -279,6 +409,7 @@ export class Resources {
   public static readonly macUserQualifier: string = "user:";
   public static readonly macDenyKind: string = "deny";
   public static readonly commandTimeoutMilliseconds: number = 30_000;
+  public static readonly webViewListTimeoutMilliseconds: number = 30_000;
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
@@ -322,6 +453,8 @@ export class Resources {
   public static readonly doNotDisturbSetting: string = "doNotDisturb";
   public static readonly mutedModulesSetting: string = "mutedModules";
   public static readonly trayIconSetting: string = "trayIcon";
+  public static readonly hideDockSetting: string = "hideDockWithoutWindows";
+  public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
   public static readonly spellCheckSetting: string = "spellCheck";
@@ -344,6 +477,10 @@ export class Resources {
   public static readonly shortcutsGroup: string = "Keys";
   public static readonly updatesGroup: string = "Updates";
   public static readonly dateTimeGroup: string = "Date and time";
+  public static readonly hideDockTitle: string = "Hide from the Dock while no window is open";
+  public static readonly keepTerminalsOnQuitTitle: string = "Keep terminals on quit";
+  public static readonly keepTerminalsOnQuitDescription: string =
+    "Keeps the terminals that modules hold running after you quit the app, from its menu, its tray or the command line, so they are still there when you open it again. An update always ends them, whatever this setting says.";
   public static readonly timeFormatTitle: string = "Time format";
   public static readonly timeFormatDescription: string =
     "Shown beside every message. Tokens: yyyy yy MMMM MMM MM M dd d EEEE EEE HH H hh h mm ss a; punctuation and spaces stay, and other text goes in single quotes, as in 'at' HH:mm.";
@@ -405,6 +542,20 @@ export class Resources {
   public static readonly additionalPropertiesKeyword: string = "additionalProperties";
   public static readonly anyOfKeyword: string = "anyOf";
 
+  public static formatStartupPhase(phase: string, at: number, previous: string | null, since: number): string {
+    return Object.isNull(previous)
+      ? `Debug: startup reached ${phase} at ${at.toFixed(1)} ms.`
+      : `Debug: startup reached ${phase} at ${at.toFixed(1)} ms, ${since.toFixed(1)} ms after ${previous}.`;
+  }
+
+  public static formatModuleActivatedPhase(id: string): string {
+    return `module ${id} activated`;
+  }
+
+  public static formatReportedStartupPhase(source: string, phase: string, at: number): string {
+    return `Debug: ${source} reached ${phase} at ${at.toFixed(1)} ms of its own.`;
+  }
+
   public static formatPipeLink(inode: number): string {
     return `${Resources.pipeLinkPrefix}[${inode}]`;
   }
@@ -419,6 +570,18 @@ export class Resources {
 
   public static formatSharedFileUnreadable(code: string): string {
     return `The file to share can't be read (${code}), so it is not shared.`;
+  }
+
+  public static formatRuntimeRefused(connection: number): string {
+    return `Connection ${connection} to the terminal host is not from the same person's runtime of this app, so it was refused.\n`;
+  }
+
+  public static formatRuntimeCheckFailed(connection: number, reason: string): string {
+    return `The terminal host could not check connection ${connection}'s process, so it was refused: ${reason}\n`;
+  }
+
+  public static formatResponseNotSent(connection: number, reason: string): string {
+    return `The terminal host could not answer connection ${connection}, so it was closed: ${reason}\n`;
   }
 
   public static formatMainProcessRefused(connection: number): string {
@@ -442,13 +605,17 @@ export class Resources {
     return `An icon that shows when work is running or notifications are unread, with a menu to open ${productName}, turn on Do not disturb or quit.`;
   }
 
+  public static formatHideDockDescription(productName: string): string {
+    return `Takes ${productName} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`;
+  }
+
   public static formatThemeDescription(productName: string): string {
     return `The colors and look of ${productName}.`;
   }
 
   public static readonly modeTitle: string = "Mode";
   public static readonly modeDescription: string = "Follow the operating system, or always light or dark.";
-  public static readonly modeOptions: readonly (readonly [string, string])[] = [["System", "System"], ["Light", "Light"], ["Dark", "Dark"]];
+  public static readonly modeOptions: readonly SettingOption[] = [new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark"), new SettingOption("System", "System")];
   public static readonly defaultMode: string = "System";
   public static readonly leftDockStyleTitle: string = "Left dock";
   public static readonly leftDockStyleDescription: string = "Show the left dock's views as tabs, or as icons along the window's left edge.";
@@ -456,17 +623,17 @@ export class Resources {
   public static readonly rightDockStyleDescription: string = "Show the right dock's views as tabs, or as icons along the window's right edge.";
   public static readonly previewTabsTitle: string = "Preview tabs";
   public static readonly previewTabsDescription: string = "Open a document as a preview tab that the next preview replaces until it is kept. Off opens every document as an ordinary tab.";
-  public static readonly dockStyleOptions: readonly (readonly [string, string])[] = [["Tabs", "Tabs"], ["Icons", "Icons"]];
+  public static readonly dockStyleOptions: readonly SettingOption[] = [new SettingOption("Tabs", "Tabs"), new SettingOption("Icons", "Icons")];
   public static readonly defaultDockStyle: string = "Tabs";
   public static readonly menuBarTitle: string = "Menus";
   public static readonly menuBarDescription: string = "On Windows and Linux, show the menus as a bar in the window row, as a menu button, or not at all. A menu bar that does not fit the window row folds into the menu button. macOS keeps its menu bar.";
-  public static readonly menuBarOptions: readonly (readonly [string, string])[] = [["Inline", "Menu bar"], ["Button", "Menu button"], ["Hidden", "Hidden"]];
+  public static readonly menuBarOptions: readonly SettingOption[] = [new SettingOption("Inline", "Menu bar"), new SettingOption("Button", "Menu button"), new SettingOption("Hidden", "Hidden")];
   public static readonly defaultMenuBar: string = "Inline";
   public static readonly interfaceFontTitle: string = "Interface font";
   public static readonly interfaceFontDescription: string = "The font of menus, panels and prose.";
   public static readonly codeFontTitle: string = "Code font";
   public static readonly codeFontDescription: string = "The font of code and terminals.";
-  public static readonly fontOptions: readonly (readonly [string, string])[] = [["Noldova", "Noldova"], ["System", "System"]];
+  public static readonly fontOptions: readonly SettingOption[] = [new SettingOption("Noldova", "Noldova"), new SettingOption("System", "System")];
   public static readonly defaultFont: string = "Noldova";
   public static readonly panelSizeTitle: string = "Interface text size";
   public static readonly panelSizeDescription: string = "The size of interface text, in pixels; spacing and controls scale with it.";
@@ -492,7 +659,7 @@ export class Resources {
   public static readonly spellCheckLanguagesTitle: string = "Spelling languages";
   public static readonly updateChecksTitle: string = "Check for updates";
   public static readonly updateChecksDescription: string = "When this device looks for a newer version: shortly after starting and then every 10 minutes, only shortly after starting, or only when you choose Check for updates. A newer version downloads by itself; installing it waits for you. Modules that look for newer versions of the tools they use follow the same choice: with Only when I ask, they wait for you to ask too. Until the app has read this device's choice at start, they wait for it before they look.";
-  public static readonly updateChecksOptions: readonly (readonly [string, string])[] = [["Automatic", "Automatically"], ["AtStart", "Only at start"], ["OnRequest", "Only when I ask"]];
+  public static readonly updateChecksOptions: readonly SettingOption[] = [new SettingOption("Automatic", "Automatically"), new SettingOption("AtStart", "Only at start"), new SettingOption("OnRequest", "Only when I ask")];
   public static readonly defaultUpdateChecks: string = "Automatic";
   public static readonly spellCheckLanguagesDescription: string = "The languages words are checked in on this device. With none chosen, the operating system's languages that have a dictionary are used, or else the first language offered. On macOS the system chooses the languages.";
   public static readonly recentCommandCountTitle: string = "Recent commands";
@@ -563,11 +730,13 @@ export class Resources {
   public static readonly xdgStateVariable: string = "XDG_STATE_HOME";
   public static readonly xdgStateDefault: readonly string[] = [".local", "state"];
   public static readonly idleGraceArgument: string = "--idle-grace";
+  public static readonly launchTimeoutArgument: string = "--launch-timeout";
   public static readonly stopSignals: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
   public static readonly usageExitCode: number = 2;
   public static readonly ownedExitCode: number = 3;
   public static readonly updatingExitCode: number = 4;
   public static readonly programRole: string = "program";
+  public static readonly terminalHostRole: string = "terminal host";
   public static readonly copyLauncherRole: string = "runtime launcher";
   public static readonly copyRuntimeRole: string = "runtime";
   public static readonly copyMounterRole: string = "AppImage mount";
@@ -610,6 +779,7 @@ export class Resources {
   public static readonly stoppedByIdle: string = "idle";
   public static readonly stoppedByRequest: string = "request";
   public static readonly stoppedBySignal: string = "signal";
+  public static readonly stoppedByUnreached: string = "unreached";
   public static readonly portParameterName: string = "port";
   public static readonly pathParameterName: string = "path";
   public static readonly textParameterName: string = "text";
@@ -639,11 +809,18 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly terminalHostUnreached: string = "The terminal host did not start in time.";
+  public static readonly terminalHostClientName: string = "runtime";
+  public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
+  public static readonly terminalHostUnauthorized: string = "The capability token is not valid for this terminal host.";
+  public static readonly terminalHostBuildMismatch: string = "The terminal host belongs to another build of the app.";
+  public static readonly terminalHostInternalFailure: string = "The terminal host failed to handle the request.";
   public static readonly maximumWindowFileGrants: number = 256;
   public static readonly fileGrantsNotFromApp: string = "Only the app's main process grants files and ends a page's grants.";
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
   public static readonly appSurfaceNotFromMainProcess: string = "Only the main process reports the app's windows and shortcuts.";
   public static readonly mainWindowNotFromMainProcess: string = "Only the main process reports its main window.";
+  public static readonly windowKeysNotFromMainProcess: string = "Only the main process reports its window keys.";
   public static readonly appWindowsName: string = "windows";
   public static readonly appShortcutsName: string = "shortcuts";
   public static readonly fileGrantTaken: string = "The file grant is already given.";
@@ -744,7 +921,8 @@ export class Resources {
   public static readonly launchShellUnavailable: string = "Starting a program on Linux requires executable Bash at /bin/bash. Install Bash or restore its execute permissions.";
   public static readonly launchDescriptorsUnavailable: string = "Starting a program on Linux requires access to /proc/self/fd. Ensure procfs is mounted at /proc and this process can read and traverse its descriptor directory.";
   public static readonly dataDirectoryRequired: string = "The --data-dir argument is required.";
-  public static readonly usage: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
+  public static readonly terminalHostUsage: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
+  public static readonly usage: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
   public static readonly recentCommandsMigration: string = "recent-commands";
   public static readonly createRecentCommandsStatement: string =
     "CREATE TABLE recent_commands (device TEXT NOT NULL, id TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (device, id)) STRICT";
@@ -976,6 +1154,7 @@ export class Resources {
   public static readonly foregroundGroupStatusPattern: RegExp = /^([A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}) +(-?\d+)$/;
   public static readonly foregroundProgramArguments: readonly string[] = ["-o", "pid=,comm=", "-p"];
   public static readonly foregroundCommandLineArguments: readonly string[] = ["-o", "pid=,args=", "-p"];
+  public static readonly processStateArguments: readonly string[] = ["-o", "stat=", "-p"];
   public static readonly foregroundRowPattern: RegExp = /^ *(\d+) (.*)$/u;
   public static readonly secondMilliseconds: number = 1_000;
   public static readonly processReadBatch: number = 64;
@@ -983,6 +1162,7 @@ export class Resources {
   public static readonly processRowLength: number = 6;
   public static readonly processZombieState: string = "Z";
   public static readonly processDeadState: string = "X";
+  public static readonly endedProcessStates: readonly string[] = [Resources.processZombieState, Resources.processDeadState];
   public static readonly processEndingGroupId: number = -1;
   public static readonly windowsQueryAccess: number = 0x1000;
   public static readonly windowsEndAccess: number = 0x1000 | 0x0001 | 0x100000;
@@ -1009,6 +1189,9 @@ export class Resources {
   public static readonly verifySignatureFunction: "verifySignatureAsync" = "verifySignatureAsync";
   public static readonly peerProcessIdFunction: "peerProcessId" = "peerProcessId";
   public static readonly peerTokenFunction: "peerToken" = "peerToken";
+  public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
+  public static readonly unknownUserId: number = -1;
+  public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1026,6 +1209,7 @@ export class Resources {
     Resources.readCreationTimeFunction,
     Resources.readImagePathFunction,
     Resources.readEnvironmentFunction,
+    Resources.isSameUserFunction,
     Resources.closeHandleFunction
   ];
   public static readonly windowsReadAccess: number = 0x0400 | 0x0010;
@@ -1090,6 +1274,38 @@ export class Resources {
   public static readonly hangupSignal: NodeJS.Signals = "SIGHUP";
   public static readonly hangupAgainDivisor: number = 3;
   public static readonly terminalName: string = "xterm-256color";
+  public static readonly terminalRingBytes: number = 2 * 1024 * 1024;
+  public static readonly lastingKeyMaximumLength: number = 256;
+  public static readonly lastingKeyInvalid: string = "A lasting pseudo-terminal's key must be 1 to 256 characters long.";
+  public static readonly escapeCharacter: string = "\u001b";
+  public static readonly libraryFolderName: string = "libraries";
+  public static readonly packageManifestName: string = "package.json";
+  public static readonly libraryDigestAlgorithm: string = "sha256";
+  public static readonly hashFieldSeparator: string = "\0";
+  public static readonly libraryHashLength: number = 16;
+  public static readonly nodeGypBinsSegments: readonly string[] = ["build", "node_gyp_bins"];
+  public static readonly defaultExport: "default" = "default";
+  public static readonly spawnMember: "spawn" = "spawn";
+  public static readonly heldTerminalsOwner: string = "terminals";
+  public static readonly startMember: string = "start";
+  public static readonly listMember: string = "list";
+  public static readonly attachMember: string = "attach";
+  public static readonly detachMember: string = "detach";
+  public static readonly writeMember: string = "write";
+  public static readonly resizeMember: string = "resize";
+  public static readonly pauseMember: string = "pause";
+  public static readonly resumeMember: string = "resume";
+  public static readonly killMember: string = "kill";
+  public static readonly forgetMember: string = "forget";
+  public static readonly modulesMember: string = "modules";
+  public static readonly endMember: string = "end";
+  public static readonly outputMember: string = "output";
+  public static readonly exitedMember: string = "exited";
+  public static readonly detachedMember: string = "detached";
+  public static readonly cursorPositionQuery: string = "\u001b[6n";
+  public static readonly cursorPositionAnswer: string = "\u001b[1;1R";
+  public static readonly deviceAttributesQueries: readonly string[] = ["\u001b[c", "\u001b[0c"];
+  public static readonly deviceAttributesAnswer: string = "\u001b[?1;2c";
   public static readonly pseudoTerminalAgent: "_agent" = "_agent";
   public static readonly pseudoTerminalOutputWorker: "_conoutSocketWorker" = "_conoutSocketWorker";
   public static readonly pseudoTerminalWorker: "_worker" = "_worker";
@@ -1199,6 +1415,7 @@ export class Resources {
   public static readonly maximumPermissionTitleLength: number = 200;
   public static readonly maximumPermissionDetails: number = 64;
   public static readonly maximumPermissionDetailBytes: number = 80 * 1024;
+  public static readonly maximumPermissionRequestsPerCall: number = 1_000;
   public static readonly permissionActionSeparator: string = ".";
   public static readonly permissionActionField: string = "action";
   public static readonly permissionSubjectField: string = "subject";
@@ -1232,20 +1449,21 @@ export class Resources {
     PermissionDecision.TakenOver
   ];
   public static readonly permissionSubjectInvalid: string = "The subject, when there is one, must be a string of at most 1,024 characters.";
-  public static readonly permissionTitleInvalid: string = "The title must be one line that isn't blank, of at most 200 characters.";
+  public static readonly permissionTitleInvalid: string = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
   public static readonly permissionDetailsInvalid: string =
-    "The details must be at most 64 items, each with a label that isn't blank, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
+    "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
   public static readonly permissionFlagsInvalid: string = "isAsking and isRememberedOnly, when present, must be true or false.";
   public static readonly permissionOptionsInvalid: string = "The options must be a list of distinct options from AllowOnce, AllowAlways, Deny, DenyAlways and TakeOver, and not empty.";
   public static readonly permissionAlwaysAtHighRisk: string = "A High-risk request that gives labels or offers TakeOver may offer neither AllowAlways nor DenyAlways.";
   public static readonly permissionLabelsInvalid: string =
-    "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, and TakeOver must have one.";
+    "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
   public static readonly permissionNotRaised: string = "A call of a read-only tool whose maximum risk is Low raises no request.";
   public static readonly permissionNoAnswerer: string =
     "No module answers permission requests: the app names none in desktop.product.permissionsModule, or that module registered no answerer.";
   public static readonly permissionAnswererWithdrawn: string = "The module that answers permission requests withdrew its answerer while the request waited.";
   public static readonly permissionAlreadyWaiting: string = "The call already has a permission request waiting.";
   public static readonly permissionCallEnded: string = "The call has already ended.";
+  public static readonly permissionTooManyRequests: string = "The call has already made 1,000 permission requests, the most one may make.";
   public static readonly permissionsClosed: string = "Noldova Desktop's database is not open.";
 
   public static formatFolderPrefix(folder: string): string {
@@ -1288,6 +1506,10 @@ export class Resources {
     return `${device}:${inode}:${size}:${modified}`;
   }
 
+  public static formatUnreached(launchTimeout: number): string {
+    return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
+  }
+
   public static formatFailureLine(failure: string): string {
     return `${failure}${Resources.lineEnd}`;
   }
@@ -1310,6 +1532,54 @@ export class Resources {
 
   public static formatModuleOrigin(moduleId: string): string {
     return `${moduleId}:`;
+  }
+
+  public static formatPseudoTerminalKeyTaken(key: string): string {
+    return `The module already holds a lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatPseudoTerminalNotFound(key: string): string {
+    return `The module holds no lasting pseudo-terminal with the key ${key}.`;
+  }
+
+  public static formatLastingEndFailed(detail: string): string {
+    return `The lasting pseudo-terminals could not be ended: ${detail}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalHostLost(reason: string): string {
+    return `The connection to the terminal host ended: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalHostCallFailed(method: string, reason: string): string {
+    return `The terminal host did not take ${method}: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatHeldTerminalKeyTaken(key: string): string {
+    return `A pseudo-terminal with the key ${key} is already held.`;
+  }
+
+  public static formatHeldTerminalNotFound(key: string): string {
+    return `No pseudo-terminal with the key ${key} is held.`;
+  }
+
+  public static formatHeldTerminalNotStarted(reason: string): string {
+    return `The held pseudo-terminal did not start: ${reason}`;
+  }
+
+  public static formatLibraryCopyKept(folder: string, reason: string): string {
+    return `The pseudo-terminal library copy ${folder} could not be removed: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatPseudoTerminalLibraryInvalid(libraryUrl: string): string {
+    return `The pseudo-terminal library at ${libraryUrl} could not be loaded.`;
+  }
+
+  public static formatLibraryLinkRefused(link: string): string {
+    return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
+  }
+
+  public static formatTerminalHostUsageFailure(failure: string): string {
+    return `${failure}${Resources.lineEnd}${Resources.terminalHostUsage}${Resources.lineEnd}`;
   }
 
   public static formatUsageFailure(failure: string): string {
@@ -1358,6 +1628,11 @@ export class Resources {
 
   public static formatPreShellData(root: string, entries: readonly string[]): string {
     return `The data directory ${root} holds data from a release before the shell: ${entries.join(", ")}.`;
+  }
+
+  public static formatDatabaseIoFailed(file: string, text: string, code: number): string {
+    const name = Resources.ioErrorNames.at(Math.floor(code / Resources.sqlitePrimaryCodeModulus));
+    return `The database ${file} failed: ${text} (SQLite code ${code}${Object.isUndefined(name) ? String.empty : `, ${name}`}).`;
   }
 
   public static formatMigrationFailed(database: string, id: string): string {
@@ -1700,6 +1975,10 @@ export class Resources {
     return `A part failed to hear that the app's ${list} changed: ${reason}\n`;
   }
 
+  public static formatWindowKeysNotHeard(reason: string): string {
+    return `A part failed to hear the live window keys: ${reason}\n`;
+  }
+
   public static formatClosureNotHeard(connection: number, window: number | null, reason: string): string {
     const closed = Object.isNull(window) ? `connection ${connection}` : `window ${window} of connection ${connection}`;
     return `A part failed to hear that ${closed} closed: ${reason}\n`;
@@ -1739,6 +2018,10 @@ export class Resources {
 
   public static formatQuitKept(productName: string): string {
     return `${productName} stayed open: it was kept open while work was in progress.`;
+  }
+
+  public static formatQuitKeptByDocument(productName: string): string {
+    return `${productName} stayed open: a document it asked before quitting was kept open.`;
   }
 
   public static formatQuitSaveFailed(productName: string): string {
@@ -2188,6 +2471,10 @@ export class Resources {
   public static formatReadWindowState(kind: WindowStateKind): string {
     const column = Resources.windowStateColumns[kind];
     return `SELECT ${column} AS value FROM window_states WHERE device = ? AND window = ?`;
+  }
+
+  public static formatWindowStateNotSaved(window: string, reason: string): string {
+    return `The runtime could not save the state of window ${window}, so it opens as it was last saved: ${reason}\n`;
   }
 
   public static formatWriteWindowState(kind: WindowStateKind): string {

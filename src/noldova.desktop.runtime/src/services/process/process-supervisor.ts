@@ -18,6 +18,8 @@ import { ProgramStatusList, UpdateProcess } from "@noldova/desktop.protocol";
 
 import { ModuleStoppingException } from "../../exceptions/module-stopping.exception.js";
 import { ProcessStartFailedException } from "../../exceptions/process-start-failed.exception.js";
+import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
+import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
 import { PseudoTerminalBatchRefusedException } from "../../exceptions/pseudo-terminal-batch-refused.exception.js";
 import { PseudoTerminalCommandLineBatchRefusedException } from "../../exceptions/pseudo-terminal-command-line-batch-refused.exception.js";
 import { PseudoTerminalCommandLineRefusedException } from "../../exceptions/pseudo-terminal-command-line-refused.exception.js";
@@ -28,8 +30,15 @@ import type { IPosixProcessTableApi } from "../../interfaces/i-posix-process-tab
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
 import type { IPseudoTerminalHandle } from "../../interfaces/i-pseudo-terminal-handle.js";
 import type { IPseudoTerminalSubscription } from "../../interfaces/i-pseudo-terminal-subscription.js";
+import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
 import type { IWindowsProcessApi } from "../../interfaces/i-windows-process-api.js";
+import { AttachedPseudoTerminal } from "../../models/attached-pseudo-terminal.js";
+import type { ForegroundProcess } from "../../models/foreground-process.js";
+import { HeldTerminalName } from "../../models/held-terminal-name.js";
+import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { KeptProgram } from "../../models/kept-program.js";
+import type { LastingPseudoTerminalOptions } from "../../models/lasting-pseudo-terminal-options.js";
+import { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessEnding } from "../../models/process-ending.js";
 import { ProcessExit } from "../../models/process-exit.js";
@@ -38,6 +47,7 @@ import type { ProcessRecord } from "../../models/process-record.js";
 import type { ProcessRequest } from "../../models/process-request.js";
 import { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import { PseudoTerminalConsole } from "../../models/pseudo-terminal-console.js";
+import { PseudoTerminalExit } from "../../models/pseudo-terminal-exit.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import { Registration } from "../../models/registration.js";
@@ -47,6 +57,8 @@ import { WatchedPseudoTerminalHandle } from "../../models/watched-pseudo-termina
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
 import { CurrentEnvironment } from "../environment/current-environment.js";
+import { HeldTerminalLink } from "../terminal-host/held-terminal-link.js";
+import type { RemoteTerminalHandle } from "../terminal-host/remote-terminal-handle.js";
 import { ForegroundProcessGroupReader } from "./foreground-process-group.reader.js";
 import { ProcessClock } from "./process-clock.js";
 import { ProcessEnderFactory } from "./process-ender-factory.js";
@@ -72,7 +84,9 @@ export class ProcessSupervisor {
   private readonly terminalWatchMilliseconds: number;
   private readonly terminalReportMilliseconds: number;
   private readonly currentEnvironment: CurrentEnvironment;
-  private readonly foregroundGroups: ForegroundProcessGroupReader;
+  private readonly readForegroundGroupAsync: (processId: number, started: Date) => Promise<number | null>;
+  private readonly readForegroundAsync: (processId: number, started: Date) => Promise<ForegroundProcess | null>;
+  private readonly lasting: HeldTerminalLink | null;
   private readonly running: Map<OwnedProcess | PseudoTerminal, RunningProcess> = new Map();
   private readonly kept: Map<KeptProgram, Date> = new Map();
   private readonly pending: Map<Promise<void>, string> = new Map();
@@ -92,7 +106,8 @@ export class ProcessSupervisor {
     diagnostics: Writable,
     windows: IWindowsProcessApi,
     settings: ProcessSettings = new ProcessSettings(),
-    clock: ProcessClock = ProcessClock.create(process.platform)) {
+    clock: ProcessClock = ProcessClock.create(process.platform),
+    terminalHost: ITerminalHostConnector | null = null) {
     this.platform = platform;
     this.environment = environment;
     this.records = new ProcessRecordStore(database);
@@ -106,7 +121,10 @@ export class ProcessSupervisor {
     this.terminalWatchMilliseconds = settings.terminalWatchMilliseconds;
     this.terminalReportMilliseconds = settings.terminalReportMilliseconds;
     this.currentEnvironment = CurrentEnvironment.create(platform, environment, diagnostics);
-    this.foregroundGroups = new ForegroundProcessGroupReader(platform);
+    const foregroundGroups = new ForegroundProcessGroupReader(platform);
+    this.readForegroundGroupAsync = (t, u) => foregroundGroups.readAsync(t, u);
+    this.readForegroundAsync = (t, u) => foregroundGroups.readProcessAsync(t, u);
+    this.lasting = Object.isNull(terminalHost) ? null : new HeldTerminalLink(terminalHost, diagnostics);
   }
 
   public static create(
@@ -115,8 +133,10 @@ export class ProcessSupervisor {
     environment: NodeJS.ProcessEnv,
     diagnostics: Writable,
     settings: ProcessSettings = new ProcessSettings(),
-    clock: ProcessClock = ProcessClock.create(process.platform)): ProcessSupervisor {
-    return new ProcessSupervisor(database, platform, environment, PosixProcessApi.create(platform), diagnostics, WindowsProcessApi.create(), settings, clock);
+    clock: ProcessClock = ProcessClock.create(process.platform),
+    terminalHost: ITerminalHostConnector | null = null): ProcessSupervisor {
+    return new ProcessSupervisor(database, platform, environment, PosixProcessApi.create(platform), diagnostics, WindowsProcessApi.create(), settings, clock,
+      terminalHost);
   }
 
   public get programs(): readonly RunningProgram[] {
@@ -160,6 +180,56 @@ export class ProcessSupervisor {
     return starting;
   }
 
+  public async listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]> {
+    const records = Object.isNull(this.lasting) ? [] : await this.lasting.listAsync(moduleId);
+    return records.map(t => new LastingPseudoTerminalRecord(t.key, t.program, t.processId, t.started, t.columns, t.rows,
+      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit)));
+  }
+
+  public async attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal> {
+    const link = this.requireLink(key);
+    const name = new HeldTerminalName(moduleId, key);
+    const attach = await link.attachAsync(name);
+    const attachment = attach.attachment;
+    const terminal = this.createLasting(link, name, attach.handle, attachment.record.program, attachment.record.started);
+    return new AttachedPseudoTerminal(terminal, attachment.replay.text, attachment.replay.isTruncated);
+  }
+
+  public forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void> {
+    try {
+      return this.requireLink(key).forgetAsync(new HeldTerminalName(moduleId, key));
+    }
+    catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  public async endLastingOfAsync(moduleId: string): Promise<void> {
+    const link = this.lasting;
+    if (Object.isNull(link))
+      return;
+    try {
+      await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
+  public async endLastingExceptAsync(moduleIds: ReadonlySet<string>): Promise<void> {
+    const link = this.lasting;
+    if (Object.isNull(link))
+      return;
+    try {
+      for (const moduleId of await link.listModulesAsync())
+        if (!moduleIds.has(moduleId))
+          await ProcessSupervisor.endLastingOfAsync(link, moduleId);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
   public async stopOwnedByAsync(moduleId: string): Promise<void> {
     this.stopping.add(moduleId);
     await Promise.all([...this.pending].filter(([, t]) => t === moduleId).map(([t]) => t));
@@ -172,11 +242,18 @@ export class ProcessSupervisor {
     return this.currentEnvironment.readAsync();
   }
 
-  public async stopAllAsync(): Promise<void> {
+  public async readLastingHostProcessIdAsync(): Promise<number | null> {
+    return Object.isNull(this.lasting) ? null : await this.lasting.readHostProcessIdAsync();
+  }
+
+  public async stopAllAsync(endsLasting: boolean = false): Promise<void> {
     this.isStopping = true;
     this.currentEnvironment.end();
     await Promise.all(this.pending.keys());
     await this.endAsync([...this.running.values()], [...this.kept.keys()]);
+    if (endsLasting)
+      await this.endAllLastingAsync();
+    await this.lasting?.closeAsync();
   }
 
   public async cleanUpAsync(): Promise<void> {
@@ -253,11 +330,12 @@ export class ProcessSupervisor {
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment);
     if (launch.isVerbatim)
       throw new PseudoTerminalBatchRefusedException(program);
+    if (!Object.isNull(request.lasting))
+      return this.launchLastingAsync(moduleId, program, launch, request, request.lasting);
     const requested = this.clock.now();
     const library = this.spawnTerminal(program, launch, request);
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
-    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), (t, u) => this.foregroundGroups.readAsync(t, u),
-      (t, u) => this.foregroundGroups.readProcessAsync(t, u));
+    const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync);
     const terminalConsole = new PseudoTerminalConsole(library, this.platform);
     const exitTime = terminal.exited.then(() => this.clock.now());
     await ProcessSupervisor.waitForProcessAsync(handle, terminal, request.signal);
@@ -298,6 +376,68 @@ export class ProcessSupervisor {
       this.track(moduleId, this.handleExitAsync(terminal, record, terminal.started, t.isClean));
     });
     return terminal;
+  }
+
+  private async launchLastingAsync(moduleId: string, program: string, launch: ProcessLaunch, request: PseudoTerminalRequest,
+    lasting: LastingPseudoTerminalOptions): Promise<PseudoTerminal> {
+    const link = this.lasting;
+    if (Object.isNull(link))
+      throw new ProcessStartFailedException(program);
+    const name = new HeldTerminalName(moduleId, lasting.key);
+    let handle: RemoteTerminalHandle;
+    try {
+      handle = await link.startAsync(new HeldTerminalStart(name, lasting.libraryUrl, launch.executable, [...launch.arguments], request.commandLine ?? null,
+        request.columns, request.rows, request.workingFolder, request.environment, request.inheritsCursor));
+    }
+    catch (error) {
+      if (error instanceof PseudoTerminalKeyTakenException)
+        throw error;
+      throw new ProcessStartFailedException(program, new ExceptionOptions(error));
+    }
+    return this.createLasting(link, name, handle, program, new Date());
+  }
+
+  private createLasting(link: HeldTerminalLink, name: HeldTerminalName, handle: RemoteTerminalHandle, program: string, started: Date): PseudoTerminal {
+    return new PseudoTerminal(handle, program, started, t => ProcessSupervisor.endLastingAsync(link, name, t), this.readForegroundGroupAsync, this.readForegroundAsync,
+      name.key, handle.detached);
+  }
+
+  private async endAllLastingAsync(): Promise<void> {
+    try {
+      await this.lasting?.endAllAsync();
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
+    }
+  }
+
+  private requireLink(key: string): HeldTerminalLink {
+    if (Object.isNull(this.lasting))
+      throw new PseudoTerminalNotFoundException(key);
+    return this.lasting;
+  }
+
+  private static async endLastingOfAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
+    for (const record of await link.listAsync(moduleId))
+      try {
+        await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
+      }
+      catch (error) {
+        if (!(error instanceof PseudoTerminalNotFoundException))
+          throw error;
+      }
+  }
+
+  private static async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {
+    try {
+      await link.forgetAsync(name);
+    }
+    catch (error) {
+      if (error instanceof PseudoTerminalNotFoundException)
+        return terminal.hasExited;
+      throw error;
+    }
+    return true;
   }
 
   private checkStart(moduleId: string, program: string, signal: AbortSignal | undefined): void {

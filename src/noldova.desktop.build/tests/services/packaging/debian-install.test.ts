@@ -50,6 +50,11 @@ export class DebianInstallTests {
   private static readonly LOADED: string = "sudo --non-interactive grep --quiet --fixed-strings --line-regexp sample-app (unconfined) /sys/kernel/security/apparmor/profiles";
   private static readonly TYPE: string = "/opt/Sample App/resources/package-type";
   private static readonly TYPED: string = `grep --quiet --fixed-strings --line-regexp deb ${DebianInstallTests.TYPE}`;
+  private static readonly DESKTOP: string = "/usr/share/applications/com.example.Sample_App.desktop";
+  private static readonly ACTIONS_LINE: string = "Actions=new-window;";
+  private static readonly EXEC_LINE: string = "Exec=\"/opt/Sample App/sample-app\" --new-window";
+  private static readonly HAS_ACTIONS: string = `grep --quiet --fixed-strings --line-regexp ${DebianInstallTests.ACTIONS_LINE} ${DebianInstallTests.DESKTOP}`;
+  private static readonly HAS_EXEC: string = `grep --quiet --fixed-strings --line-regexp ${DebianInstallTests.EXEC_LINE} ${DebianInstallTests.DESKTOP}`;
   private static readonly REMOVE: string = "sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 remove --yes sample-app";
   private static readonly FAILURE: ProcessResult = new ProcessResult(1, String.empty, "refused");
 
@@ -57,7 +62,7 @@ export class DebianInstallTests {
   public async installsThePackageAndFindsItsProgramThroughItsCommandAsync(): Promise<void> {
     const runner = DebianInstallTests.createRunner(new Map());
 
-    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID);
+    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true);
 
     Assert.areEqual("sample-app", install.packageName);
     Assert.areEqual(DebianInstallTests.PROGRAM, install.installed.program);
@@ -73,7 +78,7 @@ export class DebianInstallTests {
     const program = "/opt/Sample Makers/Sample App/sample-app";
     const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, new ProcessResult(0, "/opt/Sample Makers/Sample App/resources/bin/sample-app\n", String.empty)]]));
 
-    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, "Sample Makers", DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID);
+    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, "Sample Makers", DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true);
 
     Assert.areEqual(`${program}|/opt/Sample Makers/Sample App/resources`, `${install.installed.program}|${install.installed.resources}`);
   }
@@ -83,9 +88,9 @@ export class DebianInstallTests {
     const runner = DebianInstallTests.createRunner(new Map());
     const nested = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, new ProcessResult(0, "/opt/Sample Makers/Sample App/resources/bin/sample-app\n", String.empty)]]));
 
-    const outside = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, "Sample Makers", DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID),
+    const outside = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, "Sample Makers", DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true),
       BuildException);
-    const unexpected = await Assert.throwsAsync(() => DebianInstall.installAsync(nested, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID),
+    const unexpected = await Assert.throwsAsync(() => DebianInstall.installAsync(nested, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true),
       BuildException);
 
     Assert.areEqual(`The Debian package installed its program at ${DebianInstallTests.PROGRAM}, outside a folder of its own in /opt/Sample Makers.`, outside.message);
@@ -98,8 +103,8 @@ export class DebianInstallTests {
     const program = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, new ProcessResult(0, `${DebianInstallTests.PROGRAM}\n`, String.empty)]]));
     const lookalike = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, new ProcessResult(0, "/opt/Sample App/myresources/bin/sample-app\n", String.empty)]]));
 
-    const refusal = await Assert.throwsAsync(() => DebianInstall.installAsync(program, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
-    const misplaced = await Assert.throwsAsync(() => DebianInstall.installAsync(lookalike, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID),
+    const refusal = await Assert.throwsAsync(() => DebianInstall.installAsync(program, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
+    const misplaced = await Assert.throwsAsync(() => DebianInstall.installAsync(lookalike, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true),
       BuildException);
 
     Assert.areEqual("The Debian package's command /usr/bin/sample-app leads to /opt/Sample App/sample-app, not to the command line in its resources' bin folder, so it would start the app.",
@@ -114,8 +119,8 @@ export class DebianInstallTests {
     const failed = DebianInstallTests.createRunner(new Map([[DebianInstallTests.FIELD, DebianInstallTests.FAILURE]]));
     const empty = DebianInstallTests.createRunner(new Map([[DebianInstallTests.FIELD, new ProcessResult(0, " \n", String.empty)]]));
 
-    const failure = await Assert.throwsAsync(() => DebianInstall.installAsync(failed, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
-    const blank = await Assert.throwsAsync(() => DebianInstall.installAsync(empty, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const failure = await Assert.throwsAsync(() => DebianInstall.installAsync(failed, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
+    const blank = await Assert.throwsAsync(() => DebianInstall.installAsync(empty, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatDebianPackageUnnamed(DebianInstallTests.FILE, 1, "refused"), failure.message);
     Assert.areEqual(Resources.formatDebianPackageUnnamed(DebianInstallTests.FILE, 0, String.empty), blank.message);
@@ -126,7 +131,7 @@ export class DebianInstallTests {
   public async removesAndReportsAnInstallThatFailsAsync(): Promise<void> {
     const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.INSTALL, DebianInstallTests.FAILURE]]));
 
-    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatProcessFailed("sudo", [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetInstallArguments, DebianInstallTests.FILE], 1, "refused"),
       error.message);
@@ -144,7 +149,7 @@ export class DebianInstallTests {
       return line === DebianInstallTests.REMOVE ? Promise.reject(new Error("apt-get remove stalled.")) : ScriptedRunnerFixture.SUCCESS;
     });
 
-    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatSystemInstallNotUndone(
       Resources.formatProcessFailed("sudo", [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetInstallArguments, DebianInstallTests.FILE], 1, "refused"),
@@ -163,7 +168,7 @@ export class DebianInstallTests {
       return line === DebianInstallTests.REMOVE ? Promise.reject("apt-get remove stalled.") : ScriptedRunnerFixture.SUCCESS;
     });
 
-    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatSystemInstallNotUndone("apt-get install stalled.", "apt-get remove stalled."), error.message);
     Assert.areEqual("apt-get install stalled.", error.cause);
@@ -176,7 +181,7 @@ export class DebianInstallTests {
   public async refusesAPackageThisMachineAlreadyHoldsBeforeInstallingItAsync(status: string): Promise<void> {
     const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.QUERY, new ProcessResult(0, `${status}\n`, String.empty)]]));
 
-    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const error = await Assert.throwsAsync(() => DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatDebianAlreadyInstalled("sample-app", status), error.message);
     Assert.areEqual([DebianInstallTests.FIELD, DebianInstallTests.QUERY].join("\n"), runner.captured.join("\n"));
@@ -186,7 +191,7 @@ export class DebianInstallTests {
   public async installsAPackageThisMachineKnowsButDoesNotHoldAsync(): Promise<void> {
     const runner = DebianInstallTests.createRunner(new Map([[DebianInstallTests.QUERY, new ProcessResult(0, "not-installed\n", String.empty)]]));
 
-    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID);
+    const install = await DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true);
 
     Assert.areEqual(DebianInstallTests.PROGRAM, install.installed.program);
   }
@@ -237,8 +242,8 @@ export class DebianInstallTests {
     const failed = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, DebianInstallTests.FAILURE]]));
     const empty = DebianInstallTests.createRunner(new Map([[DebianInstallTests.LINK, ScriptedRunnerFixture.SUCCESS]]));
 
-    const failure = await Assert.throwsAsync(() => DebianInstall.installAsync(failed, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
-    const blank = await Assert.throwsAsync(() => DebianInstall.installAsync(empty, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID), BuildException);
+    const failure = await Assert.throwsAsync(() => DebianInstall.installAsync(failed, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
+    const blank = await Assert.throwsAsync(() => DebianInstall.installAsync(empty, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, true), BuildException);
 
     Assert.areEqual(Resources.formatDebianCommandUnresolved("/usr/bin/sample-app", 1, "refused"), failure.message);
     Assert.areEqual(Resources.formatDebianCommandUnresolved("/usr/bin/sample-app", 0, String.empty), blank.message);
@@ -257,11 +262,13 @@ export class DebianInstallTests {
       "/opt/Sample App/resources/linux-update-install is 0:755, so only root can change the update installer the app runs.",
       Resources.formatDebianUpdatePolicyChecked(DebianInstallTests.POLICY_FILE, DebianInstallTests.UPDATE_INSTALLER),
       Resources.formatDebianProfileInstalled(DebianInstallTests.PROFILE),
-      Resources.formatDebianPackageTypeChecked(DebianInstallTests.TYPE)
+      Resources.formatDebianPackageTypeChecked(DebianInstallTests.TYPE),
+      Resources.formatDebianDesktopEntryChecked(DebianInstallTests.DESKTOP, true)
     ].join(Resources.lineSeparator), verified);
     Assert.areEqual([
       DebianInstallTests.PROBE, DebianInstallTests.STAT, DebianInstallTests.UPDATE_STAT, DebianInstallTests.ACTIONS, DebianInstallTests.POLICY, DebianInstallTests.ENABLED,
-      DebianInstallTests.PARSE, DebianInstallTests.COMPARE, DebianInstallTests.LOADED, DebianInstallTests.TYPED
+      DebianInstallTests.PARSE, DebianInstallTests.COMPARE, DebianInstallTests.LOADED, DebianInstallTests.TYPED, DebianInstallTests.HAS_ACTIONS,
+      DebianInstallTests.HAS_EXEC
     ].join("\n"), runner.captured.slice(5).join("\n"));
   }
 
@@ -329,7 +336,8 @@ export class DebianInstallTests {
     const offVerified = await (await DebianInstallTests.installAsync(off)).verifyAsync();
     const refusedVerified = await (await DebianInstallTests.installAsync(refused)).verifyAsync();
 
-    const typed = `${Resources.lineSeparator}${Resources.formatDebianPackageTypeChecked(DebianInstallTests.TYPE)}`;
+    const typed = [String.empty, Resources.formatDebianPackageTypeChecked(DebianInstallTests.TYPE), Resources.formatDebianDesktopEntryChecked(DebianInstallTests.DESKTOP, true)]
+      .join(Resources.lineSeparator);
     Assert.isTrue(offVerified.endsWith(`${Resources.formatDebianProfileSkipped(DebianInstallTests.PROFILE, false)}${typed}`), offVerified);
     Assert.isTrue(refusedVerified.endsWith(`${Resources.formatDebianProfileSkipped(DebianInstallTests.PROFILE, true)}${typed}`), refusedVerified);
     Assert.isFalse(off.captured.includes(DebianInstallTests.PARSE));
@@ -379,6 +387,29 @@ export class DebianInstallTests {
   }
 
   @TestMethod
+  public async refusesADesktopEntryWithoutANewWindowActionThatRunsTheInstalledProgramAsync(): Promise<void> {
+    for (const [command, line] of [[DebianInstallTests.HAS_ACTIONS, DebianInstallTests.ACTIONS_LINE], [DebianInstallTests.HAS_EXEC, DebianInstallTests.EXEC_LINE]] as const) {
+      const runner = DebianInstallTests.createRunner(new Map([[command, DebianInstallTests.FAILURE]]));
+
+      const error = await Assert.throwsAsync(async () => await (await DebianInstallTests.installAsync(runner)).verifyAsync(), BuildException);
+
+      Assert.areEqual(Resources.formatDebianDesktopEntryWrong(DebianInstallTests.DESKTOP, line, true), error.message);
+    }
+  }
+
+  @TestMethod
+  public async checksThatAOneWindowAppsDesktopEntryOffersNoNewWindowAsync(): Promise<void> {
+    const plain = DebianInstallTests.createRunner(new Map([[DebianInstallTests.HAS_ACTIONS, DebianInstallTests.FAILURE], [DebianInstallTests.HAS_EXEC, DebianInstallTests.FAILURE]]));
+    const offering = DebianInstallTests.createRunner(new Map([[DebianInstallTests.HAS_EXEC, DebianInstallTests.FAILURE]]));
+
+    const verified = await (await DebianInstallTests.installAsync(plain, false)).verifyAsync();
+    const error = await Assert.throwsAsync(async () => await (await DebianInstallTests.installAsync(offering, false)).verifyAsync(), BuildException);
+
+    Assert.isTrue(verified.endsWith(Resources.formatDebianDesktopEntryChecked(DebianInstallTests.DESKTOP, false)), verified);
+    Assert.areEqual(Resources.formatDebianDesktopEntryWrong(DebianInstallTests.DESKTOP, DebianInstallTests.ACTIONS_LINE, false), error.message);
+  }
+
+  @TestMethod
   public async removesThePackageAndFindsNothingLeftAsync(): Promise<void> {
     const runner = DebianInstallTests.createRunner(new Map());
     const install = await DebianInstallTests.installAsync(runner);
@@ -424,7 +455,7 @@ export class DebianInstallTests {
     });
   }
 
-  private static installAsync(runner: ScriptedRunnerFixture): Promise<DebianInstall> {
-    return DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID);
+  private static installAsync(runner: ScriptedRunnerFixture, isManyWindows: boolean = true): Promise<DebianInstall> {
+    return DebianInstall.installAsync(runner, DebianInstallTests.FILE, DebianInstallTests.SLUG, null, DebianInstallTests.FOLDER, DebianInstallTests.APPLICATION_ID, isManyWindows);
   }
 }

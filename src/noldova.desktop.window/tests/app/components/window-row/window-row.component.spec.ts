@@ -37,17 +37,21 @@ import { BarItemsService } from "../../../../src/app/services/bar-items.service"
 import { CommandService } from "../../../../src/app/services/command.service";
 import { DocumentHistoryService } from "../../../../src/app/services/document-history.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { MenuBarService } from "../../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SearchPaletteService } from "../../../../src/app/services/search-palette.service";
 import { SearchService } from "../../../../src/app/services/search.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { ButtonLook } from "../../../fixtures/button-look";
+import { ButtonLookFixture } from "../../../fixtures/button-look.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 
 @Component({
@@ -116,8 +120,8 @@ describe("WindowRowComponent", () => {
         AppearanceFixture.expectPixels(box.width, AppearanceFixture.toPixels(27.5));
         AppearanceFixture.expectPixels(box.height, settings.height);
         AppearanceFixture.expectPixels(box.top, settings.top);
-        expect([style.backgroundColor, style.color]).toEqual([resolveColor("--nol-input"), resolveColor("--nol-text-muted")]);
-        expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(resolveColor("--nol-menu-border")));
+        expect([style.backgroundColor, style.color]).toEqual([ButtonLookFixture.resolveColor("--nol-input"), ButtonLookFixture.resolveColor("--nol-text-muted")]);
+        expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]).toEqual(Array<string>(4).fill(ButtonLookFixture.resolveColor("--nol-menu-border")));
         AppearanceFixture.expectLook(style.borderTopLeftRadius, theme, "radius-medium", "border-radius");
         const probe = row.appendChild(document.createElement("span"));
         probe.style.fontSize = "var(--nol-text-small)";
@@ -183,7 +187,7 @@ describe("WindowRowComponent", () => {
       compose,
       action("notes.print", new TopBarActionState("print", "Print", "notes.print")),
       action("notes.share", new TopBarActionState("share", "Share", "notes.newNote", { isHidden: true })),
-      action("notes.broken", new TopBarActionState("error", "Broken", "notes.fail"))
+      action("notes.broken", new TopBarActionState("not_a_kit_icon", "Broken", "notes.fail"))
     ]);
 
     const fixture = TestBed.createComponent(WindowRowComponent);
@@ -198,9 +202,41 @@ describe("WindowRowComponent", () => {
       ["notes.compose", "New note", null, false], ["notes.print", "Print", "true", false], ["notes.broken", "Broken", null, false]
     ]);
     expect(getComputedStyle(buttons[0] ?? fixture.nativeElement).getPropertyValue("app-region")).toBe("no-drag");
+    expect(buttons.map(t => String(DomFixture.one(t, ".nol-icon-button-glyph").textContent).trim())).toEqual(["note_add", "print", "play_arrow"]);
     expect(runs).toEqual([{ title: "Plan" }]);
     expect(errors.map(t => String(t))).toEqual(["Error: The note was not created."]);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws a top bar action whose command is checked pressed, and one unchecked or with no checked state unpressed, in the ${theme.id} theme in ${mode} mode`, () => {
+        PreloadBridgeFixture.install("win32");
+        apply(theme, mode);
+        const isOn = signal(true);
+        TestBed.inject(CommandService).setCommands([
+          new CommandContribution("terminal.broadcast", "Broadcast input", null, null, async () => null, () => true, () => isOn()),
+          new CommandContribution("terminal.new", "New terminal", null, null, async () => null)
+        ]);
+        TestBed.inject(BarItemsService).set([], [
+          new TopBarAction(new TopBarActionContribution("terminal.broadcastAction", new TopBarActionState("cell_tower", "terminal.broadcastAction", "terminal.broadcast")), () => undefined),
+          new TopBarAction(new TopBarActionContribution("terminal.newAction", new TopBarActionState("cell_tower", "terminal.newAction", "terminal.new")), () => undefined)
+        ]);
+        const fixture = TestBed.createComponent(WindowRowComponent);
+        fixture.detectChanges();
+        const row: HTMLElement = DomFixture.host(fixture);
+        const broadcast = DomFixture.oneOf(row, "button.nol-window-row-action[data-nol-item='terminal.broadcastAction']", HTMLButtonElement);
+        const plain = DomFixture.oneOf(row, "button.nol-window-row-action[data-nol-item='terminal.newAction']", HTMLButtonElement);
+        const clear = ButtonLookFixture.clear;
+        const pressed = ButtonLookFixture.resolveColor("--nol-toolbar-hover");
+        const checked = [ButtonLookFixture.lookOf(broadcast), ButtonLookFixture.lookOf(plain)];
+
+        isOn.set(false);
+        fixture.detectChanges();
+
+        expect(pressed).not.toBe(clear);
+        expect(checked).toStrictEqual([new ButtonLook("true", pressed), new ButtonLook(null, clear)]);
+        expect(ButtonLookFixture.lookOf(broadcast)).toStrictEqual(new ButtonLook("false", clear));
+      });
 
   for (const mode of AppearanceFixture.modes)
     it(`keeps an unavailable top bar action in the tab order, marked unavailable and named by its reason, shows the reason below it on keyboard focus and runs nothing on a click, Enter or Space, in ${mode} mode`, async () => {
@@ -347,7 +383,7 @@ describe("WindowRowComponent", () => {
       await userEvent.unhover(close);
 
       expect(resting).toEqual(["rgba(0, 0, 0, 0)", AppearanceFixture.readColor(DefaultTheme.theme, mode, "title-bar-text")]);
-      expect([minimizeHovered[0], maximizeHovered[0]]).toEqual([resolveColor("--nol-toolbar-hover"), resolveColor("--nol-toolbar-hover")]);
+      expect([minimizeHovered[0], maximizeHovered[0]]).toEqual([ButtonLookFixture.resolveColor("--nol-toolbar-hover"), ButtonLookFixture.resolveColor("--nol-toolbar-hover")]);
       expect(closeHovered).toEqual([AppearanceFixture.readColor(DefaultTheme.theme, mode, "error"), AppearanceFixture.readColor(DefaultTheme.theme, mode, "button-danger-text")]);
       expect(read(close)).toEqual(resting);
     });
@@ -372,7 +408,7 @@ describe("WindowRowComponent", () => {
 
       const width = AppearanceFixture.toPixels(0.0625);
       expect(reached).toEqual(["Minimize", "Maximize", "Close"]);
-      expect(outlines).toEqual(buttons.map(() => ["solid", resolveColor("--nol-accent"), `${width}px`, `-${width}px`]));
+      expect(outlines).toEqual(buttons.map(() => ["solid", ButtonLookFixture.resolveColor("--nol-accent"), `${width}px`, `-${width}px`]));
     });
 
   it("mirrors the window controls to the row's left edge in right-to-left, Close first", async () => {
@@ -426,8 +462,67 @@ describe("WindowRowComponent", () => {
       background: getComputedStyle(document.body).backgroundColor,
       titleBar: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar"),
       titleBarText: AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Dark, "title-bar-text"),
-      titleBarHeight: AppearanceFixture.toPixels(2)
+      titleBarHeight: AppearanceFixture.toPixels(2),
+      translucent: false
     }]);
+  });
+
+  it("reports a translucent window and marks the page while any part asks for one, until the last request is withdrawn", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+    const root = document.documentElement.classList;
+
+    const first = translucency.request("notes");
+    const second = translucency.request("clock");
+    await fixture.whenStable();
+    const asked = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    const body = getComputedStyle(document.body).backgroundColor;
+    first();
+    first();
+    await fixture.whenStable();
+    const held = [bridge.changes.map(t => t["translucent"]), root.contains("nol-window-translucent")];
+    second();
+    await fixture.whenStable();
+
+    expect(bridge.appearances[0]?.["translucent"]).toBe(false);
+    expect(asked).toEqual([[true], true]);
+    expect(held).toEqual([[true], true]);
+    expect(bridge.changes.map(t => t["translucent"])).toEqual([true, false]);
+    expect(root.contains("nol-window-translucent")).toBe(false);
+    expect(body).toBe("rgba(0, 0, 0, 0)");
+    expect(document.body.style.backgroundColor).toBe("");
+    expect(bridge.changes[0]?.["background"]).toBe(bridge.appearances[0]?.["background"]);
+  });
+
+  it("takes its marks off the page when it goes, though a part still asks for a translucent window", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+    const marked = [document.documentElement.classList.contains("nol-window-translucent"), document.body.style.backgroundColor];
+
+    fixture.destroy();
+
+    expect(marked).toEqual([true, "transparent"]);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    expect(document.body.style.backgroundColor).toBe("");
+    release();
+  });
+
+  it("keeps the window opaque when the system can't draw it translucent, though a part asks", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    bridge.canBeTranslucent = false;
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    await fixture.whenStable();
+
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    await fixture.whenStable();
+
+    expect(bridge.changes.length).toBe(0);
+    expect(document.documentElement.classList.contains("nol-window-translucent")).toBe(false);
+    release();
   });
 
   it("reports its colors again whenever the mode or the theme changes, and not before the first report", async () => {
@@ -493,13 +588,15 @@ describe("WindowRowComponent", () => {
       await fadeAsync(backdrop);
       await settle(fixture);
       const open = bridge.changes.at(-1);
-      backdrop.style.transitionDuration = "60s";
+      backdrop.style.transition = "opacity 60s";
       dialog.close();
+      const fading = [backdrop.isConnected, backdrop.getAnimations().length];
       await vi.waitFor(() => expect(backdrop.isConnected).toBe(false), { timeout: 10_000 });
       await settle(fixture);
       const closed = bridge.changes.at(-1);
       const colors = (appearance: Readonly<Record<string, unknown>> | undefined): readonly unknown[] => [appearance?.["titleBar"], appearance?.["titleBarText"]];
 
+      expect(fading).toEqual([true, 1]);
       expect(colors(open)).not.toEqual(colors(ready));
       expect(colors(closed)).toEqual(colors(ready));
     }, 20_000);
@@ -519,6 +616,7 @@ describe("WindowRowComponent", () => {
     const before = bridge.changes.length;
     const other = document.createElement("div");
     document.body.append(other);
+    onTestFinished(() => other.remove());
     const end = (target: HTMLElement, propertyName: string): boolean => target.dispatchEvent(new TransitionEvent("transitionend", { propertyName, bubbles: true }));
 
     end(other, "opacity");
@@ -527,7 +625,6 @@ describe("WindowRowComponent", () => {
     const unrelated = bridge.changes.length;
     end(backdrop, "opacity");
     await settle(fixture);
-    other.remove();
     dialog.close();
 
     expect(shown).toEqual([true, 0]);
@@ -798,6 +895,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     field.focus();
 
     const fixture = TestBed.createComponent(WindowRowComponent);
@@ -809,7 +907,6 @@ describe("WindowRowComponent", () => {
 
     expect(fixture.nativeElement.querySelector("nol-menu-bar, .nol-window-row-menu")).toBeNull();
     expect(document.activeElement).toBe(field);
-    field.remove();
   });
 
   it("focuses the first menu with F10 or a lone Alt, not with Alt used in a chord or after a click, and Escape gives the focus back", async () => {
@@ -818,6 +915,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -849,7 +947,57 @@ describe("WindowRowComponent", () => {
     focused.push(document.activeElement);
 
     expect(focused).toEqual([field, first, field, first, first]);
-    field.remove();
+  });
+
+  it("leaves the focus where it is on F10 or a lone Alt that a field handled or that came during composition", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const handled = new Set<string>();
+    const handle = (event: KeyboardEvent): void => {
+      if (handled.has(`${event.type} ${event.key}`))
+        event.preventDefault();
+    };
+    field.addEventListener("keydown", handle);
+    field.addEventListener("keyup", handle);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const first = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item");
+    const focused: (Element | null)[] = [];
+    const visit = (keys: readonly string[], act: () => void): void => {
+      for (const key of keys)
+        handled.add(key);
+      field.focus();
+      act();
+      focused.push(document.activeElement);
+      handled.clear();
+    };
+
+    visit(["keydown F10"], () => press(field, "F10"));
+    visit([], () => press(field, "F10", "keydown", { isComposing: true }));
+    visit(["keydown Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit(["keyup Alt"], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt", "keydown", { isComposing: true });
+      press(field, "Alt", "keyup");
+    });
+    visit([], () => {
+      press(field, "Alt");
+      press(field, "Alt", "keyup", { isComposing: true });
+    });
+    visit([], () => press(field, "F10"));
+
+    expect(focused).toEqual([field, field, field, field, field, field, first]);
   });
 
   it("keeps the focus on the first menu at Escape when F10 came from an element that isn't an HTML element", async () => {
@@ -859,6 +1007,7 @@ describe("WindowRowComponent", () => {
     const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     drawing.setAttribute("tabindex", "0");
     document.body.append(drawing);
+    onTestFinished(() => drawing.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -869,7 +1018,6 @@ describe("WindowRowComponent", () => {
     press(drawing, "F10");
     const menu = document.activeElement;
     press(first, "Escape");
-    drawing.remove();
 
     expect([start, menu, document.activeElement]).toEqual([drawing, first, first]);
   });
@@ -898,6 +1046,93 @@ describe("WindowRowComponent", () => {
     expect(document.activeElement).toBe(first);
   });
 
+  it("opens a menu at Alt and its letter, or the Latin letter on its key from another layout, and leaves alone a handled, repeated, modified or unknown letter and one under a dialog", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+    const opened: boolean[] = [];
+    const visit = async (act: () => void): Promise<void> => {
+      field.focus();
+      act();
+      await settle(fixture);
+      opened.push(file.getAttribute("aria-expanded") === "true");
+      if (document.querySelector(".cdk-overlay-container nol-menu") !== null) {
+        press(document.activeElement ?? document.body, "Escape");
+        await settle(fixture);
+      }
+    };
+
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "а", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "q", "keydown", { altKey: true, code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", repeat: true }));
+    for (const modifier of ["ctrlKey", "shiftKey", "metaKey"])
+      await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", [modifier]: true }));
+    await visit(() => press(field, "f", "keydown", { code: "KeyF" }));
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF", isComposing: true }));
+    field.addEventListener("keydown", event => event.preventDefault());
+    await visit(() => press(field, "f", "keydown", { altKey: true, code: "KeyF" }));
+    const dialog = TestBed.inject(DialogService).open(OpenDialogComponent, ".inside");
+    onTestFinished(() => dialog.close());
+    await vi.waitFor(() => expect(document.activeElement?.classList.contains("inside")).toBe(true));
+    const inside = DomFixture.present(document.activeElement);
+    press(inside, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    opened.push(file.getAttribute("aria-expanded") === "true");
+
+    expect(opened).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
+  });
+
+  it("opens a menu for an Alt and letter that a web view's page left unhandled, which the menu bar passes to the window row", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const file = DomFixture.one(DomFixture.host(fixture), "button.nol-window-row-menu-bar-item[data-place=\"desktop.file\"]");
+
+    const opened = TestBed.inject(MenuBarService).openByKey(new KeyboardEvent("keydown", { key: "f", altKey: true, code: "KeyF" }));
+    await settle(fixture);
+
+    expect([opened, file.getAttribute("aria-expanded")]).toEqual([true, "true"]);
+  });
+
+  it("opens the menu button's list and then the menu's row at Alt and its letter while the bar is folded, with the focus in that menu", async () => {
+    PreloadBridgeFixture.install("win32");
+    useNotesMenus([]);
+    apply();
+    const field = document.createElement("input");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const row: HTMLElement = DomFixture.host(fixture);
+    row.style.width = "150px";
+    fixture.detectChanges();
+    await settle(fixture);
+    fixture.detectChanges();
+    const button = DomFixture.one(row, ".nol-window-row-menu");
+
+    field.focus();
+    press(field, "f", "keydown", { altKey: true, code: "KeyF" });
+    await settle(fixture);
+    const file = DomFixture.one(document.body, ".nol-window-row-menu-place[data-place=\"desktop.file\"]");
+    await vi.waitFor(() => expect(file.getAttribute("aria-expanded")).toBe("true"));
+    const menus = [...document.querySelectorAll(".cdk-overlay-container nol-menu")];
+    const focused = DomFixture.present(document.activeElement);
+
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(menus.length).toBe(2);
+    expect([menus[0]?.contains(file), menus[1]?.contains(focused), focused.hasAttribute("nol-menu-item")]).toEqual([true, true, true]);
+  });
+
   it("focuses the menu button instead when the menus are a button, and keeps Escape for an open menu", async () => {
     PreloadBridgeFixture.install("win32");
     useMenuBarStyle("Button");
@@ -905,6 +1140,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -918,7 +1154,6 @@ describe("WindowRowComponent", () => {
     const stayed = document.activeElement;
 
     expect([focused, stayed]).toEqual([button, button]);
-    field.remove();
   });
 
   it("does not move focus to a menu on macOS", async () => {
@@ -927,6 +1162,7 @@ describe("WindowRowComponent", () => {
     apply();
     const field = document.createElement("input");
     document.body.append(field);
+    onTestFinished(() => field.remove());
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await settle(fixture);
@@ -936,7 +1172,6 @@ describe("WindowRowComponent", () => {
 
     expect(document.activeElement).toBe(field);
     expect(fixture.nativeElement.querySelector("nol-menu-bar")).toBeNull();
-    field.remove();
   });
 
   it("puts the actions placed at the start right after the menu, the search field next and the others at the end", async () => {
@@ -1000,14 +1235,6 @@ describe("WindowRowComponent", () => {
     return fixture.debugElement.query(By.css(selector)).injector.get(TooltipDirective).text();
   }
 
-  function resolveColor(token: string): string {
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.backgroundColor = `var(${token})`;
-    const color = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return color;
-  }
-
   function toRgb(color: string): string {
     const context = DomFixture.present(document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
     context.fillStyle = color;
@@ -1037,7 +1264,7 @@ describe("WindowRowComponent", () => {
       apply();
       await useLayout();
       TestBed.inject(BarItemsService).set([], [
-        new TopBarAction(new TopBarActionContribution("notes.pin", new TopBarActionState("push_pin", "Pin", "notes.newNote"), TopBarSide.Start), () => undefined)
+        new TopBarAction(new TopBarActionContribution("notes.pin", new TopBarActionState("keep", "Pin", "notes.newNote"), TopBarSide.Start), () => undefined)
       ]);
       const fixture = TestBed.createComponent(WindowRowComponent);
       const row: HTMLElement = DomFixture.host(fixture);
@@ -1274,6 +1501,22 @@ describe("WindowRowComponent", () => {
     expect(layout.layout().documents.active?.key).toBe(ShellDocuments.settingsTab.key);
   });
 
+  it("names a module action's key in its tooltip while the action can run, and only its title while it can't or has no key", () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.newNote", "New note", null, "Mod+Alt+N", async () => null),
+      new CommandContribution("notes.print", "Print", null, "Mod+Alt+P", async () => null, () => false),
+      new CommandContribution("notes.share", "Share", null, null, async () => null)
+    ]);
+    const action = (name: string, title: string, command: string): TopBarAction => new TopBarAction(new TopBarActionContribution(name, new TopBarActionState("note_add", title, command)), () => undefined);
+    TestBed.inject(BarItemsService).set([], [action("notes.compose", "New note", "notes.newNote"), action("notes.print", "Print", "notes.print"), action("notes.share", "Share", "notes.share")]);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+
+    expect(["notes.compose", "notes.print", "notes.share"].map(t => tooltipOf(fixture, `[data-nol-item="${t}"]`))).toEqual(["New note (Ctrl+Alt+N)", "Print", "Share"]);
+  });
+
   it("names only the action in a button's tooltip once the person has taken its key away", () => {
     PreloadBridgeFixture.install("win32");
     TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { values: signal(new Map([["desktop.keyBindings", { "desktop.goBack": null }]])) } }] });
@@ -1418,8 +1661,8 @@ describe("WindowRowComponent", () => {
     const icon = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Crect%20width%3D%2216%22%20height%3D%2216%22%2F%3E%3C%2Fsvg%3E";
     const longName = "Sample Notes for the Clinic Portal Team and Everyone Who Plans the Next Release Together";
 
-    function giveTitleBar(name: string | null, image: string | null): void {
-      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name, icon: image } }] });
+    function giveTitleBar(name: string | null, image: string | null, documentTabs: boolean = false): void {
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name, icon: image, documentTabs } }] });
     }
 
     async function renderAsync(width: number): Promise<HTMLElement> {
@@ -1538,6 +1781,18 @@ describe("WindowRowComponent", () => {
       expect([isShown(row, ".nol-window-row-identity"), isShown(row, ".nol-window-row-identity-icon"), isShown(row, ".nol-window-row-identity-name")]).toEqual([true, true, false]);
       expect(DomFixture.one(row, ".nol-window-row-search").getBoundingClientRect().width).toBeGreaterThan(AppearanceFixture.toPixels(12));
       expect(DomFixture.one(row, "nol-menu-bar").classList.contains("nol-window-row-menu-bar-folded")).toBe(false);
+    });
+
+    it("keeps the name where the field couldn't stay centred while the document tabs stand in the row, whose field doesn't centre", async () => {
+      PreloadBridgeFixture.install("win32");
+      giveTitleBar(longName, icon, true);
+      useNotesMenus([]);
+      apply();
+
+      const row = await renderAsync(1000);
+
+      expect([isShown(row, ".nol-window-row-identity-icon"), isShown(row, ".nol-window-row-identity-name")]).toEqual([true, true]);
+      expect(DomFixture.one(row, ".nol-window-row-identity-name").getBoundingClientRect().width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(3) - 0.5);
     });
 
     it("hides a name without an icon once the field can't stay centred", async () => {

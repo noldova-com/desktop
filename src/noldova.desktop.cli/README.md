@@ -48,7 +48,7 @@ The exit codes are stable; scripts may rely on them.
 | 3 | No runtime is running, and the command does not start one. |
 | 4 | Another build's runtime owns the data directory: an older one without `--take-over`, a newer one, or one with work in progress. The error names the running build and its program. |
 | 5 | The data directory cannot be used: it holds data from before the shell, another program's runtime owns it, or it is not a writable folder. Data from before the shell is reported and never moved. |
-| 6 | The command timed out or was cancelled, or Noldova Desktop Sample stayed open because the person kept it open when `quit` asked. |
+| 6 | The command timed out or was cancelled, or Noldova Desktop Sample stayed open because the person kept it, or one of its documents, open when `quit` asked. |
 | 7 | The command's module is not active: it failed, is blocked or is off in the runtime, or turned off while the command ran, or its command-line part failed to start in this command line. The error names the module, its cause and, for a blocked module, the dependency that blocks it; for a module that is off, the cause names the setting that turns it on. |
 | 8 | Noldova Desktop Sample is installing an update: the update was still under way after 30 seconds, or one that was handed to the installer may not have finished. Run the command again once Noldova Desktop Sample has restarted, or open Noldova Desktop Sample to settle an update that did not finish. |
 | 9 | A module command succeeded and printed its result, but a command-line part failed to stop; the error names why. Its work is done, so running it again repeats it. |
@@ -130,6 +130,7 @@ The [architecture](../../documents/RUNTIME.md#work-and-quitting) owns that quit.
   The main process has quit once it asked the runtime to stop after its windows saved and, when work was in progress, after the person chose to quit, and then its connection ended or the runtime stopped.
 - **Staying open.**
   When the person keeps Noldova Desktop Sample open, it prints `Noldova Desktop Sample stayed open: it was kept open while work was in progress.` and exits with code 6, its JSON code `Cancelled`.
+  When the person keeps a document open that asked whether it may close, it prints `Noldova Desktop Sample stayed open: a document it asked before quitting was kept open.` and exits with code 6, its JSON code `Cancelled`; nothing saved.
   When a window could not save, it prints `Noldova Desktop Sample stayed open: a window could not save.` and exits with code 1, its JSON code `Conflict`.
 - **No answer.**
   When the main process's connection ends before it quit, as when the main process crashes, or the runtime stops for another reason first, `quit` cannot tell whether Noldova Desktop Sample quit.

@@ -121,22 +121,19 @@ export class RuntimeRequestsTests {
     const connection = new FakeRuntimeConnection();
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
     const trusted = MainProcessStartFixture.trustedEvent("linux");
-    const requests: readonly [IIpcEvent, unknown, unknown][] = [
-      [{ sender: { id: 1 }, senderFrame: null }, "notes.open", null],
-      [trusted, 5, null],
-      [trusted, "notes", null],
-      [trusted, "notes.open", { at: (): number => 1 }],
-      [trusted, "desktop.stop", { policy: "IfIdle" }],
-      [trusted, "desktop.writeWindowLayout", null]
-    ];
+    const untrusted: IIpcEvent = { sender: { id: 1 }, senderFrame: null };
 
-    const answers: string[] = [];
-    for (const [event, method, payload] of requests)
-      answers.push(String((await RuntimeRequestsTests.requestAsync(electron, event, method, payload)).failure?.code));
+    const fromAnotherSender = await RuntimeRequestsTests.requestAsync(electron, untrusted, "notes.open", null);
+    const numberAsMethod = await RuntimeRequestsTests.requestAsync(electron, trusted, 5, null);
+    const methodWithoutModule = await RuntimeRequestsTests.requestAsync(electron, trusted, "notes", null);
+    const functionInPayload = await RuntimeRequestsTests.requestAsync(electron, trusted, "notes.open", { at: (): number => 1 });
+    const runtimeStop = await RuntimeRequestsTests.requestAsync(electron, trusted, "desktop.stop", { policy: "IfIdle" });
+    const layoutWrite = await RuntimeRequestsTests.requestAsync(electron, trusted, "desktop.writeWindowLayout", null);
 
-    Assert.areEqual(JSON.stringify(["Unauthorized", "InvalidMessage", "InvalidMessage", "InvalidMessage", "Unauthorized", "Unauthorized"]), JSON.stringify(answers));
+    Assert.areEqual(JSON.stringify(["Unauthorized", "InvalidMessage", "InvalidMessage", "InvalidMessage", "Unauthorized", "Unauthorized"]),
+      JSON.stringify([fromAnotherSender, numberAsMethod, methodWithoutModule, functionInPayload, runtimeStop, layoutWrite].map(t => String(t.failure?.code))));
     Assert.areEqual(JSON.stringify(["desktop.readWindowBounds"]), JSON.stringify(connection.calls.filter(t => !["desktop.work", "desktop.notifications", "desktop.readSetting", "desktop.agentControl", "desktop.appWindowsChanged",
-      "desktop.appShortcutsChanged", "desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked"].includes(t))));
+      "desktop.appShortcutsChanged", "desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked", "desktop.windowKeys"].includes(t))));
   }
 
   @TestMethod
@@ -163,7 +160,7 @@ export class RuntimeRequestsTests {
   }
 
   @TestMethod
-  public async sendsEachRequestWithItsWindowThroughReloadsAndTellsTheRuntimeOnceTheWindowCloses(): Promise<void> {
+  public async sendsEachRequestWithItsWindowAndItsKeyThroughReloadsAndTellsTheRuntimeOnceTheWindowCloses(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     connection.answers.set("terminal.open", Response.success("r", null));
     const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
@@ -180,9 +177,9 @@ export class RuntimeRequestsTests {
     const late = await RuntimeRequestsTests.requestAsync(electron, event, "terminal.open", null);
 
     const sent = connection.calls.flatMap((t, index) => index >= start && (t === "terminal.open" || t === "desktop.windowClosed")
-      ? [`${t} ${JSON.stringify(connection.payloads[index])} ${connection.windows[index]}`] : []);
+      ? [`${t} ${JSON.stringify(connection.payloads[index])} ${connection.windows[index]} ${connection.windowKeys[index]}`] : []);
     const id = window.webContents.id;
-    Assert.areEqual(`terminal.open null ${id}|terminal.open null ${id}|desktop.windowClosed {"window":${id}} undefined`, sent.join("|"));
+    Assert.areEqual(`terminal.open null ${id} main|terminal.open null ${id} main|desktop.windowClosed {"window":${id},"windowKey":"main"} undefined undefined`, sent.join("|"));
     Assert.areEqual(FailureCode.Unauthorized, late.failure?.code);
   }
 

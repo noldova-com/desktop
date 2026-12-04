@@ -12,32 +12,43 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
+import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
 import { ToolbarMove } from "../../../src/app/enums/toolbar-move";
 import type { CommandContribution } from "../../../src/app/models/command-contribution";
+import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
+import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { SearchPaletteService } from "../../../src/app/services/search-palette.service";
 import { SettingsPageService } from "../../../src/app/services/settings-page.service";
+import { CloseCheckService } from "../../../src/app/services/close-check.service";
+import { ClosingService } from "../../../src/app/services/closing.service";
+import { CommandService } from "../../../src/app/services/command.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
 import { TabFocusService } from "../../../src/app/services/tab-focus.service";
 import { TabStripService } from "../../../src/app/services/tab-strip.service";
 import { ToolbarService } from "../../../src/app/services/toolbar.service";
+import { UndoService } from "../../../src/app/services/undo.service";
 import { UpdateService } from "../../../src/app/services/update.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
+import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { ClosingDocumentsFixture } from "../../fixtures/closing-documents.fixture";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
+import { PageFocusFixture } from "../../fixtures/page-focus.fixture";
 
 describe("ShellCommandsService", () => {
   const { files, search, changes, plan, todo, settings } = LayoutFixture;
@@ -49,6 +60,7 @@ describe("ShellCommandsService", () => {
 
   beforeEach(async () => {
     bridge = PreloadBridgeFixture.install();
+    bridge.isManyWindows = true;
     layout = await LayoutServiceFixture.prepareAsync(registry, prepared);
     service = TestBed.inject(ShellCommandsService);
   });
@@ -137,15 +149,15 @@ describe("ShellCommandsService", () => {
       "desktop.closeTab", "desktop.keepTab", "desktop.renameTab", "desktop.closeOtherTabs", "desktop.closeTabsToTheRight", "desktop.closeAllTabs", "desktop.moveTabLeft", "desktop.moveTabRight",
       "desktop.nextTab", "desktop.previousTab", "desktop.splitTabLeft", "desktop.splitTabRight", "desktop.splitTabUp", "desktop.splitTabDown", "desktop.dockTabLeft", "desktop.dockTabRight",
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
-      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.undo", "desktop.redo", "desktop.cut",
-      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
+      "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.undo", "desktop.redo", "desktop.cut",
+      "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser", "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.installCommand", "desktop.checkForUpdates",
       "desktop.restartToUpdate", "desktop.openLogFolder", "desktop.copyDetails", "desktop.openModules", "desktop.showInDialog", "desktop.toggleToolbar", "desktop.moveToolbarLeft",
       "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar",
       "desktop.focusToolbars", "desktop.goBack", "desktop.goForward", "desktop.toggleView", "desktop.resetLayout", "desktop.spanBottomDock", "desktop.fitBottomDockBetween", "desktop.showAllTabs"
     ]);
     expect(service.commands.every(t => t.title.length > 0)).toBe(true);
     expect(service.commands.filter(t => Object.isNull(t.icon)).map(t => t.name)).toEqual(["desktop.replaceMisspelling"]);
-    expect(service.commands.filter(t => !Object.isNull(t.defaultKey))).toEqual([]);
+    expect(service.commands.filter(t => !Object.isNull(t.defaultKey)).map(t => [t.name, t.defaultKey?.text])).toEqual([["desktop.newWindow", "Mod+Shift+N"]]);
     expect(command("desktop.keepTab").title).toBe("Keep the tab open");
   });
 
@@ -244,6 +256,24 @@ describe("ShellCommandsService", () => {
     expect(command("desktop.openModules").title).toBe("Modules…");
   });
 
+  it("opens a new window through the main process and answers whether it opened", async () => {
+    const opened = await command("desktop.newWindow").runAsync(null);
+    bridge.windowAnswer = false;
+    const refused = await command("desktop.newWindow").runAsync(null);
+
+    expect([opened, refused, bridge.windowActions]).toEqual([true, false, ["NewWindow", "NewWindow"]]);
+    expect([command("desktop.newWindow").title, command("desktop.newWindow").icon, enabled("desktop.newWindow")]).toEqual(["New window", "new_window", true]);
+  });
+
+  it("offers no new window in an app that keeps one window", () => {
+    bridge.isManyWindows = false;
+
+    const oneWindow = TestBed.runInInjectionContext(() => new ShellCommandsService()).commands.find(t => t.name === "desktop.newWindow");
+
+    expect([command("desktop.newWindow").isApplicable(null), enabled("desktop.newWindow")]).toEqual([false, false]);
+    expect([oneWindow?.defaultKey, oneWindow?.isApplicable(null)]).toEqual([null, false]);
+  });
+
   it("installs the command in PATH through the main process, offered and enabled only on macOS", async () => {
     const offered = [command("desktop.installCommand").isApplicable(null), enabled("desktop.installCommand")];
     bridge.platform = "darwin";
@@ -298,6 +328,32 @@ describe("ShellCommandsService", () => {
     expect(enabledInMenu).toEqual([true, true, true, true, true, true]);
     expect(restored).toEqual([true, 0, 7]);
     expect(bridge.edits).toEqual(["Copy"]);
+  });
+
+  it("runs the window's undo provider for Undo while nothing editable has the focus, greyed while it has nothing to undo, and the field's own Undo otherwise", async () => {
+    const host = document.createElement("div");
+    host.innerHTML = "<input type=\"text\" value=\"Meeting notes\"><button type=\"button\">Elsewhere</button>";
+    document.body.append(host);
+    const field = DomFixture.oneOf(host, "input", HTMLInputElement);
+    const button = DomFixture.oneOf(host, "button", HTMLButtonElement);
+    let undoable = true;
+    let undone = 0;
+    window.dispatchEvent(new FocusEvent("focus"));
+    TestBed.inject(UndoService).provide({ canUndo: () => undoable, undoAsync: () => Promise.resolve(void undone++) });
+
+    button.focus();
+    const offField = [enabled("desktop.undo"), enabled("desktop.redo")];
+    await runAsync("desktop.undo");
+    undoable = false;
+    const nothingToUndo = enabled("desktop.undo");
+    field.focus();
+    const onField = enabled("desktop.undo");
+    await runAsync("desktop.undo");
+    host.remove();
+
+    expect(offField).toEqual([true, false]);
+    expect([undone, nothingToUndo, onField]).toEqual([1, false, true]);
+    expect(bridge.edits).toEqual(["Undo"]);
   });
 
   it("copies a part's own selection through the window's clipboard channel while focus is in its element, from the menus, and only while something is selected", async () => {
@@ -368,6 +424,24 @@ describe("ShellCommandsService", () => {
 
     layout.focusGroup(999);
     expect(layout.currentGroup()).toBe(layout.layout().documents);
+  });
+
+  it("asks the documents' close checks before Close tab, Close other tabs, Close tabs to the right and Close all, keeping the tab a check refuses", async () => {
+    const asked: string[] = [];
+    const keys = (): readonly string[] => layout.layout().documents.tabs.map(t => t.key);
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+
+    await runAsync("desktop.closeTab", tab(todo.key));
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    const afterRefused = keys();
+    await runAsync("desktop.closeOtherTabs", tab(settings.key));
+    await vi.waitFor(() => expect(keys()).toEqual([todo.key, settings.key]));
+    await runAsync("desktop.closeTabsToTheRight", tab(todo.key));
+    const afterRight = keys();
+    await runAsync("desktop.closeAllTabs", tab(todo.key));
+    await vi.waitFor(() => expect(asked).toEqual(["todo", "plan", "todo", "todo"]));
+
+    expect([afterRefused, afterRight, keys()]).toEqual([[plan.key, todo.key, settings.key], [todo.key], [todo.key]]);
   });
 
   it("acts on the tab its arguments name, and is disabled for a tab that is not open", async () => {
@@ -460,8 +534,24 @@ describe("ShellCommandsService", () => {
       .toEqual([true, false, false]);
   });
 
-  it("focuses the active tab of the group that takes over when Close all closes a group", async () => {
-    const focus = vi.spyOn(TestBed.inject(TabFocusService), "focus");
+  it("gives the kept tab's page the element it last focused when Close tabs to the right or Close others closes the tabs around it", async () => {
+    const notedPlan = PageFocusFixture.note(plan);
+    const notedTodo = PageFocusFixture.note(todo);
+    try {
+      await runAsync("desktop.closeTabsToTheRight", tab(todo.key));
+      const afterRight = document.activeElement;
+      await runAsync("desktop.closeOtherTabs", tab(plan.key));
+
+      expect([layout.layout().documents.tabs, afterRight, document.activeElement]).toEqual([[plan], notedTodo.field, notedPlan.field]);
+    }
+    finally {
+      notedPlan.remove();
+      notedTodo.remove();
+    }
+  });
+
+  it("gives the focus back to the page of the active tab of the group that takes over when Close all closes a group", async () => {
+    const focus = vi.spyOn(TestBed.inject(TabFocusService), "focusPage");
     await runAsync("desktop.splitTabRight", tab(todo.key));
     const remaining = layout.layout().documentGroups[0];
     focus.mockClear();
@@ -469,6 +559,84 @@ describe("ShellCommandsService", () => {
     await runAsync("desktop.closeAllTabs", tab(todo.key));
 
     expect([layout.layout().documentGroups.map(t => t.id), layout.layout().isOpen(todo), focus.mock.calls]).toEqual([[remaining?.id], false, [[remaining?.active]]]);
+  });
+
+  it("gives the focus to the page of the tab that becomes active after Close from a page, where it last had it or else on its first control, and to its tab or remembered element from a tab", async () => {
+    const tabFocus = TestBed.inject(TabFocusService);
+    const page = vi.spyOn(tabFocus, "focusPage");
+    const content = vi.spyOn(tabFocus, "focusContent");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<div data-tab-content='document/notes.note/todo'><input type='text'></div><button type='button'>Tab</button>";
+    try {
+      host.querySelector("input")?.focus();
+      await runAsync("desktop.closeTab", tab(todo.key));
+      const fromPage = layout.currentGroup().active;
+      host.querySelector("button")?.focus();
+      await runAsync("desktop.closeTab", tab(fromPage?.key ?? String.empty));
+      const fromTab = layout.currentGroup().active;
+
+      expect([fromPage?.equals(todo), page.mock.calls, content.mock.calls]).toEqual([false, [[fromPage], [fromTab]], [[fromPage]]]);
+    }
+    finally {
+      host.remove();
+    }
+  });
+
+  it("gives the focus to the region that takes the place of the closed tab's region once the last document closes and the focus is lost", async () => {
+    const regions = TestBed.inject(RegionFocusService);
+    const indexOf = vi.spyOn(regions, "indexOf").mockReturnValue(3);
+    const focusAt = vi.spyOn(regions, "focusAt").mockImplementation(() => undefined);
+
+    const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([left, layout.currentGroup().active, indexOf.mock.calls.at(-1), focusAt.mock.calls]).toEqual([0, null, [document.activeElement], [[3]]]);
+  });
+
+  it("gives the focus to the closed group's own region, not to the region after its web view, once the last document closes from a module's web view", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = "<nol-window-row><button type='button' id='row'>Row</button></nol-window-row><nol-tab-group><button type='button' id='group'>Tab</button>"
+      + "<div class='nol-web-view'><button type='button' id='inside'>Inside</button><webview class='nol-web-view-guest' tabindex='-1'></webview></div></nol-tab-group>"
+      + "<nol-status-bar><button type='button' id='status'>Status</button></nol-status-bar>";
+    const stop = layout.onChange((_from, to) => {
+      if (to.documents.tabs.length === 0)
+        host.querySelector(".nol-web-view")?.remove();
+    });
+    try {
+      host.querySelector<HTMLElement>("#inside")?.focus();
+      const left = await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+
+      expect([left, document.activeElement?.id]).toEqual([0, "group"]);
+    }
+    finally {
+      stop();
+      host.remove();
+    }
+  });
+
+  it("leaves the focus to the placeholder when one is registered once the last document closes", async () => {
+    vi.spyOn(TestBed.inject(WindowPartHostService), "placeholder").mockReturnValue(new ContributionMatch(() => new Promise(() => undefined), null, ContentPadding.Default));
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+
+    await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+    TestBed.tick();
+
+    expect([layout.currentGroup().active, focusAt.mock.calls]).toEqual([null, []]);
+  });
+
+  it("leaves the focus where something else put it once the last document closes", async () => {
+    const focusAt = vi.spyOn(TestBed.inject(RegionFocusService), "focusAt");
+    const other = document.body.appendChild(document.createElement("button"));
+    try {
+      other.focus();
+      await ClosingDocumentsFixture.closeAsync(layout, [todo, settings, plan]);
+      TestBed.tick();
+
+      expect([document.activeElement, focusAt.mock.calls]).toEqual([other, []]);
+    }
+    finally {
+      other.remove();
+    }
   });
 
   it("closes a group's only tab, which closes the group and leaves no tab of it to focus", async () => {
@@ -536,7 +704,7 @@ describe("ShellCommandsService", () => {
     expect(names.map(t => enabled(t, t.includes("focus") ? null : tab(plan.key)))).toEqual([false, false, true, true]);
   });
 
-  it("moves the focus to the next and previous region with F6 and Shift+F6, enabled only while a region has an element in the tab order", async () => {
+  it("moves the focus to the next and previous region with F6 and Shift+F6, which a module's part may take, and Mod+F6 and Mod+Shift+F6, enabled only while a region has an element in the tab order", async () => {
     const region = document.body.appendChild(document.createElement("nol-status-bar"));
     const names = ["desktop.focusNextRegion", "desktop.focusPreviousRegion"];
     const keys = service.keys("linux").filter(t => names.includes(t[1])).map(([key, name]) => `${key.text} ${name}`);
@@ -551,7 +719,8 @@ describe("ShellCommandsService", () => {
     const previous = document.activeElement;
     region.remove();
 
-    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion"]);
+    expect(keys).toEqual(["F6 desktop.focusNextRegion", "Shift+F6 desktop.focusPreviousRegion", "Mod+F6 desktop.focusNextRegion", "Mod+Shift+F6 desktop.focusPreviousRegion"]);
+    expect(service.partFirstKeys("linux").map(t => t.text)).toEqual(["F6", "Shift+F6"]);
     expect([before, after, next, previous]).toEqual([[false, false], [true, true], button, button]);
   });
 
@@ -572,14 +741,14 @@ describe("ShellCommandsService", () => {
     const names = new Set(service.commands.map(t => t.name));
 
     expect(labels("win32")).toEqual([
-      ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
+      ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.search", "Ctrl+K"], ["desktop.showCommands", "Ctrl+Shift+P"], ["desktop.goBack", "Alt+Left"], ["desktop.goForward", "Alt+Right"], ["desktop.openSettings", "Ctrl+,"], ["desktop.closeTab", "Ctrl+W"], ["desktop.nextTab", "Ctrl+Tab"], ["desktop.nextTab", "Ctrl+PageDown"],
       ["desktop.previousTab", "Ctrl+Shift+Tab"], ["desktop.previousTab", "Ctrl+PageUp"], ["desktop.toggleLeftDock", "Ctrl+B"], ["desktop.toggleBottomDock", "Ctrl+J"],
-      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
+      ["desktop.toggleRightDock", "Ctrl+Alt+B"], ["desktop.maximizeDock", "Ctrl+Shift+'"], ["desktop.focusNextRegion", "Ctrl+F6"], ["desktop.focusPreviousRegion", "Ctrl+Shift+F6"], ["desktop.showShortcuts", "Ctrl+/"]
     ]);
     expect(labels("darwin")).toEqual([
-      ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
+      ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.search", "⌘K"], ["desktop.showCommands", "⇧⌘P"], ["desktop.goBack", "⌘["], ["desktop.goForward", "⌘]"], ["desktop.openSettings", "⌘,"], ["desktop.closeTab", "⌘W"], ["desktop.nextTab", "⌃⇥"], ["desktop.nextTab", "⌥⌘→"],
       ["desktop.previousTab", "⌃⇧⇥"], ["desktop.previousTab", "⌥⌘←"], ["desktop.toggleLeftDock", "⌘B"], ["desktop.toggleBottomDock", "⌘J"],
-      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.focusNextRegion", "F6"], ["desktop.focusPreviousRegion", "⇧F6"], ["desktop.showShortcuts", "⌘/"]
+      ["desktop.toggleRightDock", "⌥⌘B"], ["desktop.maximizeDock", "⇧⌘'"], ["desktop.focusNextRegion", "⌘F6"], ["desktop.focusPreviousRegion", "⇧⌘F6"], ["desktop.showShortcuts", "⌘/"]
     ]);
     for (const platform of ["linux", "darwin"]) {
       const keys = service.keys(platform);
@@ -778,10 +947,82 @@ describe("ShellCommandsService", () => {
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(true);
     await runAsync("desktop.toggleBottomDock");
     await runAsync("desktop.toggleRightDock");
-    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, true]);
+    expect([DockSide.Right, DockSide.Bottom].map(t => layout.layout().dock(t).isCollapsed)).toEqual([true, false]);
 
     await runAsync("desktop.resetLayout");
     expect(layout.layout().dock(DockSide.Left).isCollapsed).toBe(false);
+  });
+
+  it("runs the save steps of each part that owns a view a reset closes before the view closes, naming the reset in a failed save's report", async () => {
+    const asked: (readonly string[])[] = [];
+    const saved: string[] = [];
+    vi.spyOn(TestBed.inject(WindowPartHostService), "ownersOf").mockImplementation(tabs => {
+      asked.push(tabs.map(t => t.key));
+      return new Set(["files"]);
+    });
+    vi.spyOn(TestBed.inject(ClosingService), "saveModulesAsync").mockImplementation((moduleIds, formatFailed) => {
+      saved.push(`${[...moduleIds].join()} ${String(layout.layout().isOpen(search))} ${formatFailed("Files")}`);
+      return Promise.resolve(true);
+    });
+
+    await runAsync("desktop.resetLayout");
+
+    expect([asked, saved, layout.layout().isOpen(search)]).toEqual([[[search.key]], ["files true Files couldn't save, so the layout wasn't reset"], false]);
+  });
+
+  it("leaves the layout as it was when a part's save step fails, so the view whose state couldn't be saved stays open", async () => {
+    vi.spyOn(TestBed.inject(WindowPartHostService), "ownersOf").mockReturnValue(new Set(["files"]));
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveModulesAsync").mockResolvedValue(false);
+    const before = layout.layout();
+
+    await runAsync("desktop.resetLayout");
+
+    expect([save.mock.calls.length, layout.layout().isOpen(search), layout.layout()]).toEqual([1, true, before]);
+  });
+
+  it("stops after three passes when every save opens another view, leaving the layout as it was and naming the part in the failed save's report", async () => {
+    const opened: ViewTab[] = [];
+    const reported: string[] = [];
+    vi.spyOn(TestBed.inject(WindowPartHostService), "ownersOf").mockImplementation(tabs => new Set(tabs.map(t => (t.key === search.key ? "files" : "terminal"))));
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveModulesAsync").mockImplementation(() => {
+      const view = new ViewTab("terminal.shell", `opened ${String(opened.length)}`);
+      opened.push(view);
+      layout.openView(view);
+      return Promise.resolve(true);
+    });
+    vi.spyOn(TestBed.inject(ClosingService), "reportSaveFailed").mockImplementation((moduleIds, formatFailed, text) => {
+      reported.push(`${[...moduleIds].join()}: ${formatFailed("Terminal")} ${text}`);
+    });
+
+    await runAsync("desktop.resetLayout");
+
+    expect([save.mock.calls.length, reported, layout.layout().isOpen(search), opened.map(t => layout.layout().isOpen(t))]).toEqual([
+      3,
+      ["terminal: Terminal couldn't save, so the layout wasn't reset Its window part opened another view each time it saved, 3 times in a row."],
+      true,
+      [true, true, true]
+    ]);
+  });
+
+  it("saves a view opened while the save steps run before the reset closes it, and each view's owners once", async () => {
+    const terminal = LayoutFixture.terminal;
+    const asked: (readonly string[])[] = [];
+    const saved: string[] = [];
+    vi.spyOn(TestBed.inject(WindowPartHostService), "ownersOf").mockImplementation(tabs => {
+      asked.push(tabs.map(t => t.key));
+      return new Set(tabs.map(t => t.key === terminal.key ? "terminal" : "files"));
+    });
+    vi.spyOn(TestBed.inject(ClosingService), "saveModulesAsync").mockImplementation(moduleIds => {
+      if (saved.length === 0)
+        layout.openView(terminal);
+      saved.push(`${[...moduleIds].join()} ${String(layout.layout().isOpen(terminal))}`);
+      return Promise.resolve(true);
+    });
+
+    await runAsync("desktop.resetLayout");
+
+    expect([asked, saved, layout.layout().isOpen(search), layout.layout().isOpen(terminal)])
+      .toEqual([[[search.key], [terminal.key]], ["files true", "terminal true"], false, false]);
   });
 
   it("checks a side dock's command only while the dock shows, and opens a dock the narrow window closed instead of hiding it", async () => {
@@ -809,6 +1050,58 @@ describe("ShellCommandsService", () => {
 
     expect([tall, short, checked("desktop.toggleBottomDock", null)]).toEqual([true, false, true]);
     expect([layout.layout().dock(DockSide.Bottom).isExpanded, layout.geometry().dock(DockSide.Bottom).height]).toEqual([true, 7]);
+  });
+
+  it("maximizes and restores the dock its arguments name, the dock of a tab or of the current group, enabled only while that dock shows and checked while it is maximized", async () => {
+    layout.setViewport(120, 60);
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    const refused = [{ dock: String.empty }, { dock: "left" }, { dock: "Middle" }, tab(plan.key), tab("document/notes.note/gone")]
+      .map(t => enabled("desktop.maximizeDock", t));
+    const current = [null, {}].map(t => enabled("desktop.maximizeDock", t));
+    const bottom = enabled("desktop.maximizeDock", { dock: DockSide.Bottom });
+    await runAsync("desktop.maximizeDock", { dock: String.empty });
+    const afterRefusal = layout.layout().maximizedSide;
+
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Right });
+    const right = [layout.layout().maximizedSide, checked("desktop.maximizeDock", { dock: DockSide.Right }), checked("desktop.maximizeDock", { dock: DockSide.Left }),
+      enabled("desktop.maximizeDock", { dock: DockSide.Left })];
+    await runAsync("desktop.maximizeDock", tab(changes.key));
+    const restored = [layout.layout().maximizedSide, checked("desktop.maximizeDock", tab(changes.key))];
+    await runAsync("desktop.maximizeDock");
+    const left = [layout.layout().maximizedSide, checked("desktop.maximizeDock", null)];
+    await runAsync("desktop.maximizeDock");
+    layout.setViewport(40, 40);
+    const narrow = enabled("desktop.maximizeDock", { dock: DockSide.Left });
+    await runAsync("desktop.maximizeDock", { dock: DockSide.Left });
+
+    expect([refused, current, bottom, afterRefusal]).toEqual([[false, false, false, false, false], [true, true], false, null]);
+    expect([right, restored, left]).toEqual([[DockSide.Right, true, false, false], [null, false], [DockSide.Left, true]]);
+    expect([narrow, layout.layout().maximizedSide]).toEqual([false, null]);
+  });
+
+  it("maximizes and restores the current group's dock with Ctrl+Shift+', which window parts see, shows that key for the command, and takes the key an app binds instead", async () => {
+    const commands = TestBed.inject(CommandService);
+    const parts = TestBed.inject(WindowPartHostService);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      TestBed.tick();
+      return event.defaultPrevented;
+    };
+    layout.setViewport(120, 60);
+    layout.focusGroup(layout.layout().groupOf(search)?.id ?? -1);
+    TestBed.tick();
+    const label = commands.keyLabel("desktop.maximizeDock");
+
+    const maximized = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    const restored = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide, parts.maximizedDock()];
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "desktop.maximizeDock": "Mod+Alt+M" }, isSet: true });
+    TestBed.tick();
+    const old = [press({ key: "\"", code: "Quote", ctrlKey: true, shiftKey: true }), layout.layout().maximizedSide];
+    const bound = [commands.keyLabel("desktop.maximizeDock"), press({ key: "m", code: "KeyM", ctrlKey: true, altKey: true }), layout.layout().maximizedSide];
+
+    expect([label, maximized, restored]).toEqual(["Ctrl+Shift+'", [true, DockSide.Left, DockSide.Left], [true, null, null]]);
+    expect([old, bound]).toEqual([[false, null], ["Ctrl+Alt+M", true, DockSide.Left]]);
   });
 
   it("goes back and forward over the documents shown, enabled only while there is a document that way", async () => {

@@ -17,6 +17,7 @@ import type { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
 import { DockStyle } from "../enums/dock-style.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { DockYield } from "../models/layout/dock-yield.js";
@@ -37,6 +38,7 @@ import { TabReveal } from "../models/layout/tab-reveal.js";
 import { ViewRegistry } from "../models/layout/view-registry.js";
 import type { ViewTab } from "../models/layout/view-tab.js";
 import { LayoutStoreService } from "./layout-store.service.js";
+import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutReader } from "./layout.reader.js";
 import { SettingsService } from "./settings.service.js";
 import { StartupService } from "./startup.service.js";
@@ -46,6 +48,7 @@ import { TabLabelService } from "./tab-label.service.js";
 export class LayoutService {
   private readonly store: ILayoutStore = inject(LayoutStoreService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly startup: StartupService = inject(StartupService);
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly labels: TabLabelService = inject(TabLabelService);
@@ -63,6 +66,7 @@ export class LayoutService {
   private savedTitles: ReadonlyMap<string, string> = new Map();
   private early: EarlyDocument[] | null = [];
   private reopening: readonly EarlyDocument[] = [];
+  private requests: number = 0;
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
@@ -170,21 +174,30 @@ export class LayoutService {
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
-    this.early?.push(new EarlyDocument(tab, isPreview, after, activate));
+    this.early?.push(new EarlyDocument(tab, isPreview, after, activate, this.nextRequest()));
     this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate));
     if (activate)
       this.reveal(tab);
   }
 
-  public openView(tab: ViewTab): void {
-    this.update(this.layoutState().openView(tab, this.registryState()));
+  public openView(tab: ViewTab, isRevealing: boolean = true): void {
+    this.update(this.layoutState().openView(tab, this.registryState(), isRevealing));
   }
 
-  public reopenEarlyDocuments(): void {
+  public moveTab(tab: Tab, groupId: number, index: number, isRevealing: boolean): void {
+    this.update(this.layoutState().moveTab(tab, groupId, index, isRevealing));
+  }
+
+  public nextRequest(): number {
+    return this.requests++;
+  }
+
+  public reopenEarlyDocuments(held: readonly IHeldOpen[]): void {
     this.early = null;
-    for (const early of this.reopening)
-      this.openDocument(early.tab, early.isPreview, early.after, early.activates);
+    const reopening = this.reopening.map((t): IHeldOpen => ({ order: t.order, open: () => this.openDocument(t.tab, t.isPreview, t.after, t.activates) }));
     this.reopening = [];
+    for (const t of [...held, ...reopening].sort((a, b) => a.order - b.order))
+      t.open();
   }
 
   public openInCurrentGroup(tab: Tab): void {
@@ -253,6 +266,10 @@ export class LayoutService {
       this.keepOpen(side);
   }
 
+  public toggleMaximized(side: DockSide): void {
+    this.update(this.layoutState().toggleMaximized(side));
+  }
+
   public hideDock(side: DockSide): void {
     if (this.kept() === side)
       this.kept.set(null);
@@ -311,10 +328,17 @@ export class LayoutService {
     this.update(this.layoutState().withToolbars(toolbars, band));
   }
 
+  public closedByReset(): readonly Tab[] {
+    const reset = this.layoutState().reset(this.registryState());
+    return this.layoutState().groups.flatMap(t => t.tabs).filter(t => !reset.isOpen(t));
+  }
+
   public reset(): void {
+    const closed = this.closedByReset();
     this.heldMiddles.set(new Map());
     this.grownMiddles.set(new Map());
     this.update(this.layoutState().reset(this.registryState()));
+    this.labels.dropLooks(t => closed.some(u => u.equals(t)));
   }
 
   private placeDock(side: DockSide, size: number): number | null {
@@ -371,6 +395,7 @@ export class LayoutService {
     catch (error) {
       if (!(error instanceof JsonException))
         throw error;
+      this.bridge.logError(null, Resources.formatLayoutDropped(error.message.slice(error.path.length + Resources.jsonPathSeparator.length)));
       return null;
     }
   }

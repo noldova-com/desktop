@@ -95,6 +95,28 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async addsOnlyTheNamedFixtureModulesToARegularBuild(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createAsync();
+    const catalog = new ModuleCatalog(tree.path);
+
+    const withClock = await catalog.listBuildAsync(false, [], ["clock"]);
+
+    Assert.areEqual("clock:true, notes:false, tasks:false", withClock.map(t => `${t.id}:${t.isFixture}`).sort().join(", "));
+  }
+
+  @TestMethod
+  public async refusesAFixtureModuleWithoutADeclaration(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createAsync();
+    const catalog = new ModuleCatalog(tree.path);
+
+    const listed = await Assert.throwsAsync(() => catalog.listBuildAsync(false, [], ["radio"]), BuildException);
+    const webViews = await Assert.throwsAsync(() => catalog.hasWebViewsAsync(["radio"]), BuildException);
+
+    Assert.areEqual(`--with-fixture names the fixture module radio, but ${Resources.moduleFixtureFolder}/radio has no module.json.`, listed.message);
+    Assert.areEqual(listed.message, webViews.message);
+  }
+
+  @TestMethod
   public async refusesToLeaveOutAModuleAFixtureModuleDependsOn(): Promise<void> {
     await using tree = await ModuleCatalogTests.createAsync();
 
@@ -688,6 +710,18 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async refusesAnOptionalDependencyTheBuildIncludesOutsideItsRange(): Promise<void> {
+    await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
+    await app.writeDeclarationAsync({ optionalDependencies: { clock: ">=0.0.2 <0.1.0" } }, ["runtime", "window"]);
+    await app.writeTreeModuleAsync("clock", ["runtime"], {});
+
+    const output = await ModuleCatalogTests.runAsync(app);
+
+    Assert.isTrue(output.endsWith(`sample optionally depends on clock >=0.0.2 <0.1.0, but the build includes clock ${ModuleAppFixture.MODULE_VERSION}.
+`), output);
+  }
+
+  @TestMethod
   public async refusesACycleThroughAnOptionalDependencyTheBuildIncludes(): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeDeclarationAsync({ optionalDependencies: { clock: ModuleAppFixture.MODULE_VERSION } }, ["runtime", "window"]);
@@ -711,17 +745,50 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
-  @TestData("[]", "must list its optional dependencies as an object from each module's id to the one exact version of it that it needs, such as 1.2.3")
+  @TestData("[]", "must list its optional dependencies as an object from each module's id to the one exact version of it that it needs, such as 1.2.3, or the range of its versions it accepts, such as >=1.2.0 <2.0.0")
   @TestData("{\"sample\":\"0.0.1\"}", "optionally depends on \"sample\", which is not another module's id")
   @TestData("{\"Clock\":\"0.0.1\"}", "optionally depends on \"Clock\", which is not another module's id")
-  @TestData("{\"clock\":\"^0.0.1\"}", "names \"^0.0.1\" for clock, which is not one exact version such as 1.2.3; a dependency names no range")
-  public async refusesOptionalDependenciesThatAreNotOtherModulesAtOneExactVersion(value: string, problem: string): Promise<void> {
+  @TestData("{\"clock\":\"^0.0.1\"}", "names \"^0.0.1\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  @TestData("{\"clock\":\">=0.0.1\"}", "names \">=0.0.1\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  @TestData("{\"clock\":\">=0.0.2 <0.0.2\"}", "names \">=0.0.2 <0.0.2\" for clock, which is neither one exact version such as 1.2.3 nor a range such as >=1.2.3 <2.0.0, its lowest version below its first refused")
+  public async refusesOptionalDependenciesThatAreNotOtherModulesAtOneExactVersionOrARange(value: string, problem: string): Promise<void> {
     await using app = await ModuleAppFixture.createAsync(ModuleAppFixture.NEEDED, ModuleAppFixture.NEEDED);
     await app.writeDeclarationAsync({ optionalDependencies: JSON.parse(value) }, ["runtime", "window"]);
 
     const output = await ModuleCatalogTests.runAsync(app);
 
     Assert.isTrue(output.endsWith(`${ModuleCatalogTests.OPTIONAL_DECLARATION}${problem}.\n`), output);
+  }
+
+  @TestMethod
+  public async acceptsAnAppsDefaultsForItsModulesSettingsThatTheirTypesAccept(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.restore": false, "notes.width": 60 });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual("notes", listed.map(t => t.id).join());
+  }
+
+  @TestMethod
+  public async refusesAnAppsDefaultForASettingNoIncludedModuleDeclares(): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ "notes.restore": false, "notes.missing": true });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual("The root package.json's desktop.settingDefaults names notes.missing, which no module in desktop.modules declares.", error.message);
+  }
+
+  @TestMethod
+  @TestData("notes.restore", "\"off\"")
+  @TestData("notes.width", "70")
+  @TestData("notes.width", "45")
+  @TestData("notes.width", "null")
+  public async refusesAnAppsDefaultThatTheSettingsTypeRefuses(name: string, value: string): Promise<void> {
+    await using tree = await ModuleCatalogTests.createSettingDefaultsTreeAsync({ [name]: JSON.parse(value) });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual(`The root package.json's desktop.settingDefaults.${name} is a value the setting's type in src/modules/notes/settings.json refuses.`, error.message);
   }
 
   @TestMethod
@@ -780,6 +847,36 @@ export class ModuleCatalogTests {
     const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
 
     Assert.areEqual(`notes depends on tasks ${ModuleCatalogTests.OTHER}, but the build includes tasks ${ModuleCatalogTests.VERSION}.`, error.message);
+  }
+
+  @TestMethod
+  @TestData(">=0.0.1 <0.1.0")
+  @TestData(">=0.0.0 <0.0.2")
+  public async acceptsADependencyTheBuildIncludesInsideItsRange(needed: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes", "tasks"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { dependencies: { tasks: needed } }),
+      "src/modules/tasks/module.json": ModuleCatalogTests.declare("tasks", [])
+    });
+
+    const listed = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual(`notes:${needed},tasks`, listed.map(t => t.id === "notes" ? `notes:${String(t.dependencyVersions.get("tasks"))}` : t.id).sort().join());
+  }
+
+  @TestMethod
+  @TestData(">=0.0.0 <0.0.1")
+  @TestData(">=0.0.2 <0.1.0")
+  public async refusesADependencyTheBuildIncludesOutsideItsRange(needed: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes", "tasks"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { dependencies: { tasks: needed } }),
+      "src/modules/tasks/module.json": ModuleCatalogTests.declare("tasks", [])
+    });
+
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(tree.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual(`notes depends on tasks ${needed}, but the build includes tasks ${ModuleCatalogTests.VERSION}.`, error.message);
   }
 
   @TestMethod
@@ -1181,6 +1278,20 @@ export class ModuleCatalogTests {
 
   private static readModules(document: JsonReader): readonly JsonObject[] {
     return document.readObjectArray("modules").map(t => t.toJson());
+  }
+
+  private static async createSettingDefaultsTreeAsync(defaults: Readonly<Record<string, unknown>>): Promise<SourceTreeFixture> {
+    const setting = { title: "Restore", description: "Used by the tests.", locality: "Shared", scopes: [], page: "General", group: "Notes" };
+    return SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"], settingDefaults: defaults } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { settings: ["notes.restore", "notes.width"] } }),
+      "src/modules/notes/settings.json": JSON.stringify({
+        settings: [
+          { name: "notes.restore", ...setting, type: { kind: "Boolean" }, default: true },
+          { name: "notes.width", ...setting, type: { kind: "Number", minimum: 40, maximum: 60, step: 10 }, default: 50 }
+        ]
+      })
+    });
   }
 
   private static async permissionsRunAsync(product: Readonly<Record<string, unknown>>, ending: string): Promise<void> {

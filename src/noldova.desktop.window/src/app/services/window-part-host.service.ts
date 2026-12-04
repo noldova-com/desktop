@@ -15,6 +15,8 @@ import {
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewPane
 } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
+import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import { ContentPadding } from "../enums/content-padding.js";
 import { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
@@ -29,10 +31,13 @@ import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "../interfaces/i-folder-choice-options.js";
 import type { IFileGrantOptions } from "../interfaces/i-file-grant-options.js";
+import type { IHeldOpen } from "../interfaces/i-held-open.js";
 import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
+import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
 import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPart } from "../interfaces/i-window-part.js";
@@ -46,6 +51,7 @@ import type { DocumentContribution } from "../models/document-contribution.js";
 import type { DocumentHeading } from "../models/document-heading.js";
 import { DocumentLook } from "../models/document-look.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
+import { KnownIcon } from "../models/known-icon.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
 import type { Tab } from "../models/layout/tab.js";
 import { TabLabel } from "../models/layout/tab-label.js";
@@ -70,8 +76,10 @@ import { WindowPartContext } from "../models/window-part-context.js";
 import type { WindowPartSource } from "../models/window-part-source.js";
 import { WindowPartTokens } from "../models/window-part-tokens.js";
 import { Resources } from "../../resources.js";
+import { AccentEdgeService } from "./accent-edge.service.js";
 import { AgentControlService } from "./agent-control.service.js";
 import { BarItemsService } from "./bar-items.service.js";
+import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -85,19 +93,25 @@ import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
 import { MenuService } from "./menu.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
+import { OpenPathService } from "./open-path.service.js";
 import { SettingCheckService } from "./setting-check.service.js";
 import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
 import { TabLabelService } from "./tab-label.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
+import { TimeFormatService } from "./time-format.service.js";
+import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
+import { UnknownIconsService } from "./unknown-icons.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
+import { WindowTranslucencyService } from "./window-translucency.service.js";
 
 @Injectable({ providedIn: "root" })
 export class WindowPartHostService implements IWindowPartHost {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly icons: UnknownIconsService = inject(UnknownIconsService);
   private readonly links: LinkService = inject(LinkService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly liveViews: LiveViewService = inject(LiveViewService);
@@ -105,6 +119,8 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
+  private readonly undo: UndoService = inject(UndoService);
+  private readonly openPaths: OpenPathService = inject(OpenPathService);
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly commands: CommandService = inject(CommandService);
@@ -118,6 +134,8 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly webViews: WebViewService = inject(WebViewService);
   private readonly instances: ViewInstancesService = inject(ViewInstancesService);
   private readonly growth: DockGrowthService = inject(DockGrowthService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
+  private readonly accents: AccentEdgeService = inject(AccentEdgeService);
   private readonly overlays: WindowRowOverlayService = inject(WindowRowOverlayService);
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -146,6 +164,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
   private isReady: boolean = false;
+  private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
   private isActivating: boolean = true;
   private reloading: Promise<void> = Promise.resolve();
@@ -153,6 +172,9 @@ export class WindowPartHostService implements IWindowPartHost {
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
+  public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
+  public readonly timeFormats: TimeFormatService = inject(TimeFormatService);
+  public readonly isWindowTranslucent: Signal<boolean> = this.translucency.isTranslucent;
   public readonly placeholder: Signal<ContributionMatch | null> = this.placeholderValue.asReadonly();
   public readonly settingsPages: Signal<readonly SettingsPageEntry[]> = this.settingsPagesValue.asReadonly();
   public readonly searchSources: Signal<readonly SearchSourceContribution[]> = this.searchSourcesValue.asReadonly();
@@ -169,6 +191,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public get platform(): string {
     return this.bridge.platform;
+  }
+
+  public get windowKey(): string {
+    return this.bridge.windowKey;
   }
 
   public findContribution(tab: Tab): ContributionMatch | null {
@@ -229,9 +255,13 @@ export class WindowPartHostService implements IWindowPartHost {
       return;
     this.documentInstances.reopen(name, instance);
     if (this.isActivating)
-      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId)));
+      this.pendingOpens.push(new PendingDocument(moduleId, name, instance, heading, isPreview, after, activate, this.activatingModules.has(moduleId), this.layout.nextRequest()));
     else
       this.opener.open(moduleId, name, instance, heading, isPreview, after, activate);
+  }
+
+  public ownersOf(tabs: readonly Tab[]): ReadonlySet<string> {
+    return new Set(this.activations.filter(t => tabs.some(u => WindowPartHostService.owns(t.context, u))).map(t => t.context.moduleId));
   }
 
   public listSaves(): ReadonlyMap<string, readonly (() => Promise<void>)[]> {
@@ -240,6 +270,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public log(moduleId: string, message: string): void {
     this.bridge.logModule(moduleId, message);
+  }
+
+  public noteIcon(moduleId: string, name: string | null): void {
+    this.icons.note(moduleId, name);
   }
 
   public openLinkAsync(url: string, options: ILinkOpenOptions): Promise<void> {
@@ -270,8 +304,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active))));
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    return this.bridge.chooseFolderAsync();
+  public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    return this.bridge.chooseFolderAsync(options);
   }
 
   public chooseFilePathAsync(options: IFilePathChoiceOptions): Promise<string | null> {
@@ -313,6 +347,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.documentInstances.onClosed(name, listener);
   }
 
+  public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
+    return this.injector.get(CloseCheckService).register(name, check);
+  }
+
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
     return this.renames.onRenamed(name, listener);
   }
@@ -344,11 +382,11 @@ export class WindowPartHostService implements IWindowPartHost {
       this.pendingUpdates.push([moduleId, name, instance, title, breadcrumb, breadcrumbIcon]);
   }
 
-  public openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null): void {
+  public openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null, revealDock: boolean): void {
     const isEarly = this.activatingModules.has(moduleId);
     this.changeView(new PendingViewChange(moduleId, isEarly, new ViewTab(name, instance).key, () => isEarly
-      ? this.instances.restore(name, instance, heading, icon, tabGroup)
-      : this.instances.openInstance(name, instance, heading, icon, tabGroup)));
+      ? this.instances.restore(name, instance, heading, icon, tabGroup, revealDock)
+      : this.instances.openInstance(name, instance, heading, icon, tabGroup, revealDock)));
   }
 
   public updateView(moduleId: string, name: string, instance: string, title: string | null, icon: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {
@@ -379,8 +417,29 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.growth.grow(new ViewTab(name, instance ?? undefined), minimum);
   }
 
+  public requestTranslucentWindow(moduleId: string): () => void {
+    return this.translucency.request(moduleId);
+  }
+
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new ViewTab(name, instance ?? undefined), sides, reach);
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    return this.accents.show(new DocumentTab(name, instance), sides, reach);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     return this.instances.dockOf(new ViewTab(name, instance ?? undefined));
+  }
+
+  public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
+    return this.instances.groupOf(new ViewTab(name, instance ?? undefined));
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    const tab = new DocumentTab(name, instance);
+    return computed(() => this.layout.layout().groupOf(tab)?.id.toString() ?? null);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
@@ -414,6 +473,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     return this.menus.provideGroup(group, provider);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return this.menus.declaresPlace(moduleId, place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    return this.menus.provideCount(place, provider);
   }
 
   public declaresDynamicSetting(setting: string): boolean {
@@ -487,6 +554,14 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.edits.registerSource(element, source);
   }
 
+  public provideUndo(provider: IUndoProvider): () => void {
+    return this.undo.provide(provider);
+  }
+
+  public registerPathOpener(moduleId: string, open: (path: string) => void): () => void {
+    return this.openPaths.register(moduleId, open);
+  }
+
   public refresh(): void {
     this.commands.setCommands([Resources.shellOwner, ...this.moduleOrder].flatMap(t => [
       ...this.runtimeCommands.filter(u => u.name.startsWith(`${t}${Resources.contributionSeparator}`)),
@@ -502,7 +577,7 @@ export class WindowPartHostService implements IWindowPartHost {
     this.menus.setActiveModules(this.moduleOrder.filter(t => !notStarted.has(t)));
     const views = ordered.flatMap(t => t.context.views);
     for (const view of views)
-      this.labels.register(view.name, new TabLabel(view.title, view.icon));
+      this.labels.register(view.name, new TabLabel(view.title, KnownIcon.of(view.icon) ?? Resources.viewGlyph));
     const failed = failures.flatMap(t => t.viewNames.map(u => ({ name: u, failure: t })));
     for (const view of failed)
       this.labels.register(view.name, new TabLabel(view.failure.displayName, view.failure.glyph));
@@ -534,6 +609,7 @@ export class WindowPartHostService implements IWindowPartHost {
     if (!state.isReady)
       this.runtimeStates.set(null);
     if (state.isReady && !this.isReady) {
+      this.markStartup(Resources.startupRuntimeReady);
       const connection = ++this.connection;
       this.reloading = this.reloading.then(() => this.reloadAsync(connection)).catch((error: unknown) => this.errors.handleError(error));
     }
@@ -556,6 +632,7 @@ export class WindowPartHostService implements IWindowPartHost {
     try {
       if (!await (Object.isNull(report) ? this.activateReportedAsync(connection) : this.switchModulesAsync(report, connection)))
         return;
+      this.markStartup(Resources.startupPartsActivated);
     }
     catch (error) {
       if (!this.isConnected(connection) || RuntimeDisconnectedException.isIn(error))
@@ -579,7 +656,7 @@ export class WindowPartHostService implements IWindowPartHost {
       if (Object.isNull(report))
         this.generationValue.update(t => t + 1);
       if (!isReconnect && await this.loadLayoutAsync())
-        openAtStart = t => this.opener.restoreSaved(t.moduleId, t.name, t.instance, t.heading, t.isPreview);
+        openAtStart = t => t.isEarly ? this.opener.restoreSaved(t.moduleId, t.name, t.instance, t.heading, t.isPreview) : this.openPending(t);
     }
     catch (error) {
       if (this.isLayoutLoaded || !RuntimeDisconnectedException.isIn(error))
@@ -589,13 +666,24 @@ export class WindowPartHostService implements IWindowPartHost {
       throw error;
     }
     this.replayPending(openAtStart);
+    await this.openPaths.takeAsync();
+    this.markStartup(Resources.startupLayoutRestored);
+    this.isTimingStartup = false;
+  }
+
+  private markStartup(phase: string): void {
+    if (this.isTimingStartup)
+      this.bridge.writeStartupPhase(phase, performance.now());
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
     await this.settings.loadAsync();
+    this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
+    this.markStartup(Resources.startupModulesRead);
     this.statuses.report(report.modules);
     const commands = CommandList.fromJson(await this.bridge.requestAsync(ShellMethods.commands.text, null));
+    this.markStartup(Resources.startupCommandsRead);
     if (this.isConnected(connection))
       this.applyCommands(commands);
     const kept = await this.reconnectPartsAsync(report.modules, connection);
@@ -737,11 +825,10 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private replayPending(openAtStart: (pending: PendingDocument) => void): void {
     this.isActivating = false;
-    for (const pending of this.startOpens.splice(0))
-      this.replay(pending, openAtStart);
-    for (const pending of this.pendingOpens.splice(0))
-      this.replay(pending, t => this.openPending(t));
-    this.layout.reopenEarlyDocuments();
+    this.layout.reopenEarlyDocuments([
+      ...this.startOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, openAtStart) })),
+      ...this.pendingOpens.splice(0).map((t): IHeldOpen => ({ order: t.order, open: () => this.replay(t, u => this.openPending(u)) }))
+    ]);
     for (const [moduleId, name, instance, title, breadcrumb, breadcrumbIcon] of this.pendingUpdates.splice(0))
       this.later(() => this.opener.update(moduleId, name, instance, title, breadcrumb, breadcrumbIcon));
     for (const [moduleId, name, instance, isForgotten] of this.pendingCloses.splice(0))
@@ -831,6 +918,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private describeRuntimeCommand(info: CommandInfo): CommandContribution {
+    this.icons.note(info.name.owner, info.icon);
     return new CommandContribution(
       info.name.text,
       info.title,
@@ -886,6 +974,7 @@ export class WindowPartHostService implements IWindowPartHost {
     let part: IWindowPart;
     try {
       part = await source.load();
+      this.markStartup(Resources.formatStartupPartLoaded(status.id));
     }
     catch (error) {
       this.errors.handleError(new WindowPartLoadFailedException(status.id, error));
@@ -915,6 +1004,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.activatingModules.delete(status.id);
     this.startedModules.add(status.id);
+    this.markStartup(Resources.formatStartupPartActivated(status.id));
     return status;
   }
 

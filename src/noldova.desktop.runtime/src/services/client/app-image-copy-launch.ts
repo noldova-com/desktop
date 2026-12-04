@@ -7,7 +7,7 @@
  */
 
 import { close } from "node:fs";
-import { appendFile, mkdtemp, open, readFile, rm } from "node:fs/promises";
+import { appendFile, open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -23,6 +23,7 @@ import { AppImageCopyRecord } from "../../models/app-image-copy-record.js";
 import type { AppImageSource } from "../../models/app-image-source.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
 
@@ -113,7 +114,7 @@ export class AppImageCopyLaunch {
   private async startExtractedAsync(source: AppImageSource, executablePath: string, launchArguments: readonly string[], environment: NodeJS.ProcessEnv,
     startLog: string, record: string): Promise<number> {
     const holder = await this.stampAsync(process.pid, Resources.copyLauncherRole);
-    const extraction = await mkdtemp(path.join(AppImageCopyLaunch.findTemporaryFolder(environment), Resources.copyExtractionPrefix));
+    const extraction = await FolderCreation.createTemporaryAsync(Resources.copyExtractionPrefix, AppImageCopyLaunch.findTemporaryFolder(environment));
     const processId = await this.runExtractedAsync(source, holder, extraction, executablePath, launchArguments, environment, startLog, record)
       .catch(async (error: unknown) => {
         await rm(extraction, { recursive: true, force: true });

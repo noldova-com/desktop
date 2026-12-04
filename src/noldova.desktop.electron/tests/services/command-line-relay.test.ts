@@ -7,14 +7,14 @@
  */
 
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandLineRelay } from "@noldova/desktop.electron";
+import { CommandLineRelay, CommandLineStart } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 const MISSING = path.join(path.dirname(process.execPath), "noldova-desktop-missing-program");
 const ENTRY = "process.stdout.write(JSON.stringify([process.argv.slice(2), process.env.ELECTRON_RUN_AS_NODE, process.env.RELAY_ANSWER])); process.stderr.write('warned'); process.exit(7);";
@@ -50,16 +50,16 @@ class RelayedRun {
 @TestClass
 export class CommandLineRelayTests {
   @TestMethod
-  public readsTheArgumentsAfterTheFirstCommandLineFlagOnly(): void {
-    Assert.isNull(CommandLineRelay.readArguments(["/opt/Sample/sample", "--no-sandbox", "status"]));
-    Assert.areEqual(JSON.stringify([]), JSON.stringify(CommandLineRelay.readArguments(["/opt/Sample/sample", "--command-line"])));
-    Assert.areEqual(JSON.stringify(["status", "--json"]), JSON.stringify(CommandLineRelay.readArguments(["/tmp/.mount_Sample/sample", "--no-sandbox", "--command-line", "status", "--json"])));
-    Assert.areEqual(JSON.stringify(["echo", "--command-line"]), JSON.stringify(CommandLineRelay.readArguments(["electron", "main.js", "--command-line", "echo", "--command-line"])));
+  public readsTheArgumentsAsTheStartDoes(): void {
+    const argv = ["/tmp/.mount_Sample/sample", "--no-sandbox", "--command-line", "status", "--json"];
+
+    Assert.areEqual(JSON.stringify(CommandLineStart.readArguments(argv)), JSON.stringify(CommandLineRelay.readArguments(argv)));
+    Assert.isNull(CommandLineRelay.readArguments(["/opt/Sample/sample", "status"]));
   }
 
   @TestMethod
   public async runsTheEntryInNodeModeWithTheArgumentsAndReturnsItsExitCodeAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-command-line-relay-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-command-line-relay-");
     try {
       const entry = path.join(folder, "cli-entry.cjs");
       await writeFile(entry, ENTRY);

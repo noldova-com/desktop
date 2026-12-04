@@ -9,8 +9,10 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
-import { TabMarker, TabStatus, TabTone } from "@noldova/ui.components.angular";
+import { TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
 
+import { DocumentMarkerPlacement } from "../../../src/app/enums/document-marker-placement";
+import { DocumentMarkerTone } from "../../../src/app/enums/document-marker-tone";
 import { DocumentTone } from "../../../src/app/enums/document-tone";
 import { DocumentLook } from "../../../src/app/models/document-look";
 
@@ -29,7 +31,21 @@ describe("DocumentLook", () => {
 
     expect([look.image, look.imageGlyph]).toEqual([favicon, "public"]);
     expect(look.status).toEqual(new TabStatus("error", "Can't reach this page", TabTone.Failed));
-    expect(look.marker).toEqual(new TabMarker("subdirectory_arrow_right", "Opened from Plans"));
+    expect(look.marker).toEqual(new TabMarker("subdirectory_arrow_right", "Opened from Plans", TabMarkerTone.Accent, TabMarkerPlacement.Start));
+  });
+
+  it("gives a marker each tone and placement it is given, the accent before the title without them, and a filled dot without a glyph", () => {
+    const tones = [DocumentMarkerTone.Accent, DocumentMarkerTone.Neutral, DocumentMarkerTone.Warning, DocumentMarkerTone.Danger]
+      .map(t => DocumentLook.none.updated({ marker: { glyph: "link", label: "From", tone: t } }).marker?.tone);
+    const placements = [DocumentMarkerPlacement.Start, DocumentMarkerPlacement.Close]
+      .map(t => DocumentLook.none.updated({ marker: { glyph: "link", label: "From", placement: t } }).marker?.placement);
+    const dot = DocumentLook.none.updated({ marker: { glyph: null, label: "Unsaved changes", tone: DocumentMarkerTone.Warning, placement: DocumentMarkerPlacement.Close } }).marker;
+    const plain = DocumentLook.none.updated({ marker: { glyph: null, label: "Unsaved changes" } }).marker;
+
+    expect(tones).toEqual([TabMarkerTone.Accent, TabMarkerTone.Neutral, TabMarkerTone.Warning, TabMarkerTone.Danger]);
+    expect(placements).toEqual([TabMarkerPlacement.Start, TabMarkerPlacement.Close]);
+    expect([dot, plain]).toEqual([new TabMarker(null, "Unsaved changes", TabMarkerTone.Warning, TabMarkerPlacement.Close),
+      new TabMarker(null, "Unsaved changes", TabMarkerTone.Accent, TabMarkerPlacement.Start)]);
   });
 
   it("removes each part given as null", () => {
@@ -50,12 +66,19 @@ describe("DocumentLook", () => {
       expect(() => DocumentLook.none.updated({ image })).toThrowError(ArgumentException);
   });
 
+  it("draws no glyph, status or marker whose icon name the kit doesn't know", () => {
+    const look = DocumentLook.none.updated({ imageGlyph: "not_a_kit_icon", status: { glyph: "not_a_kit_icon", description: "Gone" }, marker: { glyph: "not_a_kit_icon", label: "From" } });
+
+    expect([look.imageGlyph, look.status, look.marker]).toEqual([null, null, null]);
+  });
+
   it("refuses a blank glyph, status or marker", () => {
     expect(() => DocumentLook.none.updated({ imageGlyph: " " })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ status: { glyph: String.empty, description: "Gone" } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ status: { glyph: "error", description: " " } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ marker: { glyph: " ", label: "From" } })).toThrowError(ArgumentException);
     expect(() => DocumentLook.none.updated({ marker: { glyph: "link", label: String.empty } })).toThrowError(ArgumentException);
+    expect(() => DocumentLook.none.updated({ marker: { glyph: null, label: " " } })).toThrowError(ArgumentException);
   });
 
   it("ignores the underline an older module still gives, even a blank one", () => {

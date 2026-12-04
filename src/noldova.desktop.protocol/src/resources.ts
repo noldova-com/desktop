@@ -10,6 +10,7 @@ export class Resources {
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
   public static readonly defaultMaximumFrameLength: number = 16 * 1024 * 1024;
   public static readonly maximumIdLength: number = 256;
+  public static readonly maximumWindowKeyLength: number = 64;
   public static readonly linkLimit: number = 32768;
   public static readonly linkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly frameDelimiter: string = "\n";
@@ -75,6 +76,7 @@ export class Resources {
   public static readonly executablePathField: string = "executablePath";
   public static readonly policyField: string = "policy";
   public static readonly keepsWhileSharedField: string = "keepsWhileShared";
+  public static readonly quitsAllField: string = "quitsAll";
   public static readonly keptForField: string = "keptFor";
   public static readonly descriptionsField: string = "descriptions";
   public static readonly installationField: string = "installation";
@@ -251,7 +253,10 @@ export class Resources {
     ["desktop.previousTab", ["Ctrl+Shift+Tab", "Ctrl+PageUp"], ["Ctrl+Shift+Tab", "Mod+Alt+ArrowLeft"]],
     ["desktop.toggleLeftDock", ["Mod+B"], ["Mod+B"]],
     ["desktop.toggleBottomDock", ["Mod+J"], ["Mod+J"]],
-    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]]
+    ["desktop.toggleRightDock", ["Mod+Alt+B"], ["Mod+Alt+B"]],
+    ["desktop.maximizeDock", ["Mod+Shift+Quote"], ["Mod+Shift+Quote"]],
+    ["desktop.focusNextRegion", ["Mod+F6"], ["Mod+F6"]],
+    ["desktop.focusPreviousRegion", ["Mod+Shift+F6"], ["Mod+Shift+F6"]]
   ];
   public static readonly declarableShellKeys: readonly (readonly [string, readonly string[], readonly string[]])[] = [
     ["desktop.focusNextRegion", ["F6"], ["F6"]],
@@ -279,6 +284,7 @@ export class Resources {
   public static readonly writeWindowBoundsMember: string = "writeWindowBounds";
   public static readonly readWindowLayoutMember: string = "readWindowLayout";
   public static readonly writeWindowLayoutMember: string = "writeWindowLayout";
+  public static readonly forgetWindowStateMember: string = "forgetWindowState";
   public static readonly settingsMember: string = "settings";
   public static readonly readSettingMember: string = "readSetting";
   public static readonly setSettingMember: string = "setSetting";
@@ -286,6 +292,7 @@ export class Resources {
   public static readonly recentCommandsMember: string = "recentCommands";
   public static readonly recordCommandMember: string = "recordCommand";
   public static readonly windowClosedMember: string = "windowClosed";
+  public static readonly windowKeysMember: string = "windowKeys";
   public static readonly grantFileMember: string = "grantFile";
   public static readonly discardFileGrantsMember: string = "discardFileGrants";
   public static readonly endFileGrantsMember: string = "endFileGrants";
@@ -306,6 +313,9 @@ export class Resources {
   public static readonly stepField: string = "step";
   public static readonly maxLengthField: string = "maxLength";
   public static readonly checkedField: string = "checked";
+  public static readonly displayField: string = "display";
+  public static readonly sliderDisplay: string = "slider";
+  public static readonly splitField: string = "split";
   public static readonly labelField: string = "label";
   public static readonly descriptionField: string = "description";
   public static readonly typeField: string = "type";
@@ -313,6 +323,8 @@ export class Resources {
   public static readonly localityField: string = "locality";
   public static readonly scopesField: string = "scopes";
   public static readonly pageField: string = "page";
+  public static readonly windowKeyField: string = "windowKey";
+  public static readonly isForgottenField: string = "isForgotten";
   public static readonly grantField: string = "grant";
   public static readonly grantsField: string = "grants";
   public static readonly pathField: string = "path";
@@ -397,7 +409,7 @@ export class Resources {
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
     "Page.setInterceptFileChooserDialog", "Page.disable", "Page.setDownloadBehavior", "Page.close", "Page.crash",
     "Network.setRequestInterception", "Network.continueInterceptedRequest", "DOM.setFileInputFiles", "Input.dispatchDragEvent",
-    "Input.setInterceptDrags", "DOM.getFileInfo"
+    "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
   public static readonly webViewKeysLimit: number = 32;
@@ -420,6 +432,7 @@ export class Resources {
   public static readonly timeoutInvalid: string = "The time limit must be a positive integer of milliseconds.";
   public static readonly windowInvalid: string = "A window must be a positive integer, the id its main process gives it.";
   public static readonly pageInvalid: string = "A page must be a positive integer, the number its main process gives the page its window loaded.";
+  public static readonly windowKeyInvalid: string = "A window key must be text that isn't blank, of at most 64 characters, sent with its window.";
   public static readonly grantInvalid: string = "A file grant must be 32 lowercase hexadecimal digits.";
   public static readonly grantPathInvalid: string = "A file grant's path, name, media type and identity must not be blank.";
   public static readonly grantSizeInvalid: string = "A file grant's size must be a whole number of bytes, zero or more.";
@@ -439,7 +452,9 @@ export class Resources {
   public static readonly settingChoiceSourceInvalid: string = "A choice either lists its options or is dynamic, with dynamic set to true, and never both.";
   public static readonly settingRangeInvalid: string = "A number needs a finite minimum no greater than its finite maximum and a positive step.";
   public static readonly settingMaxLengthInvalid: string = "A text's maximum length must be a positive integer.";
+  public static readonly settingDisplayInvalid: string = "A number that Settings draws as a slider has display set to \"slider\"; leave it out for a typed field.";
   public static readonly settingCheckedInvalid: string = "A text that its module checks has checked set to true; leave it out otherwise.";
+  public static readonly settingSplitInvalid: string = "A list's split holds distinct, non-empty separators.";
   public static readonly settingLabelInvalid: string = "An action's label must not be blank.";
   public static readonly settingDefaultInvalid: string = "A setting's default must be a value its type accepts.";
   public static readonly settingScopesInvalid: string = "A setting's scopes must be distinct, and a device setting takes none.";

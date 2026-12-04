@@ -7,8 +7,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -18,10 +17,11 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity, Event, Failure, FailureCode, PreShellData, Response, RuntimeHandover, ShellEvents, UpdateProcess, UpdateSaved } from "@noldova/desktop.protocol";
-import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
+import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -31,6 +31,8 @@ import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceChooserContents } from "../fixtures/fake-device-chooser-contents.fixture.js";
 import { HeldCloseFixture } from "../fixtures/held-close.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
+import { HiddenDockFixture } from "../fixtures/hidden-dock.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakePathCommand } from "../fixtures/fake-path-command.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
@@ -40,7 +42,7 @@ import { TrayFixture } from "../fixtures/tray.fixture.js";
 
 @TestClass
 export class MainProcessTests {
-  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true };
+  private static readonly IF_IDLE: object = { policy: "IfIdle", keepsWhileShared: true, quitsAll: true };
   private static readonly WINDOWS: string = "desktop.appWindowsChanged";
   private static readonly QUIT_ANSWER: number = 2;
   private static readonly SHORTCUTS: string = "desktop.appShortcutsChanged";
@@ -82,7 +84,7 @@ export class MainProcessTests {
     const beforeReady = ["setPath userData", "appendSwitch enable-features", "appendSwitch disable-blink-features", "requestSingleInstanceLock", "enableSandbox"];
     Assert.areEqual(JSON.stringify(beforeReady),
       JSON.stringify(electron.app.calls.map(t => t.split(" ").slice(0, 2).join(" ")).filter(t => beforeReady.includes(t))));
-    Assert.areEqual(1, electron.protocol.schemes.length);
+    Assert.areEqual(2, electron.protocol.schemes.length);
   }
 
   @TestMethod
@@ -140,7 +142,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async recordsItsQuitAtTheEndOfTheLogOfTheMainProcessThatOwnsTheDataDirectory(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const owned = join(data, "owned");
       const unused = join(data, "unused");
@@ -192,9 +194,13 @@ export class MainProcessTests {
     await Condition.waitAsync(() => MainProcessStartFixture.closeRequests(window).length === 1);
     await setImmediate();
     const [request] = MainProcessStartFixture.closeRequests(window);
+    const kinds = window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[2]);
 
     Assert.areEqual(1, MainProcessStartFixture.closeRequests(window).length);
+    Assert.areEqual("Ask,Save", kinds.join(","));
     Assert.isFalse(window.isGone);
+    Assert.isFalse(electron.ipcMain.invoke("desktop:closeHold", { ...MainProcessStartFixture.trustedEvent("linux"), senderFrame: null }, request) === true);
+    Assert.isTrue(electron.ipcMain.invoke("desktop:closeHold", MainProcessStartFixture.trustedEvent("linux"), request) === true);
     Assert.isTrue(electron.ipcMain.invoke("desktop:closeAnswer", MainProcessStartFixture.trustedEvent("linux"), request, true) === true);
     await Condition.waitAsync(() => window.isGone);
   }
@@ -329,7 +335,7 @@ export class MainProcessTests {
 
     Assert.isTrue(isOpenAfterCancelling);
     Assert.areEqual(2, stopsBeforeSaving);
-    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
+    Assert.areEqual(JSON.stringify({ policy: "StopWork", keepsWhileShared: true, quitsAll: true }), JSON.stringify(MainProcessTests.stops(connection).at(-1)));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The runtime could not be stopped as Noldova Desktop Sample quits: The runtime is already stopping.").length);
     Assert.isTrue(electron.app.calls.includes("quit"));
   }
@@ -532,6 +538,170 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async hidesTheDockOnceTheLastWindowClosesOnMacOSAndShowsItWhenAWindowOpens(): Promise<void> {
+    const { tray: fixture, dock, window } = await HiddenDockFixture.closeLastMacWindowAsync(true);
+
+    const closed = dock.visibility.join();
+    fixture.electron.app.emit("activate");
+
+    Assert.areEqual("hide", closed);
+    Assert.areEqual(2, fixture.electron.windows.length);
+    Assert.areEqual("hide,show", dock.visibility.join());
+    Assert.isTrue(window.isGone);
+  }
+
+  @TestMethod
+  public async keepsTheDockWhenTheLastWindowClosesOnMacOSWhileTheSettingOrTheTrayIconIsOff(): Promise<void> {
+    const off = await HiddenDockFixture.closeLastMacWindowAsync(false);
+    const noTray = await HiddenDockFixture.closeLastMacWindowAsync(true, "desktop.trayIcon");
+    const windows = new TrayFixture("win32");
+    const winDock = new FakeDockHost();
+    windows.electron.app.dock = winDock;
+    await windows.startAsync();
+    const window = MainProcessStartFixture.firstWindow(windows.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(windows.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+
+    Assert.areEqual(String.empty, off.dock.visibility.join());
+    Assert.areEqual(String.empty, noTray.dock.visibility.join());
+    Assert.areEqual(1, noTray.tray.electron.windows.length);
+    Assert.areEqual(String.empty, winDock.visibility.join());
+  }
+
+  @TestMethod
+  public async opensAWindowAndShowsTheDockWhenTheMenuBarIconGoesAwayWhileTheDockIsHidden(): Promise<void> {
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
+
+    fixture.send("settingsChanged", { name: "desktop.trayIcon", device: FakeDeviceIdentity.ID, value: false, isSet: true });
+
+    Assert.areEqual(2, fixture.electron.windows.length);
+    Assert.areEqual("hide,show", dock.visibility.join());
+    Assert.isUndefined(fixture.electron.tray.shown);
+  }
+
+  @TestMethod
+  public async showsTheDockWithNoWindowWhenTheSettingTurnsOffWhileTheDockIsHidden(): Promise<void> {
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
+
+    fixture.send("settingsChanged", { name: "desktop.hideDockWithoutWindows", device: FakeDeviceIdentity.ID, value: false, isSet: true });
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.areEqual("hide,show", dock.visibility.join());
+  }
+
+  @TestMethod
+  public async keepsTheDockHiddenWhenItQuitsWithoutAWindow(): Promise<void> {
+    const { tray: fixture, dock } = await HiddenDockFixture.closeLastMacWindowAsync(true);
+
+    fixture.electron.app.emit("will-quit");
+
+    Assert.areEqual("hide", dock.visibility.join());
+    Assert.areEqual(1, fixture.electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowWhenItQuitsAfterAMainProcessFailureWithOnlyTheTrayIconOpen(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.isUndefined(fixture.electron.tray.shown);
+  }
+
+  @TestMethod
+  public async opensNoWindowWhenStartedAgainOnceAMainProcessFailureReleasesIt(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+    fixture.electron.app.emit("second-instance");
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowFromTheDockOnceAMainProcessFailureReleasesItOnMacOS(): Promise<void> {
+    const electron = new FakeElectron();
+    const process = new FakeMainProcessEnvironment("darwin");
+    await MainProcessStartFixture.startAsync(electron, process);
+    await MainProcessStartFixture.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(electron, "darwin", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+    electron.app.emit("activate");
+
+    Assert.areEqual(1, electron.windows.length);
+  }
+
+  @TestMethod
+  public async opensNoWindowWhenItsLaunchBarrierPassesOnceAMainProcessFailureReleasesIt(): Promise<void> {
+    const electron = new FakeElectron();
+    const process = new FakeMainProcessEnvironment("linux");
+    const launcher = new FakeRuntimeLauncher();
+    const recording = Promise.withResolvers<boolean>();
+    await MainProcessStartFixture.startAsync(electron, process, launcher, undefined, undefined, undefined, undefined, () => recording.promise);
+    await electron.app.becomeReadyAsync();
+    electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    for (const listener of process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+    recording.resolve(true);
+    await Condition.waitAsync(() => launcher.calls.length > 0);
+
+    Assert.areEqual(0, electron.windows.length);
+  }
+
+  @TestMethod
+  public async quitsWithoutAskingInANewWindowWhenAMainProcessFailureReleasesItDuringATrayQuit(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+    const stopping = Promise.withResolvers<Response>();
+    const answers = [stopping.promise];
+    fixture.connection.deferred.set("desktop.stop", () => answers.shift() ?? Promise.resolve(Response.success("r", null)));
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone);
+    fixture.electron.dialog.answers.push(MainProcessTests.QUIT_ANSWER);
+
+    fixture.click("Quit Noldova Desktop Sample");
+    await Condition.waitAsync(() => MainProcessTests.stops(fixture.connection).length === 1);
+    for (const listener of fixture.process.exceptionListeners)
+      listener(new Error("The pipe broke."));
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("exit 0"));
+    stopping.resolve(MainProcessTests.busy());
+    await Condition.waitAsync(() => fixture.electron.windows.length === 2 || MainProcessTests.stops(fixture.connection).length === 2);
+
+    Assert.areEqual(1, fixture.electron.windows.length);
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, MainProcessTests.IF_IDLE]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
+  }
+
+  @TestMethod
   public async asksInANewWindowOnceItHasPaintedWhenQuitFromTheTrayWithWorkAndNoWindowOpen(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.connection.answers.set("desktop.work", Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
@@ -555,7 +725,7 @@ export class MainProcessTests {
     await Condition.waitAsync(() => asking.isGone);
 
     Assert.areEqual(0, questionsBeforePaint);
-    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
+    Assert.areEqual(JSON.stringify([MainProcessTests.IF_IDLE, { policy: "StopWork", keepsWhileShared: true, quitsAll: true }]), JSON.stringify(MainProcessTests.stops(fixture.connection)));
     Assert.isTrue(fixture.electron.app.calls.includes("quit"));
   }
 
@@ -679,7 +849,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async givesItsLauncherTheInstallationInTheDeviceFolderItIsGiven(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const environment = { SystemRoot: process.env["SystemRoot"] };
       const installations: Installation[] = [];
@@ -704,7 +874,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async opensNoWindowAndExitsWhileAnotherMainProcessInstallsAnUpdate(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       electron.dialog.answers.push(0);
@@ -735,7 +905,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async removesABarrierAnUpdateLeftBeforeItsHandoffLogsItAndOpensItsWindow(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const environment = { SystemRoot: process.env["SystemRoot"] };
@@ -759,7 +929,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async logsWhenItsLaunchBarriersFolderStopsBeingWatched(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const environment = { SystemRoot: process.env["SystemRoot"] };
@@ -796,7 +966,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsAndLogsWhenItCannotTellThePersonThatAnUpdateIsInstalling(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       electron.dialog.failure = new Error("No display");
@@ -839,7 +1009,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsWhenItLosesTheRuntimeAfterAnotherMainProcessClosedTheInstallation(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const launcher = new FakeRuntimeLauncher();
@@ -868,7 +1038,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async savesEveryWindowForAnUpdateAndQuitsWhenAnotherMainProcessClosesTheInstallation(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const launcher = new FakeRuntimeLauncher();
@@ -892,6 +1062,7 @@ export class MainProcessTests {
 
       window.bounds = { x: 40, y: 60, width: 900, height: 640 };
       window.change("move");
+      await Condition.waitAsync(() => connection?.calls.includes("desktop.writeWindowBounds") === true);
       launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
       await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateSaveRequest"));
       const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
@@ -907,10 +1078,10 @@ export class MainProcessTests {
       Assert.isTrue(answered === true);
       Assert.areEqual(JSON.stringify(new UpdateSaved(1000, ["Notes couldn't save"]).toJson()), JSON.stringify(connection?.payloads.at(-1)));
       Assert.areEqual(
-        JSON.stringify(["desktop.writeWindowBounds", "desktop.updateSaved"]),
+        JSON.stringify(["desktop.writeWindowBounds", "desktop.writeWindowBounds", "desktop.updateSaved"]),
         JSON.stringify(connection?.calls.filter(t => t === "desktop.writeWindowBounds" || t === "desktop.updateSaved")));
       Assert.areEqual(
-        JSON.stringify(["The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy."]),
+        JSON.stringify(Array<string>(2).fill("The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy.")),
         JSON.stringify(MainProcessStartFixture.readErrors(mainProcess, "The window's bounds could not be saved")));
       Assert.areEqual(mainProcess.programs.starts.length, mainProcess.programs.stops);
     }
@@ -1077,7 +1248,7 @@ export class MainProcessTests {
     const data = join(process.workingDirectory, "data");
     Assert.areEqual(data, settings?.dataDirectory.root);
     Assert.areEqual(`setPath userData ${new DataDirectory(data).profileFolder}`, electron.app.calls.find(t => t.startsWith("setPath")));
-    Assert.isTrue(files.created.length > 0 && files.created.every(([folder]) => folder.startsWith(join(process.workingDirectory, "device"))), JSON.stringify(files.created));
+    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.folder.startsWith(join(process.workingDirectory, "device"))), JSON.stringify(files.created));
   }
 
   @TestMethod
@@ -1095,7 +1266,7 @@ export class MainProcessTests {
 
     const folder = expected ?? process.workingDirectory;
     Assert.areEqual(resolve(folder, "data"), settings?.dataDirectory.root);
-    Assert.isTrue(files.created.length > 0 && files.created.every(([t]) => t.startsWith(resolve(folder, "device"))), JSON.stringify(files.created));
+    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.folder.startsWith(resolve(folder, "device"))), JSON.stringify(files.created));
   }
 
   @TestMethod
@@ -1880,7 +2051,7 @@ export class MainProcessTests {
     electron.ipcMain.send("desktop:ready", MainProcessStartFixture.trustedEvent("linux"), MainProcessStartFixture.APPEARANCE);
     await Condition.waitAsync(() => window.isShown);
 
-    Assert.areEqual("desktop.agentControl,desktop.readSetting", connection.calls.filter(t => !t.startsWith("desktop.app") && !["desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked"].includes(t)).join(","));
+    Assert.areEqual("desktop.agentControl,desktop.readSetting", connection.calls.filter(t => !t.startsWith("desktop.app") && !["desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked", "desktop.windowKeys"].includes(t)).join(","));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "This device's identity could not be read, so window bounds are not kept:").length);
   }
 
@@ -1988,19 +2159,14 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async movesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElse(): Promise<void> {
+  public async copiesAPackagedMacAppIntoItsInstallFolderAndStartsNothingElseKeepingTheOldCopyForItsRelaunch(): Promise<void> {
     const name = ProductInfo.current.name;
     const program = `/Applications/${name}.app/Contents/MacOS/${name}`;
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("darwin", [program]);
     process.execPath = program;
-    const renames: string[] = [];
-    process.files = { lstat: () => Promise.reject(new Error("ENOENT")), readlink: () => Promise.reject(new Error("EINVAL")), realpath: t => Promise.resolve(t),
-      rename: (from, to) => {
-        renames.push(`${from} -> ${to}`);
-        return Promise.resolve();
-      },
-      readdir: () => Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) };
+    const files = new ExistingFiles([]);
+    process.files = files;
     const launcher = new FakeRuntimeLauncher();
 
     const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
@@ -2014,26 +2180,81 @@ export class MainProcessTests {
     Assert.areEqual("Noldova", ProductInfo.current.installFolder);
     Assert.areEqual(0, settings.length);
     Assert.areEqual(2, process.programs.runs.length);
-    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, renames.join());
+    Assert.areEqual(`/Applications/Noldova/.${process.processId}-${name}.app -> /Applications/Noldova/${name}.app`, files.renames.join());
     Assert.areEqual(`relaunch /Applications/Noldova/${name}.app/Contents/MacOS/${name} []`, electron.app.calls.find(t => t.startsWith("relaunch")));
-    Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, electron.shell.trashed.length);
   }
 
   @TestMethod
-  public async tellsItsUpdaterWhetherItRunsFromAPackagedBuild(): Promise<void> {
-    const told: boolean[] = [];
-    const builds: readonly (readonly [boolean, boolean])[] = [[true, false], [false, false], [true, true]];
-    for (const [isPackaged, isDefaultApp] of builds) {
-      const process = new FakeMainProcessEnvironment("linux");
-      process.isDefaultApp = isDefaultApp;
-      await MainProcessStartFixture.startAsync(new FakeElectron(true, isPackaged), process, new FakeRuntimeLauncher(), new FakeDeviceIdentity(), new FakeDeviceFiles(), new FakePathCommand(), [],
-        () => Promise.resolve(true), (_, packaged) => {
-          told.push(packaged);
-          return null;
-        });
-    }
+  public async trashesTheOldCopyOnceStartedFromTheInstallFolderAndStartsTheRuntime(): Promise<void> {
+    const name = ProductInfo.current.name;
+    const program = `/Applications/Noldova/${name}.app/Contents/MacOS/${name}`;
+    const electron = new FakeElectron(true, true);
+    const process = new FakeMainProcessEnvironment("darwin", [program]);
+    process.execPath = program;
+    const files = new ExistingFiles([`/Applications/${name}.app`, `/Applications/Noldova/${name}.app`]);
+    process.files = files;
+    const launcher = new FakeRuntimeLauncher();
 
-    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(told));
+    const starting = MainProcessStartFixture.startAsync(electron, process, launcher);
+    for (const read of ["com.noldova.sample", "com.noldova.sample", "1.2.3", "1.2.3"]) {
+      await Condition.waitAsync(() => process.programs.waiting > 0);
+      await process.programs.answerAsync(read);
+    }
+    await electron.app.becomeReadyAsync();
+    const settings = await starting;
+
+    Assert.areEqual(1, settings.length);
+    Assert.areEqual(4, process.programs.runs.length);
+    Assert.areEqual(`/Applications/${name}.app`, electron.shell.trashed.join());
+    Assert.areEqual(0, files.renames.length);
+    Assert.isUndefined(electron.app.calls.find(t => t.startsWith("relaunch") || t.startsWith("exit")));
+  }
+
+  @TestMethod
+  @TestData(true, false, true)
+  @TestData(false, false, false)
+  @TestData(true, true, false)
+  public async checksAFeedOffThisMachineOnlyFromAPackagedBuildAndLogsTheRefusedFeedsHost(isPackaged: boolean, isDefaultApp: boolean, isChecked: boolean): Promise<void> {
+    const created: string[] = [];
+    const process = new FakeMainProcessEnvironment("linux");
+    process.isDefaultApp = isDefaultApp;
+
+    await MainProcessStartFixture.startAsync(new FakeElectron(true, isPackaged), process, new FakeRuntimeLauncher(), new FakeDeviceIdentity(), new FakeDeviceFiles(), new FakePathCommand(), [],
+      () => Promise.resolve(true), (_, feed) => {
+        created.push(feed);
+        return null;
+      }, undefined, undefined, undefined, "https://updates.example.com/desktop/");
+
+    Assert.areEqual(JSON.stringify(isChecked ? ["https://updates.example.com/desktop/"] : []), JSON.stringify(created));
+    Assert.areEqual(isChecked ? 0 : 1, MainProcessStartFixture.readErrors(process,
+      "This development build doesn't check for updates at updates.example.com; a build that isn't packaged checks only a feed on this machine.").length);
+  }
+
+  @TestMethod
+  public async checksAFeedOnThisMachineFromABuildThatIsNotPackaged(): Promise<void> {
+    const created: string[] = [];
+
+    await MainProcessStartFixture.startAsync(new FakeElectron(true, false), new FakeMainProcessEnvironment("linux"), new FakeRuntimeLauncher(), new FakeDeviceIdentity(), new FakeDeviceFiles(), new FakePathCommand(), [],
+      () => Promise.resolve(true), (_, feed) => {
+        created.push(feed);
+        return null;
+      });
+
+    Assert.areEqual(JSON.stringify([MainProcessStartFixture.LOCAL_FEED]), JSON.stringify(created));
+  }
+
+  @TestMethod
+  public async createsNoUpdaterForABuildThatNamesNoFeed(): Promise<void> {
+    const created: string[] = [];
+
+    await MainProcessStartFixture.startAsync(new FakeElectron(true, true), new FakeMainProcessEnvironment("linux"), new FakeRuntimeLauncher(), new FakeDeviceIdentity(), new FakeDeviceFiles(), new FakePathCommand(), [],
+      () => Promise.resolve(true), (_, feed) => {
+        created.push(feed);
+        return null;
+      }, undefined, undefined, undefined, null);
+
+    Assert.areEqual(0, created.length);
   }
 
   @TestMethod
@@ -2058,7 +2279,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async writesAnErrorItsMainProcessDoesNotCatchToItsLogRedactedAndOffersTheLogFolderInItsOwnBox(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2088,7 +2309,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async stopsItsTrayHostMonitorWhenItQuitsAfterAMainProcessFailure(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2110,7 +2331,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async exitsAfterAMainProcessFailureOnlyOnceItsLogNoLongerHoldsItsFileOpen(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       using closes = new HeldCloseFixture(data);
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
@@ -2164,7 +2385,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async startsItsLogOnceARuntimeOwnsTheDataDirectoryAndNeverInDataFromBeforeTheShell(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const owned = join(data, "owned");
       const refused = join(data, "refused");
@@ -2196,7 +2417,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async quitsOrOpensTheLogFolderAsThePersonChoosesForAWindowWhosePageStops(): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const quitting = new FakeElectron();
       quitting.dialog.answers.push(1);
@@ -2224,12 +2445,13 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async registersTheSharedFileSchemeBeforeTheAppIsReady(): Promise<void> {
+  public async registersTheSharedFileAndWindowPageSchemesBeforeTheAppIsReady(): Promise<void> {
     const electron = new FakeElectron();
 
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(globalThis.process.platform));
 
-    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true}}]", JSON.stringify(electron.protocol.schemes));
+    Assert.areEqual("[{\"scheme\":\"desktop-file\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"corsEnabled\":true}},"
+      + "{\"scheme\":\"desktop-window\",\"privileges\":{\"standard\":true,\"secure\":true,\"supportFetchAPI\":true,\"codeCache\":true}}]", JSON.stringify(electron.protocol.schemes));
     Assert.areEqual(0, electron.windows.length);
   }
 
@@ -2468,7 +2690,7 @@ export class MainProcessTests {
   }
 
   private static async withDataAsync(test: (data: string, launcher: FakeRuntimeLauncher, electron: FakeElectron, process: FakeMainProcessEnvironment) => Promise<void>): Promise<void> {
-    const data = await mkdtemp(join(tmpdir(), "desktop-main-process-"));
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const launcher = new FakeRuntimeLauncher();
       const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);

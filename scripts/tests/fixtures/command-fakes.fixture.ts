@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { FolderCreation } from "../../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 
 export class CommandFakesFixture implements AsyncDisposable {
   public readonly folder: string;
@@ -22,7 +23,7 @@ export class CommandFakesFixture implements AsyncDisposable {
   }
 
   public static async createAsync(commands: Readonly<Record<string, string>>): Promise<CommandFakesFixture> {
-    const fakes = new CommandFakesFixture(await mkdtemp(path.join(tmpdir(), "command-fakes-")));
+    const fakes = new CommandFakesFixture(await FolderCreation.createTemporaryAsync("command-fakes-"));
     await mkdir(fakes.bin);
     await writeFile(fakes.calls, "");
     for (const [name, body] of Object.entries(commands)) {

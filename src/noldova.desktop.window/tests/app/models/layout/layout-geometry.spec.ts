@@ -33,7 +33,7 @@ describe("LayoutGeometry", () => {
       [2, new Bounds(94.75, 0, 25, 59.75), DockSide.Right],
       [0, new Bounds(26.5, 0, 68, 59.75), null]
     ]);
-    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, false], [false, false]]);
+    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, false], [false, true]]);
     expect(geometry.handles).toEqual([]);
   });
 
@@ -111,6 +111,37 @@ describe("LayoutGeometry", () => {
 
     expect([geometry.isCollapsed(DockSide.Right), geometry.dock(DockSide.Right)]).toEqual([true, new Bounds(117, 0, 2.75, 59.75)]);
     expect(geometry.frames.map(t => t.group.id)).toEqual([1, 0]);
+  });
+
+  it("shows a view opened without revealing its new dock as that dock's strip alone, where a collapsed dock's strip stands, with the docks and the documents placed as they were beside it", () => {
+    const quiet = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry, false), registry, LayoutMetricsFixture.standard);
+    const folded = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry).toggleDock(DockSide.Bottom), registry, LayoutMetricsFixture.standard);
+
+    expect([quiet.isShown(DockSide.Bottom), quiet.isCollapsed(DockSide.Bottom), quiet.dock(DockSide.Bottom).height]).toEqual([true, true, 2.75]);
+    expect([quiet.dock(DockSide.Bottom), quiet.middle, quiet.frames]).toEqual([folded.dock(DockSide.Bottom), folded.middle, folded.frames]);
+    expect(quiet.frames.map(t => t.group.id)).toEqual([1, 2, 0]);
+  });
+
+  it("gives a maximized dock the middle's room and its folded docks' room, and places no documents", () => {
+    const geometry = new LayoutGeometry(120, 60, initial.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard);
+
+    expect(sides.map(t => [geometry.isShown(t), geometry.isCollapsed(t)])).toEqual([[true, false], [true, true], [false, true]]);
+    expect([geometry.dock(DockSide.Left), geometry.dock(DockSide.Right), geometry.middle]).toEqual([new Bounds(0.25, 0, 116.5, 59.75), new Bounds(117, 0, 2.75, 59.75), new Bounds(26.5, 0, 0, 0)]);
+    expect(geometry.frames.map(t => [t.group.id, t.bounds])).toEqual([[1, new Bounds(0.25, 0, 116.5, 59.75)]]);
+  });
+
+  it("shows the documents again while the window is too narrow for a maximized dock's minimum", () => {
+    const geometry = new LayoutGeometry(8, 60, initial.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard);
+
+    expect([geometry.isCollapsed(DockSide.Left), geometry.frames.map(t => t.group.id)]).toEqual([true, [0]]);
+  });
+
+  it("places a maximized bottom dock between the side strips, over the middle's height", () => {
+    const geometry = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry).toggleMaximized(DockSide.Bottom), registry, LayoutMetricsFixture.standard);
+
+    expect(sides.map(t => geometry.isCollapsed(t))).toEqual([true, true, false]);
+    expect(geometry.dock(DockSide.Bottom)).toEqual(new Bounds(3.25, 0, 113.5, 59.75));
+    expect(geometry.frames.map(t => t.side)).toEqual([DockSide.Bottom]);
   });
 
   it("leaves out the docks and views whose modules are absent", () => {

@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { PackageAssets } from "./package-assets.ts";
 import { PackageLayout } from "./package-layout.ts";
 import { PackageTarget } from "../../models/packaging/package-target.ts";
+import { FolderCreation } from "../files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 
 export class PackageConfiguration {
@@ -92,15 +93,21 @@ export class PackageConfiguration {
   }
 
   public async writeAsync(file: string, unpackedFiles: readonly string[] = []): Promise<void> {
-    await mkdir(path.dirname(file), { recursive: true });
+    await FolderCreation.createAsync(path.dirname(file));
     await writeFile(file, Resources.formatJsonFile(this.toJson(unpackedFiles)));
     if (this.target.platform === Resources.windowsTarget) {
-      await mkdir(path.dirname(this.windowsCommand), { recursive: true });
+      await FolderCreation.createAsync(path.dirname(this.windowsCommand));
       await writeFile(this.windowsCommand, this.describeWindowsCommand());
     }
     if (this.target.platform === Resources.macosTarget || this.target.platform === Resources.linuxTarget) {
-      await mkdir(path.dirname(this.posixCommand), { recursive: true });
+      await FolderCreation.createAsync(path.dirname(this.posixCommand));
       await writeFile(this.posixCommand, this.describePosixCommand(), { mode: Resources.executableMode });
+    }
+    if (this.target.platform === Resources.macosTarget && !Object.isNull(this.product.installFolder)) {
+      const scripts = new PackageLayout(this.root).macInstallerScripts;
+      await FolderCreation.createAsync(scripts);
+      await writeFile(path.join(scripts, Resources.macPostinstallFile), Resources.formatMacPostinstallScript(this.product.installFolder, this.product.name),
+        { mode: Resources.executableMode });
     }
     if (this.target.platform === Resources.linuxTarget) {
       await writeFile(this.updateInstaller, Resources.debianUpdateInstallerScript, { mode: Resources.executableMode });
@@ -131,7 +138,7 @@ export class PackageConfiguration {
 
   private async writeDebianTemplatesAsync(installFolder: string | null): Promise<void> {
     const folder = new PackageLayout(this.root).debianTemplates;
-    await mkdir(folder, { recursive: true });
+    await FolderCreation.createAsync(folder);
     for (const [option, file] of Resources.debianTemplates) {
       const source = path.join(PackageConfiguration.locateBuilderTemplates(), file);
       const text = `${await readFile(source, Resources.textEncoding)}${this.describeDebianTemplateAddition(option)}`;
@@ -223,16 +230,18 @@ export class PackageConfiguration {
           ...Object.isNull(product.installFolder)
             ? this.isSigned ? { dmg: { sign: true } } : {}
             : { pkg: { installLocation: Resources.formatMacInstallLocation(product.installFolder), isRelocatable: false, overwriteAction: Resources.macInstallerOverwriteAction,
-              allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true } }
+              allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true, scripts: new PackageLayout(this.root).macInstallerScripts } }
         };
-      default:
+      default: {
+        const debian = {
+          maintainer: product.publisher,
+          ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
+        };
+        const entry = { Name: product.name, StartupWMClass: product.applicationId };
         return {
           toolsets: { appimage: Resources.appImageToolset },
           extraMetadata: { homepage: product.about.website ?? Resources.formatRepositoryPage(product.releaseRepository) },
-          deb: {
-            maintainer: product.publisher,
-            ...Object.fromEntries([...Resources.debianTemplates].map(([option, file]) => [option, path.join(new PackageLayout(this.root).debianTemplates, file)]))
-          },
+          deb: product.isManyWindows ? { ...debian, desktop: PackageConfiguration.newWindowDesktop(entry, Resources.formatDebianProgram(product.name, product.slug)) } : debian,
           linux: {
             target,
             icon: path.join(icons, Resources.linuxIconFile),
@@ -242,10 +251,19 @@ export class PackageConfiguration {
             syncDesktopName: true,
             category: product.linuxCategory,
             artifactName,
-            desktop: { entry: { Name: product.name, StartupWMClass: product.applicationId } }
-          }
+            ...product.isManyWindows ? {} : { desktop: { entry } }
+          },
+          ...product.isManyWindows ? { appImage: { desktop: PackageConfiguration.newWindowDesktop(entry, Resources.appImageProgram) } } : {}
         };
+      }
     }
+  }
+
+  private static newWindowDesktop(entry: Readonly<Record<string, string>>, program: string): Record<string, unknown> {
+    return {
+      entry: { ...entry, Actions: Resources.formatLinuxActions(Resources.linuxNewWindowAction) },
+      desktopActions: { [Resources.linuxNewWindowAction]: { Name: Resources.linuxNewWindowName, Exec: Resources.formatDesktopExec(program, Resources.linuxNewWindowSwitch) } }
+    };
   }
 
   private describeWindowsCommand(): string {

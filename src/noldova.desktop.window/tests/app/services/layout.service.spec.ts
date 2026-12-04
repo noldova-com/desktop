@@ -131,7 +131,7 @@ describe("LayoutService", () => {
     service.toggleDock(DockSide.Left);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.plan, LayoutFixture.todo]);
     expect(service.layout().documents.active).toEqual(LayoutFixture.plan);
@@ -143,7 +143,7 @@ describe("LayoutService", () => {
     service.openDocument(LayoutFixture.todo, false, null, false);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect([service.layout().documents.tabs, service.layout().documents.active]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], LayoutFixture.plan]);
   });
@@ -155,7 +155,7 @@ describe("LayoutService", () => {
     service.openDocument(readme, false, new DocumentTab("notes.note", "gone"));
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.settings, readme]);
   });
@@ -167,7 +167,7 @@ describe("LayoutService", () => {
 
     await service.loadAsync();
     const loaded = service.layout().documents.tabs;
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(loaded).toEqual([]);
     expect(service.layout().documents.tabs).toEqual([LayoutFixture.todo]);
@@ -176,24 +176,24 @@ describe("LayoutService", () => {
   it("opens them again only once, and keeps no document opened after the layout loaded", async () => {
     service.openDocument(LayoutFixture.todo);
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     service.close(LayoutFixture.todo);
     service.openDocument(LayoutFixture.plan);
     service.close(LayoutFixture.plan);
 
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([]);
   });
 
   it("stops keeping documents once told to open them again without a load, as after a layout that cannot be read", async () => {
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
     service.openDocument(LayoutFixture.todo);
 
     await service.loadAsync();
-    service.reopenEarlyDocuments();
+    service.reopenEarlyDocuments([]);
 
     expect(service.layout().documents.tabs).toEqual([]);
   });
@@ -707,13 +707,18 @@ describe("LayoutService", () => {
     expect(service.geometry().dock(DockSide.Bottom).width).toBeLessThan(full);
   });
 
-  it("resets the layout to the default and keeps open documents", async () => {
+  it("resets the layout to a first start's, closing a view not shown by default and dropping its look, and keeps open documents", async () => {
     await loadAsync(prepared().dockOnSide(LayoutFixture.files, DockSide.Right));
+    const labels = TestBed.inject(TabLabelService);
+    const look = DocumentLook.none.updated({ imageGlyph: "public" });
+    [LayoutFixture.terminal, LayoutFixture.plan].forEach(t => labels.setLook(t, look));
 
     service.reset();
 
-    expect(service.layout().dock(DockSide.Left).root?.groups.flatMap(t => t.tabs)).toEqual([LayoutFixture.files]);
-    expect(service.layout().documents.tabs).toEqual([LayoutFixture.plan, LayoutFixture.todo]);
+    const sides: readonly DockSide[] = [DockSide.Left, DockSide.Right, DockSide.Bottom];
+    expect(sides.map(t => service.layout().dock(t))).toEqual(sides.map(t => Layout.createDefault(registry).dock(t)));
+    expect([service.layout().isOpen(LayoutFixture.terminal), service.layout().documents.tabs]).toEqual([false, [LayoutFixture.plan, LayoutFixture.todo]]);
+    expect([LayoutFixture.terminal, LayoutFixture.plan].map(t => labels.lookOf(t))).toEqual([DocumentLook.none, look]);
   });
 
   it("saves at once on request, ignores changes that change nothing and stops its timer when destroyed", async () => {
@@ -857,6 +862,21 @@ describe("LayoutService", () => {
 
     expect(await service.loadAsync()).toBe(false);
     expect(service.layout().toJson()).toEqual(Layout.createDefault(registry).toJson());
+  });
+
+  it("logs why it dropped an unreadable layout to the window's log, without the layout's names or titles", async () => {
+    await store.writeAsync({ ...prepared().toJson(), version: 99 });
+    await service.loadAsync();
+    await store.writeAsync({ ...prepared().toJson(), titles: { [LayoutFixture.plan.key]: 3 } });
+    await service.loadAsync();
+    await store.writeAsync(prepared().toJson());
+    await service.loadAsync();
+
+    expect(bridge.errorsLogged).toEqual([
+      [null, `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Layout format version 99 is not supported; this build reads versions 1 and 2.`],
+      [null, "The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: Expected a string."]
+    ]);
+    expect(bridge.errorsLogged.some(([, text]) => text.includes(LayoutFixture.plan.key))).toBe(false);
   });
 
   it("writes only a layout that changed since it was loaded or last saved", async () => {

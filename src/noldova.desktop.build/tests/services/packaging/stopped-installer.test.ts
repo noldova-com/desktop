@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessTimeoutException } from "../../../src/exceptions/process-timeout.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
@@ -46,7 +46,7 @@ export class StoppedInstallerTests {
   private static readonly NOTHING_INSTALLED: string = "The installer had not created";
 
   private static async withFolderAsync(run: (folder: string, installFolder: string, temporary: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-build-stopped-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-build-stopped-");
     try {
       const temporary = path.join(folder, "temporary");
       await mkdir(temporary);

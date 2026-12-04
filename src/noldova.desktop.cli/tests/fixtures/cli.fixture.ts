@@ -37,6 +37,7 @@ export class CliFixture implements AsyncDisposable {
   private readonly folder: SocketFolderFixture;
   private readonly hosts: RuntimeHost[] = [];
   private readonly cleanupGraceMilliseconds: number;
+  private readonly quickCallMilliseconds: number | undefined;
 
   public readonly root: string;
   public readonly dataDirectory: string;
@@ -45,10 +46,12 @@ export class CliFixture implements AsyncDisposable {
   public readonly declarationsFile: string;
   public readonly opener: FakeMainProcessOpenerFixture = new FakeMainProcessOpenerFixture();
   public readonly signals: EventEmitter = new EventEmitter();
+  public platform: string = process.platform;
 
-  private constructor(folder: SocketFolderFixture, cleanupGraceMilliseconds: number) {
+  private constructor(folder: SocketFolderFixture, cleanupGraceMilliseconds: number, quickCallMilliseconds: number | undefined) {
     this.folder = folder;
     this.cleanupGraceMilliseconds = cleanupGraceMilliseconds;
+    this.quickCallMilliseconds = quickCallMilliseconds;
     this.root = folder.path;
     this.dataDirectory = path.join(folder.path, "data");
     this.homeFolder = path.join(folder.path, "home");
@@ -56,8 +59,8 @@ export class CliFixture implements AsyncDisposable {
     this.declarationsFile = ModuleDeclarationReader.locate(this.entryPath);
   }
 
-  public static async createAsync(cleanupGraceMilliseconds: number = CliFixture.CLEANUP_GRACE): Promise<CliFixture> {
-    const fixture = new CliFixture(await SocketFolderFixture.createAsync("nol-cli-"), cleanupGraceMilliseconds);
+  public static async createAsync(cleanupGraceMilliseconds: number = CliFixture.CLEANUP_GRACE, quickCallMilliseconds?: number): Promise<CliFixture> {
+    const fixture = new CliFixture(await SocketFolderFixture.createAsync("nol-cli-"), cleanupGraceMilliseconds, quickCallMilliseconds);
     await mkdir(path.dirname(fixture.entryPath), { recursive: true });
     await writeFile(fixture.entryPath, [
       `import { RuntimeEntry } from "${pathToFileURL(RuntimeEntry.entryPath).href}";`,
@@ -89,9 +92,9 @@ export class CliFixture implements AsyncDisposable {
     const error = new PassThrough({ encoding: "utf8" });
     const inputStream = Object.isString(input) ? new PassThrough({ encoding: "utf8" }).end(input) : input;
     const identity: BuildIdentity = build?.identity ?? RuntimeBuild.identity;
-    const context = new CliContext(environment, process.platform, this.homeFolder, process.execPath, entryPath, identity,
+    const context = new CliContext(environment, this.platform, this.homeFolder, process.execPath, entryPath, identity,
       output, error, inputStream, this.signals, starter, this.opener, process.pid, updateWaitMilliseconds,
-      this.cleanupGraceMilliseconds);
+      this.cleanupGraceMilliseconds, this.quickCallMilliseconds);
     const code = await new Cli(context).runAsync(commandLineArguments);
     return { code, output: String(output.read(output.readableLength) ?? String.empty), error: String(error.read(error.readableLength) ?? String.empty), readLaterError: () => String(error.read(error.readableLength) ?? String.empty) };
   }

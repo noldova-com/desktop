@@ -60,6 +60,8 @@ test.describe("live views", () => {
     const window = mainProcess.window;
     await mainProcess.useViewportAsync(1280, 720);
     await TabDragFixture.tab(window, firstNote).click();
+    await expect(noteContent(window).locator("[data-fixture-content=notes-wrapping-1]")).toHaveText("Wraps lines: no, not set for this note");
+    await expect(noteContent(window).locator("[data-fixture-content=notes-runtime]")).toHaveText(/^Runtime \S+$/);
     const summary = noteContent(window).getByRole("textbox", { name: "Summary" });
     await summary.click();
     await summary.fill(Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join("\n"));

@@ -12,7 +12,7 @@ import { QualifiedName, SettingDefinition, SettingLocality, SettingOption, Setti
 
 export class SettingsFixture {
   public static readonly mode: SettingDefinition = SettingsFixture.define("desktop.mode", "Mode", "Follow the operating system, or always light or dark.",
-    SettingType.choice([new SettingOption("System", "System"), new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark")]), "System", "Appearance", "Theme");
+    SettingType.choice([new SettingOption("Light", "Light"), new SettingOption("Dark", "Dark"), new SettingOption("System", "System")]), "System", "Appearance", "Theme");
   public static readonly accent: SettingDefinition = SettingsFixture.define("desktop.accent", "Accent", "The color that marks the selection.",
     SettingType.choice(["Blue", "Green", "Orange", "Red", "Violet"].map(t => new SettingOption(t, t))), "Blue", "Appearance", "Theme");
   public static readonly theme: SettingDefinition = SettingsFixture.define("desktop.theme", "Theme", "The colors and look of the window.",
@@ -30,6 +30,8 @@ export class SettingsFixture {
     "About", "Updates");
   public static readonly trayIcon: SettingDefinition = SettingsFixture.define("desktop.trayIcon", "Show Noldova Desktop Sample in the tray",
     "An icon that shows when work is running or notifications are unread.", SettingType.boolean(), true, "Notifications", "In the background");
+  public static readonly hideDock: SettingDefinition = SettingsFixture.define("desktop.hideDockWithoutWindows", "Hide from the Dock while no window is open",
+    "Takes Noldova Desktop Sample out of the Dock once its last window closes.", SettingType.boolean(), false, "Notifications", "In the background");
   public static readonly greeting: SettingDefinition = SettingsFixture.define("clock.greeting", "Greeting", "What the clock says at noon.",
     SettingType.text(20), "Noon", "Clock", "Words");
   public static readonly tickStep: SettingDefinition = SettingsFixture.define("clock.tickStep", "Tick step", "How far each tick moves the clock.",

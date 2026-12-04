@@ -18,6 +18,7 @@ import type { IProductAbout } from "../../interfaces/i-product-about.js";
 import { BuildTokens } from "../../models/build-tokens.js";
 import type { UpdateState } from "../../models/update-state.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
+import { TimeFormatService } from "../../services/time-format.service.js";
 import { UpdateService } from "../../services/update.service.js";
 import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
@@ -35,8 +36,9 @@ import { Resources } from "../../../resources.js";
 })
 export class AboutComponent {
   private readonly updates: UpdateService = inject(UpdateService);
-  private readonly time: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.timeFormat);
-  private readonly dayAndTime: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.dayAndTimeFormat);
+  private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly statusElement: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("statusLine");
   private readonly document: Document = inject(DOCUMENT);
   private readonly appearance: AppearanceService = inject(AppearanceService);
@@ -53,6 +55,7 @@ export class AboutComponent {
     const logo = this.about.logo;
     return Object.isNull(logo) ? null : this.appearance.mode() === ThemeMode.Dark ? logo.dark : logo.light;
   });
+  protected readonly isLicensesFailed: WritableSignal<boolean> = signal(false);
   protected readonly websiteLabel: string | null = Object.isNull(this.about.website) ? null : AboutComponent.hostOf(this.about.website);
   protected readonly state: Signal<UpdateState> = this.updates.state;
   protected readonly status: Signal<string> = computed(() => this.statusOf(this.state()));
@@ -69,11 +72,9 @@ export class AboutComponent {
   });
 
   public constructor() {
-    const bridge = inject(PreloadBridgeService);
-    const errors = inject(ErrorHandler);
-    this.platform = Resources.formatPlatform(bridge.platform, bridge.processor);
+    this.platform = Resources.formatPlatform(this.bridge.platform, this.bridge.processor);
     void inject(PendingTasks).run(() =>
-      bridge.readBuildAsync().then(t => this.version.set(Resources.formatProductVersion(ProductName.current, t.productVersion)), (error: unknown) => errors.handleError(error)));
+      this.bridge.readBuildAsync().then(t => this.version.set(Resources.formatProductVersion(ProductName.current, t.productVersion)), (error: unknown) => this.errors.handleError(error)));
     effect(() => {
       const kind = this.state().kind;
       if (kind !== this.shownKind)
@@ -88,6 +89,15 @@ export class AboutComponent {
 
   protected restart(): void {
     this.updates.act(UpdateAction.Restart);
+  }
+
+  protected openLicenses(): void {
+    this.bridge.openLicensesAsync().then(
+      t => this.isLicensesFailed.set(!t),
+      (error: unknown) => {
+        this.isLicensesFailed.set(true);
+        this.errors.handleError(error);
+      });
   }
 
   private static hostOf(address: string): string {
@@ -120,7 +130,7 @@ export class AboutComponent {
   }
 
   private formatChecked(checkedAt: number): string {
-    return new Date(checkedAt).toDateString() === new Date().toDateString() ? this.time.format(checkedAt) : this.dayAndTime.format(checkedAt);
+    return new Date(checkedAt).toDateString() === new Date().toDateString() ? this.times.time(checkedAt) : this.times.shortDateTime(checkedAt);
   }
 
   private keepFocus(): void {

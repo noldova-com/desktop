@@ -25,6 +25,7 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
   public readonly timeouts: (number | undefined)[] = [];
   public readonly windows: (number | undefined)[] = [];
   public readonly pages: (number | undefined)[] = [];
+  public readonly windowKeys: (string | undefined)[] = [];
   public readonly signals: (AbortSignal | undefined)[] = [];
 
   public constructor() {
@@ -36,12 +37,13 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
     return !this.isClosed;
   }
 
-  public callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number): Promise<Response> {
+  public callAsync(method: QualifiedName, payload: JsonValue, timeout?: number, signal?: AbortSignal, window?: number, page?: number, windowKey?: string): Promise<Response> {
     this.calls.push(method.text);
     this.payloads.push(payload);
     this.timeouts.push(timeout);
     this.windows.push(window);
     this.pages.push(page);
+    this.windowKeys.push(windowKey);
     this.signals.push(signal);
     this.onCall?.();
     if (!Object.isUndefined(this.rejection))
@@ -54,7 +56,7 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
       return Promise.resolve(answer);
     if (method.text === ShellMethods.work.text)
       return Promise.resolve(Response.success("r", { descriptions: [], sequence: 0 }));
-    if ([ShellMethods.stop, ShellMethods.updateSaved, ShellMethods.quitAnswered, ShellMethods.windowClosed, ShellMethods.webViewAnswered, ShellMethods.webViewEvents, ShellMethods.runCommand,
+    if ([ShellMethods.stop, ShellMethods.updateSaved, ShellMethods.quitAnswered, ShellMethods.windowClosed, ShellMethods.windowKeys, ShellMethods.webViewAnswered, ShellMethods.webViewEvents, ShellMethods.runCommand,
       ShellMethods.secretAnswered, ShellMethods.grantFile, ShellMethods.endFileGrants, ShellMethods.discardFileGrants, ShellMethods.appWindowsChanged,
       ShellMethods.appShortcutsChanged, ShellMethods.mainWindowChanged, ShellMethods.webViewPortsBlocked].some(t => t.text === method.text))
       return Promise.resolve(Response.success("r", null));
@@ -76,6 +78,11 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
       return Promise.resolve(Response.success("r", null));
     }
     const key = WindowStateKey.fromJson(payload);
+    if (method.text === ShellMethods.forgetWindowState.text) {
+      this.states.delete(`writeWindowBounds:${key.device}:${key.window}`);
+      this.states.delete(`writeWindowLayout:${key.device}:${key.window}`);
+      return Promise.resolve(Response.success("r", null));
+    }
     const member = method.member.replace("read", "write");
     return Promise.resolve(Response.success("r", { value: this.states.get(`${member}:${key.device}:${key.window}`) ?? null }));
   }

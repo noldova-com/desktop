@@ -28,7 +28,7 @@ on:
         type: string
         default: *default-script
       prepare:
-        description: The npm scripts each job runs once after the build and before the runs, separated by spaces
+        description: The npm scripts each job runs once after the build and before the runs, separated by spaces; test:ui:ci adds test:ui:build first, and its runs require the builds current
         type: string
         default: ''
       display:
@@ -53,7 +53,7 @@ permissions: {}
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@a1478e51ced58ce0f7cb6cdb30d5b175ae1e7c73 # v2.42.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@b5203d8e403366f1fb31a9423c4c5363802f0370 # v2.63.1
     permissions: {}
 
   group:
@@ -86,15 +86,15 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ inputs.ref || github.ref_name }}-${{ needs.group.outputs.inputs }}
       cancel-in-progress: false
-    uses: noldova-com/.github/.github/workflows/flake-proof.yml@a1478e51ced58ce0f7cb6cdb30d5b175ae1e7c73 # v2.42.0
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@b5203d8e403366f1fb31a9423c4c5363802f0370 # v2.63.1
     permissions:
       contents: read
       packages: read
     with:
       ref: ${{ inputs.ref }}
-      filter: ${{ inputs.filter }}
+      filter: ${{ inputs.script == 'test:ui:ci' && format('{0} --require-current', inputs.filter) || inputs.filter }}
       script: ${{ inputs.script }}
-      prepare: ${{ inputs.prepare }}
+      prepare: ${{ inputs.script == 'test:ui:ci' && format('test:ui:build {0}', inputs.prepare) || inputs.prepare }}
       display: ${{ inputs.display }}
       runs: ${{ inputs.runs }}
       jobs: ${{ inputs.jobs }}

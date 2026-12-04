@@ -7,13 +7,13 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { PackageDigest } from "../../../src/models/release/package-digest.js";
 import { ReleaseFile } from "../../../src/models/release/release-file.js";
 
@@ -32,7 +32,7 @@ export class PackageDigestTests {
 
   @TestMethod
   public async digestsAFileAsItsBytesAsync(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-package-digest-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-package-digest-");
     try {
       const bytes = Buffer.alloc(200_000, 7);
       const file = path.join(folder, "App.AppImage");

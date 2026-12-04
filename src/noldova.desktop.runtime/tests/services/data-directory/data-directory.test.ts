@@ -39,6 +39,10 @@ export class DataDirectoryTests {
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "work"), directory.workFolder);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "logs"), directory.logsFolder);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "staged"), directory.stagedFolder);
+    Assert.areEqual(path.join(DataDirectoryTests.ROOT, "discovery", "terminal-host.json"), directory.terminalHostFile);
+    Assert.areEqual(path.join(DataDirectoryTests.ROOT, "discovery", "terminal-host.sock"), directory.terminalHostSocket);
+    Assert.areEqual(path.join(DataDirectoryTests.ROOT, "terminal-host"), directory.terminalHostFolder);
+    Assert.areEqual(path.join(DataDirectoryTests.ROOT, "logs", "terminal-host.log"), directory.terminalHostLog);
   }
 
   @TestMethod

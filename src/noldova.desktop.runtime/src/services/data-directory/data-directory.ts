@@ -40,6 +40,22 @@ export class DataDirectory {
     return path.join(this.discoveryFolder, Resources.discoveryFileName);
   }
 
+  public get terminalHostFile(): string {
+    return path.join(this.discoveryFolder, Resources.terminalHostFileName);
+  }
+
+  public get terminalHostSocket(): string {
+    return path.join(this.discoveryFolder, Resources.terminalHostSocketName);
+  }
+
+  public get terminalHostFolder(): string {
+    return path.join(this.root, Resources.terminalHostFolderName);
+  }
+
+  public get terminalHostLog(): string {
+    return path.join(this.logsFolder, Resources.terminalHostLogFileName);
+  }
+
   public get profileFolder(): string {
     return path.join(this.root, Resources.profileFolderName);
 

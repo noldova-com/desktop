@@ -16,7 +16,7 @@ import { Installation, UpdateBarrier, UpdateBarrierState } from "@noldova/deskto
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class FileRenamerTests {

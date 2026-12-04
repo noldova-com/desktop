@@ -14,6 +14,7 @@ import { defineConfig } from "vitest/config";
 import { ClassMetadataCoverage } from "./scripts/angular/class-metadata-coverage.ts";
 import { FailedModuleRequests } from "./scripts/angular/failed-module-requests.ts";
 import { FontResponseLog } from "./scripts/angular/font-response-log.ts";
+import { KeptConnections } from "./scripts/angular/kept-connections.ts";
 import { TestHangGuard } from "./scripts/angular/test-hang-guard.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
@@ -21,7 +22,7 @@ const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFile
 const cacheDir = fileURLToPath(new URL("../../node_modules/.vite", import.meta.url));
 
 export default defineConfig({
-  plugins: [new ClassMetadataCoverage(), new FontResponseLog(), new TestHangGuard(), { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }],
+  plugins: [new ClassMetadataCoverage(), new FontResponseLog(), new KeptConnections(), new TestHangGuard(), { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }],
   optimizeDeps: {
     include: ["@noldova/context.json"]
   },

@@ -16,19 +16,23 @@ import { FakePreloadElectron } from "./fixtures/fake-preload-electron.fixture.js
 export class PreloadTests {
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
-      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
-      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "openWebView", "attachWebView",
+      "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
-      "releaseWebViewFocus", "logModule", "logError"
+      "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
     Assert.areEqual("{\"background\":\"#181818\"}", JSON.stringify(api["appearance"]));
+    Assert.areEqual(true, api["isManyWindows"]);
+    Assert.areEqual(true, api["isTimingStartup"]);
+    Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
+    Assert.areEqual(true, api["canBeTranslucent"]);
   }
 
   @TestMethod
@@ -37,8 +41,18 @@ export class PreloadTests {
   }
 
   @TestMethod
+  public keepsOneOpaqueWindowWithNoStartupTimingsWhenItsSettingsSayNothingOfThem(): void {
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: new PreloadSettings(null, false, "main", false, false).channels })}`);
+
+    Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
+    Assert.areEqual(false, electron.api("desktop")["canBeTranslucent"]);
+    Assert.areEqual(false, electron.api("desktop")["isTimingStartup"]);
+    Assert.areEqual("main", electron.api("desktop")["windowKey"]);
+  }
+
+  @TestMethod
   public exposesItsBridgeUnderTheNameAndChannelsItsSettingsGive(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, channels: { page: "other:page", ready: "other:ready" } })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: { page: "other:page", ready: "other:ready" } })}`);
 
     PreloadTests.invoke(electron.api("other")["notifyReady"], "ready");
 
@@ -56,6 +70,18 @@ export class PreloadTests {
   @TestData("--desktop-preload={\"bridge\":\"desktop\",\"pastedByteLimit\":1,\"channels\":null}", TypeError)
   public refusesToStartWithoutValidSettings(argument: string | null, failure: typeof Error): void {
     Assert.throws(() => FakePreloadElectron.load(argument), failure);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("")
+  @TestData(3)
+  public refusesToStartWithoutItsWindowsKey(windowKey: unknown): void {
+    const settings = { bridge: "desktop", pastedByteLimit: 1, appearance: null, ...Object.isNull(windowKey) ? {} : { windowKey }, channels: new PreloadSettings(null, false, "main", false, false).channels };
+
+    const failure = Assert.throws(() => FakePreloadElectron.load(`--desktop-preload=${JSON.stringify(settings)}`), TypeError);
+
+    Assert.areEqual("The window's preload settings have no valid windowKey", failure.message);
   }
 
   @TestMethod
@@ -83,8 +109,10 @@ export class PreloadTests {
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
     PreloadTests.invoke(api["releaseWebViewFocus"], "browser", "1");
+    PreloadTests.invoke(api["pressWebView"], "browser", "1", "press");
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
+    PreloadTests.invoke(api["writeStartupPhase"], "parts activated", 412.5);
 
     Assert.areEqual(JSON.stringify([
       ["desktop:ready", "ready"],
@@ -97,8 +125,10 @@ export class PreloadTests {
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
       ["desktop:webViewFocusRelease", "browser", "1"],
+      ["desktop:webViewPress", "browser", "1", "press"],
       ["desktop:moduleLog", "clock", "line"],
-      ["desktop:windowError", null, "error"]
+      ["desktop:windowError", null, "error"],
+      ["desktop:startupPhase", "parts activated", 412.5]
     ]), JSON.stringify(electron.sent.slice(1)));
   }
 
@@ -136,6 +166,7 @@ export class PreloadTests {
 
     const replies = await Promise.all([
       PreloadTests.invoke(api["answerClose"], "request", true),
+      PreloadTests.invoke(api["holdClose"], "request"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
@@ -146,11 +177,12 @@ export class PreloadTests {
       PreloadTests.invoke(api["copyText"], "text"),
       PreloadTests.invoke(api["copyImage"], "bytes"),
       PreloadTests.invoke(api["openLogFolder"]),
+      PreloadTests.invoke(api["openLicenses"]),
       PreloadTests.invoke(api["copyDetails"], "details"),
       PreloadTests.invoke(api["openLink"], "https://example.com/"),
       PreloadTests.invoke(api["showInFolder"], "/home/ada/report.pdf"),
       PreloadTests.invoke(api["openFile"], "/home/ada/notes.md"),
-      PreloadTests.invoke(api["chooseFolder"]),
+      PreloadTests.invoke(api["chooseFolder"], "options"),
       PreloadTests.invoke(api["chooseFilePath"], "options"),
       PreloadTests.invoke(api["saveFile"], "photo.png", "bytes"),
       PreloadTests.invoke(api["chooseFiles"], "notes", "options"),
@@ -166,6 +198,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
+      PreloadTests.invoke(api["takeOpenPath"], true),
       PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/"),
@@ -176,6 +209,7 @@ export class PreloadTests {
 
     Assert.areEqual(JSON.stringify([
       ["desktop:closeAnswer", "request", true],
+      ["desktop:closeHold", "request"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
@@ -186,11 +220,12 @@ export class PreloadTests {
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],
       ["desktop:openLogFolder"],
+      ["desktop:openLicenses"],
       ["desktop:copyDetails", "details"],
       ["desktop:openLink", "https://example.com/"],
       ["desktop:showInFolder", "/home/ada/report.pdf"],
       ["desktop:openFile", "/home/ada/notes.md"],
-      ["desktop:chooseFolder"],
+      ["desktop:chooseFolder", "options"],
       ["desktop:chooseFilePath", "options"],
       ["desktop:saveFile", "photo.png", "bytes"],
       ["desktop:chooseFiles", "notes", "options", electron.sent[0]?.[1]],
@@ -206,6 +241,7 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
+      ["desktop:takeOpenPath", true],
       ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser"],
       ["desktop:webViewAttach", "browser", "1", 7],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/"],
@@ -269,7 +305,7 @@ export class PreloadTests {
   }
 
   @TestMethod
-  @TestData("onCloseRequest", "desktop:closeRequest", 1)
+  @TestData("onCloseRequest", "desktop:closeRequest", 2)
   @TestData("onUpdateSaveRequest", "desktop:updateSaveRequest", 1)
   @TestData("onStartup", "desktop:startupState", 1)
   @TestData("onEvent", "desktop:runtimeEvent", 2)

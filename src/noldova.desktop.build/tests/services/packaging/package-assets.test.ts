@@ -7,13 +7,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageAssets } from "../../../src/services/packaging/package-assets.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
@@ -72,7 +72,7 @@ export class PackageAssetsTests {
   }
 
   private static async createAppAsync(hasEntitlements: boolean): Promise<{ path: string } & AsyncDisposable> {
-    const folder = await mkdtemp(path.join(tmpdir(), "package-assets-"));
+    const folder = await FolderCreation.createTemporaryAsync("package-assets-");
     if (hasEntitlements) {
       const file = path.join(folder, ...PackageAssetsTests.ENTITLEMENTS);
       await FolderFixture.ensureAsync(path.dirname(file));

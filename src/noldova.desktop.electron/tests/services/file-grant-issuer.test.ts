@@ -7,8 +7,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { access, lstat, mkdir, mkdtemp, open, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, lstat, mkdir, open, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -16,7 +15,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, type FileGrant, Response } from "@noldova/desktop.protocol";
 import { FileGrantIssuer, type IShownPathFiles, type IShownPathStatus, IssuedFiles, OfferedFile } from "@noldova/desktop.electron";
-import { FileIdentity } from "@noldova/desktop.runtime";
+import { FileIdentity, FolderCreation } from "@noldova/desktop.runtime";
 
 import { CodedError } from "../fixtures/coded-error.fixture.js";
 import { PlatformFixture } from "../fixtures/platform.fixture.js";
@@ -267,7 +266,7 @@ export class FileGrantIssuerTests {
   }
 
   private static async runAsync(test: (folder: string, sent: FileGrant[]) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-file-grants-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-file-grants-");
     try {
       await test(folder, []);
     }

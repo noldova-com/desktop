@@ -12,11 +12,16 @@ export interface IPreloadBridge {
   readonly platform: string;
   readonly processor: string;
   readonly appearance: unknown;
+  readonly isManyWindows: boolean;
+  readonly isTimingStartup: boolean;
+  readonly windowKey: string;
+  readonly canBeTranslucent: boolean;
 
   notifyReady(appearance: JsonObject): void;
   notifyAppearance(appearance: JsonObject): void;
-  onCloseRequest(listener: (requestId: string) => void): () => void;
+  onCloseRequest(listener: (requestId: string, kind: string) => void): () => void;
   answerClose(requestId: string, isSaved: boolean): Promise<boolean>;
+  holdClose(requestId: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
   readStartup(): Promise<unknown>;
@@ -30,11 +35,12 @@ export interface IPreloadBridge {
   copyText(text: string): Promise<boolean>;
   copyImage(bytes: Uint8Array): Promise<boolean>;
   openLogFolder(): Promise<boolean>;
+  openLicenses(): Promise<boolean>;
   copyDetails(text: string): Promise<boolean>;
   openLink(url: string): Promise<boolean>;
   showInFolder(path: string): Promise<unknown>;
   openFile(path: string): Promise<unknown>;
-  chooseFolder(): Promise<unknown>;
+  chooseFolder(options: JsonObject): Promise<unknown>;
   chooseFilePath(options: JsonObject): Promise<unknown>;
   saveFile(name: string, bytes: Uint8Array): Promise<unknown>;
   chooseFiles(moduleId: string, options: JsonObject): Promise<unknown>;
@@ -62,6 +68,7 @@ export interface IPreloadBridge {
   readMaximized(): Promise<unknown>;
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null): Promise<unknown>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string): Promise<unknown>;
@@ -78,6 +85,8 @@ export interface IPreloadBridge {
   answerWebViewShortcut(press: unknown, hasRun: boolean): void;
   onWebViewInput(listener: (input: unknown) => void): () => void;
   releaseWebViewFocus(moduleId: string, view: string): void;
+  pressWebView(moduleId: string, view: string, press: JsonObject): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
+  writeStartupPhase(phase: string, at: number): void;
 }

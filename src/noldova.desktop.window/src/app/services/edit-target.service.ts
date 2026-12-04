@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { Injectable, type Signal, type WritableSignal, inject, signal } from "@angular/core";
+import { DestroyRef, Injectable, type Signal, type WritableSignal, inject, signal, untracked } from "@angular/core";
 
 import { EditAction } from "@noldova/desktop.protocol";
 
@@ -21,12 +21,27 @@ export class EditTargetService {
   private readonly targetValue: WritableSignal<EditTarget | null> = signal(null);
   private readonly sources: Map<HTMLElement, ISelectionSource> = new Map();
   private readonly sourceElement: WritableSignal<HTMLElement | null> = signal(null, { equal: () => false });
+  private readonly focusedElement: WritableSignal<HTMLElement | null> = signal(null);
+  private readonly hasFocusValue: WritableSignal<boolean> = signal(this.document.hasFocus());
 
   public readonly target: Signal<EditTarget | null> = this.targetValue.asReadonly();
+  public readonly hasFocus: Signal<boolean> = this.hasFocusValue.asReadonly();
 
   public constructor() {
-    this.document.addEventListener(Resources.focusInEvent, event => this.follow(event.target), true);
-    this.document.addEventListener(Resources.focusOutEvent, event => this.keep(event.target), true);
+    const listening = new AbortController();
+    const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
+    this.document.addEventListener(Resources.focusInEvent, event => untracked(() => this.follow(event.target)), options);
+    this.document.addEventListener(Resources.focusOutEvent, event => untracked(() => this.keep(event.target, event.relatedTarget)), options);
+    this.document.defaultView?.addEventListener(Resources.windowFocusEvent, () => untracked(() => this.hasFocusValue.set(true)), { signal: listening.signal });
+    this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.hasFocusValue.set(false)), { signal: listening.signal });
+    inject(DestroyRef).onDestroy(() => listening.abort());
+  }
+
+  public isEditFocused(): boolean {
+    this.sourceElement();
+    const element = this.focusedElement();
+    return !Object.isNull(element) && element.isConnected &&
+      (EditTarget.isEditable(element) || element.localName === Resources.webViewElement || !Object.isNull(this.sourceOf(element)));
   }
 
   public registerSource(element: HTMLElement, source: ISelectionSource): () => void {
@@ -78,13 +93,21 @@ export class EditTargetService {
   }
 
   private follow(element: EventTarget | null): void {
-    if (!(element instanceof HTMLElement) || !Object.isNull(element.closest(Resources.transientFocusSelector)))
+    if (!(element instanceof HTMLElement))
       return;
+    if (!Object.isNull(element.closest(Resources.transientFocusSelector))) {
+      if (EditTarget.isEditable(element))
+        this.focusedElement.set(element);
+      return;
+    }
+    this.focusedElement.set(element);
     this.sourceElement.set(this.sourceOf(element));
     this.targetValue.set(EditTarget.isEditable(element) ? EditTarget.capture(element, this.document) : null);
   }
 
-  private keep(element: EventTarget | null): void {
+  private keep(element: EventTarget | null, next: EventTarget | null): void {
+    if (Object.isNull(next) && element === this.focusedElement())
+      this.focusedElement.set(null);
     const sourceElement = this.sourceElement();
     if (!Object.isNull(sourceElement) && element instanceof Node && sourceElement.contains(element))
       this.sourceElement.update(t => t);

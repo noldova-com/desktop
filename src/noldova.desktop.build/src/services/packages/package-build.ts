@@ -25,6 +25,7 @@ import { NpmCommand } from "../toolchain/npm-command.ts";
 import { AddonBuilder } from "./addon-builder.ts";
 import { BuildLayout } from "./build-layout.ts";
 import { BuildProduct } from "./build-product.ts";
+import { ProductIcons } from "./product-icons.ts";
 import { BuildRecord } from "../../models/packages/build-record.ts";
 import { PackageCopy } from "../../models/packages/package-copy.ts";
 import { ContentHash } from "./content-hash.ts";
@@ -51,6 +52,7 @@ export class PackageBuild {
   private readonly windowImports: ModuleWindowImports;
   private readonly tree: InstalledTreeCheck;
   private readonly product: BuildProduct;
+  private readonly icons: ProductIcons;
   private readonly modules: ModuleCatalog;
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
@@ -64,6 +66,7 @@ export class PackageBuild {
     this.windowImports = new ModuleWindowImports(this.layout);
     this.tree = new InstalledTreeCheck(this.layout);
     this.product = new BuildProduct(root);
+    this.icons = new ProductIcons(root);
     this.modules = new ModuleCatalog(root);
     this.runner = runner;
     this.environment = environment;
@@ -72,7 +75,7 @@ export class PackageBuild {
   }
 
   public async buildAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<readonly PackageManifest[]> {
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const packages = all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all));
     if (packages.length === 0)
       return packages;
@@ -86,7 +89,7 @@ export class PackageBuild {
       const artifacts = this.listSourceArtifacts(manifest, versions);
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent)
-        await builder.buildSourceAsync(manifest, packages);
+        await builder.buildSourceAsync(manifest, packages, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
@@ -109,8 +112,8 @@ export class PackageBuild {
     }
 
     if (!variant.isTest) {
-      const fixtures = await this.listAllAsync(true);
-      for (const fixture of fixtures.filter(t => t.isFixture && !t.isAngular)) {
+      const fixtures = await this.listAllAsync(true, []);
+      for (const fixture of fixtures.filter(t => t.isFixture && !t.isAngular && !packages.some(u => u.name === t.name))) {
         const buildsOnAngular = PackageBuild.buildsOnAngular(fixture, fixtures);
         if (!buildsOnAngular)
           await builder.typeCheckAsync(fixture);
@@ -123,7 +126,7 @@ export class PackageBuild {
   }
 
   public async listCopiesAsync(): Promise<readonly PackageCopy[]> {
-    const all = await this.listAllAsync(false);
+    const all = await this.listAllAsync(false, []);
     const builder = await this.createBuilderAsync(await this.readVersionsAsync(all));
     const copies: PackageCopy[] = [];
     for (const manifest of all)
@@ -132,16 +135,20 @@ export class PackageBuild {
     return copies;
   }
 
+  public async writeIconsAsync(): Promise<void> {
+    await this.icons.writeAsync();
+  }
+
   public async writeProductAsync(variant: BuildVariant, outputFolder: string | null): Promise<void> {
     await this.product.writeAsync(await this.hashFingerprintAsync(variant), outputFolder, variant);
   }
 
   public async buildAngularAsync(output: Writable, variant: BuildVariant = BuildVariant.REGULAR): Promise<readonly PackageManifest[]> {
-    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest);
+    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest, variant.fixtures);
     if (packages.length === 0 && !this.hasWindowApp())
       return packages;
 
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const versions = await this.readVersionsAsync(all);
     const common = await this.hashAngularInputsAsync();
     const builder = await this.createBuilderAsync(versions);
@@ -156,11 +163,11 @@ export class PackageBuild {
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent && manifest.isFixture && !isOwnInstalled) {
         await builder.installAsync(Resources.angularInstallSubject, this.layout.root,
-          [...all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all)), ...packages.slice(0, index).filter(t => !t.isFixture)]);
+          [...all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all)), ...packages.slice(0, index).filter(t => !t.isFixture)], output);
         isOwnInstalled = true;
       }
       if (!isCurrent)
-        await builder.packSourceAsync(manifest);
+        await builder.packSourceAsync(manifest, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
@@ -172,13 +179,13 @@ export class PackageBuild {
 
   public async installAngularAsync(output: Writable, modules: readonly ModuleDeclaration[] = [], variant: BuildVariant = BuildVariant.REGULAR): Promise<void> {
     await this.windowImports.checkAsync(modules.flatMap(t => !Object.isNull(t.packageName) && !Object.isNull(t.windowEntry) ? [t.packageName] : []));
-    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest);
+    const packages = await this.catalog.listAngularPackagesAsync(variant.isTest, variant.fixtures);
     if (packages.length === 0 && !this.hasWindowApp()) {
       await this.tree.checkAsync();
       return;
     }
 
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const versions = await this.readVersionsAsync(all);
     const builder = await this.createBuilderAsync(versions);
     const installed = new Map(packages.filter(t => existsSync(this.layout.locateArchive(t, versions.of(t.name)))).map(t => [t.name, versions.of(t.name)] as const));
@@ -189,7 +196,7 @@ export class PackageBuild {
     const isCurrent = await record.isRecordedAsync(this.layout.windowInstallRecord) && await this.isInstalledAsync(installed);
     if (!isCurrent) {
       await rm(this.layout.windowInstallRecord, { force: true });
-      await builder.installAsync(Resources.angularInstallSubject, this.layout.root, [...all.filter(t => !t.isAngular), ...packages]);
+      await builder.installAsync(Resources.angularInstallSubject, this.layout.root, [...all.filter(t => !t.isAngular), ...packages], output);
       await record.writeAsync(this.layout.windowInstallRecord);
     }
     await this.tree.checkAsync();
@@ -197,7 +204,7 @@ export class PackageBuild {
   }
 
   public async requireCurrentAsync(variant: BuildVariant = BuildVariant.REGULAR, part: BuildPart = BuildPart.WHOLE): Promise<void> {
-    const all = await this.listAllAsync(variant.isTest);
+    const all = await this.listAllAsync(variant.isTest, variant.fixtures);
     const packages = all.filter(t => !t.isAngular && !PackageBuild.buildsOnAngular(t, all));
     if (packages.length === 0)
       return;
@@ -226,8 +233,8 @@ export class PackageBuild {
   }
 
   public async hashFingerprintAsync(variant: BuildVariant): Promise<string> {
-    const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded);
-    const packages = await this.catalog.listPackagesAsync(variant.isTest);
+    const declarations = await this.modules.listBuildAsync(variant.isTest, variant.excluded, variant.fixtures);
+    const packages = await this.catalog.listPackagesAsync(variant.isTest, variant.fixtures);
     const builder = await this.createBuilderAsync(await this.readVersionsAsync(packages));
     const parts = [await this.hashCommonInputsAsync(), JSON.stringify(declarations.map(t => t.toJson()))];
     for (const manifest of packages)
@@ -252,17 +259,17 @@ export class PackageBuild {
       const artifacts = [this.layout.locateArchive(manifest, versions.of(manifest.name))];
       const isCurrent = await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent && !arePartsInstalled) {
-        await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted.filter(t => !packages.includes(t)), ...angularParts]);
+        await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted.filter(t => !packages.includes(t)), ...angularParts], output);
         arePartsInstalled = true;
       }
       if (!isCurrent)
-        await builder.packSourceAsync(manifest);
+        await builder.packSourceAsync(manifest, output);
       await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.of(manifest.name))));
       output.write(Resources.formatPackageBuilt(manifest.name, isCurrent));
     }
 
-    await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted, ...angularParts]);
+    await builder.installAsync(Resources.rootInstallSubject, this.layout.root, [...rooted, ...angularParts], output);
     output.write(Resources.formatRootPackagesInstalled(packages.length));
   }
 
@@ -280,8 +287,8 @@ export class PackageBuild {
     return !Object.isNull(app) && existsSync(path.join(app, Resources.angularWorkspaceFile));
   }
 
-  private async listAllAsync(includeFixtures: boolean): Promise<readonly PackageManifest[]> {
-    return [...await this.catalog.listPackagesAsync(includeFixtures), ...await this.catalog.listAngularPackagesAsync(includeFixtures)];
+  private async listAllAsync(includeFixtures: boolean, fixtures: readonly string[]): Promise<readonly PackageManifest[]> {
+    return [...await this.catalog.listPackagesAsync(includeFixtures, fixtures), ...await this.catalog.listAngularPackagesAsync(includeFixtures, fixtures)];
   }
 
   private static buildsOnAngular(manifest: PackageManifest, packages: readonly PackageManifest[]): boolean {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
@@ -15,6 +15,8 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 import { DataDirectoryOwnedException } from "../../exceptions/data-directory-owned.exception.js";
 import { OwnershipReleasedException } from "../../exceptions/ownership-released.exception.js";
 import { Resources } from "../../resources.js";
+import { DatabaseIo } from "../database/database-io.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 
 export class OwnershipLock implements Disposable {
@@ -28,14 +30,14 @@ export class OwnershipLock implements Disposable {
   }
 
   public static acquire(dataDirectory: DataDirectory): OwnershipLock {
-    mkdirSync(dataDirectory.root, { recursive: true });
-    const connection = new DatabaseSync(dataDirectory.ownershipDatabase, { timeout: Resources.ownershipWaitMilliseconds });
+    FolderCreation.create(dataDirectory.root);
+    const connection = DatabaseIo.run(dataDirectory.ownershipDatabase, () => new DatabaseSync(dataDirectory.ownershipDatabase, { timeout: Resources.ownershipWaitMilliseconds }));
     try {
       connection.exec(Resources.acquireOwnershipStatement);
     }
     catch (error) {
       connection.close();
-      throw OwnershipLock.isBusy(error) ? new DataDirectoryOwnedException(dataDirectory.root, new ExceptionOptions(error)) : error;
+      throw OwnershipLock.isBusy(error) ? new DataDirectoryOwnedException(dataDirectory.root, new ExceptionOptions(error)) : DatabaseIo.describe(error, dataDirectory.ownershipDatabase);
     }
     return new OwnershipLock(dataDirectory, connection);
   }
@@ -44,7 +46,7 @@ export class OwnershipLock implements Disposable {
     if (!existsSync(dataDirectory.ownershipDatabase))
       return false;
 
-    const connection = new DatabaseSync(dataDirectory.ownershipDatabase);
+    const connection = DatabaseIo.run(dataDirectory.ownershipDatabase, () => new DatabaseSync(dataDirectory.ownershipDatabase));
     try {
       connection.exec(Resources.acquireOwnershipStatement);
       connection.exec(Resources.rollbackStatement);
@@ -53,7 +55,7 @@ export class OwnershipLock implements Disposable {
     catch (error) {
       if (OwnershipLock.isBusy(error))
         return true;
-      throw error;
+      throw DatabaseIo.describe(error, dataDirectory.ownershipDatabase);
     }
     finally {
       connection.close();

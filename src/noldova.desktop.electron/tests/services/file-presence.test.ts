@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { FilePresence } from "../../src/services/file-presence.js";
 
@@ -18,7 +18,7 @@ import { FilePresence } from "../../src/services/file-presence.js";
 export class FilePresenceTests {
   @TestMethod
   public async findsAFileAndAFolderButNotAMissingPathOrOneUnderAFile(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-file-presence-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-file-presence-");
     try {
       await writeFile(join(folder, "notes.txt"), "notes");
       await mkdir(join(folder, "nested"));

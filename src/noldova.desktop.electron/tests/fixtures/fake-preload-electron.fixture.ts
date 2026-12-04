@@ -58,7 +58,7 @@ export class FakePreloadElectron {
     }
   };
 
-  public static load(argument: string | null = new PreloadSettings(null).toArgument()): FakePreloadElectron {
+  public static load(argument: string | null = new PreloadSettings(null, false, "main", false, false).toArgument()): FakePreloadElectron {
     const electron = new FakePreloadElectron();
     const require = createRequire(import.meta.url);
     const preloadPath = path.join(path.dirname(require.resolve("@noldova/desktop.electron/package.json")), "preload.cjs");

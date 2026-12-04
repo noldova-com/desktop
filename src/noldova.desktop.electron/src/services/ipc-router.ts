@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { FileGrantsEnded, ShellMethods } from "@noldova/desktop.protocol";
+import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
@@ -38,17 +38,20 @@ export class IpcRouter {
     ipc.handle(Resources.readTrayAvailableChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.trayHosts.isAvailable);
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
-    ipc.handle(Resources.windowActionChannel, (event, action) => owners.controls.actOnWindow(this.findTrusted(event), action));
+    ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
     ipc.handle(Resources.addToDictionaryChannel, (event, word) => owners.controls.addToDictionary(this.findTrusted(event), word));
     ipc.on(Resources.menuBarChannel, (event, menuBar) => owners.controls.showMenuBar(this.findTrusted(event), event.sender.id, menuBar));
     ipc.on(Resources.appShortcutsChannel, (event, shortcuts) => this.receiveAppShortcuts(event, shortcuts));
     ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved) ?? false);
+    ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
     ipc.on(Resources.windowErrorChannel, (event, moduleId, text) => owners.textLog.writeWindowError(this.findTrusted(event), moduleId, text));
+    ipc.on(Resources.startupPhaseChannel, (event, phase, at) => owners.textLog.writeStartupPhase(this.findTrusted(event), phase, at));
     ipc.handle(Resources.readStartupChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.startup.current.toJson());
     ipc.handle(Resources.startupActionChannel, (event, action) => Object.isNull(this.findTrusted(event)) ? false : owners.startup.actAsync(action));
     ipc.handle(Resources.readLayoutChannel, event => owners.layout.readAsync(event));
@@ -59,11 +62,12 @@ export class IpcRouter {
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));
     ipc.handle(Resources.copyImageChannel, (event, bytes) => owners.clipboard.copyImageAsync(this.findTrusted(event), bytes));
     ipc.handle(Resources.openLogFolderChannel, event => Object.isNull(this.findTrusted(event)) ? false : owners.shellOpener.openLogFolderAsync());
+    ipc.handle(Resources.openLicensesChannel, event => Object.isNull(this.findTrusted(event)) ? false : owners.shellOpener.openLicensesAsync());
     ipc.handle(Resources.copyDetailsChannel, (event, text) => owners.clipboard.copyDetailsFrom(this.findTrusted(event), text));
     ipc.handle(Resources.openLinkChannel, (event, url) => owners.shellOpener.openLinkAsync(this.findTrusted(event), url));
     ipc.handle(Resources.showInFolderChannel, (event, file) => owners.shellOpener.showInFolderAsync(this.findTrusted(event), file));
     ipc.handle(Resources.openFileChannel, (event, file) => owners.shellOpener.openFileAsync(this.findTrusted(event), file));
-    ipc.handle(Resources.chooseFolderChannel, event => owners.fileDialogs.chooseFolderAsync(event));
+    ipc.handle(Resources.chooseFolderChannel, (event, options) => owners.fileDialogs.chooseFolderAsync(event, options));
     ipc.handle(Resources.chooseFilePathChannel, (event, options) => owners.fileDialogs.chooseFilePathAsync(event, options));
     ipc.handle(Resources.saveFileChannel, (event, name, bytes) => owners.fileDialogs.saveFileAsync(event, name, bytes));
     ipc.handle(Resources.chooseFilesChannel, (event, module, options, page) => owners.fileDialogs.chooseFilesAsync(event, module, options, page));
@@ -97,6 +101,7 @@ export class IpcRouter {
       event.returnValue = this.onWebView(event, false, t => views.expect(t, module, view));
     });
     ipc.on(Resources.webViewFocusReleaseChannel, (event, module, view) => this.onWebView(event, false, t => views.releaseFocus(t, module, view)));
+    ipc.on(Resources.webViewPressChannel, (event, module, view, press) => this.onWebView(event, false, t => views.press(t, module, view, press)));
     ipc.on(Resources.webViewShortcutsChannel, (event, keys) => this.onWebView(event, false, t => views.setShortcuts(t, keys)));
     ipc.on(Resources.webViewShortcutAnswerChannel, (event, press, hasRun) => this.onWebView(event, false, t => views.answerShortcut(t, press, hasRun)));
   }
@@ -108,6 +113,18 @@ export class IpcRouter {
   private receiveAppShortcuts(event: IIpcEvent, shortcuts: unknown): void {
     if (!Object.isNull(this.findTrusted(event)))
       this.owners.surface.receiveShortcuts(event.sender.id, shortcuts);
+  }
+
+  private actOnWindow(event: IIpcEvent, action: unknown): boolean {
+    const open = this.findTrusted(event);
+    if (action !== WindowAction.NewWindow)
+      return this.owners.controls.actOnWindow(open, action);
+    return !Object.isNull(open) && this.owners.openWindowFrom(open);
+  }
+
+  private takeOpenPath(event: IIpcEvent, hasOpener: unknown): string | null {
+    const open = this.findTrusted(event);
+    return Object.isNull(open) ? null : this.owners.takeOpenPath(open, hasOpener);
   }
 
   private answerQuit(event: IIpcEvent, choice: unknown): boolean {

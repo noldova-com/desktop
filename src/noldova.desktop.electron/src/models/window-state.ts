@@ -44,6 +44,15 @@ export class WindowState {
       WindowState.shareOf(Resources.windowHeight, area.height, Resources.windowMinimumHeight), false);
   }
 
+  public static cascadeFrom(source: ScreenArea, workAreas: readonly ScreenArea[], primary: ScreenArea): WindowState {
+    const area = WindowState.mostOverlapped(workAreas, source.x, source.y, source.width, source.height) ?? primary;
+    const width = Math.max(Resources.windowMinimumWidth, Math.min(source.width, area.width));
+    const height = Math.max(Resources.windowMinimumHeight, Math.min(source.height, area.height));
+    const x = source.x + Resources.windowCascadeStep;
+    const y = source.y + Resources.windowCascadeStep;
+    return new WindowState(x + width > area.x + area.width ? area.x : x, y + height > area.y + area.height ? area.y : y, width, height, false);
+  }
+
   public static fromJson(value: unknown): WindowState {
     const json = JsonReader.fromValue(value);
     const x = json.readNullableInteger(Resources.xField);
@@ -63,7 +72,7 @@ export class WindowState {
     const { x, y } = this;
     if (Object.isNull(x) || Object.isNull(y))
       return this.centerOn(primary);
-    const shown = this.displayOf(workAreas, x, y);
+    const shown = WindowState.mostOverlapped(workAreas, x, y, this.width, this.height);
     if (Object.isNull(shown))
       return this.centerOn(primary);
     if (!shown.fits(this.width, this.height))
@@ -99,11 +108,11 @@ export class WindowState {
     return new ScreenArea(area.x + Math.floor((area.width - width) / 2), area.y + Math.floor((area.height - height) / 2), width, height);
   }
 
-  private displayOf(workAreas: readonly ScreenArea[], x: number, y: number): ScreenArea | null {
+  private static mostOverlapped(workAreas: readonly ScreenArea[], x: number, y: number, width: number, height: number): ScreenArea | null {
     let shown: ScreenArea | null = null;
     let most = 0;
     for (const area of workAreas) {
-      const shared = area.overlapArea(x, y, this.width, this.height);
+      const shared = area.overlapArea(x, y, width, height);
       if (shared > most) {
         shown = area;
         most = shared;

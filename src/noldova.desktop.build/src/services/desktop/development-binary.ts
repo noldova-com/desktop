@@ -8,17 +8,23 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 
 import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { ProcessRunner } from "../processes/process-runner.ts";
 import { BuildException } from "../../exceptions/build.exception.ts";
+import { FileErrors } from "../files/file-errors.ts";
+import { FolderCreation } from "../files/folder-creation.ts";
+import { ByteFile } from "../files/byte-file.ts";
+import { TextFile } from "../files/text-file.ts";
+import { ProductIcons } from "../packages/product-icons.ts";
 import { Resources } from "../../resources.ts";
 
 export class DevelopmentBinary {
@@ -42,27 +48,30 @@ export class DevelopmentBinary {
     return path.join(this.root, ...Resources.developmentPackageSegments);
   }
 
+  public async findPreparedAsync(): Promise<string | null> {
+    const manifest = await RootManifest.readAsync(this.root);
+    const product = await ProductIdentity.readAsync(this.root);
+    await new ProductIcons(this.root).writeAsync();
+    const binary = this.locateBinary(this.output, product);
+    return await this.isPreparedAsync(await this.computeStampAsync(manifest, product), binary) ? binary : null;
+  }
+
   public async prepareAsync(report: Writable): Promise<string> {
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
+    await new ProductIcons(this.root).writeAsync();
     const output = this.output;
     const binary = this.locateBinary(output, product);
     const icons = path.join(this.root, product.icons);
-    const stamp = createHash(Resources.developmentStampHash)
-      .update(await readFile(path.join(this.root, ...Resources.electronManifestSegments)))
-      .update(JSON.stringify([manifest.productVersion, product, product.formatDevelopmentApplicationId(this.root), this.platform, this.architecture]))
-      .update(await readFile(import.meta.filename))
-      .update(await readFile(path.join(icons, Resources.windowsIconFile)))
-      .update(await readFile(path.join(icons, Resources.macIconFile)))
-      .digest(Resources.developmentStampDigest);
+    const stamp = await this.computeStampAsync(manifest, product);
     const stampPath = path.join(output, Resources.developmentStampFile);
-    if (!existsSync(stampPath) || await readFile(stampPath, Resources.textEncoding) !== stamp || !existsSync(binary)) {
+    if (!await this.isPreparedAsync(stamp, binary)) {
       report.write(Resources.formatDevelopmentPreparing(product.name));
       const distribution = path.join(this.root, ...Resources.electronDistributionSegments);
       if (!existsSync(distribution))
         await this.runAsync(process.execPath, [path.join(this.root, ...Resources.electronInstallerSegments)], Resources.electronInstallTimeout);
-      await rm(output, { recursive: true, force: true });
-      await mkdir(path.dirname(output), { recursive: true });
+      await DevelopmentBinary.removeAsync(output);
+      await FolderCreation.createAsync(path.dirname(output));
       await cp(distribution, output, { recursive: true, verbatimSymlinks: true });
       if (this.platform === Resources.windowsPlatform)
         await this.relabelWindowsAsync(output, binary, product, manifest.productVersion, icons);
@@ -74,7 +83,7 @@ export class DevelopmentBinary {
     }
     await writeFile(path.join(output, Resources.electronPathFile), binary, Resources.textEncoding);
     const packageFolder = this.packageFolder;
-    await mkdir(packageFolder, { recursive: true });
+    await FolderCreation.createAsync(packageFolder);
     await writeFile(path.join(packageFolder, Resources.packageManifestFileName), Resources.formatJsonFile({
       name: product.slug,
       productName: product.name,
@@ -83,6 +92,33 @@ export class DevelopmentBinary {
       main: path.relative(packageFolder, path.join(this.root, ...Resources.electronMainSegments)).split(path.sep).join(path.posix.sep)
     }), Resources.textEncoding);
     return binary;
+  }
+
+  private async computeStampAsync(manifest: RootManifest, product: ProductIdentity): Promise<string> {
+    const icons = path.join(this.root, product.icons);
+    return createHash(Resources.developmentStampHash)
+      .update(await TextFile.readAsync(path.join(this.root, ...Resources.electronManifestSegments)))
+      .update(JSON.stringify([manifest.productVersion, product, product.formatDevelopmentApplicationId(this.root), this.platform, this.architecture]))
+      .update(await ByteFile.readAsync(import.meta.filename))
+      .update(await readFile(path.join(icons, Resources.windowsIconFile)))
+      .update(await readFile(path.join(icons, Resources.macIconFile)))
+      .digest(Resources.developmentStampDigest);
+  }
+
+  private async isPreparedAsync(stamp: string, binary: string): Promise<boolean> {
+    const stampPath = path.join(this.output, Resources.developmentStampFile);
+    return existsSync(stampPath) && await readFile(stampPath, Resources.textEncoding) === stamp && existsSync(binary);
+  }
+
+  private static async removeAsync(output: string): Promise<void> {
+    try {
+      await rm(output, { recursive: true, force: true, maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryDelay });
+    }
+    catch (error) {
+      if (!FileErrors.isHeld(error))
+        throw error;
+      throw new BuildException(Resources.formatDevelopmentOutputHeld(output, error), new ExceptionOptions(error));
+    }
   }
 
   private locateBinary(output: string, product: ProductIdentity): string {
@@ -148,7 +184,7 @@ export class DevelopmentBinary {
     const iconset = path.join(output, `${product.name}${Resources.macIconsetExtension}`);
     const source = path.join(icons, Resources.macIconFile);
     const iconFile = `${product.slug}${Resources.macIconExtension}`;
-    await mkdir(iconset, { recursive: true });
+    await FolderCreation.createAsync(iconset);
     for (const [name, size] of Resources.macIconsetSizes)
       await this.runAsync(Resources.macResizeCommand, [Resources.macResizeSizeOption, String(size), String(size), source, Resources.macResizeOutputOption, path.join(iconset, name)]);
     const resources = path.join(bundle, ...Resources.macResourcesSegments);

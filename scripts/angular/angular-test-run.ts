@@ -16,12 +16,14 @@ export class AngularTestRun {
   public readonly result: RunnerResult | null;
   public readonly coverage: ICoverageCount | null;
   public readonly retried: readonly RetriedTest[];
+  public readonly browserEvents: readonly string[];
 
-  public constructor(exitCode: number | null, result: RunnerResult | null, coverage: ICoverageCount | null, retried: readonly RetriedTest[]) {
+  public constructor(exitCode: number | null, result: RunnerResult | null, coverage: ICoverageCount | null, retried: readonly RetriedTest[], browserEvents: readonly string[]) {
     this.exitCode = exitCode;
     this.result = result;
     this.coverage = coverage;
     this.retried = retried;
+    this.browserEvents = browserEvents;
   }
 
   public get isSuccessful(): boolean {

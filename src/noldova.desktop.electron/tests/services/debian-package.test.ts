@@ -6,18 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DebianPackage } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class DebianPackageTests {
   @TestMethod
   public async findsADebianInstallOnLinuxFromThePackageTypeBesideTheProgram(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-debian-package-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-debian-package-");
     try {
       const program = path.join(folder, "noldova-desktop");
       const missing = DebianPackage.isInstalled("linux", program);

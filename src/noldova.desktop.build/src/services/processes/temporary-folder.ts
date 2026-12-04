@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path from "node:path";
 
 import { Resources } from "../../resources.ts";
+import { FolderCreation } from "../files/folder-creation.ts";
 
 export class TemporaryFolder {
   public static locateRoot(platform: string): string {
@@ -18,7 +18,7 @@ export class TemporaryFolder {
   }
 
   public async createAsync(platform: string, prefix: string): Promise<string> {
-    return realpath(await mkdtemp(path.join(TemporaryFolder.locateRoot(platform), prefix)));
+    return realpath(await FolderCreation.createTemporaryAsync(prefix, TemporaryFolder.locateRoot(platform)));
   }
 
   public async removeAsync(folder: string): Promise<void> {

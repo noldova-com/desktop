@@ -11,7 +11,7 @@ import {
   DataDirectory, OwnershipLock, ProcessSettings, ProcessSupervisor, SettingsService, ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
-import { TemporaryFolderFixture } from "./temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
 export class SettingsFixture implements AsyncDisposable {

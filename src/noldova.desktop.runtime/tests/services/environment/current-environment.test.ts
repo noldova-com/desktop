@@ -15,7 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { IEnvironmentSource } from "../../../src/interfaces/i-environment-source.js";
 import { CurrentEnvironment } from "../../../src/services/environment/current-environment.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 

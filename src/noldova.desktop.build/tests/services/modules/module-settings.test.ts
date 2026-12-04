@@ -26,7 +26,8 @@ export class ModuleSettingsTests {
   private static readonly NAME: string = "notes.enabled";
   private static readonly FIRST: string = "src/modules/notes/settings.json settings[0] must have ";
   private static readonly TYPE_INVALID: string =
-    "a type of kind Boolean, Choice, Number, Text, Modules or Action, with exactly that kind's fields, a choice either options or dynamic, and a text optionally checked.";
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.";
   private static readonly NUMBER_INVALID: string = "a number type whose minimum is no greater than its maximum and whose step is positive.";
 
   private static readonly SETTINGS: string = "node_modules/@noldova/sample/settings.json";
@@ -183,15 +184,33 @@ export class ModuleSettingsTests {
 
   @TestMethod
   @TestData("{\"kind\":\"Choice\",\"dynamic\":true,\"options\":[{\"value\":\"high\",\"title\":\"High\"}]}", "\"high\"",
-    "a type of kind Boolean, Choice, Number, Text, Modules or Action, with exactly that kind's fields, a choice either options or dynamic, and a text optionally checked.")
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
   @TestData("{\"kind\":\"Choice\"}", "\"high\"",
-    "a type of kind Boolean, Choice, Number, Text, Modules or Action, with exactly that kind's fields, a choice either options or dynamic, and a text optionally checked.")
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
   @TestData("{\"kind\":\"Choice\",\"dynamic\":false}", "\"high\"", "a dynamic choice type whose dynamic is true.")
   @TestData("{\"kind\":\"Choice\",\"dynamic\":true}", "1", "a default its type accepts.")
   @TestData("{\"kind\":\"Choice\",\"options\":[{\"value\":\" \",\"title\":\"Blank\"}]}", "\" \"",
     "a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank.")
   public refusesAChoiceThatIsNeitherFixedNorDynamic(type: string, defaultValue: string, problem: string): Promise<void> {
     return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}\n`);
+  }
+
+  @TestMethod
+  public acceptsANumberDrawnAsASlider(): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"slider\"}", "0.5", ModuleSettingsTests.NO_PRODUCT);
+  }
+
+  @TestMethod
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"field\"}", "0.5", "a number type whose display, if it has one, is \"slider\".")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":true}", "0.5", "a number type whose display, if it has one, is \"slider\".")
+  @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"display\":\"slider\"}", "\"\"",
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
+  public refusesADisplayThatIsntANumbersSlider(type: string, defaultValue: string, problem: string): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}
+`);
   }
 
   @TestMethod
@@ -203,8 +222,35 @@ export class ModuleSettingsTests {
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":false}", "\"\"", "a checked text type whose checked is true.")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":\"true\"}", "\"\"", "a checked text type whose checked is true.")
   @TestData("{\"kind\":\"Boolean\",\"checked\":true}", "false",
-    "a type of kind Boolean, Choice, Number, Text, Modules or Action, with exactly that kind's fields, a choice either options or dynamic, and a text optionally checked.")
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
   public refusesACheckedFieldThatIsntATextsTrue(type: string, defaultValue: string, problem: string): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}\n`);
+  }
+
+  @TestMethod
+  @TestData("{\"kind\":\"List\",\"maxLength\":20}", "[]")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"checked\":true}", "[\"*.log\",\"*.log\"]")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":[\";\",\"\\n\"]}", "[\"dist\"]")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"checked\":true,\"split\":[\";\"]}", "[\"a b\",\"c\"]")
+  public acceptsAListWithItsOptionalFields(type: string, defaultValue: string): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, ModuleSettingsTests.NO_PRODUCT);
+  }
+
+  @TestMethod
+  @TestData("{\"kind\":\"List\",\"maxLength\":0}", "[]", "a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"checked\":false}", "[]", "a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":[\";\",\";\"]}", "[]", "a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":[\"\"]}", "[]", "a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"split\":\";\"}", "[]", "a list type whose maxLength is a positive integer, whose checked, if present, is true, and whose split, if present, lists distinct, non-empty separators.")
+  @TestData("{\"kind\":\"List\"}", "[]", "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":20,\"options\":[]}", "[]", "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":3}", "[\"dist\"]", "a default its type accepts.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":3}", "[\" \"]", "a default its type accepts.")
+  @TestData("{\"kind\":\"List\",\"maxLength\":3}", "\"a\"", "a default its type accepts.")
+  public refusesAListThatMakesNoList(type: string, defaultValue: string, problem: string): Promise<void> {
     return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}\n`);
   }
 
@@ -216,6 +262,7 @@ export class ModuleSettingsTests {
       ModuleSettingsTests.define({ name: "notes.font", type: { kind: "Text", maxLength: 20 }, default: "Serif" }),
       ModuleSettingsTests.define({ name: "notes.shown", type: { kind: "Modules" }, default: ["notes", "tasks"] }),
       ModuleSettingsTests.define({ name: "notes.reset", type: { kind: "Action", command: "notes.clear", label: "Clear" }, default: null }),
+      ModuleSettingsTests.define({ name: "notes.ignored", type: { kind: "List", maxLength: 80, checked: true, split: [";", "\n"] }, default: ["*.tmp"] }),
       ModuleSettingsTests.define({
         name: "notes.sort", type: { kind: "Choice", options: [{ value: "date", title: "Date" }, { value: "title", title: "Title" }] }, default: "date", scopes: ["notes.folder", "tasks.list"]
       })

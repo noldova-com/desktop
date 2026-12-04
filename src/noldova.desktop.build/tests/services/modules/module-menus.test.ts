@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
 import { ModuleMenus } from "../../../src/services/modules/module-menus.js";
@@ -27,7 +27,7 @@ export class ModuleMenusTests {
     places: [
       { name: "notes.file", title: "File" },
       { name: "notes.bar", title: "Notes", shows: "menuBar" },
-      { name: "notes.recent", title: "Recent", shows: "menu" },
+      { name: "notes.recent", title: "Recent", shows: "menu", icon: "history" },
       { name: "notes.tools", title: "Tools", shows: "toolbar", after: "shell.main" },
       { name: "notes.view", title: "View", shows: "toolbar", shown: false, before: "notes.tools" },
       { name: "notes.row", title: "Row", shows: "toolbar", newRow: true, band: "notes.page" }
@@ -51,6 +51,8 @@ export class ModuleMenusTests {
     Assert.areEqual(
       "notes.file:File:false:none notes.bar:Notes:true:none notes.recent:Recent:false:none notes.tools:Tools:false:true,shell.main,,false, notes.view:View:false:false,,notes.tools,false, notes.row:Row:false:true,,,true,notes.page",
       menus.places.map(t => `${t.name}:${t.title}:${t.isMenuBar}:${Object.isNull(t.toolbar) ? "none" : [t.toolbar.isShown, t.toolbar.after, t.toolbar.before, t.toolbar.startsRow, t.toolbar.band].join()}`).join(" "));
+    Assert.areEqual(JSON.stringify([null, null, "history", null, null, null]), JSON.stringify(menus.places.map(t => t.icon)));
+    Assert.areEqual(JSON.stringify({ name: "notes.recent", title: "Recent", shows: "menu", icon: "history" }), JSON.stringify(menus.places[2]?.toJson()));
     Assert.areEqual("notes.fileItems:shell.file:true:false notes.recentItems:notes.recent:false:true", menus.groups.map(t => `${t.name}:${t.place}:${t.isExclusive}:${t.isDynamic}`).join(" "));
     Assert.areEqual(
       JSON.stringify([["notes.export", { all: true }, null, "Export all", null], ["notes.print", {}, null, null, null], [null, {}, "notes.recent", null, null], [null, {}, null, null, "notes.file"]]),
@@ -78,7 +80,9 @@ export class ModuleMenusTests {
   @TestData({ places: [], groups: [], other: 1 }, Resources.menusFileInvalid)
   @TestData({ places: {}, groups: [] }, Resources.formatModuleListMissing("places"))
   @TestData({ places: [1], groups: [] }, Resources.menusPlaceInvalid)
-  @TestData({ places: [{ name: "notes.file", title: "File", icon: "f" }], groups: [] }, Resources.menusPlaceInvalid)
+  @TestData({ places: [{ name: "notes.file", title: "File", colour: "red" }], groups: [] }, Resources.menusPlaceInvalid)
+  @TestData({ places: [{ name: "notes.file", title: "File", icon: " " }], groups: [] }, Resources.formatMenusPlaceIconInvalid("notes.file"))
+  @TestData({ places: [{ name: "notes.file", title: "File", icon: 1 }], groups: [] }, Resources.formatMenusPlaceIconInvalid("notes.file"))
   @TestData({ places: [{ name: "notes.other", title: "Other" }], groups: [] }, Resources.formatMenusPlaceUndeclared("notes.other"))
   @TestData({ places: [{ name: 1, title: "Other" }], groups: [] }, Resources.formatMenusPlaceUndeclared(1))
   @TestData({ places: [{ name: "notes.file", title: " " }], groups: [] }, Resources.formatMenusPlaceTitleMissing("notes.file"))
@@ -189,7 +193,7 @@ export class ModuleMenusTests {
   }
 
   private static async readAsync(content: unknown, declared: readonly string[]): Promise<ModuleMenus> {
-    const root = await mkdtemp(path.join(tmpdir(), "module-menus-"));
+    const root = await FolderCreation.createTemporaryAsync("module-menus-");
     try {
       await mkdir(path.join(root, ModuleMenusTests.ID));
       if (Object.isString(content))

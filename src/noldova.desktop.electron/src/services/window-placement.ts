@@ -22,27 +22,34 @@ import type { RuntimeStartup } from "./runtime-startup.js";
 import { RuntimeWindowStateStore } from "./runtime-window-state-store.js";
 
 export class WindowPlacement {
-  private readonly store: LocalWindowStateStore;
+  private readonly createStore: (window: string) => LocalWindowStateStore;
+  private readonly stores: Map<string, LocalWindowStateStore> = new Map();
   private readonly startup: RuntimeStartup;
   private readonly device: KnownDevice;
   private readonly log: (text: string) => void;
   private readonly restored: WeakSet<OpenWindow> = new WeakSet();
   private readonly placed: WeakSet<OpenWindow> = new WeakSet();
 
-  public constructor(store: LocalWindowStateStore, startup: RuntimeStartup, device: KnownDevice, log: (text: string) => void) {
-    this.store = store;
+  public constructor(createStore: (window: string) => LocalWindowStateStore, startup: RuntimeStartup, device: KnownDevice, log: (text: string) => void) {
+    this.createStore = createStore;
     this.startup = startup;
     this.device = device;
     this.log = log;
   }
 
-  public readStateAsync(): Promise<WindowState | null> {
-    return this.store.readStateAsync();
+  public readStateAsync(window: string): Promise<WindowState | null> {
+    return this.localOf(window).readStateAsync();
   }
 
   public begin(open: OpenWindow, saved: WindowState): void {
-    open.bounds.begin(this.store, saved);
+    open.bounds.begin(this.localOf(open.key), saved);
     this.placed.add(open);
+  }
+
+  public forgetAsync(window: string): Promise<void> {
+    const local = this.localOf(window);
+    this.stores.delete(window);
+    return local.forgetAsync();
   }
 
   public async prepareAsync(open: OpenWindow): Promise<void> {
@@ -55,9 +62,9 @@ export class WindowPlacement {
       this.restored.add(open);
       const device = await this.device.readAsync();
       if (!Object.isNull(device) && this.placed.has(open))
-        await open.bounds.followAsync(this.createStore(device)).catch((error: unknown) => this.logUnsaved(error));
+        await open.bounds.followAsync(this.mirrorOf(device, open.key)).catch((error: unknown) => this.logUnsaved(error));
       else if (!Object.isNull(device))
-        await open.bounds.restoreAsync(this.createStore(device)).catch((error: unknown) => {
+        await open.bounds.restoreAsync(this.mirrorOf(device, open.key)).catch((error: unknown) => {
           if (error instanceof WindowStateUnavailableException || error instanceof WindowStateRefusedException)
             this.restored.delete(open);
           if (!(error instanceof WindowStateUnavailableException))
@@ -73,10 +80,19 @@ export class WindowPlacement {
       await open.bounds.saveUnsavedAsync().catch((error: unknown) => this.logUnsaved(error));
   }
 
-  private createStore(device: string): MirroredWindowStateStore {
+  private localOf(window: string): LocalWindowStateStore {
+    const kept = this.stores.get(window);
+    if (!Object.isUndefined(kept))
+      return kept;
+    const created = this.createStore(window);
+    this.stores.set(window, created);
+    return created;
+  }
+
+  private mirrorOf(device: string, window: string): MirroredWindowStateStore {
     return new MirroredWindowStateStore(
-      new RuntimeWindowStateStore(() => this.startup.connection, new WindowStateKey(device, Resources.mainWindow), ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds),
-      this.store);
+      new RuntimeWindowStateStore(() => this.startup.connection, new WindowStateKey(device, window), ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds),
+      this.localOf(window));
   }
 
   private logUnsaved(error: unknown): void {

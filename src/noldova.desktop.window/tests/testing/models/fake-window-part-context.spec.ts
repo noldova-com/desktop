@@ -12,100 +12,115 @@ import type { Type } from "@angular/core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import {
-  CommandContribution, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
+  AccentEdgeSide, CommandContribution, DockSide, DocumentContribution, type IWindowPartContext, LinkPlace, PlaceholderContribution, SearchAnswer, SearchSourceContribution,
   SettingsPageContribution, StatusBarItemContribution, StatusBarItemState, StatusBarSide, TopBarActionContribution, TopBarActionState, ViewContribution
 } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 
 import { FakeMembersFixture } from "../../fixtures/fake-members.fixture";
-import type { FakeMember } from "../../types/fake-member";
+import { FakeMember } from "../../models/fake-member";
+import { FakeRaiser } from "../../models/fake-raiser";
 
 const LOAD_COMPONENT = (): Promise<Type<unknown>> => Promise.reject(new Error("Not loaded."));
 
 const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartContext>>> = {
-  webViews: ["fake", t => t.webViews],
-  secrets: ["fake", t => t.secrets],
-  registerView: ["told", t => t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, LOAD_COMPONENT))],
-  registerDocument: ["told", t => t.registerDocument(new DocumentContribution("notes.note", LOAD_COMPONENT))],
-  registerPlaceholder: ["told", t => t.registerPlaceholder(new PlaceholderContribution("notes.start", LOAD_COMPONENT))],
-  registerSettingsPage: ["told", t => t.registerSettingsPage(new SettingsPageContribution("notes.sync", LOAD_COMPONENT))],
-  setSettingsRows: ["told", t => t.setSettingsRows("notes.sync", [])],
-  registerCommand: ["told", t => t.registerCommand(new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null)))],
-  registerSearchSource: ["told", t => t.registerSearchSource(new SearchSourceContribution("notes.search", "Notes", "notes", "Notes", null, "description",
-    () => Promise.resolve([]), () => Promise.resolve(new SearchAnswer([]))))],
-  registerStatusBarItem: ["answered", t => t.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")))],
-  registerTopBarAction: ["answered", t => t.registerTopBarAction(new TopBarActionContribution("notes.print", new TopBarActionState("print", "Print", "notes.print")))],
-  registerSave: ["tracked", t => t.registerSave(() => Promise.resolve())],
-  registerSelectionSource: ["tracked", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })],
-  provideMenuGroup: ["tracked", t => t.provideMenuGroup("notes.context", () => [])],
-  provideSettingOptions: ["tracked", t => t.provideSettingOptions("notes.sort", () => null)],
-  refreshSettingOptions: ["told", t => t.refreshSettingOptions("notes.sort")],
-  provideSettingCheck: ["tracked", t => t.provideSettingCheck("notes.sort", () => null)],
-  setViewBadge: ["told", t => t.setViewBadge("notes.list", null)],
-  markWorking: ["tracked", t => t.markWorking("notes.sync")],
-  markWaiting: ["tracked", t => t.markWaiting("notes.sync")],
-  isAllowed: ["answered", t => t.isAllowed("notes.read")],
-  runCommandAsync: ["answered", t => t.runCommandAsync("notes.newNote")],
-  findWindowCommand: ["answered", t => t.findWindowCommand(new KeyboardEvent("keydown", { key: "n" }))],
-  keyOf: ["answered", t => t.keyOf("notes.newNote")],
-  postNotificationAsync: ["answered", t => t.postNotificationAsync(new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Info,
-    null, [], null))],
-  openDocument: ["told", t => t.openDocument("notes.note", "1", "Plan")],
-  keepDocument: ["told", t => t.keepDocument("notes.note", "1")],
-  closeDocument: ["told", t => t.closeDocument("notes.note", "1")],
-  forgetDocument: ["told", t => t.forgetDocument("notes.note", "1")],
-  updateDocument: ["told", t => t.updateDocument("notes.note", "1", { title: "Plan" })],
-  onDocumentClosed: ["listened", t => t.onDocumentClosed("notes.note", () => undefined)],
-  onTabRenamed: ["listened", t => t.onTabRenamed("notes.note", () => undefined)],
-  listOpenDocumentsAsync: ["answered", t => t.listOpenDocumentsAsync("notes.note")],
-  openView: ["told", t => t.openView("terminal.session", "1", "Shell")],
-  updateView: ["told", t => t.updateView("terminal.session", "1", { title: "Shell" })],
-  closeView: ["told", t => t.closeView("terminal.session", "1")],
-  returnView: ["told", t => t.returnView("terminal.session", "1")],
-  closeDialog: ["told", t => t.closeDialog("terminal.session", "1")],
-  showView: ["told", t => t.showView("terminal.session")],
-  hideViewDock: ["told", t => t.hideViewDock("terminal.session")],
-  growViewDock: ["tracked", t => t.growViewDock("terminal.session", 10)],
-  viewDockOf: ["answered", t => t.viewDockOf("terminal.session", "1")],
-  onViewClosed: ["listened", t => t.onViewClosed("terminal.session", () => undefined)],
-  recordPlace: ["told", t => t.recordPlace("terminal.session", "/home", "1")],
-  forgetPlace: ["told", t => t.forgetPlace("terminal.session", "/home", "1")],
-  onPlaceShown: ["listened", t => t.onPlaceShown("terminal.session", () => undefined)],
-  showInDialogAsync: ["answered", t => t.showInDialogAsync("notes.list")],
-  log: ["told", t => t.log("Saved.")],
-  openLinkAsync: ["answered", t => t.openLinkAsync("https://example.com")],
-  showLinkMenu: ["told", t => t.showLinkMenu("https://example.com", new MouseEvent("contextmenu"))],
-  registerInAppBrowser: ["tracked", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })],
-  showInFolderAsync: ["answered", t => t.showInFolderAsync("/notes/plan.md")],
-  openFileAsync: ["answered", t => t.openFileAsync("/notes/plan.md")],
-  chooseFolderAsync: ["answered", t => t.chooseFolderAsync()],
-  chooseFilePathAsync: ["answered", t => t.chooseFilePathAsync()],
-  saveFileAsync: ["answered", t => t.saveFileAsync("plan.md", new Uint8Array([1, 2, 3]))],
-  chooseFilesAsync: ["answered", t => t.chooseFilesAsync()],
-  grantFilesAsync: ["answered", t => t.grantFilesAsync([])],
-  discardFileGrants: ["told", t => t.discardFileGrants(["grant-1"])],
-  fileAddressOf: ["answered", t => t.fileAddressOf("grant-1")],
-  requestAsync: ["answered", t => t.requestAsync("git.status", null)],
-  onEvent: ["listened", t => t.onEvent("git.changed", () => undefined)],
-  readSetting: ["answered", t => t.readSetting("terminal.theme")],
-  readSettingAsync: ["answered", t => t.readSettingAsync("terminal.theme")],
-  writeSettingAsync: ["answered", t => t.writeSettingAsync("terminal.theme", "dark")],
-  resetSettingAsync: ["answered", t => t.resetSettingAsync("terminal.theme")],
-  onSettingChanged: ["listened", t => t.onSettingChanged("terminal.theme", () => undefined)],
-  isDependencyActive: ["answered", t => t.isDependencyActive("git")],
-  onDependencyChanged: ["listened", t => t.onDependencyChanged(() => undefined)],
-  agentControl: ["property", t => t.agentControl],
-  openBelowWindowRowAsync: ["answered", t => t.openBelowWindowRowAsync(LOAD_COMPONENT)]
+  webViews: FakeMember.fake(t => t.webViews),
+  secrets: FakeMember.fake(t => t.secrets),
+  timeFormats: FakeMember.given(t => t.timeFormats),
+  registerView: FakeMember.told(t => t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, LOAD_COMPONENT))),
+  registerDocument: FakeMember.told(t => t.registerDocument(new DocumentContribution("notes.note", LOAD_COMPONENT))),
+  registerPlaceholder: FakeMember.told(t => t.registerPlaceholder(new PlaceholderContribution("notes.start", LOAD_COMPONENT))),
+  registerSettingsPage: FakeMember.told(t => t.registerSettingsPage(new SettingsPageContribution("notes.sync", LOAD_COMPONENT))),
+  setSettingsRows: FakeMember.told(t => t.setSettingsRows("notes.sync", [])),
+  registerCommand: FakeMember.told(t => t.registerCommand(new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null)))),
+  registerSearchSource: FakeMember.told(t => t.registerSearchSource(new SearchSourceContribution("notes.search", "Notes", "notes", "Notes", null, "description",
+    () => Promise.resolve([]), () => Promise.resolve(new SearchAnswer([]))))),
+  registerStatusBarItem: FakeMember.answered(t => t.registerStatusBarItem(new StatusBarItemContribution("notes.count", StatusBarSide.Left, new StatusBarItemState("2 notes")))),
+  registerTopBarAction: FakeMember.answered(t => t.registerTopBarAction(new TopBarActionContribution("notes.print", new TopBarActionState("print", "Print", "notes.print")))),
+  registerSave: FakeMember.tracked(t => t.registerSave(() => Promise.resolve())),
+  registerCloseCheck: FakeMember.tracked(t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
+  registerSelectionSource: FakeMember.tracked(t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => false, readSelection: () => String.empty })),
+  provideUndo: FakeMember.tracked(t => t.provideUndo({ canUndo: () => false, undoAsync: () => Promise.resolve() })),
+  registerPathOpener: FakeMember.tracked(t => t.registerPathOpener(() => undefined)),
+  provideMenuGroup: FakeMember.tracked(t => t.provideMenuGroup("notes.context", () => [])),
+  provideMenuCount: FakeMember.tracked(t => t.provideMenuCount("notes.context", () => null)),
+  provideSettingOptions: FakeMember.tracked(t => t.provideSettingOptions("notes.sort", () => null)),
+  refreshSettingOptions: FakeMember.told(t => t.refreshSettingOptions("notes.sort")),
+  provideSettingCheck: FakeMember.tracked(t => t.provideSettingCheck("notes.sort", () => null)),
+  setViewBadge: FakeMember.told(t => t.setViewBadge("notes.list", null)),
+  markWorking: FakeMember.tracked(t => t.markWorking("notes.sync")),
+  markWaiting: FakeMember.tracked(t => t.markWaiting("notes.sync")),
+  isAllowed: FakeMember.answered(t => t.isAllowed("notes.read")),
+  runCommandAsync: FakeMember.answered(t => t.runCommandAsync("notes.newNote")),
+  findWindowCommand: FakeMember.answered(t => t.findWindowCommand(new KeyboardEvent("keydown", { key: "n" }))),
+  keyOf: FakeMember.answered(t => t.keyOf("notes.newNote")),
+  postNotificationAsync: FakeMember.answered(t => t.postNotificationAsync(new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Info,
+    null, [], null))),
+  openDocument: FakeMember.told(t => t.openDocument("notes.note", "1", "Plan")),
+  keepDocument: FakeMember.told(t => t.keepDocument("notes.note", "1")),
+  closeDocument: FakeMember.told(t => t.closeDocument("notes.note", "1")),
+  forgetDocument: FakeMember.told(t => t.forgetDocument("notes.note", "1")),
+  updateDocument: FakeMember.told(t => t.updateDocument("notes.note", "1", { title: "Plan" })),
+  onDocumentClosed: FakeMember.listened(t => t.onDocumentClosed("notes.note", () => undefined)),
+  onTabRenamed: FakeMember.listened(t => t.onTabRenamed("notes.note", () => undefined)),
+  listOpenDocumentsAsync: FakeMember.answered(t => t.listOpenDocumentsAsync("notes.note")),
+  openView: FakeMember.told(t => t.openView("terminal.session", "1", "Shell")),
+  updateView: FakeMember.told(t => t.updateView("terminal.session", "1", { title: "Shell" })),
+  closeView: FakeMember.told(t => t.closeView("terminal.session", "1")),
+  returnView: FakeMember.told(t => t.returnView("terminal.session", "1")),
+  closeDialog: FakeMember.told(t => t.closeDialog("terminal.session", "1")),
+  showView: FakeMember.told(t => t.showView("terminal.session")),
+  hideViewDock: FakeMember.told(t => t.hideViewDock("terminal.session")),
+  growViewDock: FakeMember.tracked(t => t.growViewDock("terminal.session", 10)),
+  requestTranslucentWindow: FakeMember.tracked(t => t.requestTranslucentWindow()),
+  showViewAccentEdge: FakeMember.tracked(t => t.showViewAccentEdge("terminal.session", [AccentEdgeSide.Top])),
+  showDocumentAccentEdge: FakeMember.tracked(t => t.showDocumentAccentEdge("terminal.session", "1", [AccentEdgeSide.Top])),
+  viewDockOf: FakeMember.answered(t => t.viewDockOf("terminal.session", "1")),
+  viewGroupOf: FakeMember.answered(t => t.viewGroupOf("terminal.session", "1")),
+  documentGroupOf: FakeMember.answered(t => t.documentGroupOf("notes.note", "1")),
+  onViewClosed: FakeMember.listened(t => t.onViewClosed("terminal.session", () => undefined)),
+  recordPlace: FakeMember.told(t => t.recordPlace("terminal.session", "/home", "1")),
+  forgetPlace: FakeMember.told(t => t.forgetPlace("terminal.session", "/home", "1")),
+  onPlaceShown: FakeMember.listened(t => t.onPlaceShown("terminal.session", () => undefined)),
+  showInDialogAsync: FakeMember.answered(t => t.showInDialogAsync("notes.list")),
+  log: FakeMember.told(t => t.log("Saved.")),
+  openLinkAsync: FakeMember.answered(t => t.openLinkAsync("https://example.com")),
+  showLinkMenu: FakeMember.told(t => t.showLinkMenu("https://example.com", new MouseEvent("contextmenu"))),
+  registerInAppBrowser: FakeMember.tracked(t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })),
+  showInFolderAsync: FakeMember.answered(t => t.showInFolderAsync("/notes/plan.md")),
+  openFileAsync: FakeMember.answered(t => t.openFileAsync("/notes/plan.md")),
+  chooseFolderAsync: FakeMember.answered(t => t.chooseFolderAsync()),
+  chooseFilePathAsync: FakeMember.answered(t => t.chooseFilePathAsync()),
+  saveFileAsync: FakeMember.answered(t => t.saveFileAsync("plan.md", new Uint8Array([1, 2, 3]))),
+  chooseFilesAsync: FakeMember.answered(t => t.chooseFilesAsync()),
+  grantFilesAsync: FakeMember.answered(t => t.grantFilesAsync([])),
+  discardFileGrants: FakeMember.told(t => t.discardFileGrants(["grant-1"])),
+  fileAddressOf: FakeMember.answered(t => t.fileAddressOf("grant-1")),
+  requestAsync: FakeMember.answered(t => t.requestAsync("git.status", null)),
+  onEvent: FakeMember.listened(t => t.onEvent("git.changed", () => undefined)),
+  readSetting: FakeMember.answered(t => t.readSetting("terminal.theme")),
+  readSettingAsync: FakeMember.answered(t => t.readSettingAsync("terminal.theme")),
+  writeSettingAsync: FakeMember.answered(t => t.writeSettingAsync("terminal.theme", "dark")),
+  resetSettingAsync: FakeMember.answered(t => t.resetSettingAsync("terminal.theme")),
+  onSettingChanged: FakeMember.listened(t => t.onSettingChanged("terminal.theme", () => undefined)),
+  isDependencyActive: FakeMember.answered(t => t.isDependencyActive("git")),
+  onDependencyChanged: FakeMember.listened(t => t.onDependencyChanged(() => undefined)),
+  agentControl: FakeMember.property(t => t.agentControl),
+  maximizedDock: FakeMember.property(t => t.maximizedDock),
+  productName: FakeMember.property(t => t.productName),
+  windowKey: FakeMember.property(t => t.windowKey),
+  isWindowTranslucent: FakeMember.property(t => t.isWindowTranslucent),
+  openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };
 
-const RAISERS: readonly (readonly [string, string, (context: FakeWindowPartContext, listener: () => void) => () => void, (context: FakeWindowPartContext) => void])[] = [
-  ["raiseDocumentClosed", "removed|third|fourth", (context, listener) => context.onDocumentClosed("notes.note", listener), context => context.raiseDocumentClosed("notes.note", "1")],
-  ["raiseTabRenamed", "removed|third|fourth", (context, listener) => context.onTabRenamed("notes.note", listener), context => context.raiseTabRenamed("notes.note", "1", "Plan")],
-  ["raiseViewClosed", "removed|third|fourth", (context, listener) => context.onViewClosed("terminal.session", listener), context => context.raiseViewClosed("terminal.session", "1")],
-  ["raisePlaceShown", "removed|third|fourth", (context, listener) => context.onPlaceShown("notes.list", listener), context => context.raisePlaceShown("notes.list", "note-1")],
-  ["raiseEvent", "removed|third", (context, listener) => context.onEvent("git.changed", listener), context => context.raiseEvent("git.changed", null)],
-  ["raiseSettingChanged", "removed|third", (context, listener) => context.onSettingChanged("terminal.theme", listener), context => context.raiseSettingChanged("terminal.theme", "dark", null, true)],
-  ["raiseDependencyChanged", "third|fourth", (context, listener) => context.onDependencyChanged(listener), context => context.raiseDependencyChanged("git", false)]
+const RAISERS: readonly FakeRaiser[] = [
+  new FakeRaiser("raiseDocumentClosed", "removed|third|fourth", (context, listener) => context.onDocumentClosed("notes.note", listener), context => context.raiseDocumentClosed("notes.note", "1")),
+  new FakeRaiser("raiseTabRenamed", "removed|third|fourth", (context, listener) => context.onTabRenamed("notes.note", listener), context => context.raiseTabRenamed("notes.note", "1", "Plan")),
+  new FakeRaiser("raiseViewClosed", "removed|third|fourth", (context, listener) => context.onViewClosed("terminal.session", listener), context => context.raiseViewClosed("terminal.session", "1")),
+  new FakeRaiser("raisePlaceShown", "removed|third|fourth", (context, listener) => context.onPlaceShown("notes.list", listener), context => context.raisePlaceShown("notes.list", "note-1")),
+  new FakeRaiser("raiseEvent", "removed|third", (context, listener) => context.onEvent("git.changed", listener), context => context.raiseEvent("git.changed", null)),
+  new FakeRaiser("raiseSettingChanged", "removed|third", (context, listener) => context.onSettingChanged("terminal.theme", listener), context => context.raiseSettingChanged("terminal.theme", "dark", null, true)),
+  new FakeRaiser("raiseDependencyChanged", "third|fourth", (context, listener) => context.onDependencyChanged(listener), context => context.raiseDependencyChanged("git", false))
 ];
 
 describe("FakeWindowPartContext", () => {
@@ -142,29 +157,29 @@ describe("FakeWindowPartContext", () => {
     expect(heard).toEqual(["closed 1", "renamed 1 Plan", "view closed 1", "place /home/1 1", "event {\"round\":\"1\"}", "setting [\"dark\",null,true]", "dependency git false"]);
   });
 
-  for (const [raiser, expected, listen, raise] of RAISERS)
-    it(`${raiser} calls the listeners as the window's dispatch does: ${expected}`, () => {
+  for (const raiser of RAISERS)
+    it(`${raiser.name} calls the listeners as the window's dispatch does: ${raiser.expected}`, () => {
       const context = new FakeWindowPartContext();
       const heard: string[] = [];
       const failure = new Error("The listener failed.");
       let stopRemoved = (): void => undefined;
-      listen(context, () => stopRemoved());
-      stopRemoved = listen(context, () => heard.push("removed"));
-      listen(context, () => heard.push("third"));
-      listen(context, () => {
+      raiser.listen(context, () => stopRemoved());
+      stopRemoved = raiser.listen(context, () => heard.push("removed"));
+      raiser.listen(context, () => heard.push("third"));
+      raiser.listen(context, () => {
         throw failure;
       });
-      listen(context, () => heard.push("fourth"));
+      raiser.listen(context, () => heard.push("fourth"));
 
       let thrown: unknown = null;
       try {
-        raise(context);
+        raiser.raise(context);
       } catch (error) {
         thrown = error;
       }
 
-      expect(heard.join("|")).toBe(expected);
-      expect([thrown, context.errors]).toEqual(expected.endsWith("fourth") ? [null, [failure]] : [failure, []]);
+      expect(heard.join("|")).toBe(raiser.expected);
+      expect([thrown, context.errors]).toEqual(raiser.expected.endsWith("fourth") ? [null, [failure]] : [failure, []]);
     });
 
   it("raises to no listener of another name", () => {
@@ -203,6 +218,15 @@ describe("FakeWindowPartContext", () => {
 
     await expect(context.openBelowWindowRowAsync(load)).resolves.toBeNull();
     expect(context.callsOf("openBelowWindowRowAsync")).toEqual([[load]]);
+  });
+
+  it("writes its time formats in the fake's formats, the 12-hour defaults until a test changes them", () => {
+    const context = new FakeWindowPartContext();
+    const at = new Date(2026, 9, 22, 13, 5).getTime();
+    const before = [context.timeFormats.time(at), context.timeFormats.date(at)];
+    context.formats.use("HH:mm", "d MMM yyyy, HH:mm");
+
+    expect([before, [context.timeFormats.time(at), context.timeFormats.date(at)]]).toEqual([["1:05 PM", "Oct 22, 2026"], ["13:05", "22 Oct 2026"]]);
   });
 
   it("refuses, when strict, an unanswered registration or listener", () => {

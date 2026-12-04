@@ -19,8 +19,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 |---|---|
 | `action` | The action's name, `<id>.<name>` in camelCase, such as `notes.deleteItem`; the module lists its actions in its document. |
 | `subject` | Optional: an opaque string, at most 1,024 characters, naming what the action is on, such as an item or an origin; remembered answers match it exactly, and a module refuses an action whose subject would be longer. |
-| `title` | One line that tells the person what the agent wants to do. |
-| `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
+| `title` | One line that tells the person what the agent wants to do, with no control or bidirectional control characters: none of Unicode's `Cc` or `Bidi_Control`, and no line or paragraph separator. |
+| `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. Each item's label is one line with no control or bidirectional control characters, as the title's. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
 | `risk` | `low`, `medium` or `high`, within the tool's `risk.maximum`. |
 | `isAsking` | Optional: `false` when the module would let the app's policy answer without asking the person; `true` when absent. |
 | `options` | The answers the person may give, a non-empty subset of `allowOnce`, `allowAlways`, `deny`, `denyAlways` and `takeOver`; a `high` request that gives `labels` with at least one entry or offers `takeOver` offers neither `allowAlways` nor `denyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does. |
@@ -91,9 +91,9 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
-| A request's label | One line that isn't blank, at most 40 characters, for an offered `allowAlways` or `takeOver` only. |
+| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowAlways` or `takeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
-| A call's requests in all | No limit: each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises is the module's to limit. |
+| A call's requests in all | At most 1,000: a later one is `denied`, the log says why, and the result doesn't list it in its `requests`, so a failure that carries them stays within [TOOLS.md](TOOLS.md#limits)'s 2 MiB. Each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises below that is the module's to limit. |
 
 ## What fails closed
 
@@ -108,6 +108,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 ## What stays product-neutral
 
 - The module owns its actions, their risk, a request's details, the options it offers and their labels.
+  A module that puts text it doesn't write, such as a person's, an agent's or a page's, in a title, a label or a detail's label removes or replaces control and bidirectional control characters first, or the request is `denied`.
 - The app owns the answerer: its policy for each risk and whether it asks the person at all.
 - Noldova Desktop names no action, subject or app, and treats subjects and scopes as opaque strings.
 
@@ -115,6 +116,25 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 A module's runtime part reads a file the person gives its window only through a one-use grant for its module, connection, window and page, as [RUNTIME.md](RUNTIME.md#file-grants) says; the window part never learns the file's path.
 A runtime part shares one of its own files with its window's page only through a grant for its connection, window and page, which the main process serves on its own scheme, as [RUNTIME.md](RUNTIME.md#file-grants) and [WINDOW.md](WINDOW.md#the-main-process) say.
+The window's page loads from the main process's `desktop-window` scheme, so its origin, `desktop-window://app`, is its own: a `file://` page, a `data:` page or a sandboxed frame has an opaque origin and can't pass for it, and none of them, nor a web view, can fetch the window app's files, as [WINDOW.md](WINDOW.md#the-main-process) says.
+The page loads a share as an image or reads it with `fetch`: the scheme supports the Fetch API and is registered as CORS-enabled, which the page's `fetch` of another origin's address needs.
+Electron applies no CORS check to a scheme served with `protocol.handle`: it answers any page in the session that serves the scheme, whatever `Access-Control-Allow-Origin` says, and the handler gets no `Origin` header, so neither the header nor the handler can keep another page out.
+Every answer still allows the window page's origin, `desktop-window://app`, only, never `null`, in case Electron starts to check.
+What keeps other pages from a share is:
+
+- **The request's window and frame.**
+  Before a `desktop-file` request is sent, the main process looks at it in the windows' session's `webRequest`, where Electron names the web contents and the frame that sent it.
+  It cancels a request that no frame of the window's page, `desktop-window://app`, sent, before the runtime is asked, and one sent by a window other than the one the share was granted to, so neither a page of another origin in that session, a `data:` page included, nor another window reads a share, even with its grant.
+- **The grant is the capability within its window.**
+  A share's grant is 128 random bits, and no API carries it from one window to another: within its window, knowing it is the access, and the main process refuses it from any other window, as the first point says.
+- **The windows' session.**
+  The main process serves `desktop-file` only on the session the windows get, so a web view, whose partition is a session of its own, can't load or fetch a share.
+- **The window page's Content Security Policy.**
+  It lets the page frame its own origin only (`default-src 'self'`), so no page of another origin, `data:` included, loads in a frame of the window, and it allows connections to `desktop-file:` and nothing else (`connect-src desktop-file:`), so the page's script can't send what it reads over the network or any other scheme.
+- **No other page in the windows' session.**
+  The main process loads only the window's page there: it cancels any navigation of a window's frames, its own included, and any redirect of its page, to another address, and denies every new window a page asks for.
+  The end-to-end specs check that every page in the windows' session is a window page while the app runs, and that neither a `data:` page in that session nor another window can read a share whose grant it has.
+
 Three risks stay, and neither grants nor shares cover them:
 
 - **Any module's runtime part can redeem a grant a compromised page asks for.**
@@ -125,10 +145,9 @@ Three risks stay, and neither grants nor shares cover them:
   The checks for a regular file, the real path, the identity, the limits and the page still hold.
   On Windows only a path on a drive is granted: one that names another computer or a device, such as `\\host\share\file`, `//host/share/file`, or one starting with `\\?\`, `\\.\` or `\??\`, is refused before the main process touches it, a link that leads off the drive before it is followed, and a file whose real path is off the drive, such as one on a mapped network drive, before it is granted, so a made-up path can't send the account's Windows credentials to another computer.
 
-- **A shared file's grant is the capability across the app's windows.**
-  The main process's scheme handler can't tell which window asks, so any page of the app that learns a live share's grant, another window's page included, can load the file until the share ends; within the window, a compromised page can load a file any of its runtime parts shared, since every window part runs in its one page.
-  The share still ends with its page, its window, its discard and its lifetime, and the main process serves only the file it was shared as, unchanged, on the windows' session and never a web view's.
-  Binding each load to its window needs a session for each window or a check the scheme doesn't have yet.
+- **A compromised page can read any share of its own window.**
+  Every window part runs in the window's one page, so a compromised page can load and read a file any of the window's runtime parts shared, until the share ends.
+  The share still ends with its page, its window, its discard and its lifetime, and the main process serves only the file it was shared as, unchanged, and only to its own window's page.
 
 ## Open points
 

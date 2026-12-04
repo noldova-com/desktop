@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
+import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { BuildVariant } from "../../../src/models/modules/build-variant.js";
 import { BuildProduct } from "../../../src/services/packages/build-product.js";
 
@@ -45,6 +46,9 @@ export class BuildProductTests {
       Assert.isNull(product.readValue("windowsPublisher"));
       Assert.isFalse(product.hasField("permissionsModule"));
       Assert.isFalse(product.hasField("installFolder"));
+      Assert.isFalse(product.hasField("manyWindows"));
+      Assert.isFalse(product.hasField("website"));
+      Assert.isFalse(product.hasField("settingDefaults"));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -53,7 +57,7 @@ export class BuildProductTests {
 
   @TestMethod
   public async takesAPackagedVariantsFeedOrElseTheProductsAsync(): Promise<void> {
-    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", installFolder: "Sample" });
+    const root = await BuildProductTests.createRootAsync({ permissionsModule: "permissions", installFolder: "Sample", about: { website: "https://sample.example/" }, manyWindows: true });
     try {
       const output = path.join(root, "out");
       const product = new BuildProduct(root);
@@ -67,6 +71,24 @@ export class BuildProductTests {
       Assert.areEqual(BuildProductTests.RELEASE_FEED, productFeed.readValue("updateFeed"));
       Assert.areEqual("permissions", productFeed.readString("permissionsModule"));
       Assert.areEqual("Sample", productFeed.readString("installFolder"));
+      Assert.areEqual(true, productFeed.readValue("manyWindows"));
+      Assert.areEqual("https://sample.example/", productFeed.readString("website"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async writesTheAppsSettingDefaultsAsync(): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
+    try {
+      const defaults = { "clock.restoreAtStart": false, "notes.width": 40 };
+      await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: BuildProductTests.PRODUCT, settingDefaults: defaults } }));
+
+      await new BuildProduct(root).writeAsync("print", null, new BuildVariant(false, []));
+
+      Assert.areEqual(JSON.stringify(defaults), JSON.stringify((await BuildProductTests.readAsync(path.join(root, "_build", "product.json"))).readValue("settingDefaults")));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -111,8 +133,70 @@ export class BuildProductTests {
     }
   }
 
+  @TestMethod
+  public async writesTheTrayWithEachIconAsADataUrlAndMarksTemplateImagesAsync(): Promise<void> {
+    const root = await BuildProductTests.createRootAsync({
+      tray: [
+        { item: "open", text: "Open Sample", icon: "assets/openTemplate.png", iconDark: "data:image/png;base64,REFSSw==" },
+        { separator: true },
+        { text: "Fetch", command: "git.fetch", icon: "assets/fetch.png" },
+        { item: "agents", text: "Pause agents", toggledText: "Go on" },
+        { item: "quit", icon: "data:image/png;base64,UVVJVA==" }
+      ]
+    });
+    try {
+      await mkdir(path.join(root, "assets"));
+      await writeFile(path.join(root, "assets", "openTemplate.png"), "OPEN");
+      await writeFile(path.join(root, "assets", "fetch.png"), "FETCH");
+      const output = path.join(root, "out");
+
+      await new BuildProduct(root).writeAsync("print", output, BuildVariant.REGULAR);
+
+      Assert.areEqual(JSON.stringify([
+        { item: "open", text: "Open Sample", icon: "data:image/png;base64,T1BFTg==", iconDark: "data:image/png;base64,REFSSw==", isTemplate: true },
+        { separator: true },
+        { text: "Fetch", command: "git.fetch", icon: "data:image/png;base64,RkVUQ0g=" },
+        { item: "agents", text: "Pause agents", toggledText: "Go on" },
+        { item: "quit", icon: "data:image/png;base64,UVVJVA==" }
+      ]), JSON.stringify((await BuildProductTests.readAsync(path.join(output, "product.json"))).readValue("tray")));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async writesNoTrayWhenTheAppListsNoneAsync(): Promise<void> {
+    const root = await BuildProductTests.createRootAsync({});
+    try {
+      const output = path.join(root, "out");
+
+      await new BuildProduct(root).writeAsync("print", output, BuildVariant.REGULAR);
+
+      Assert.isFalse((await BuildProductTests.readAsync(path.join(output, "product.json"))).hasField("tray"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async refusesATrayIconTheAppsTreeDoesNotHoldAndNamesItsFieldAsync(): Promise<void> {
+    for (const entry of [{ item: "open", icon: "assets/missing.png" }, { item: "open", iconDark: "assets/missing.png" }]) {
+      const root = await BuildProductTests.createRootAsync({ tray: [{ separator: true }, entry] });
+      try {
+        const refusal = await Assert.throwsAsync(() => new BuildProduct(root).writeAsync("print", path.join(root, "out"), BuildVariant.REGULAR), BuildException);
+
+        Assert.areEqual(`The root package.json's desktop.product.tray[1].${Object.keys(entry)[1]} names assets/missing.png, which isn't in the app's tree.`, refusal.message);
+      }
+      finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  }
+
   private static async createRootAsync(fields: Readonly<Record<string, unknown>>): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "build-product-"));
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
     await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: { ...BuildProductTests.PRODUCT, ...fields } } }));
     return root;
   }

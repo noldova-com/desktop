@@ -7,13 +7,13 @@
  */
 
 import { realpathSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { NtExecutable, NtExecutableResource, Resource } from "resedit";
 
+import { FolderCreation } from "../../src/services/files/folder-creation.js";
 import { FolderFixture } from "./folder.fixture.js";
 
 export class DevelopmentFolderFixture implements AsyncDisposable {
@@ -49,7 +49,7 @@ export class DevelopmentFolderFixture implements AsyncDisposable {
   }
 
   public static async createAsync(): Promise<DevelopmentFolderFixture> {
-    const folder = new DevelopmentFolderFixture(realpathSync(await mkdtemp(path.join(tmpdir(), "desktop-development-"))));
+    const folder = new DevelopmentFolderFixture(realpathSync(await FolderCreation.createTemporaryAsync("desktop-development-")));
     await folder.writeAsync(["package.json"], JSON.stringify({
       name: "sample-app", version: "1.2.3", desktop: { protocolVersion: 1, modules: [], product: DevelopmentFolderFixture.PRODUCT }
     }));
@@ -85,14 +85,24 @@ export class DevelopmentFolderFixture implements AsyncDisposable {
     await this.writeAsync(["node_modules", "electron", "dist", "electron.exe"], DevelopmentFolderFixture.createWindowsExecutable(hasVersion));
   }
 
-  public async writeMacDistributionAsync(): Promise<void> {
+  public async writeMacDistributionAsync(hasFrameworkLinks: boolean = false): Promise<void> {
     const bundle = ["node_modules", "electron", "dist", "Electron.app", "Contents"];
     await this.writeAsync([...bundle, "MacOS", "Electron"], "electron");
     await this.writeAsync([...bundle, "Info.plist"], "<plist/>");
     await this.writeAsync([...bundle, "Resources", "electron.icns"], "icon");
     await this.writeAsync([...bundle, "Frameworks", "Electron Helper.app", "Contents", "MacOS", "Electron Helper"], "helper");
     await this.writeAsync([...bundle, "Frameworks", "Electron Helper (GPU).app", "Contents", "MacOS", "Electron Helper (GPU)"], "helper");
-    await this.writeAsync([...bundle, "Frameworks", "Electron Framework.framework", "Electron Framework"], "framework");
+    const framework = [...bundle, "Frameworks", "Electron Framework.framework"];
+    if (!hasFrameworkLinks) {
+      await this.writeAsync([...framework, "Electron Framework"], "framework");
+      return;
+    }
+    await this.writeAsync([...framework, "Versions", "A", "Electron Framework"], "framework");
+    await this.writeAsync([...framework, "Versions", "A", "Resources", "Info.plist"], "<plist/>");
+    const root = path.join(this.path, ...framework);
+    await symlink("A", path.join(root, "Versions", "Current"));
+    await symlink("Versions/Current/Electron Framework", path.join(root, "Electron Framework"));
+    await symlink("Versions/Current/Resources", path.join(root, "Resources"));
   }
 
   public async writeAsync(segments: readonly string[], content: string | Buffer): Promise<string> {

@@ -73,7 +73,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesMoreThanThirtyTwoNames(): Promise<void> {
-    const keys = Array.from({ length: 33 }, (_, index) => ({ name: `key${index}`, keys: [index < 24 ? `F${index + 1}` : `Mod+Shift+F${index - 23}`] }));
+    const keys = Array.from({ length: 33 }, (_, index) => ({ name: `key${index}`, keys: [index < 24 ? `F${index + 1}` : `Mod+Alt+F${index - 23}`] }));
     return ModuleWebViewsTests.assertOutputAsync({ keys }, `${ModuleWebViewsTests.FILE}must name each of its keys and loading keys once, with at most 32 names in all.\n`);
   }
 
@@ -196,6 +196,7 @@ export class ModuleWebViewsTests {
   @TestData("Input.dispatchDragEvent")
   @TestData("Input.setInterceptDrags")
   @TestData("DOM.getFileInfo")
+  @TestData("Input.setIgnoreInputEvents")
   @TestData("Target.createTarget")
   @TestData("Browser.close")
   public async refusesAMethodThatNavigatesOrUndoesWhatTheHostHolds(name: string): Promise<void> {

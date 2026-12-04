@@ -11,6 +11,8 @@ import type { Signal, Type } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
+import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
 import type { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { DocumentHeading } from "../models/document-heading.js";
@@ -19,21 +21,28 @@ import type { Tab } from "../models/layout/tab.js";
 import type { MenuItem } from "../models/menu-item.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewPlace } from "../models/view-place.js";
+import type { TimeFormatService } from "../services/time-format.service.js";
 import type { ICommandKey } from "./i-command-key.js";
 import type { IDocumentUpdate } from "./i-document-update.js";
 import type { IInAppBrowser } from "./i-in-app-browser.js";
 import type { ILinkOpenOptions } from "./i-link-open-options.js";
 import type { IFileChoiceOptions } from "./i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "./i-file-path-choice-options.js";
+import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
 import type { ISelectionSource } from "./i-selection-source.js";
+import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IWebViewHandle } from "./i-web-view-handle.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
 export interface IWindowPartHost {
   readonly agentControl: Signal<AgentControlState | null>;
+  readonly maximizedDock: Signal<DockSide | null>;
   readonly platform: string;
+  readonly timeFormats: TimeFormatService;
+  readonly windowKey: string;
+  readonly isWindowTranslucent: Signal<boolean>;
 
   requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
 
@@ -49,6 +58,8 @@ export interface IWindowPartHost {
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
+  registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void;
+
   onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void;
 
   listOpenDocumentsAsync(moduleId: string, name: string): Promise<readonly string[] | null>;
@@ -57,7 +68,7 @@ export interface IWindowPartHost {
   openDocumentLook(moduleId: string, name: string, instance: string, change: IDocumentUpdate): void;
   updateDocumentLook(name: string, instance: string, change: IDocumentUpdate): void;
 
-  openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null): void;
+  openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null, revealDock: boolean): void;
 
   updateView(moduleId: string, name: string, instance: string, title: string | null, icon: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null): void;
 
@@ -70,8 +81,16 @@ export interface IWindowPartHost {
   hideViewDock(moduleId: string, name: string, instance: string | null): void;
 
   growViewDock(name: string, instance: string | null, minimum: number): () => void;
+  requestTranslucentWindow(moduleId: string): () => void;
+  showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
+
+  showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void;
 
   viewDockOf(name: string, instance: string | null): Signal<DockSide | null>;
+
+  viewGroupOf(name: string, instance: string | null): Signal<string | null>;
+
+  documentGroupOf(name: string, instance: string): Signal<string | null>;
 
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
@@ -86,6 +105,7 @@ export interface IWindowPartHost {
   openBelowWindowRow<T>(context: IWindowPartContext, component: Type<T>): IWindowPalette<T> | null;
 
   log(moduleId: string, message: string): void;
+  noteIcon(moduleId: string, name: string | null): void;
 
   openLinkAsync(url: string, options: ILinkOpenOptions): Promise<void>;
 
@@ -99,7 +119,7 @@ export interface IWindowPartHost {
 
   openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null): Promise<IWebViewHandle>;
 
-  chooseFolderAsync(): Promise<string | null>;
+  chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 
   chooseFilePathAsync(options: IFilePathChoiceOptions): Promise<string | null>;
 
@@ -118,6 +138,10 @@ export interface IWindowPartHost {
   declaresDynamicMenuGroup(moduleId: string, group: string): boolean;
 
   provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void;
+
+  declaresMenuPlace(moduleId: string, place: string): boolean;
+
+  provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
 
   declaresDynamicSetting(setting: string): boolean;
 
@@ -156,6 +180,9 @@ export interface IWindowPartHost {
   setTabWaiting(tabKey: string, isWaiting: boolean): void;
 
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
+
+  provideUndo(provider: IUndoProvider): () => void;
+  registerPathOpener(moduleId: string, open: (path: string) => void): () => void;
 
   refresh(): void;
 }

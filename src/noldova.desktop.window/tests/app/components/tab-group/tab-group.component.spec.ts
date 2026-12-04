@@ -16,7 +16,10 @@ import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { FieldMenuComponent } from "../../../../src/app/components/field-menu/field-menu.component";
 import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-group.component";
+import { AccentEdgeReach } from "../../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../../src/app/enums/accent-edge-side";
 import { DockSide } from "../../../../src/app/enums/dock-side";
+import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
 import { DocumentTone } from "../../../../src/app/enums/document-tone";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { DocumentLook } from "../../../../src/app/models/document-look";
@@ -27,18 +30,24 @@ import type { Tab } from "../../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
+import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
+import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabRenameService } from "../../../../src/app/services/tab-rename.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
 import { TabStripService } from "../../../../src/app/services/tab-strip.service";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { PageFocusFixture } from "../../../fixtures/page-focus.fixture";
+import { PaintedPixelsFixture } from "../../../fixtures/painted-pixels.fixture";
 
 @Component({
   imports: [TabGroupComponent],
@@ -57,6 +66,18 @@ class TabGroupHostComponent {
   public readonly frames: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames);
 }
 
+class SideCase {
+  public readonly name: string;
+  public readonly sides: readonly AccentEdgeSide[];
+  public readonly drawn: readonly boolean[];
+
+  public constructor(name: string, sides: readonly AccentEdgeSide[], drawn: readonly boolean[]) {
+    this.name = name;
+    this.sides = sides;
+    this.drawn = drawn;
+  }
+}
+
 describe("TabGroupComponent", () => {
   let bridge: PreloadBridgeFixture;
 
@@ -71,8 +92,8 @@ describe("TabGroupComponent", () => {
   const registry = LayoutFixture.createRegistry();
   const revealTolerance = 4 / 64;
   const forcedColorsFeature = "forced-colors";
-  const playwrightMedia: readonly (readonly [string, string])[] = [["prefers-color-scheme", "light"], ["prefers-reduced-motion", "no-preference"],
-    ["prefers-contrast", "no-preference"], [forcedColorsFeature, "none"]];
+  const playwrightMedia: readonly MediaFeature[] = [new MediaFeature("prefers-color-scheme", "light"), new MediaFeature("prefers-reduced-motion", "no-preference"),
+    new MediaFeature("prefers-contrast", "no-preference"), new MediaFeature(forcedColorsFeature, "none")];
   const prepared = Layout.createDefault(registry).openView(LayoutFixture.search, registry).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo);
   let fixture: ComponentFixture<TabGroupHostComponent>;
   let layout: LayoutService;
@@ -113,7 +134,25 @@ describe("TabGroupComponent", () => {
   }
 
   function emulateMediaAsync(feature: string, setting: string): Promise<void> {
-    return MediaFixture.emulateAsync(playwrightMedia.map(([name, value]) => [name, name === feature ? setting : value]));
+    return MediaFixture.emulateAsync(playwrightMedia.map(t => t.name === feature ? new MediaFeature(t.name, setting) : t));
+  }
+
+  function isWhole(target: HTMLElement): boolean {
+    const scroller = DomFixture.closest(target, ".nol-tab-group-scroller");
+    const actions = find(scroller, ":scope > .nol-tab-group-actions").getBoundingClientRect();
+    const [box, row] = [target.getBoundingClientRect(), scroller.getBoundingClientRect()];
+    const padding = Number.parseFloat(getComputedStyle(scroller).paddingInlineStart);
+    const [start, end] = getComputedStyle(scroller).direction === "rtl" ? [actions.right, row.right - padding] : [row.left + padding, actions.left];
+    return box.left >= start - 0.5 && box.right <= end + 0.5;
+  }
+
+  function surroundingsOf(row: HTMLElement): string {
+    const places: string[] = [];
+    for (let around = row.parentElement; !Object.isNull(around); around = around.parentElement) {
+      const box = around.getBoundingClientRect();
+      places.push([around.tagName, around.scrollLeft, around.scrollTop, box.x, box.y, box.width, box.height].join(" "));
+    }
+    return places.join("\n");
   }
 
   function find(root: Element, selector: string): HTMLElement {
@@ -152,6 +191,25 @@ describe("TabGroupComponent", () => {
     layout.closeTabs(layout.layout().documents.tabs);
     update();
     expect(group(0).querySelector("[role=tabpanel]")?.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("clears a group's card behind its content and paints its tab row in the view surface only while its shown tab belongs to a module that asks for a translucent window", async () => {
+    await renderAsync();
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const shell = colorOf(group(1), "var(--nol-window)");
+    const panel = colorOf(group(0), "var(--nol-panel)");
+    const surfaces = [colorOf(group(1), "var(--nol-view-surface)"), colorOf(group(0), "var(--nol-view-surface)")];
+
+    const release = translucency.request("files");
+    update();
+    const asked = [getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor, getComputedStyle(find(group(1), ".nol-tab-group-bar")).backgroundColor,
+      getComputedStyle(find(group(0), "nol-panel-card")).backgroundColor, group(0).classList.contains("nol-tab-group-see-through")];
+    release();
+    update();
+
+    expect(surfaces).toEqual([shell, panel]);
+    expect(asked).toEqual(["rgba(0, 0, 0, 0)", shell, panel, false]);
+    expect(getComputedStyle(find(group(1), "nol-panel-card")).backgroundColor).toBe(shell);
   });
 
   function tabOf(key: string): HTMLElement {
@@ -311,7 +369,7 @@ describe("TabGroupComponent", () => {
       }
     });
 
-  it("sets the first tab and the last action 0.25rem from its card's start and end in both directions, and lines a one-view header's title up with a tab's label", async () => {
+  it("sets the first tab 0.25rem from its card's start and ends the last action's glyph where the page's content ends, in both directions, and lines a one-view header's title up with a tab's label", async () => {
     AppearanceFixture.apply();
     await renderAsync();
     const card = (id: number): DOMRect => {
@@ -320,7 +378,7 @@ describe("TabGroupComponent", () => {
       const border = element?.clientLeft ?? 0;
       return new DOMRect(bounds.left + border, bounds.top, bounds.width - border * 2, bounds.height);
     };
-    const lastAction = (id: number): Element | undefined => [...group(id).querySelectorAll(".nol-tab-group-actions button")].at(-1);
+    const lastAction = (id: number): Element | undefined => [...group(id).querySelectorAll(".nol-tab-group-actions button .nol-icon-button-glyph")].at(-1);
     const insets = (): readonly [number, number] => {
       const isReversed = document.documentElement.dir === "rtl";
       const first = tab(1, 0).getBoundingClientRect();
@@ -341,14 +399,18 @@ describe("TabGroupComponent", () => {
     const titleText = start(title) + Number.parseFloat(title ? getComputedStyle(title).paddingLeft : String.empty) - card(1).left;
     const headerActionEnd = card(1).right - (lastAction(1)?.getBoundingClientRect().right ?? Number.NaN);
 
-    for (const inset of [firstTab, lastActionEnd, firstTabReversed, lastActionEndReversed, headerActionEnd])
+    const content = AppearanceFixture.measureLook("tab-inset") * 3 + AppearanceFixture.measureLook("pill-padding");
+
+    for (const inset of [firstTab, firstTabReversed])
       AppearanceFixture.expectPixels(inset, AppearanceFixture.toPixels(0.25));
+    for (const inset of [lastActionEnd, lastActionEndReversed, headerActionEnd])
+      AppearanceFixture.expectPixels(inset, content);
     AppearanceFixture.expectPixels(titleText, label);
   });
 
   for (const theme of AppearanceFixture.themes)
     for (const direction of ["ltr", "rtl"])
-      it(`shows only whole tabs in an overflowing row, from the row's start to its actions, keeping the selected last tab and hiding the rest out of the row, ${direction} with the ${theme.id} theme`, async () => {
+      it(`scrolls an overflowing row sideways to bring the chosen tab, last, first or in the middle, whole between the row's start and its actions, ${direction} with the ${theme.id} theme`, async () => {
         AppearanceFixture.apply(theme);
         document.documentElement.dir = direction;
         const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
@@ -356,21 +418,29 @@ describe("TabGroupComponent", () => {
         update();
         await fixture.whenStable();
         update();
-        await vi.waitFor(() => expect(group(0).querySelector(".nol-tab-overflowed")).not.toBeNull());
         const scroller = find(group(0), ".nol-tab-group-scroller");
-        const actions = find(group(0), ".nol-tab-group-scroller > .nol-tab-group-actions").getBoundingClientRect();
-        const box = scroller.getBoundingClientRect();
-        const padding = Number.parseFloat(getComputedStyle(scroller).paddingInlineStart);
-        const [start, end] = direction === "rtl" ? [actions.right, box.right - padding] : [box.left + padding, actions.left];
-        const shown = tabs(0).filter(t => !t.classList.contains("nol-tab-overflowed"));
-        const hidden = tabs(0).filter(t => t.classList.contains("nol-tab-overflowed"));
-        const spans = shown.map(t => t.getBoundingClientRect()).map(t => [t.left >= start - revealTolerance, t.right <= end + revealTolerance]);
+        const range = scroller.scrollWidth - scroller.clientWidth;
+        const surroundings = surroundingsOf(scroller);
+        const chooseAsync = async (index: number): Promise<number> => {
+          const chosen = many[index];
+          if (Object.isUndefined(chosen))
+            throw new Error(`There is no note ${index}.`);
+          layout.activate(chosen);
+          update();
+          await fixture.whenStable();
+          update();
+          expect(surroundingsOf(scroller)).toBe(surroundings);
+          return Math.abs(scroller.scrollLeft);
+        };
 
-        expect([shown.length > 0, hidden.length > 0, shown.length + hidden.length]).toEqual([true, true, many.length]);
-        expect(spans).toEqual(shown.map(() => [true, true]));
-        expect(shown.at(-1)?.getAttribute("aria-selected")).toBe("true");
-        expect(hidden.map(t => getComputedStyle(t).visibility)).toEqual(hidden.map(() => "hidden"));
-        expect([scroller.scrollWidth <= scroller.clientWidth, scroller.scrollLeft]).toEqual([true, 0]);
+        expect([range > 0, scroller.offsetHeight - scroller.clientHeight, tab(0, 11).getAttribute("aria-selected")]).toEqual([true, 0, "true"]);
+        await vi.waitFor(() => expect(Math.abs(scroller.scrollLeft)).toBeCloseTo(range, 0));
+        expect(isWhole(tab(0, 11))).toBe(true);
+        expect(await chooseAsync(0)).toBe(0);
+        expect(isWhole(tab(0, 0))).toBe(true);
+        const middle = await chooseAsync(6);
+        expect([middle > 0, middle < range]).toEqual([true, true]);
+        expect(isWhole(tab(0, 6))).toBe(true);
       });
 
   it("ends a header's title too long for its width with an ellipsis", async () => {
@@ -396,18 +466,19 @@ describe("TabGroupComponent", () => {
 
   it("shows a tab's title below it only while its label is cut short", async () => {
     await renderAsync();
-    const target = tab(1, 1);
-    const decided = vi.spyOn(TooltipDirective.prototype, "show");
+    const whole = tab(1, 1);
+    const target = tab(1, 0);
+    target.style.maxWidth = "3rem";
+    const decided = vi.spyOn(fixture.debugElement.query(t => t.nativeElement === whole).injector.get(TooltipDirective), "isTruncatedOnly");
 
     const { fitting, cut } = await TooltipFixture.shieldAsync(async () => {
-      target.dispatchEvent(new PointerEvent("pointerenter"));
-      await vi.waitFor(() => expect(decided).toHaveBeenCalled());
+      whole.dispatchEvent(new PointerEvent("pointerenter"));
+      await vi.waitFor(() => expect(decided).toHaveBeenCalledTimes(2));
       const shown = TooltipFixture.find("files.search");
-      target.dispatchEvent(new PointerEvent("pointerleave"));
-      target.style.maxWidth = "3rem";
+      whole.dispatchEvent(new PointerEvent("pointerleave"));
       target.dispatchEvent(new PointerEvent("pointerenter"));
-      await vi.waitFor(() => expect(TooltipFixture.find("files.search")).toBeDefined());
-      return { fitting: shown, cut: TooltipFixture.find("files.search") };
+      await vi.waitFor(() => expect(TooltipFixture.find("files.tree")).toBeDefined());
+      return { fitting: shown, cut: TooltipFixture.find("files.tree") };
     });
 
     expect(fitting).toBeUndefined();
@@ -488,7 +559,7 @@ describe("TabGroupComponent", () => {
   for (const theme of AppearanceFixture.themes)
     for (const mode of AppearanceFixture.modes)
       for (const forcedColors of ["none", "active"])
-        it(`shows no scrollbar and never scrolls, below a row whose tabs fit or one that overflows, with the ${theme.id} theme in ${mode} mode and forced colors ${forcedColors}`, async () => {
+        it(`lays a thin thumb over an overflowing row's bottom edge, shown while the pointer is over the row and taking none of its height, and none on a row whose tabs fit, with the ${theme.id} theme in ${mode} mode and forced colors ${forcedColors}`, async () => {
           AppearanceFixture.apply(theme, mode);
           await emulateForcedColorsAsync(forcedColors);
           try {
@@ -498,31 +569,48 @@ describe("TabGroupComponent", () => {
             await fixture.whenStable();
             const fitting = find(group(1), ".nol-tab-group-scroller");
             const overflowing = find(group(0), ".nol-tab-group-scroller");
+            const [bar, thumb] = [find(group(0), ".nol-tab-group-tabs"), find(group(0), ".nol-tab-group-thumb")];
+            const probe = bar.appendChild(document.createElement("span"));
+            probe.style.backgroundColor = forcedColors === "active" ? "CanvasText" : "var(--nol-scrollbar)";
+            probe.style.forcedColorAdjust = "none";
+            const shownColor = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            await userEvent.unhover(document.body);
+            const away = getComputedStyle(thumb).backgroundColor;
 
+            overflowing.scrollLeft = 0;
             overflowing.dispatchEvent(new WheelEvent("wheel", { deltaY: 80, bubbles: true, cancelable: true }));
+            await userEvent.hover(find(group(0), ".nol-tab-group-scroller > .nol-tab-group-actions"));
 
-            expect([fitting.offsetHeight - fitting.clientHeight, overflowing.offsetHeight - overflowing.clientHeight, fitting.scrollWidth <= fitting.clientWidth,
-              overflowing.scrollWidth <= overflowing.clientWidth, overflowing.scrollLeft]).toEqual([0, 0, true, true, 0]);
+            await vi.waitFor(() => expect(getComputedStyle(thumb).backgroundColor).toBe(shownColor));
+            const [row, box] = [bar.getBoundingClientRect(), thumb.getBoundingClientRect()];
+            expect([fitting.offsetHeight - fitting.clientHeight, overflowing.offsetHeight - overflowing.clientHeight, overflowing.scrollLeft, away, find(group(1), ".nol-tab-group-thumb").hidden])
+              .toEqual([0, 0, 80, "rgba(0, 0, 0, 0)", true]);
+            AppearanceFixture.expectPixels(row.height, find(group(1), ".nol-tab-group-tabs").getBoundingClientRect().height);
+            AppearanceFixture.expectPixels(row.bottom - box.bottom, 0);
+            AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(0.375));
+            AppearanceFixture.expectPixels(box.width, overflowing.clientWidth * overflowing.clientWidth / overflowing.scrollWidth);
+            AppearanceFixture.expectPixels(box.left - overflowing.getBoundingClientRect().left, 80 * overflowing.clientWidth / overflowing.scrollWidth);
           }
           finally {
+            await userEvent.unhover(document.body);
             await emulateForcedColorsAsync("none");
           }
         });
 
   for (const theme of AppearanceFixture.themes)
-    it(`shows a long selected tab that isn't first in an overflowing row whole, from the row's start to its actions, its title ending with an ellipsis and the tab before it hidden, with the ${theme.id} theme`, async () => {
+    it(`scrolls a long selected tab that isn't first in an overflowing row into view whole, from the row's start to its actions, its title ending with an ellipsis, with the ${theme.id} theme`, async () => {
       AppearanceFixture.apply(theme);
       TestBed.inject(TabLabelService).setTitle(LayoutFixture.search, "Search across every file of every open project");
       await renderAsync(prepared.resizeDock(DockSide.Left, 10));
       update();
-      await vi.waitFor(() => expect(tab(1, 0).classList.contains("nol-tab-overflowed")).toBe(true));
       const target = tab(1, 1);
       const scroller = find(group(1), ".nol-tab-group-scroller");
       const actions = find(group(1), ".nol-tab-group-actions");
       const start = scroller.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(scroller).paddingInlineStart);
 
-      expect([target.getAttribute("aria-selected"), target.classList.contains("nol-tab-overflowed"), scroller.scrollWidth <= scroller.clientWidth, scroller.scrollLeft])
-        .toEqual(["true", false, true, 0]);
+      await vi.waitFor(() => expect(scroller.scrollLeft).toBeGreaterThan(0));
+      expect([target.getAttribute("aria-selected"), scroller.scrollWidth > scroller.clientWidth]).toEqual(["true", true]);
       expect(Math.abs(target.getBoundingClientRect().left - start)).toBeLessThan(revealTolerance);
       expect(Math.abs(actions.getBoundingClientRect().left - target.getBoundingClientRect().right)).toBeLessThan(revealTolerance);
       AppearanceFixture.expectTruncates(find(target, ".nol-tab-label"));
@@ -799,6 +887,42 @@ describe("TabGroupComponent", () => {
     expect(begin).toHaveBeenCalledWith(LayoutFixture.search, expect.any(PointerEvent));
   });
 
+  it("asks a document's close check before its close button closes it, and keeps the tab while the check refuses", async () => {
+    await renderAsync();
+    const asked: string[] = [];
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+
+    tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    update();
+    const afterRefused = layout.layout().documents.tabs;
+    tab(0, 0).querySelector<HTMLElement>(".nol-tab-close")?.click();
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
+
+    expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);
+  });
+
+  it("asks a document's close check before the close button that takes a close-place marker's place closes it", async () => {
+    await renderAsync();
+    const asked: string[] = [];
+    TestBed.inject(CloseCheckService).register("notes.note", t => Promise.resolve(asked.push(t) > 0 && t !== "todo"));
+    const unsaved = DocumentLook.none.updated({ marker: { glyph: null, label: "Unsaved changes", placement: DocumentMarkerPlacement.Close } });
+    TestBed.inject(TabLabelService).setLook(LayoutFixture.todo, unsaved);
+    TestBed.inject(TabLabelService).setLook(LayoutFixture.plan, unsaved);
+    update();
+
+    await userEvent.hover(tab(0, 1));
+    find(tab(0, 1), ".nol-tab-close").click();
+    await vi.waitFor(() => expect(asked).toEqual(["todo"]));
+    update();
+    const afterRefused = layout.layout().documents.tabs;
+    await userEvent.hover(tab(0, 0));
+    find(tab(0, 0), ".nol-tab-close").click();
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([LayoutFixture.todo]));
+
+    expect([afterRefused, asked]).toEqual([[LayoutFixture.plan, LayoutFixture.todo], ["todo", "plan"]]);
+  });
+
   it("moves focus to the tab that becomes active when the focused tab closes, and leaves focus in another group alone", async () => {
     await renderAsync();
     const key = (element: Element | null): string | undefined => element instanceof HTMLElement ? element.dataset["tabKey"] : undefined;
@@ -815,6 +939,29 @@ describe("TabGroupComponent", () => {
     update();
     await fixture.whenStable();
     expect(key(document.activeElement)).toBe(LayoutFixture.search.key);
+  });
+
+  it("gives the page of the tab that becomes active the element it last focused when the focused tab closes by Delete or its close button", async () => {
+    await renderAsync(prepared.openDocument(new DocumentTab("notes.note", "notes")));
+    const plan = PageFocusFixture.note(LayoutFixture.plan);
+    const todo = PageFocusFixture.note(LayoutFixture.todo);
+    try {
+      tab(0, 2).focus();
+      tab(0, 2).dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      update();
+      await fixture.whenStable();
+      const afterDelete = document.activeElement;
+      tab(0, 1).focus();
+      tab(0, 1).querySelector<HTMLElement>(".nol-tab-close")?.click();
+      update();
+      await fixture.whenStable();
+
+      expect([afterDelete, document.activeElement]).toEqual([todo.field, plan.field]);
+    }
+    finally {
+      plan.remove();
+      todo.remove();
+    }
   });
 
   it("moves focus to the current group's active tab when the focused tab was the last of its group", async () => {
@@ -871,6 +1018,51 @@ describe("TabGroupComponent", () => {
       .toEqual([false, true]);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
+
+  it("maximizes its dock from the top-right group and gives the dock back its size, its glyph, label and tooltip saying which, as a dialog's do", async () => {
+    await renderAsync();
+    const button = (): HTMLButtonElement => DomFixture.oneOf(group(1), ".nol-tab-group-maximize", HTMLButtonElement);
+
+    expect(group(0).querySelector(".nol-tab-group-maximize")).toBeNull();
+    expect([button().getAttribute("aria-label"), button().textContent?.trim()]).toEqual(["Maximize the left dock", "crop_square"]);
+    await TooltipFixture.expectTooltipAsync(button(), "Maximize the left dock");
+    button().click();
+    update();
+    const maximized = [layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label"), button().textContent?.trim(), host.querySelector("nol-tab-group[data-group=\"0\"]")];
+    await TooltipFixture.expectTooltipAsync(button(), "Restore the left dock's size");
+    button().click();
+    update();
+
+    expect(maximized).toEqual([DockSide.Left, true, "Restore the left dock's size", "filter_none", null]);
+    expect([layout.layout().maximizedSide, layout.layout().dock(DockSide.Right).isCollapsed, button().getAttribute("aria-label")]).toEqual([null, false, "Maximize the left dock"]);
+  });
+
+  for (const theme of AppearanceFixture.themes)
+    for (const mode of AppearanceFixture.modes)
+      it(`places the maximize button between Panel actions and the hide button at their size and spacing, in either state, with the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        try {
+          await renderAsync();
+          const rect = (selector: string): DOMRect => DomFixture.oneOf(group(1), selector, HTMLButtonElement).getBoundingClientRect();
+          const expectRow = (menu: DOMRect, maximize: DOMRect, hide: DOMRect): void => {
+            AppearanceFixture.expectPixels(maximize.width, hide.width);
+            AppearanceFixture.expectPixels(maximize.height, hide.height);
+            AppearanceFixture.expectPixels(maximize.top, hide.top);
+            AppearanceFixture.expectPixels(maximize.top, menu.top);
+            AppearanceFixture.expectPixels(maximize.left - menu.right, hide.left - maximize.right);
+            expect(maximize.left).toBeGreaterThan(menu.left);
+          };
+          expectRow(rect(".nol-tab-group-menu"), rect(".nol-tab-group-maximize"), rect(".nol-tab-group-hide"));
+
+          DomFixture.oneOf(group(1), ".nol-tab-group-maximize", HTMLButtonElement).click();
+          update();
+
+          expectRow(rect(".nol-tab-group-menu"), rect(".nol-tab-group-maximize"), rect(".nol-tab-group-hide"));
+        }
+        finally {
+          AppearanceFixture.reset();
+        }
+      });
 
   it("hides its dock from the top-right group only", async () => {
     await renderAsync(prepared.splitGroup(LayoutFixture.search, 1, PanelEdge.Bottom));
@@ -1041,15 +1233,16 @@ describe("TabGroupComponent", () => {
     expect(layout.layout().documents.active).toEqual(LayoutFixture.settings);
   });
 
-  it("hides the tabs that do not fit, keeps the active one shown and offers the overflow list, which shows a hidden tab it chooses", async () => {
+  it("scrolls the active tab into view and offers the overflow list, listing every tab, whose chosen tab scrolls into view whole and takes the focus", async () => {
     const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
     await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
     update();
     await fixture.whenStable();
     update();
 
-    await vi.waitFor(() => expect(tab(0, 3).classList.contains("nol-tab-overflowed")).toBe(true));
-    expect([tab(0, 0).classList.contains("nol-tab-overflowed"), tabs(0).at(-1)?.classList.contains("nol-tab-overflowed"), group(1).querySelector(".nol-tab-overflowed")]).toEqual([false, false, null]);
+    const scroller = find(group(0), ".nol-tab-group-scroller");
+    await vi.waitFor(() => expect(scroller.scrollLeft).toBeCloseTo(scroller.scrollWidth - scroller.clientWidth, 0));
+    const surroundings = surroundingsOf(scroller);
     expect(group(1).querySelector(".nol-tab-group-overflow")).toBeNull();
     const overflow = DomFixture.oneOf(group(0), ".nol-tab-group-overflow", HTMLButtonElement);
     expect(overflow.getAttribute("aria-label")).toBe("Show all tabs");
@@ -1065,28 +1258,23 @@ describe("TabGroupComponent", () => {
       .map(t => ["nol-tab-group-overflow-actions", "nol-tab-group-overflow-close-all"].find(c => t.classList.contains(c)) ?? t.tagName))
       .toEqual(["nol-tab-group-overflow-actions", "NOL-MENU-SEPARATOR", "nol-tab-group-overflow-close-all", "NOL-MENU-SEPARATOR"]);
 
-    choices[5]?.click();
+    choices[0]?.click();
     update();
     await fixture.whenStable();
 
-    expect(layout.layout().documents.active).toEqual(many[5]);
-    await vi.waitFor(() => expect(tab(0, 5).classList.contains("nol-tab-overflowed")).toBe(false));
-    expect(document.activeElement).toBe(tab(0, 5));
+    expect(layout.layout().documents.active).toEqual(many[0]);
+    await vi.waitFor(() => expect([document.activeElement === tab(0, 0), scroller.scrollLeft, isWhole(tab(0, 0))]).toEqual([true, 0, true]));
+    expect(surroundingsOf(scroller)).toBe(surroundings);
   });
 
-  it("reaches a hidden tab with the arrow keys, Home and End, which show it whole and focus it, and never focuses a tab while it is hidden", async () => {
+  it("moves along every tab with the arrow keys, Home and End, scrolling the tab reached into view whole and focusing it", async () => {
     const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
     await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
     update();
     await fixture.whenStable();
     update();
-    await vi.waitFor(() => expect(tab(0, 3).classList.contains("nol-tab-overflowed")).toBe(true));
-    const scroller = DomFixture.oneOf(group(0), ".nol-tab-group-scroller", HTMLElement);
-    const actions = DomFixture.oneOf(group(0), ".nol-tab-group-actions", HTMLElement);
-    const isWhole = (target: HTMLElement): boolean => {
-      const box = target.getBoundingClientRect();
-      return getComputedStyle(target).visibility !== "hidden" && box.left >= scroller.getBoundingClientRect().left - 0.5 && box.right <= actions.getBoundingClientRect().left + 0.5;
-    };
+    const scroller = find(group(0), ".nol-tab-group-scroller");
+    const range = scroller.scrollWidth - scroller.clientWidth;
     const pressAsync = async (key: string): Promise<void> => {
       document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       update();
@@ -1094,18 +1282,16 @@ describe("TabGroupComponent", () => {
     };
 
     tab(0, 11).focus();
-    tab(0, 10).focus();
-    expect(document.activeElement).toBe(tab(0, 11));
-    for (const [key, index] of [["ArrowLeft", 10], ["ArrowLeft", 9], ["Home", 0], ["End", 11], ["ArrowRight", 0]] as const) {
+    expect([range > 0, document.activeElement === tab(0, 11)]).toEqual([true, true]);
+    const surroundings = surroundingsOf(scroller);
+    for (const [key, index, scroll] of [["ArrowLeft", 10, null], ["ArrowLeft", 9, null], ["Home", 0, 0], ["End", 11, range], ["ArrowRight", 0, 0]] as const) {
       await pressAsync(key);
       expect(layout.layout().documents.active).toEqual(many[index]);
       await vi.waitFor(() => expect([document.activeElement === tab(0, index), isWhole(tab(0, index))]).toEqual([true, true]));
-      expect(scroller.scrollLeft).toBe(0);
+      if (!Object.isNull(scroll))
+        expect(scroller.scrollLeft).toBeCloseTo(scroll, 0);
+      expect(surroundingsOf(scroller), key).toBe(surroundings);
     }
-    const hidden = tabs(0).filter(t => t.classList.contains("nol-tab-overflowed"));
-    expect(hidden.length).toBeGreaterThan(0);
-    hidden.forEach(t => t.focus());
-    expect(document.activeElement).toBe(tab(0, 0));
   });
 
   it("caps the overflow list at 20 rows, each a menu item and the row gap tall, with the menu's padding and border", async () => {
@@ -1137,26 +1323,27 @@ describe("TabGroupComponent", () => {
     expect(Math.abs(list.getBoundingClientRect().height - (20 * row + frame)) / rem).toBeLessThan(0.01);
   });
 
-  it("keeps an overflowing row unscrolled and its active tab shown when a background tab closes by its close button, with the focus outside the row or on the active tab", async () => {
+  it("leaves an overflowing row where the person scrolled it when a background tab closes by its close button, with the focus outside the row or on the active tab", async () => {
     const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
     await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
     update();
     await fixture.whenStable();
     update();
     const scroller = find(group(0), ".nol-tab-group-scroller");
-    const closeFirstAsync = async (): Promise<readonly unknown[]> => {
+    const closeFirstAsync = async (): Promise<number> => {
+      scroller.scrollLeft = 0;
       tab(0, 0).querySelector<HTMLElement>(".nol-tab-close")?.click();
       update();
       await fixture.whenStable();
       update();
-      return [scroller.scrollLeft, tabs(0).at(-1)?.classList.contains("nol-tab-overflowed")];
+      return scroller.scrollLeft;
     };
 
     const outside = await closeFirstAsync();
     tabs(0).at(-1)?.focus();
     const inside = await closeFirstAsync();
 
-    expect([outside, inside, tabs(0).length]).toEqual([[0, false], [0, false], 10]);
+    expect([outside, inside, tabs(0).length]).toEqual([0, 0, 10]);
     expect(document.activeElement).toBe(tabs(0).at(-1));
   });
 
@@ -1171,6 +1358,49 @@ describe("TabGroupComponent", () => {
 
     expect(getComputedStyle(actions).position).toBe("sticky");
     expect(scroller.style.getPropertyValue("--nol-tab-group-actions-width")).toBe(`${actions.getBoundingClientRect().width}px`);
+  });
+
+  it("restores its maximized dock on an Escape from inside that nothing there handled, and keeps it maximized on one a view handled, with a modifier or while composing", async () => {
+    await renderAsync();
+    const body = (): HTMLElement => DomFixture.oneOf(group(1), ".nol-tab-group-body", HTMLElement);
+    const press = (init: KeyboardEventInit): boolean => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+      body().dispatchEvent(event);
+      update();
+      return event.defaultPrevented;
+    };
+    const handle = (event: KeyboardEvent): void => event.preventDefault();
+    layout.toggleMaximized(DockSide.Left);
+    update();
+
+    body().addEventListener("keydown", handle);
+    const handled = [press({}), layout.layout().maximizedSide];
+    body().removeEventListener("keydown", handle);
+    const kept = [press({ shiftKey: true }), press({ ctrlKey: true }), press({ isComposing: true }), layout.layout().maximizedSide];
+    const restored = [press({}), layout.layout().maximizedSide];
+    const after = [press({}), layout.layout().maximizedSide];
+
+    expect([handled, kept, restored, after]).toEqual([[true, DockSide.Left], [false, false, false, DockSide.Left], [true, null], [false, null]]);
+  });
+
+  it("folds the maximize button into the overflow list of a narrow dock, whose item maximizes the dock", async () => {
+    await renderAsync(prepared.resizeDock(DockSide.Left, 10));
+    update();
+    await vi.waitFor(() => expect(group(1).querySelector(".nol-tab-group-overflow")).not.toBeNull());
+    update();
+    await fixture.whenStable();
+    expect(group(1).querySelector(".nol-tab-group-maximize")).toBeNull();
+    DomFixture.oneOf(group(1), ".nol-tab-group-overflow", HTMLButtonElement).click();
+    update();
+    await fixture.whenStable();
+    const item = document.querySelector<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-maximize");
+    expect([item?.querySelector(".nol-menu-item-label")?.textContent, item?.querySelector(".nol-menu-item-icon")?.textContent?.trim()]).toEqual(["Maximize the left dock", "crop_square"]);
+
+    item?.click();
+    update();
+    await fixture.whenStable();
+
+    expect(layout.layout().maximizedSide).toBe(DockSide.Left);
   });
 
   it("closes every tab of the group from the overflow list's Close all", async () => {
@@ -1215,6 +1445,32 @@ describe("TabGroupComponent", () => {
     expect(layout.currentGroup().active?.key).toBe(LayoutFixture.plan.key);
   });
 
+  it("gives the page of the current group's active tab the element it last focused when the overflow list's Close all closes the group", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
+    const split = prepared.splitGroup(LayoutFixture.todo, prepared.documents.id, PanelEdge.Right);
+    await renderAsync(many.reduce((current, t) => current.openDocument(t, false, LayoutFixture.todo), split), 60);
+    update();
+    await fixture.whenStable();
+    update();
+    const plan = PageFocusFixture.note(LayoutFixture.plan);
+    try {
+      const closing = layout.layout().groupOf(LayoutFixture.todo)?.id ?? -1;
+      tab(closing, 0).focus();
+      group(closing).querySelector<HTMLButtonElement>(".nol-tab-group-overflow")?.click();
+      update();
+      await fixture.whenStable();
+
+      document.querySelector<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-close-all")?.click();
+      update();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(plan.field);
+    }
+    finally {
+      plan.remove();
+    }
+  });
+
   it("reports that its tabs overflow, opens its overflow list on request with the first row focused, and stops reporting once gone", async () => {
     const strips = TestBed.inject(TabStripService);
     const many = Array.from({ length: 12 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
@@ -1235,12 +1491,12 @@ describe("TabGroupComponent", () => {
     expect(strips.isOverflowing(0)).toBe(false);
   });
 
-  it("drops the overflow list once the group is wide enough", async () => {
+  it("drops the overflow list, the scroll and the thumb once the group is wide enough", async () => {
     const many = Array.from({ length: 6 }, (_, index) => new DocumentTab("notes.note", `note ${index}`));
     await renderAsync(many.reduce((current, t) => current.openDocument(t), Layout.createDefault(registry)), 60);
     update();
     expect(group(0).querySelector(".nol-tab-group-overflow")).not.toBeNull();
-    await vi.waitFor(() => expect(group(0).querySelector(".nol-tab-overflowed")).not.toBeNull());
+    await vi.waitFor(() => expect(find(group(0), ".nol-tab-group-thumb").hidden).toBe(false));
 
     layout.setViewport(240, 60);
     update();
@@ -1248,13 +1504,237 @@ describe("TabGroupComponent", () => {
     update();
 
     expect(group(0).querySelector(".nol-tab-group-overflow")).toBeNull();
-    await vi.waitFor(() => expect(group(0).querySelector(".nol-tab-overflowed")).toBeNull());
-    const scroller = DomFixture.oneOf(group(0), ".nol-tab-group-scroller", HTMLElement).getBoundingClientRect();
-    const actions = DomFixture.oneOf(group(0), ".nol-tab-group-actions", HTMLElement).getBoundingClientRect();
-    expect(tabs(0).length).toBe(many.length);
-    expect(tabs(0).filter(t => {
-      const box = t.getBoundingClientRect();
-      return getComputedStyle(t).visibility === "hidden" || box.left < scroller.left - 0.5 || box.right > actions.left + 0.5;
-    })).toEqual([]);
+    await vi.waitFor(() => expect(find(group(0), ".nol-tab-group-thumb").hidden).toBe(true));
+    const scroller = find(group(0), ".nol-tab-group-scroller");
+    expect([tabs(0).length, scroller.scrollWidth <= scroller.clientWidth, scroller.scrollLeft]).toEqual([many.length, true, 0]);
+    expect(tabs(0).filter(t => !isWhole(t))).toEqual([]);
+  });
+
+  describe("accent edge", () => {
+    const transparent = "rgba(0, 0, 0, 0)";
+
+    function groupOfTodo(): number {
+      return layout.layout().groupOf(LayoutFixture.todo)?.id ?? Number.NaN;
+    }
+
+    function showEdge(tab: Tab, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach = AccentEdgeReach.Card): () => void {
+      layout.activate(LayoutFixture.todo);
+      const release = TestBed.inject(AccentEdgeService).show(tab, sides, reach);
+      update();
+      return release;
+    }
+
+    function colorOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.setProperty("forced-color-adjust", "none");
+      probe.style.color = value;
+      group(groupOfTodo()).append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }
+
+    function edgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
+      return [box.left - cardBox.left, box.top - cardBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius === cardStyle.borderTopLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderTopLeftRadius,
+        style.borderTopWidth === cardStyle.borderTopWidth && style.borderLeftWidth === cardStyle.borderLeftWidth ? "card width" : style.borderTopWidth,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor, style.pointerEvents, style.zIndex, cardStyle.isolation];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`draws the edge a tab asks for over the card's border, with its box, corners and width, in the accent colour on the asked sides only, and takes it away when released, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            const release = showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.Start]);
+            const accent = colorOf("var(--nol-accent)");
+
+            expect(accent).not.toBe(transparent);
+            expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", accent, transparent, transparent, accent, "none", "1", "isolate"]);
+            release();
+            update();
+            expect(group(groupOfTodo()).querySelector(".nol-tab-group-accent")).toBeNull();
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    function lengthOf(value: string): string {
+      const probe = document.createElement("span");
+      probe.style.borderTopLeftRadius = value;
+      group(groupOfTodo()).append(probe);
+      const length = getComputedStyle(probe).borderTopLeftRadius;
+      probe.remove();
+      return length;
+    }
+
+    function contentEdgeLook(): readonly (number | string)[] {
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+      const body = find(card, ".nol-tab-group-body");
+      const box = edge.getBoundingClientRect();
+      const cardBox = card.getBoundingClientRect();
+      const bodyBox = body.getBoundingClientRect();
+      const style = getComputedStyle(edge);
+      const cardStyle = getComputedStyle(card);
+      return [box.left - cardBox.left, box.top - bodyBox.top, box.right - cardBox.right, box.bottom - cardBox.bottom,
+        style.borderTopLeftRadius, style.borderTopRightRadius,
+        style.borderBottomLeftRadius === cardStyle.borderBottomLeftRadius && style.borderBottomRightRadius === cardStyle.borderBottomRightRadius ? "card corners" : style.borderBottomLeftRadius,
+        style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+    }
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`starts the sides at the content's top below the tab row, with its top corners rounded at the small radius, when the tab asks for the content's reach, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const card = find(group(groupOfTodo()), ":scope > .nol-tab-group-card");
+            const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const tabRow = (find(card, ".nol-tab-group-body").getBoundingClientRect().top - card.getBoundingClientRect().top) / rem;
+
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(tabRow).toBeGreaterThan(1);
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`carries the start and end sides around the content's rounded top corners and clips the top between them, with no top side, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const accent = colorOf("var(--nol-accent)");
+            const small = lengthOf("var(--nol-radius-small)");
+
+            expect(Number.parseFloat(small)).toBeGreaterThan(0);
+            expect(contentEdgeLook()).toEqual([0, 0, 0, 0, small, small, "card corners", accent, accent, accent, accent]);
+            expect(getComputedStyle(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent")).clipPath).not.toBe("none");
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    for (const theme of AppearanceFixture.themes)
+      for (const mode of AppearanceFixture.modes)
+        it(`paints each side up its corner's whole curve to the content's top, a small radius in from the side, and nothing past it, with the ${theme.id} theme in ${mode} mode`, async () => {
+          AppearanceFixture.apply(theme, mode);
+          try {
+            await renderAsync();
+            showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.End, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+            const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+            const box = edge.getBoundingClientRect();
+            const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+            const pixels = await PaintedPixelsFixture.captureAsync(edge);
+            const side = pixels.at(0.5, box.height / 2);
+            const clear = pixels.at(box.width / 2, 0.5);
+            const isPainted = (x: number, y: number): boolean =>
+              PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+            expect(PaintedPixelsFixture.distance(side, clear)).toBeGreaterThan(32);
+            expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5)]).toEqual([true, true]);
+            expect([isPainted(radius + 1.5, 0.5), isPainted(box.width - radius - 1.5, 0.5)]).toEqual([false, false]);
+            expect([isPainted(0.5, radius + 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, true]);
+          }
+          finally {
+            AppearanceFixture.reset();
+          }
+        });
+
+    it("cuts off the top corner of a side it doesn't draw, so only the drawn side's curve shows", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start, AccentEdgeSide.Bottom], AccentEdgeReach.Content);
+      const edge = find(group(groupOfTodo()), ":scope > .nol-tab-group-accent");
+      const box = edge.getBoundingClientRect();
+      const radius = Number.parseFloat(lengthOf("var(--nol-radius-small)"));
+      const pixels = await PaintedPixelsFixture.captureAsync(edge);
+      const side = pixels.at(0.5, box.height / 2);
+      const clear = pixels.at(box.width / 2, 0.5);
+      const isPainted = (x: number, y: number): boolean =>
+        PaintedPixelsFixture.distance(pixels.at(x, y), side) < PaintedPixelsFixture.distance(pixels.at(x, y), clear);
+
+      expect([isPainted(radius - 0.5, 0.5), isPainted(box.width - radius + 0.5, 0.5), isPainted(box.width - 0.5, radius + 0.5)]).toEqual([true, false, false]);
+    });
+
+    it("goes back to the card's top and its rounded corners when a later ask for the tab names the card's reach", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start], AccentEdgeReach.Content);
+      expect(contentEdgeLook()[1]).toBe(0);
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+
+      expect(edgeLook().slice(0, 5)).toEqual([0, 0, 0, 0, "card corners"]);
+      expect(find(group(groupOfTodo()), ":scope > .nol-tab-group-accent").hasAttribute("data-accent-reach")).toBe(false);
+    });
+
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the edge in the system's highlight colour under forced colors, with the ${theme.id} theme`, async () => {
+        AppearanceFixture.apply(theme);
+        await emulateForcedColorsAsync("active");
+        try {
+          await renderAsync();
+          showEdge(LayoutFixture.todo, [AccentEdgeSide.End, AccentEdgeSide.Bottom]);
+          const highlight = colorOf("Highlight");
+
+          expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", transparent, highlight, highlight, transparent, "none", "1", "isolate"]);
+        }
+        finally {
+          await emulateForcedColorsAsync("none");
+          AppearanceFixture.reset();
+        }
+      });
+
+    const sideCases: readonly SideCase[] = [
+      new SideCase("the top side", [AccentEdgeSide.Top], [true, false, false, false]),
+      new SideCase("the end side", [AccentEdgeSide.End], [false, true, false, false]),
+      new SideCase("the bottom side", [AccentEdgeSide.Bottom], [false, false, true, false]),
+      new SideCase("the start side", [AccentEdgeSide.Start], [false, false, false, true]),
+      new SideCase("all four sides", [AccentEdgeSide.Top, AccentEdgeSide.End, AccentEdgeSide.Bottom, AccentEdgeSide.Start], [true, true, true, true])
+    ];
+
+    for (const sideCase of sideCases)
+      it(`draws ${sideCase.name} alone in the accent colour, over the card's border in a layer above the card's content`, async () => {
+        await renderAsync();
+        showEdge(LayoutFixture.todo, sideCase.sides);
+        const accent = colorOf("var(--nol-accent)");
+
+        expect(edgeLook()).toEqual([0, 0, 0, 0, "card corners", "card width", ...sideCase.drawn.map(t => t ? accent : transparent), "none", "1", "isolate"]);
+      });
+
+    it("puts the Start side at the right and the End side at the left in a right-to-left window", async () => {
+      document.documentElement.setAttribute("dir", "rtl");
+      await renderAsync();
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Start]);
+      const accent = colorOf("var(--nol-accent)");
+
+      expect(edgeLook().slice(6, 10)).toEqual([transparent, accent, transparent, transparent]);
+    });
+
+    it("draws no edge on a group whose shown tab didn't ask, nor on another group", async () => {
+      await renderAsync();
+      showEdge(LayoutFixture.plan, [AccentEdgeSide.Top]);
+
+      expect(host.querySelectorAll(".nol-tab-group-accent").length).toBe(0);
+      showEdge(LayoutFixture.todo, [AccentEdgeSide.Top]);
+      expect([...host.querySelectorAll("nol-tab-group")].map(t => t.querySelectorAll(":scope > .nol-tab-group-accent").length))
+        .toEqual([...host.querySelectorAll("nol-tab-group")].map(t => t === group(groupOfTodo()) ? 1 : 0));
+    });
   });
 });

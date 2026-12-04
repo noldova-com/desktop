@@ -17,7 +17,7 @@ import { AddonIncompleteException, AddonUnexpectedValueException, ChildProcessSt
 import { AddonModuleFixture } from "../../fixtures/addon-module.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessProgramFixture } from "../../fixtures/process-program.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass

@@ -11,10 +11,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { SettingDefinition } from "@noldova/desktop.protocol";
 
 import { ProductFileException } from "../exceptions/product-file.exception.js";
 import { Resources } from "../resources.js";
+import { ProductTrayItem } from "./product-tray-item.js";
 
 export class ProductInfo {
   private static loaded: ProductInfo | null = null;
@@ -35,6 +37,10 @@ export class ProductInfo {
   public readonly updateFeed: string | null;
   public readonly permissionsModule: string | null;
   public readonly installFolder: string | null;
+  public readonly website: string | null;
+  public readonly tray: readonly ProductTrayItem[] | null;
+  public readonly isManyWindows: boolean;
+  public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
   public readonly version: string;
   public readonly build: string;
 
@@ -56,6 +62,10 @@ export class ProductInfo {
     this.updateFeed = reader.readNullableString(Resources.updateFeedField);
     this.permissionsModule = reader.readOptionalString(Resources.permissionsModuleField) ?? null;
     this.installFolder = reader.readOptionalString(Resources.installFolderField) ?? null;
+    this.website = reader.readOptionalString(Resources.websiteField) ?? null;
+    this.tray = reader.hasField(Resources.trayField) ? reader.readObjectArray(Resources.trayField).map(t => ProductTrayItem.fromJson(t.toJson(), t.path)) : null;
+    this.isManyWindows = reader.hasField(Resources.manyWindowsField) && reader.readBoolean(Resources.manyWindowsField);
+    this.settingDefaults = reader.hasField(Resources.settingDefaultsField) ? new Map(Object.entries(reader.readObject(Resources.settingDefaultsField).toJson())) : new Map();
     this.version = reader.readNonBlankString(Resources.versionField);
     this.build = reader.readNonBlankString(Resources.buildField);
   }
@@ -76,5 +86,12 @@ export class ProductInfo {
     catch (error) {
       throw new ProductFileException(file, error);
     }
+  }
+
+  public withAppDefault(definition: SettingDefinition): SettingDefinition {
+    const value = this.settingDefaults.get(definition.name.text);
+    if (Object.isUndefined(value))
+      return definition;
+    return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, value, definition.locality, definition.scopes, definition.page, definition.group);
   }
 }

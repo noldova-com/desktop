@@ -50,6 +50,7 @@ export class FakeElectron implements IElectron {
   public readonly safeStorage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly windows: FakeMainProcessWindow[] = [];
   public windowIdOffset: number = 0;
+  public answersCloseAsks: boolean = true;
 
   public constructor(hasLock: boolean = true, isPackaged: boolean = false) {
     this.app = new FakeApplicationHost(hasLock, isPackaged);
@@ -65,6 +66,12 @@ export class FakeElectron implements IElectron {
   public createWindow(options: BrowserWindowConstructorOptions): FakeMainProcessWindow {
     const window = new FakeMainProcessWindow(options, this.windows.length + 1, this.windowSession, this.windows.length + 1 + this.windowIdOffset);
     this.windows.push(window);
+    window.webContents.onSent = (channel, values) => {
+      if (this.answersCloseAsks && channel === "desktop:closeRequest" && values[1] === "Ask")
+        queueMicrotask(() => {
+          this.ipcMain.invoke("desktop:closeAnswer", { sender: { id: window.webContents.id }, senderFrame: { url: window.webContents.url, parent: null } }, values[0], true);
+        });
+    };
     return window;
   }
 }

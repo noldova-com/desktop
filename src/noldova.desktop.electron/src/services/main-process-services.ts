@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import { FileShareResolve, ShellMethods } from "@noldova/desktop.protocol";
 
 import type { IMainProcessOptions } from "../interfaces/i-main-process-options.js";
@@ -34,7 +36,8 @@ export class MainProcessServices {
     this.sharedFiles = new SharedFileServer(t => runtime.callAsync(ShellMethods.resolveFileShare, new FileShareResolve(t).toJson()),
       (window, page) => windows.findPage(window)?.serial === page, t => log.write(t));
     this.clipboard = new ClipboardCopier(electron.clipboard, process.homeFolder, dataDirectory.root, t => log.write(t));
-    this.shellOpener = new ShellOpener(electron.shell, process.platform, process.files, dataDirectory.logsFolder, t => log.write(t));
+    this.shellOpener = new ShellOpener(electron.shell, process.platform, process.files, dataDirectory.logsFolder,
+      path.join(process.resourcesFolder, Resources.licensesFolder), t => log.write(t));
     this.fileDialogs = new FileDialogs(electron.dialog, windows,
       new FileGrantIssuer(dataDirectory.stagedFolder, process.platform, process.files, t => runtime.callAsync(ShellMethods.grantFile, t.toJson())), runtime,
       () => electron.app.getPath(Resources.downloadsPath), t => log.write(t));

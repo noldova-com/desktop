@@ -11,6 +11,7 @@ export class NpmLogsFixture {
   public static readonly STALLED: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code ETIMEDOUT", "9 error syscall read", "10 error errno -60"];
   public static readonly RESET: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code ECONNRESET", "9 error syscall read", "10 error errno -54"];
   public static readonly ABORTED: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code ECONNRESET", "9 error network aborted"];
+  public static readonly IDLE: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code EIDLETIMEOUT", "9 error Idle timeout reached for host `registry.npmjs.org:443`"];
   public static readonly CONNECTING: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code ETIMEDOUT", "9 error syscall connect", "10 error errno -60"];
   public static readonly OTHER: readonly string[] = [...NpmLogsFixture.REQUESTS, "8 error code EINTEGRITY", "9 error syscall read"];
 }

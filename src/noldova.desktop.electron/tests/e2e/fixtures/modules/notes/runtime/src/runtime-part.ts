@@ -28,6 +28,7 @@ export class RuntimePart implements IRuntimePart {
     const hasFeed = existsSync(path.join(context.moduleFolder, Resources.feedMarker));
     const hasBoard = existsSync(path.join(context.moduleFolder, Resources.boardMarker));
     const hasWide = existsSync(path.join(context.moduleFolder, Resources.wideMarker));
+    const hasUndo = existsSync(path.join(context.moduleFolder, Resources.undoMarker));
     this.isHolding = existsSync(path.join(context.moduleFolder, Resources.holdFirstOptionsMarker));
     const runtime = randomUUID();
     const inbox = new SettingScope(QualifiedName.parse(Resources.folderScope), Resources.inbox);
@@ -39,7 +40,7 @@ export class RuntimePart implements IRuntimePart {
           this.isHolding = false;
           await new Promise<void>(resolve => this.held.push(resolve));
         }
-        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, runtime };
+        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, runtime };
       }
     });
     context.registerMethod(Resources.holdOptionsMethod, {
@@ -55,6 +56,14 @@ export class RuntimePart implements IRuntimePart {
         await mkdir(context.moduleFolder, { recursive: true });
         await writeFile(photo, Buffer.from(Resources.photo, "base64"));
         return await context.files.shareAsync(photo, request, { mediaType: Resources.photoMediaType });
+      }
+    });
+    context.registerMethod(Resources.shareTextMethod, {
+      handleAsync: async request => {
+        const text = path.join(context.moduleFolder, Resources.textFile);
+        await mkdir(context.moduleFolder, { recursive: true });
+        await writeFile(text, Array.from({ length: Resources.textLines }, (_, i) => `${Resources.textLine}${i}`).join("\n"));
+        return await context.files.shareAsync(text, request, { mediaType: Resources.textMediaType });
       }
     });
     context.registerMethod(Resources.releaseOptionsMethod, {

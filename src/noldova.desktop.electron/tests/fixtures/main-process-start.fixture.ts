@@ -7,8 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,7 +16,7 @@ import "@noldova/context.core";
 import type { MenuItemConstructorOptions } from "electron";
 
 import { Assert } from "@noldova/context.testing";
-import { Installation, type LaunchSettings } from "@noldova/desktop.runtime";
+import { FolderCreation, Installation, type LaunchSettings, type ProductTrayItem } from "@noldova/desktop.runtime";
 import { MainProcess, MainProcessSettings, type IIpcEvent, type IUpdateCheckLock, type IUpdater } from "@noldova/desktop.electron";
 
 import { Condition } from "./condition.fixture.js";
@@ -38,6 +37,7 @@ export class MainProcessStartFixture {
     .digest("hex")
     .slice(0, 8)}`;
 
+  public static readonly LOCAL_FEED: string = "http://127.0.0.1:47324/";
   public static readonly APPEARANCE: object = { background: "#181818", titleBar: "#181818", titleBarText: "#CCCCCC", titleBarHeight: 35 };
 
   public static async startAsync(
@@ -49,20 +49,23 @@ export class MainProcessStartFixture {
     pathCommand: FakePathCommand = new FakePathCommand(),
     installations: Installation[] = [],
     recordMainProcessAsync: (installation: Installation) => Promise<boolean> = () => Promise.resolve(true),
-    createUpdater: (log: (text: string) => void, isPackaged: boolean) => IUpdater | null = () => null,
+    createUpdater: (log: (text: string) => void, feed: string) => IUpdater | null = () => null,
     createUpdateLock: (log: (text: string) => void) => IUpdateCheckLock = () => new FakeUpdateCheckLock(),
     handoff: FakeUpdateHandoff = new FakeUpdateHandoff(),
-    moduleUrl: string = MainProcessStartFixture.MODULE_URL): Promise<LaunchSettings[]> {
+    moduleUrl: string = MainProcessStartFixture.MODULE_URL,
+    updateFeed: string | null = MainProcessStartFixture.LOCAL_FEED,
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false): Promise<LaunchSettings[]> {
     const settings: LaunchSettings[] = [];
     await MainProcess.startAsync(electron, process, moduleUrl, (t, installation, log) => {
       settings.push(t);
       installations.push(installation);
       launcher.logs.push(log);
       return launcher;
-    }, t => device.readAsync(t), (folder, fileName) => files.create(folder, fileName), t => pathCommand.create(t), recordMainProcessAsync, (_, isPackaged, _logs, log) => {
-      const updater = createUpdater(log, isPackaged);
+    }, t => device.readAsync(t), (folder, fileName) => files.create(folder, fileName), t => pathCommand.create(t), recordMainProcessAsync, () => updateFeed, (_, feed, _logs, log) => {
+      const updater = createUpdater(log, feed);
       return Object.isNull(updater) ? null : { updater, handoff };
-    }, (_, log) => createUpdateLock(log));
+    }, (_, log) => createUpdateLock(log), tray, isManyWindows);
     return settings;
   }
 
@@ -73,8 +76,11 @@ export class MainProcessStartFixture {
     device: FakeDeviceIdentity = new FakeDeviceIdentity(),
     process: FakeMainProcessEnvironment = new FakeMainProcessEnvironment(platform),
     files: FakeDeviceFiles = new FakeDeviceFiles(),
-    moduleUrl: string = MainProcessStartFixture.MODULE_URL): Promise<FakeElectron> {
-    await MainProcessStartFixture.startAsync(electron, process, launcher, device, files, undefined, undefined, undefined, undefined, undefined, undefined, moduleUrl);
+    moduleUrl: string = MainProcessStartFixture.MODULE_URL,
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false): Promise<FakeElectron> {
+    await MainProcessStartFixture.startAsync(electron, process, launcher, device, files, undefined, undefined, undefined, undefined, undefined, undefined, moduleUrl, undefined, tray,
+      isManyWindows);
     await MainProcessStartFixture.openAsync(electron);
     await setImmediate();
     return electron;
@@ -118,7 +124,7 @@ export class MainProcessStartFixture {
   }
 
   public static async withIconsAsync(names: readonly string[], run: (icons: string, moduleUrl: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), "desktop-app-icons-"));
+    const root = await FolderCreation.createTemporaryAsync("desktop-app-icons-");
     try {
       const icons = join(root, "assets", "icons");
       await mkdir(join(icons, "tray"), { recursive: true });
@@ -155,7 +161,7 @@ export class MainProcessStartFixture {
   }
 
   public static closeRequests(window: FakeMainProcessWindow): unknown[] {
-    return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[1]);
+    return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] !== "Ask").map(t => t[1]);
   }
 
   public static async answerSaveAsync(electron: FakeElectron, platform: string, window: FakeMainProcessWindow, count: number): Promise<void> {

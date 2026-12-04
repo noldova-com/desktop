@@ -7,17 +7,18 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   type IShipItProcess, ShipItNotFoundException, SquirrelHandoff, StaleUpdateException, UpdateChangedBeforeHandoffException, UpdateFeedUnreachableException,
-  UpdateNoLongerOfferedException, UpdateNotStagedException, UpdateNotStagedInTimeException, UpdateReadyRecord
+  UpdateNoLongerOfferedException, UpdateNotAuthorizedException, UpdateNotStagedException, UpdateNotStagedInTimeException, UpdateReadyRecord
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
+import { UnwritableFolderFixture } from "../fixtures/unwritable-folder.fixture.js";
 import { FakeNativeUpdater } from "../fixtures/fake-native-updater.fixture.js";
 import { FakeUpdater } from "../fixtures/fake-updater.fixture.js";
 
@@ -44,32 +45,43 @@ class FakeShipItProcess implements IShipItProcess {
   }
 }
 
+class ScheduledTimer {
+  public readonly delay: number;
+  public readonly run: () => void;
+  public isCancelled: boolean = false;
+
+  public constructor(delay: number, run: () => void) {
+    this.delay = delay;
+    this.run = run;
+  }
+}
+
 class SquirrelHandoffFixture {
   public static readonly CONTENT: string = "Noldova Desktop Sample 1.3.0 for macOS";
 
   public readonly updater: FakeUpdater;
   public readonly native: FakeNativeUpdater = new FakeNativeUpdater();
-  public readonly timers: { delay: number; run: () => void; isCancelled: boolean }[] = [];
+  public readonly timers: ScheduledTimer[] = [];
   public readonly shipIt: FakeShipItProcess = new FakeShipItProcess();
   public readonly lines: string[] = [];
   public readonly handoff: SquirrelHandoff;
 
-  private constructor(folder: string) {
+  private constructor(folder: string, bundle: string | null, website: string | null) {
     this.updater = new FakeUpdater(join(folder, "pending", "Noldova Desktop Sample-macos-arm64.zip"));
     this.handoff = new SquirrelHandoff(this.updater, this.native, this.shipIt, (delay, run) => {
-      const timer = { delay, run, isCancelled: false };
+      const timer = new ScheduledTimer(delay, run);
       this.timers.push(timer);
       return () => timer.isCancelled = true;
-    }, t => this.lines.push(t));
+    }, t => this.lines.push(t), bundle, website);
   }
 
-  public static async runAsync(run: (fixture: SquirrelHandoffFixture) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-squirrel-handoff-"));
+  public static async runAsync(run: (fixture: SquirrelHandoffFixture, folder: string) => Promise<void>, bundle: string | null = null, website: string | null = null): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-squirrel-handoff-");
     try {
-      const fixture = new SquirrelHandoffFixture(folder);
+      const fixture = new SquirrelHandoffFixture(folder, Object.isNull(bundle) ? null : join(folder, bundle), website);
       await mkdir(dirname(fixture.updater.packagePath), { recursive: true });
       await writeFile(fixture.updater.packagePath, SquirrelHandoffFixture.CONTENT);
-      await run(fixture);
+      await run(fixture, folder);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -186,6 +198,85 @@ export class SquirrelHandoffTests {
       Assert.areEqual(4, fixture.shipIt.removals);
       Assert.areEqual(0, fixture.native.count);
       Assert.areEqual(JSON.stringify([true, true, true]), JSON.stringify(fixture.timers.map(t => t.isCancelled)));
+    });
+  }
+
+  @TestMethod
+  public waitsForMacOSsAdministratorsPasswordWithNoTimeLimitWhenThisAccountCannotWriteTheApp(): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(async (fixture, folder) => {
+      const bundle = join(folder, "Applications", "Noldova Desktop Sample.app");
+      await mkdir(bundle, { recursive: true });
+      fixture.updater.downloadedFile = fixture.updater.packagePath;
+      fixture.native.onCheck = () => undefined;
+      const results: string[] = [];
+      for (const unwritable of [null, bundle, dirname(bundle)]) {
+        using _folder = Object.isNull(unwritable) ? null : new UnwritableFolderFixture(unwritable);
+        const needsAdministrator = fixture.handoff.needsAdministrator;
+        const checks = fixture.native.checks;
+        const timers = fixture.timers.length;
+        if (Object.isNull(unwritable)) {
+          const waiting = Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotStagedInTimeException);
+          await Condition.waitAsync(() => fixture.timers.length === timers + 1);
+          fixture.timers[timers]?.run();
+          results.push(`${String(needsAdministrator)} ${(await waiting).message}`);
+          continue;
+        }
+        const staging = fixture.handoff.handOffAsync(fixture.record());
+        await Condition.waitAsync(() => fixture.native.checks === checks + 1);
+        Assert.areEqual(timers, fixture.timers.length);
+        fixture.native.emit("update-downloaded");
+        results.push(`${String(needsAdministrator)} ${String(await staging)}`);
+      }
+
+      Assert.areEqual(JSON.stringify(["false macOS didn't prepare the update for installing within 2 minutes.", "true 5230", "true 5230"]), JSON.stringify(results));
+      Assert.areEqual(JSON.stringify([1, 2].map(() => `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`)),
+        JSON.stringify(fixture.lines));
+    }, join("Applications", "Noldova Desktop Sample.app"));
+  }
+
+  @TestMethod
+  public namesTheProductsWebsiteWhenMacOSsPasswordPromptIsCancelledSoThePersonCanStopBeingAsked(): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(async fixture => {
+      fixture.updater.downloadedFile = fixture.updater.packagePath;
+      fixture.native.onCheck = t => t.emit("error", Object.assign(new Error("The operation couldn't be completed. (OSStatus error -60006.)"),
+        { domain: "NSOSStatusErrorDomain", code: -60006 }));
+
+      const failure = await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotAuthorizedException);
+
+      Assert.areEqual("The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again. "
+        + "To stop being asked, install the newest .pkg from https://noldova.example/desktop-sample.", failure.message);
+    }, null, "https://noldova.example/desktop-sample");
+  }
+
+  @TestMethod
+  public needsNoAdministratorWithoutABundle(): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(fixture => {
+      Assert.isFalse(fixture.handoff.needsAdministrator);
+      return Promise.resolve();
+    });
+  }
+
+  @TestMethod
+  @TestData("NSOSStatusErrorDomain", -60006, true)
+  @TestData("NSOSStatusErrorDomain", -60005, true)
+  @TestData("NSOSStatusErrorDomain", -60007, false)
+  @TestData("SQRLUpdaterErrorDomain", -60006, false)
+  @TestData(null, null, false)
+  public saysTheUpdateWasRefusedOnlyWhenMacOSsPasswordPromptIsCancelledOrDenied(domain: string | null, code: number | null, isRefused: boolean): Promise<void> {
+    return SquirrelHandoffFixture.runAsync(async fixture => {
+      fixture.updater.downloadedFile = fixture.updater.packagePath;
+      const reported = new Error("The operation couldn't be completed. (OSStatus error -60006.)");
+      if (!Object.isNull(domain))
+        Object.assign(reported, { domain, code });
+      fixture.native.onCheck = t => t.emit("error", reported);
+
+      const failure = isRefused
+        ? await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotAuthorizedException)
+        : await Assert.throwsAsync(() => fixture.handoff.handOffAsync(fixture.record()), UpdateNotStagedException);
+
+      Assert.areEqual(isRefused ? "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again." : "macOS couldn't prepare the update for installing.", failure.message);
+      Assert.areEqual(reported, failure.cause);
+      Assert.areEqual(1, fixture.shipIt.removals);
     });
   }
 

@@ -13,7 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
-import { ModuleState, ModuleStatus, ProgramStatus, type SettingDefinition } from "@noldova/desktop.protocol";
+import { DatePattern, ModuleState, ModuleStatus, ProgramStatus, type SettingDefinition } from "@noldova/desktop.protocol";
 
 import { ModulesComponent } from "../../../../src/app/components/modules/modules.component";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
@@ -28,6 +28,7 @@ import { DomFixture } from "../../../fixtures/dom.fixture";
 import { InkFixture } from "../../../fixtures/ink.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
+import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture";
 import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 
 describe("ModulesComponent", () => {
@@ -42,6 +43,7 @@ describe("ModulesComponent", () => {
   let programs: WritableSignal<readonly ProgramStatus[]>;
   let isShown: WritableSignal<boolean>;
   let values: WritableSignal<ReadonlyMap<string, JsonValue>>;
+  let formats: TimeFormatsFixture;
   let bridge: PreloadBridgeFixture;
   let errors: unknown[];
 
@@ -94,6 +96,7 @@ describe("ModulesComponent", () => {
     programs = signal([]);
     isShown = signal(true);
     values = signal(new Map());
+    formats = new TimeFormatsFixture();
     errors = [];
     TestBed.configureTestingModule({
       providers: [
@@ -101,6 +104,7 @@ describe("ModulesComponent", () => {
         { provide: WindowPartTokens.shown, useValue: isShown },
         { provide: ProgramStatusService, useValue: { ofModule: (id: string) => programs().filter(t => t.moduleId === id) } },
         { provide: SettingsService, useValue: { definitions: signal<readonly SettingDefinition[]>(SettingsFixture.all), values } },
+        formats.provider,
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         KitTooltipFixture.atOnce
       ]
@@ -303,7 +307,7 @@ describe("ModulesComponent", () => {
     const [whole, name, state, copy] = [line.getBoundingClientRect(), box(".nol-modules-program-name"), box(".nol-modules-program-state"), box(".nol-modules-program-copy")];
     const [shortName, shortState, shortCopy] = [box(".nol-modules-program-name", short), box(".nol-modules-program-state", short), box(".nol-modules-program-copy", short)];
     const middle = copy.top + copy.height / 2;
-    const details = `${program} · Process 4210, started ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(started)}`;
+    const details = `${program} · Process 4210, started ${DatePattern.format(started, "MMM d, yyyy, h:mm a")}`;
 
     await TooltipFixture.expectTooltipAsync(line, details);
     await TooltipFixture.expectTooltipAsync(find(line, ".nol-modules-program-copy", HTMLButtonElement), `Copy path · ${details}`);
@@ -354,7 +358,7 @@ describe("ModulesComponent", () => {
     await renderAsync();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const copy = find(element(), ".nol-modules-program-copy", HTMLButtonElement);
-    const details = `/usr/bin/node · Process 4210, started ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(started)}`;
+    const details = `/usr/bin/node · Process 4210, started ${DatePattern.format(started, "MMM d, yyyy, h:mm a")}`;
 
     await TooltipFixture.expectTooltipAsync(copy, `Copy path · ${details}`);
     click(copy);
@@ -365,6 +369,19 @@ describe("ModulesComponent", () => {
     fixture.detectChanges();
 
     await TooltipFixture.expectTooltipAsync(copy, `Copy path · ${details}`);
+  });
+
+  it("writes a program's start in the date and time format, and rewrites it when the format changes", async () => {
+    const started = new Date(2026, 9, 6, 13, 5);
+    programs.set([new ProgramStatus("clock", "/usr/bin/node", 4210, started, false)]);
+    await renderAsync();
+    const line = DomFixture.one(element(), ".nol-modules-program");
+
+    await TooltipFixture.expectTooltipAsync(line, "/usr/bin/node · Process 4210, started Oct 6, 2026, 1:05 PM");
+    formats.use("HH:mm", "d MMM yyyy, HH:mm");
+    fixture.detectChanges();
+
+    await TooltipFixture.expectTooltipAsync(line, "/usr/bin/node · Process 4210, started 6 Oct 2026, 13:05");
   });
 
   it("moves Copied to the program copied next for a whole moment, and ends its wait when the page closes", async () => {

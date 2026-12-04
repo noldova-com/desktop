@@ -9,11 +9,12 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import type { IPreloadBridge } from "../../src/app/interfaces/i-preload-bridge";
+import { WrittenStartupPhase } from "./written-startup-phase";
 
 export class PreloadBridgeFixture implements IPreloadBridge {
   private static readonly NAME: string = "desktop";
 
-  private readonly listeners: Set<(requestId: string) => void> = new Set();
+  private readonly listeners: Set<(requestId: string, kind: string) => void> = new Set();
   private readonly startupListeners: Set<(state: unknown) => void> = new Set();
   private readonly eventListeners: Set<(name: string, payload: unknown) => void> = new Set();
   private readonly menuListeners: Set<(id: string) => void> = new Set();
@@ -32,6 +33,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public platform: string;
   public processor: string = "x64";
+  public isManyWindows: boolean = false;
+  public isTimingStartup: boolean = false;
+  public canBeTranslucent: boolean = true;
+  public windowKey: string = "main";
   public update: unknown = { kind: "Off", version: null, progress: null, checkedAt: null, reason: null, mustMove: false };
   public readonly updateActions: string[] = [];
   public appearance: unknown = null;
@@ -43,6 +48,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly appearances: JsonObject[] = [];
   public readonly changes: JsonObject[] = [];
   public readonly answers: string[] = [];
+  public readonly holds: string[] = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
@@ -50,6 +56,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
   public windowAnswer: unknown = true;
+  public openPath: unknown = null;
+  public readonly openPathTakes: boolean[] = [];
   public layout: unknown = null;
   public readonly requests: [string, JsonValue][] = [];
   public answer: unknown = { payload: null };
@@ -71,11 +79,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isImageCopyAccepted: boolean = true;
   public imageCopyHold: Promise<void> = Promise.resolve();
   public logFolderOpens: number = 0;
+  public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
   public readonly logged: string[] = [];
   public readonly errorsLogged: (readonly [string | null, string])[] = [];
+  public readonly startupPhases: WrittenStartupPhase[] = [];
   public logFolderOpened: Promise<boolean> = Promise.resolve(true);
+  public licensesOpened: Promise<boolean> = Promise.resolve(true);
   public readonly links: string[] = [];
   public isLinkOpened: boolean = true;
   public readonly shownFiles: string[] = [];
@@ -86,6 +97,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public fileGrants: unknown = null;
   public readonly fileRequests: unknown[][] = [];
   public folderChoices: number = 0;
+  public readonly folderOptions: JsonObject[] = [];
   public filePath: unknown = null;
   public readonly filePathChoices: JsonObject[] = [];
   public saveOutcome: unknown = "Saved";
@@ -155,13 +167,18 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.changes.push(appearance);
   }
 
-  public onCloseRequest(listener: (requestId: string) => void): () => void {
+  public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   public answerClose(requestId: string, isSaved: boolean): Promise<boolean> {
     this.answers.push(`${requestId}:${isSaved}`);
+    return Promise.resolve(true);
+  }
+
+  public holdClose(requestId: string): Promise<boolean> {
+    this.holds.push(requestId);
     return Promise.resolve(true);
   }
 
@@ -270,6 +287,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return this.logFolderOpened;
   }
 
+  public openLicenses(): Promise<boolean> {
+    this.licensesOpens++;
+    return this.licensesOpened;
+  }
+
   public openLink(url: string): Promise<boolean> {
     this.links.push(url);
     return Promise.resolve(this.isLinkOpened);
@@ -300,8 +322,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.fileGrants);
   }
 
-  public chooseFolder(): Promise<unknown> {
+  public chooseFolder(options: JsonObject): Promise<unknown> {
     this.folderChoices++;
+    this.folderOptions.push(options);
     return Promise.resolve(this.folder);
   }
 
@@ -415,6 +438,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.windowAnswer);
   }
 
+  public takeOpenPath(hasOpener: boolean): Promise<unknown> {
+    this.openPathTakes.push(hasOpener);
+    const path = this.openPath;
+    this.openPath = null;
+    return Promise.resolve(path);
+  }
+
   public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null): Promise<unknown> {
     this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}`);
     if (!this.isWebViewOpened)
@@ -508,12 +538,20 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.webViewCalls.push(`release ${moduleId} ${view}`);
   }
 
+  public pressWebView(moduleId: string, view: string, press: JsonObject): void {
+    this.webViewCalls.push(`press ${moduleId} ${view} ${JSON.stringify(press)}`);
+  }
+
   public logModule(moduleId: string, message: string): void {
     this.logged.push(`${moduleId}: ${message}`);
   }
 
   public logError(moduleId: string | null, text: string): void {
     this.errorsLogged.push([moduleId, text]);
+  }
+
+  public writeStartupPhase(phase: string, at: number): void {
+    this.startupPhases.push(new WrittenStartupPhase(phase, at));
   }
 
   public askToQuit(question: unknown): void {
@@ -541,8 +579,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(requestId);
   }
 
-  public requestClose(requestId: string): void {
+  public requestClose(requestId: string, kind: string = "Close"): void {
     for (const listener of this.listeners)
-      listener(requestId);
+      listener(requestId, kind);
   }
 }

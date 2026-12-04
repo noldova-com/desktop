@@ -48,8 +48,20 @@ export class WindowAppearanceTests {
   public writesAndReadsItsJson(): void {
     const json = new WindowAppearance("#F8F8F8", "#F8F8F8", "#1E1E1E", 35).toJson();
 
-    Assert.areEqual(JSON.stringify({ background: "#F8F8F8", titleBar: "#F8F8F8", titleBarText: "#1E1E1E", titleBarHeight: 35 }), JSON.stringify(json));
+    Assert.areEqual(JSON.stringify({ background: "#F8F8F8", titleBar: "#F8F8F8", titleBarText: "#1E1E1E", titleBarHeight: 35, translucent: false }), JSON.stringify(json));
     Assert.areEqual(JSON.stringify(json), JSON.stringify(WindowAppearance.fromJson(json).toJson()));
+  }
+
+  @TestMethod
+  public readsWhetherItsPageAsksForATranslucentWindowAndTakesAnOpaqueOneWhenItSaysNothing(): void {
+    const translucent = WindowAppearance.fromJson({ background: "#000", titleBar: "#000", titleBarText: "#FFF", titleBarHeight: 35, translucent: true });
+    const unsaid = WindowAppearance.fromJson({ background: "#000", titleBar: "#000", titleBarText: "#FFF", titleBarHeight: 35 });
+
+    Assert.isTrue(translucent.isTranslucent);
+    Assert.isTrue(translucent.toJson()["translucent"] === true);
+    Assert.isFalse(unsaid.isTranslucent);
+    Assert.areEqual("$.translucent",
+      Assert.throws(() => WindowAppearance.fromJson({ background: "#000", titleBar: "#000", titleBarText: "#FFF", titleBarHeight: 35, translucent: "yes" }), JsonException).path);
   }
 
   @TestMethod

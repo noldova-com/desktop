@@ -27,6 +27,7 @@ import { WebViewLayer } from "../models/web-view-layer.js";
 import { CommandService } from "./command.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LiveViewService } from "./live-view.service.js";
+import { MenuBarService } from "./menu-bar.service.js";
 import { PaneKeysService } from "./pane-keys.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
@@ -43,6 +44,7 @@ export class WebViewService {
   private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly handles: Map<string, WebViewHandle> = new Map();
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
+  private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
 
@@ -52,11 +54,22 @@ export class WebViewService {
     const toolbarDrag = inject(ToolbarDragService);
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
-    destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t)));
+    const menuBar = inject(MenuBarService);
+    destroyRef.onDestroy(this.bridge.onWebViewShortcut(t => commands.dispatch(t) || menuBar.openByKey(t)));
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
     destroyRef.onDestroy(this.bridge.onWebViewInput(t => this.receiveInput(t)));
+    const start = (event: MouseEvent): void => {
+      this.pressing.delete(event.button);
+    };
+    const release = (event: MouseEvent): void => this.release(event);
+    this.document.addEventListener(Resources.mouseDownEvent, start, true);
+    this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    destroyRef.onDestroy(() => {
+      this.document.removeEventListener(Resources.mouseDownEvent, start, true);
+      this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+    });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
       untracked(() => this.bridge.setWebViewShortcuts(keys));
@@ -82,10 +95,11 @@ export class WebViewService {
     const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
-    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition));
+    const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
     handle.guest.addEventListener(Resources.focusInEvent, () => this.noteFocus(handle));
+    handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
     this.applyVisibility(handle);
@@ -165,13 +179,14 @@ export class WebViewService {
     return frame;
   }
 
-  private createGuest(partition: string): IWebViewGuest {
+  private createGuest(partition: string, view: string): IWebViewGuest {
     const guest = this.document.createElement(Resources.webViewElement);
     guest.className = Resources.webViewGuestClass;
     WebViewService.style(guest, Resources.webViewGuestStyle);
     guest.setAttribute(Resources.webViewPartitionAttribute, partition);
     guest.setAttribute(Resources.webViewSourceAttribute, Resources.webViewStartAddress);
     guest.setAttribute(Resources.webViewPopupsAttribute, String.empty);
+    guest.setAttribute(Resources.webViewPreferencesAttribute, `${Resources.webViewMarker}${view}`);
     return guest;
   }
 
@@ -223,6 +238,10 @@ export class WebViewService {
     const handle = this.handles.get(input.view);
     if (Object.isUndefined(handle) || handle.moduleId !== input.module)
       return;
+    if (input.kind === WebViewInputKind.Refocus) {
+      this.refocus(handle);
+      return;
+    }
     if (input.kind === WebViewInputKind.Start) {
       if (handle.agentInputs === 0)
         handle.keptFocus = this.readPersonFocus(handle);
@@ -244,6 +263,40 @@ export class WebViewService {
     else if (this.document.activeElement === handle.guest)
       this.giveFocusBack(handle);
     handle.keptFocus = null;
+  }
+
+  private press(handle: WebViewHandle, event: MouseEvent): void {
+    if (!event.isTrusted || event.target !== handle.guest)
+      return;
+    this.pressing.set(event.button, handle);
+    this.deliverPress(handle, event, Resources.pressDownKind);
+  }
+
+  private refocus(handle: WebViewHandle): void {
+    if (this.document.activeElement !== handle.guest)
+      return;
+    handle.guest.blur();
+    handle.guest.focus({ preventScroll: true });
+  }
+
+  private release(event: MouseEvent): void {
+    const handle = this.pressing.get(event.button);
+    this.pressing.delete(event.button);
+    if (event.isTrusted && handle?.guest === event.target)
+      this.deliverPress(handle, event, Resources.pressUpKind);
+  }
+
+  private deliverPress(handle: WebViewHandle, event: MouseEvent, kind: string): void {
+    const box = handle.guest.getBoundingClientRect();
+    const held = [event.shiftKey, event.ctrlKey, event.altKey, event.metaKey];
+    this.bridge.pressWebView(handle.moduleId, handle.id, {
+      [Resources.kindField]: kind,
+      [Resources.xField]: event.clientX - box.left,
+      [Resources.yField]: event.clientY - box.top,
+      [Resources.pressButtonField]: event.button,
+      [Resources.pressCountField]: Math.max(1, event.detail),
+      [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index])
+    });
   }
 
   private readPersonFocus(handle: WebViewHandle): HTMLElement | null {

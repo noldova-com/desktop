@@ -7,14 +7,15 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, ShellClients, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
+import {
+  type BuildIdentity, Failure, FailureCode, NotificationBroadcast, PreShellData, RuntimeHandover, SettingKey, ShellClients, ShellEvents, ShellMethods
+} from "@noldova/desktop.protocol";
 
 import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
@@ -26,9 +27,11 @@ import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { ProcessSettings } from "../../models/process-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import { Refusal } from "../../models/refusal.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -36,6 +39,7 @@ import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import type { RunningProgram } from "../../models/running-program.js";
 import type { RuntimeOptions } from "../../models/runtime-options.js";
 import type { ServerSettings } from "../../models/server-settings.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { AppShortcutsChangedMethod } from "../app-surface/app-shortcuts-changed-method.js";
 import { AppSurface } from "../app-surface/app-surface.js";
@@ -46,6 +50,7 @@ import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
+import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
@@ -61,6 +66,7 @@ import type { ProcessPresence } from "../installation/process-presence.js";
 import { MainProcessCheck } from "../endpoint/main-process-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
+import { WindowKeysMethod } from "../endpoint/window-keys-method.js";
 import { ModuleDeclarationReader } from "../modules/module-declaration.reader.js";
 import { CommandsMethod } from "../modules/commands-method.js";
 import { ModuleHost } from "../modules/module-host.js";
@@ -77,6 +83,8 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { ChildProcessStarter } from "../process/child-process-starter.js";
+import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
 import { ProgramsMethod } from "../process/programs-method.js";
 import { RecentCommandsMethod } from "../recent-commands/recent-commands-method.js";
@@ -101,12 +109,15 @@ import { ShellSettings } from "../settings/shell-settings.js";
 import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
+import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
+import { WindowStateForgetMethod } from "../window-state/window-state-forget-method.js";
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
+import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -117,16 +128,20 @@ import { QuitMethod } from "./quit-method.js";
 import { QuitRelay } from "./quit-relay.js";
 import { RuntimeLog } from "./runtime-log.js";
 import { StopMethod } from "./stop-method.js";
+import { UnreachedStop } from "./unreached-stop.js";
 import { UpdateMethod } from "./update-method.js";
 import { UpdatePreparation } from "./update-preparation.js";
 import { UpdateSavedMethod } from "./update-saved-method.js";
 
 export class RuntimeHost implements IIdleParticipant {
   private readonly lock: OwnershipLock;
+  private readonly timeline: StartupTimeline;
   private readonly token: CapabilityToken = CapabilityToken.generate();
   private readonly server: RuntimeServer;
   private readonly publisher: DiscoveryPublisher;
   private readonly idle: IdleMonitor;
+  private readonly unreached: IdleMonitor;
+  private isReached: boolean = false;
   private readonly stopped: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private readonly declarations: readonly ModuleDeclaration[];
   private readonly platform: string;
@@ -134,6 +149,7 @@ export class RuntimeHost implements IIdleParticipant {
   private readonly environment: NodeJS.ProcessEnv;
   private database: ShellDatabase | null;
   private settings: SettingsService | null = null;
+  private windowStates: WindowStateStore | null = null;
   private processes: ProcessSupervisor | null = null;
   private discovery: RuntimeDiscovery | null = null;
   private movingAside: Promise<void> | null = null;
@@ -172,7 +188,9 @@ export class RuntimeHost implements IIdleParticipant {
     log: RuntimeLog,
     database: ShellDatabase | null,
     declarations: readonly ModuleDeclaration[],
-    noldovaDesktop: string | null) {
+    noldovaDesktop: string | null,
+    timeline: StartupTimeline) {
+    this.timeline = timeline;
     this.lock = lock;
     this.declarations = declarations;
     this.platform = platform;
@@ -194,6 +212,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.events = new EventRegistry(this.server);
     this.publisher = new DiscoveryPublisher(lock, FolderProtectorFactory.create(platform, new SystemCommand(), environment));
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
+    this.unreached = new IdleMonitor(options.launchTimeoutMilliseconds, new UnreachedStop(() => this.requestStop(Resources.stoppedByUnreached)));
     this.workEvent = this.events.declare(ShellEvents.work);
     const commandsChanged = this.events.declare(ShellEvents.commandsChanged);
     this.programsEvent = this.events.declare(ShellEvents.programsChanged);
@@ -208,14 +227,15 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
-    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), t => this.quit.recordStop(t.connection), t => this.requestStop(t)));
+    this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
     this.methods.register(ShellMethods.work, new WorkMethod(this.work));
     this.methods.register(ShellMethods.windowClosed, new WindowClosedMethod(this.server));
+    this.methods.register(ShellMethods.windowKeys, new WindowKeysMethod(this.server.windowKeys));
     this.methods.register(ShellMethods.appWindowsChanged, new AppWindowsChangedMethod(appSurface));
     this.methods.register(ShellMethods.appShortcutsChanged, new AppShortcutsChangedMethod(appSurface));
     this.methods.register(ShellMethods.mainWindowChanged, new MainWindowChangedMethod(appSurface));
@@ -259,19 +279,30 @@ export class RuntimeHost implements IIdleParticipant {
     return this.server.sessionCount === 0 && this.work.isEmpty;
   }
 
-  public static async startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence): Promise<RuntimeHost> {
+  public static async startAsync(options: RuntimeOptions, platform: string, environment: NodeJS.ProcessEnv, presence: ProcessPresence,
+    timeline: StartupTimeline = StartupTimeline.off): Promise<RuntimeHost> {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
+    timeline.mark(Resources.startupDeclarationsRead);
     const lock = await RuntimeHost.acquireAsync(options);
+    timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
     try {
-      log = await RuntimeLog.openAsync(lock, options.startLogName);
+      const opened = await RuntimeLog.openAsync(lock, options.startLogName);
+      log = opened;
+      timeline.attach(t => opened.writeLine(t));
+      timeline.mark(Resources.startupLogOpened);
       await RuntimeHost.joinInstallationAsync(options, lock, presence);
+      timeline.mark(Resources.startupInstallationJoined);
       await AppImageCopyCleanup.removeAsync(lock.dataDirectory, log.diagnostics, presence);
+      timeline.mark(Resources.startupAppImageCopiesRemoved);
       const inspection = await DataDirectoryInspector.inspectAsync(options.dataDirectory);
-      if (inspection.state !== DataDirectoryState.PreShell)
+      timeline.mark(Resources.startupDataDirectoryInspected);
+      if (inspection.state !== DataDirectoryState.PreShell) {
         database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics);
+        timeline.mark(Resources.startupDatabaseOpened);
+      }
     }
     catch (error) {
       await RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock));
@@ -279,7 +310,7 @@ export class RuntimeHost implements IIdleParticipant {
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop, timeline);
     try {
       await host.openAsync(platform);
     }
@@ -304,12 +335,21 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private clientsChanged(): void {
-    this.idle.check();
+    if (this.server.sessionCount > 0 && !this.isReached) {
+      this.isReached = true;
+      this.unreached[Symbol.dispose]();
+    }
+    this.checkIdle();
     this.quit.check();
     const mainProcess = this.server.clients.find(t => t.client === ShellClients.mainProcess)?.connection ?? null;
     this.webViews.check(mainProcess);
     this.secrets.check(mainProcess);
     this.learnDevice();
+  }
+
+  private get keepsTerminalsOnQuit(): boolean {
+    const settings = this.settings;
+    return !Object.isNull(settings) && settings.read(new SettingKey(ShellSettings.keepTerminalsOnQuit, null, settings.device)) === true;
   }
 
   private learnDevice(): void {
@@ -326,7 +366,14 @@ export class RuntimeHost implements IIdleParticipant {
 
   private workChanged(): void {
     this.workEvent.publish(this.work.report.toJson());
-    this.idle.check();
+    this.checkIdle();
+  }
+
+  private checkIdle(): void {
+    if (this.isReached)
+      this.idle.check();
+    else
+      this.unreached.check();
   }
 
   private static locateCopyRecord(options: RuntimeOptions, lock: OwnershipLock): string | null {
@@ -367,10 +414,15 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async openAsync(platform: string): Promise<void> {
     await this.publisher.withdrawEarlierAsync();
+    this.timeline.mark(Resources.startupEarlierDiscoveryWithdrawn);
     await this.grants.clearStagedAsync();
-    if (!Object.isNull(this.database) && !Object.isNull(this.settings))
+    this.timeline.mark(Resources.startupStagedGrantsCleared);
+    if (!Object.isNull(this.database) && !Object.isNull(this.settings)) {
       await this.activateModulesAsync(this.database, this.settings);
+      this.timeline.mark(Resources.startupModulesActivated);
+    }
     const endpoint = await this.listenAsync(platform);
+    this.timeline.mark(Resources.startupListening);
     if (!Object.isNull(endpoint.port))
       this.webViews.blockPort(endpoint.port);
     const discovery = new RuntimeDiscovery(
@@ -382,8 +434,9 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.protocolVersion,
       this.identity.fingerprint);
     await this.publisher.publishAsync(discovery);
+    this.timeline.mark(Resources.startupDiscoveryPublished);
     this.discovery = discovery;
-    this.idle.check();
+    this.checkIdle();
   }
 
   private moveAsideAsync(): Promise<void> {
@@ -403,7 +456,11 @@ export class RuntimeHost implements IIdleParticipant {
   }
 
   private async activateModulesAsync(database: ShellDatabase, settings: SettingsService): Promise<void> {
-    const processes = ProcessSupervisor.create(database, this.platform, this.environment, this.log.diagnostics);
+    const diagnostics = this.log.diagnostics;
+    const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
+      new ClientSettings(), diagnostics.write.bind(diagnostics));
+    const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
+      ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
     processes.onChanged(() => this.programsEvent.publish(processes.status.toJson()));
     this.methods.register(ShellMethods.programs, new ProgramsMethod(() => processes.status));
@@ -414,12 +471,14 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
     await processes.cleanUpAsync();
-    await this.modules.activateAsync(settings, processes);
+    await this.modules.activateAsync(settings, processes, this.timeline);
+    await processes.endLastingExceptAsync(this.modules.activeModuleIds);
   }
 
   private registerShellFacilities(database: ShellDatabase): SettingsService {
-    const store = new WindowStateStore(database);
-    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions], this.log.diagnostics);
+    const store = new WindowStateStore(database, new WindowStateWriter(this.lock.dataDirectory.shellDatabase), this.log.diagnostics);
+    this.windowStates = store;
+    const settings = new SettingsService(database, [...ShellSettings.definitionsFor(this.platform), ...this.modules.settingDefinitions.map(t => ProductInfo.current.withAppDefault(t))], this.log.diagnostics);
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);
@@ -438,6 +497,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.writeWindowBounds, new WindowStateWriteMethod(store, WindowStateKind.Bounds));
     this.methods.register(ShellMethods.readWindowLayout, new WindowStateReadMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
+    this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
     this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
@@ -459,25 +519,27 @@ export class RuntimeHost implements IIdleParticipant {
       return this.server.listenTcpAsync();
 
     const folder = this.lock.dataDirectory.discoveryFolder;
-    await mkdir(folder, { recursive: true, mode: Resources.privateFolderMode });
+    await FolderCreation.createAsync(folder, Resources.privateFolderMode);
     return this.server.listenSocketAsync(path.join(folder, Resources.socketFileName));
   }
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
     this.idle[Symbol.dispose]();
+    this.unreached[Symbol.dispose]();
     await this.errorsCap?.[Symbol.asyncDispose]();
     this.preparation?.[Symbol.dispose]();
     this.grants.dispose();
     this.work.cancelAll();
     try {
       await this.quit.endAsync();
+      const endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
       await this.server.closeAsync();
       try {
         await this.modules.deactivateAsync();
       }
       finally {
-        await this.processes?.stopAllAsync();
+        await this.processes?.stopAllAsync(endsLasting);
         if (!Object.isNull(this.discovery))
           await this.publisher.withdrawAsync(this.discovery);
       }
@@ -488,6 +550,7 @@ export class RuntimeHost implements IIdleParticipant {
     }
     finally {
       try {
+        await this.windowStates?.[Symbol.asyncDispose]();
         this.database?.close();
         await RuntimeHost.closeAsync(this.log, this.copyRecord);
       }

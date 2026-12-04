@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppWindows, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IPermissionsContext, IRuntimeFiles,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -226,6 +226,72 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
   public readonly startPseudoTerminalAsync: IRuntimePartContext["startPseudoTerminalAsync"];
 
   /**
+   * Stands in for {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}. Records
+   * each call, which {@link Fake.callsOf} reads, and returns what the answer
+   * that {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerListLastingPseudoTerminalsAsync(fake: FakeRuntimePartContext, value: Awaited<ReturnType<IRuntimePartContext["listLastingPseudoTerminalsAsync"]>>): void {
+   *   fake.answer("listLastingPseudoTerminalsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly listLastingPseudoTerminalsAsync: IRuntimePartContext["listLastingPseudoTerminalsAsync"];
+
+  /**
+   * Stands in for {@link IRuntimePartContext.attachPseudoTerminalAsync}. Records
+   * each call, which {@link Fake.callsOf} reads, and returns what the answer
+   * that {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerAttachPseudoTerminalAsync(fake: FakeRuntimePartContext, value: Awaited<ReturnType<IRuntimePartContext["attachPseudoTerminalAsync"]>>): void {
+   *   fake.answer("attachPseudoTerminalAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly attachPseudoTerminalAsync: IRuntimePartContext["attachPseudoTerminalAsync"];
+
+  /**
+   * Stands in for {@link IRuntimePartContext.forgetPseudoTerminalAsync}. Records
+   * each call, which {@link Fake.callsOf} reads, and returns what the answer
+   * that {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerForgetPseudoTerminalAsync(fake: FakeRuntimePartContext, value: Awaited<ReturnType<IRuntimePartContext["forgetPseudoTerminalAsync"]>>): void {
+   *   fake.answer("forgetPseudoTerminalAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly forgetPseudoTerminalAsync: IRuntimePartContext["forgetPseudoTerminalAsync"];
+
+  /**
    * Stands in for {@link IRuntimePartContext.registerMethod}. Records each
    * call, which {@link Fake.callsOf} reads, and calls the answer that
    * {@link Fake.answer} gives; while unanswered, it only records the call.
@@ -301,6 +367,24 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * ```
    */
   public readonly onClientClosed: IRuntimePartContext["onClientClosed"];
+
+  /**
+   * Stands in for {@link IRuntimePartContext.onWindowKeys}. Records each
+   * listener, which {@link FakeRuntimePartContext.raiseWindowKeysAsync} calls
+   * and {@link Fake.activeCallsOf} lists; a listener added after a set was
+   * raised hears that set at once, as the runtime's does. Like the interface,
+   * it gives no way to remove it, and it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeOnWindowKeys(fake: FakeRuntimePartContext): number {
+   *   return fake.activeCallsOf("onWindowKeys").length;
+   * }
+   * ```
+   */
+  public readonly onWindowKeys: IRuntimePartContext["onWindowKeys"];
 
   /**
    * Stands in for {@link IRuntimePartContext.postNotification}. Records each
@@ -479,6 +563,28 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * ```
    */
   public raiseClientClosedAsync(closure: ClientClosure): Promise<void>;
+
+  /**
+   * Tells each listener of {@link IRuntimePartContext.onWindowKeys} the live
+   * window keys, as the runtime does when the main process connects, keeps
+   * them for a listener added later, and waits for what each one returns.
+   * A listener that throws or rejects stops no other: {@link Fake.errors}
+   * keeps what it threw.
+   *
+   * @param keys The keys of the windows the app will bring back.
+   *
+   * @returns A promise that settles when every listener's work has.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function connectMain(context: FakeRuntimePartContext): Promise<void> {
+   *   await context.raiseWindowKeysAsync(["main"]);
+   * }
+   * ```
+   */
+  public raiseWindowKeysAsync(keys: Iterable<string>): Promise<void>;
 
   /**
    * Tells each listener of {@link IRuntimePartContext.onDependencyChanged} that
@@ -2209,4 +2315,62 @@ export declare class FakeAppShortcuts extends Fake<IAppShortcuts> implements IAp
    * ```
    */
   public raiseChanged(): void;
+}
+
+/**
+ * A new folder for a test, for the process's user only, that it removes when
+ * disposed, with `await using`: made by
+ * {@link FolderCreation.createTemporaryAsync}, so a Windows Dev Drive's `EPERM`
+ * for a folder it made doesn't fail the test.
+ *
+ * @example
+ * ```ts
+ * import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+ *
+ * export async function withFolderAsync(use: (folder: string) => Promise<void>): Promise<void> {
+ *   await using folder = await TemporaryFolderFixture.createAsync("notes-");
+ *   await use(folder.path);
+ * }
+ * ```
+ */
+export declare class TemporaryFolderFixture implements AsyncDisposable {
+  /**
+   * The folder's path.
+   */
+  public readonly path: string;
+
+  private constructor(folder: string);
+
+  /**
+   * Creates a new folder in the operating system's temporary folder.
+   *
+   * @param prefix The start of the folder's name, `noldova-test-` by default.
+   * @returns A promise of the fixture holding the folder.
+   * @throws Error When the folder can't be created.
+   * @example
+   * ```ts
+   * import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function folderAsync(): Promise<TemporaryFolderFixture> {
+   *   return await TemporaryFolderFixture.createAsync();
+   * }
+   * ```
+   */
+  public static createAsync(prefix?: string): Promise<TemporaryFolderFixture>;
+
+  /**
+   * Removes the folder and everything in it, trying again while a file in it
+   * is still held, as on Windows.
+   *
+   * @returns A promise that settles once the folder is gone.
+   * @example
+   * ```ts
+   * import type { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+   *
+   * export async function removeAsync(folder: TemporaryFolderFixture): Promise<void> {
+   *   await folder[Symbol.asyncDispose]();
+   * }
+   * ```
+   */
+  public [Symbol.asyncDispose](): Promise<void>;
 }

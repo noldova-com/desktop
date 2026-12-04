@@ -38,6 +38,7 @@ import {
   PermissionCenter,
   PermissionDecision,
   PermissionsModuleOnlyException,
+  PseudoTerminalNotFoundException,
   PseudoTerminalRequest,
   PseudoTerminalsUndeclaredException,
   RememberedPermissionStore,
@@ -54,6 +55,7 @@ import {
   ToolRegistry,
   ToolRisk,
   WebViewCenter,
+  WindowKeys,
   WorkTracker
 } from "@noldova/desktop.runtime";
 
@@ -63,7 +65,7 @@ import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fi
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
 
@@ -182,6 +184,20 @@ export class ModuleContextTests {
     Assert.areEqual(0, started);
     Assert.areEqual("notes", owners);
     Assert.areEqual(process.execPath, terminal.program);
+  }
+
+  @TestMethod
+  public async asksTheSupervisorForTheModulesLastingPseudoTerminals(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+
+    const listed = await context.listLastingPseudoTerminalsAsync();
+    const unattached = await Assert.throwsAsync(() => context.attachPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
+    const unforgotten = await Assert.throwsAsync(() => context.forgetPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual("shell-1", unattached.key);
+    Assert.areEqual("shell-1", unforgotten.key);
   }
 
   @TestMethod
@@ -349,6 +365,33 @@ export class ModuleContextTests {
     closures.report(new ClientClosure(1, null));
 
     Assert.areEqual("1:3", heard.join("|"));
+  }
+
+  @TestMethod
+  public async hearsTheWindowKeysUntilDisposedAndNoneWhenListeningOnceDisposed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const closures = new ClientClosures(new TextOutputFixture());
+    const keys = new WindowKeys(closures, new TextOutputFixture());
+    const context = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined,
+      closures, undefined, undefined, undefined, undefined, keys);
+    const late = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined,
+      closures, undefined, undefined, undefined, undefined, keys);
+    late[Symbol.dispose]();
+    const heard: string[] = [];
+    context.onWindowKeys(t => {
+      heard.push([...t].join(","));
+    });
+    late.onWindowKeys(() => {
+      heard.push("late");
+    });
+
+    keys.receive(1, ["main"]);
+    context[Symbol.dispose]();
+    keys.receive(1, ["main", "window-a"]);
+
+    Assert.areEqual("main", heard.join("|"));
   }
 
   @TestMethod
@@ -722,13 +765,16 @@ export class ModuleContextTests {
     const program = await Assert.throwsAsync(() => late.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"])), ModuleDeactivatedException);
     const terminal = await Assert.throwsAsync(
       () => lateTerminals.startPseudoTerminalAsync(new PseudoTerminalRequest(library, process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, 80, 24, {})), ModuleDeactivatedException);
+    const listing = await Assert.throwsAsync(() => lateTerminals.listLastingPseudoTerminalsAsync(), ModuleDeactivatedException);
+    const attaching = await Assert.throwsAsync(() => lateTerminals.attachPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
+    const forgetting = await Assert.throwsAsync(() => lateTerminals.forgetPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
 
     Assert.areEqual(0, notifications.list.notifications.length);
     Assert.areEqual(String.empty, handle.id);
     Assert.isFalse(updated);
     Assert.areEqual(String.empty, reported);
     Assert.isTrue(ended);
-    Assert.areEqual("notes,notes", [program.moduleId, terminal.moduleId].join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes", [program.moduleId, terminal.moduleId, listing.moduleId, attaching.moduleId, forgetting.moduleId].join(","));
     Assert.areEqual(0, settings.processes.programs.length);
     Assert.areEqual(0, library.started.length);
   }

@@ -9,7 +9,7 @@ name: Build and test
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   workflow_dispatch:
@@ -28,12 +28,12 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@a1478e51ced58ce0f7cb6cdb30d5b175ae1e7c73 # v2.42.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@b5203d8e403366f1fb31a9423c4c5363802f0370 # v2.63.1
     permissions: {}
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@a1478e51ced58ce0f7cb6cdb30d5b175ae1e7c73 # v2.42.0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@b5203d8e403366f1fb31a9423c4c5363802f0370 # v2.63.1
     permissions:
       contents: read
       packages: read
@@ -99,6 +99,7 @@ jobs:
     with:
       targets: ${{ needs.package-targets.outputs.targets }}
       signed: false
+      with-fixtures: clock
 
   package-without-folder:
     name: Package unsigned, without an install folder

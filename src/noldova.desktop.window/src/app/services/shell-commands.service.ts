@@ -11,7 +11,7 @@ import { EnvironmentInjector, Injectable, afterNextRender, inject } from "@angul
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { EditAction, type KeyChord, LinkPolicy, ShellKeys } from "@noldova/desktop.protocol";
+import { EditAction, type KeyChord, LinkPolicy, ShellKeys, WindowAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
 import { DockSide } from "../enums/dock-side.js";
@@ -32,6 +32,7 @@ import { SearchRequest } from "../models/search-request.js";
 import { ShellDocuments } from "../models/shell-documents.js";
 import { TabTarget } from "../models/tab-target.js";
 import { TabMove } from "../models/tab-move.js";
+import { ClosingFocus } from "../models/closing-focus.js";
 import { FocusableGroup } from "../models/focusable-group.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
@@ -41,6 +42,9 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { EditTargetService } from "./edit-target.service.js";
 import { LinkService } from "./link.service.js";
 import { LayoutService } from "./layout.service.js";
+import { CloseCheckService } from "./close-check.service.js";
+import { ClosingService } from "./closing.service.js";
+import { WindowPartHostService } from "./window-part-host.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
 import { SupportService } from "./support.service.js";
@@ -48,6 +52,7 @@ import { TabFocusService } from "./tab-focus.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { ToolbarService } from "./toolbar.service.js";
 import { TabStripService } from "./tab-strip.service.js";
+import { UndoService } from "./undo.service.js";
 import { UpdateService } from "./update.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
@@ -55,10 +60,12 @@ import { ViewInstancesService } from "./view-instances.service.js";
 @Injectable({ providedIn: "root" })
 export class ShellCommandsService {
   private readonly layout: LayoutService = inject(LayoutService);
+  private readonly checks: CloseCheckService = inject(CloseCheckService);
   private readonly strips: TabStripService = inject(TabStripService);
   private readonly search: SearchPaletteService = inject(SearchPaletteService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
+  private readonly undo: UndoService = inject(UndoService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly links: LinkService = inject(LinkService);
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
@@ -113,8 +120,19 @@ export class ShellCommandsService {
       () => this.regions.hasStops()),
     ...Object.values(DockSide).map(side => new CommandContribution(Resources.toggleDockCommands[side], Resources.toggleDockTitles[side], Resources.hideDockGlyphs[side], null,
       () => this.done(() => this.layout.toggleDock(side)), () => true, () => this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side))),
+    new CommandContribution(Resources.maximizeDockCommand, Resources.maximizeDockTitle, Resources.maximizeDockGlyph, null,
+      commandArguments => this.done(() => {
+        const side = this.maximizableDockOf(commandArguments);
+        if (!Object.isNull(side))
+          this.layout.toggleMaximized(side);
+      }),
+      commandArguments => !Object.isNull(this.maximizableDockOf(commandArguments)),
+      commandArguments => {
+        const side = this.dockOf(commandArguments);
+        return !Object.isNull(side) && this.layout.layout().maximizedSide === side;
+      }),
     ...Object.values(EditAction).map(action => new CommandContribution(Resources.editCommands[action], Resources.editTitles[action], Resources.editGlyphs[action], null,
-      () => this.editAsync(action), () => this.edits.canRun(action))),
+      () => this.editAsync(action), () => this.canEdit(action))),
     new CommandContribution(Resources.replaceMisspellingCommand, Resources.replaceMisspellingTitle, null, null,
       commandArguments => this.replaceMisspellingAsync(commandArguments), commandArguments => !Object.isNull(ShellCommandsService.textOf(commandArguments, Resources.textArgument))),
     new CommandContribution(Resources.addToDictionaryCommand, Resources.addToDictionaryTitle, Resources.addToDictionaryGlyph, null,
@@ -125,6 +143,8 @@ export class ShellCommandsService {
     new CommandContribution(Resources.openLinkInBrowserCommand, Resources.openLinkInBrowserTitle, Resources.openLinkInBrowserGlyph, null,
       commandArguments => this.openLinkAsync(commandArguments, LinkPlace.System), commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments)), null,
       commandArguments => !Object.isNull(ShellCommandsService.webUrlOf(commandArguments))),
+    new CommandContribution(Resources.newWindowCommand, Resources.newWindowTitle, Resources.newWindowGlyph, this.bridge.isManyWindows ? Resources.newWindowKey : null,
+      () => this.bridge.actOnWindowAsync(WindowAction.NewWindow), () => this.bridge.isManyWindows, null, () => this.bridge.isManyWindows),
     new CommandContribution(Resources.searchCommand, Resources.searchTitle, Resources.searchGlyph, null,
       commandArguments => this.done(() => this.search.open(new SearchRequest(String.empty, ShellCommandsService.textOf(commandArguments, Resources.sourceArgument))))),
     new CommandContribution(Resources.showCommandsCommand, Resources.showCommandsTitle, Resources.showCommandsGlyph, null,
@@ -200,7 +220,7 @@ export class ShellCommandsService {
         const tab = this.viewOf(commandArguments);
         return !Object.isNull(tab) && this.layout.layout().isOpen(tab);
       }),
-    new CommandContribution(Resources.resetLayoutCommand, Resources.resetLayoutLabel, Resources.resetLayoutGlyph, null, () => this.done(() => this.layout.reset())),
+    new CommandContribution(Resources.resetLayoutCommand, Resources.resetLayoutLabel, Resources.resetLayoutGlyph, null, () => this.resetLayoutAsync()),
     ...Object.values(BottomDockSpan).map(span => new CommandContribution(Resources.bottomSpanCommands[span], Resources.bottomSpanLabels[span], Resources.bottomSpanGlyphs[span], null,
       () => this.done(() => this.layout.setBottomSpan(span)), () => true, () => this.layout.layout().bottomSpan === span)),
     new CommandContribution(Resources.showAllTabsCommand, Resources.overflowLabel, Resources.overflowGlyph, null,
@@ -220,7 +240,11 @@ export class ShellCommandsService {
   }
 
   public keys(platform: string): readonly (readonly [KeyChord, string])[] {
-    return [...ShellKeys.list(platform), ...ShellKeys.declarable(platform), ...ShellKeys.pageFirst(platform)];
+    return [...ShellKeys.declarable(platform), ...ShellKeys.list(platform), ...ShellKeys.pageFirst(platform)];
+  }
+
+  public partFirstKeys(platform: string): readonly KeyChord[] {
+    return ShellKeys.declarable(platform).map(t => t[0]);
   }
 
   public pageFirstKeys(platform: string): readonly KeyChord[] {
@@ -343,6 +367,19 @@ export class ShellCommandsService {
     return Object.isUndefined(this.tabKeyOf(commandArguments)) ? this.layout.currentGroup().id : this.targetOf(commandArguments)?.group.id ?? null;
   }
 
+  private dockOf(commandArguments: JsonValue): DockSide | null {
+    const named = Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.dockArgument);
+    if (!Object.isUndefined(named))
+      return Object.values(DockSide).find(t => t === named) ?? null;
+    const group = this.groupOf(commandArguments);
+    return Object.isNull(group) ? null : this.layout.layout().sideOf(group);
+  }
+
+  private maximizableDockOf(commandArguments: JsonValue): DockSide | null {
+    const side = this.dockOf(commandArguments);
+    return !Object.isNull(side) && this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side) ? side : null;
+  }
+
   private tabKeyOf(commandArguments: JsonValue): string | undefined {
     return Object.isNull(commandArguments) ? undefined : JsonReader.fromValue(commandArguments).readOptionalString(Resources.tabArgument);
   }
@@ -372,19 +409,35 @@ export class ShellCommandsService {
   }
 
   private close(target: TabTarget): void {
-    this.layout.close(target.tab);
-    this.focusAfterClose(target);
+    const focus = this.closingFocus();
+    this.checks.close([target.tab], () => this.focusAfterClose(target, focus));
   }
 
   private closeAll(target: TabTarget): void {
-    this.layout.closeTabs(target.group.tabs);
-    this.focusAfterClose(target);
+    const focus = this.closingFocus();
+    this.checks.close(target.group.tabs, () => this.focusAfterClose(target, focus));
   }
 
-  private focusAfterClose(target: TabTarget): void {
+  private closingFocus(): ClosingFocus {
+    const active = this.document.activeElement;
+    return new ClosingFocus(this.regions.indexOf(active), !Object.isNull(active?.closest(Resources.tabContentSelector) ?? null));
+  }
+
+  private focusAfterClose(target: TabTarget, focus: ClosingFocus): void {
     const next = this.layout.layout().group(target.group.id)?.active ?? this.layout.currentGroup().active;
-    if (!Object.isNull(next))
-      this.tabFocus.focus(next);
+    if (Object.isNull(next)) {
+      afterNextRender(() => this.focusRegionIfLost(focus.region), { injector: this.environment });
+      return;
+    }
+    this.tabFocus.focusPage(next);
+    if (focus.isInPage)
+      this.tabFocus.focusContent(next);
+  }
+
+  private focusRegionIfLost(region: number): void {
+    const active = this.document.activeElement;
+    if ((Object.isNull(active) || active === this.document.body) && Object.isNull(this.environment.get(WindowPartHostService).placeholder()))
+      this.regions.focusAt(region);
   }
 
   private show(target: TabTarget, step: number): void {
@@ -392,13 +445,12 @@ export class ShellCommandsService {
     const index = (target.index + step + count) % count;
     for (const tab of target.group.tabs.slice(index, index + 1)) {
       this.layout.activate(tab);
-      this.tabFocus.focus(tab);
+      this.tabFocus.focusPage(tab);
     }
   }
 
   private closeKeeping(tabs: readonly Tab[], kept: Tab): void {
-    this.layout.closeTabs(tabs);
-    this.tabFocus.focus(kept);
+    this.checks.close(tabs, () => this.tabFocus.focusPage(kept));
   }
 
   private place(tab: Tab, target: TabDropTarget | SplitDropTarget | SideDropTarget): void {
@@ -421,7 +473,15 @@ export class ShellCommandsService {
     return null;
   }
 
+  private canEdit(action: EditAction): boolean {
+    return action === EditAction.Undo && this.undo.takesUndo() ? this.undo.canUndo() : this.edits.canRun(action);
+  }
+
   private async editAsync(action: EditAction): Promise<JsonValue> {
+    if (action === EditAction.Undo && this.undo.takesUndo()) {
+      await this.undo.undoAsync();
+      return null;
+    }
     const selection = action === EditAction.Copy ? this.edits.readSelection() : null;
     if (!Object.isNull(selection))
       await this.copySelectionAsync(selection);
@@ -439,6 +499,25 @@ export class ShellCommandsService {
     catch (error) {
       this.bridge.logError(null, Resources.formatSelectionNotCopied(error instanceof Error ? error.message : String(error)));
     }
+  }
+
+  private async resetLayoutAsync(): Promise<JsonValue> {
+    const closingService = this.environment.get(ClosingService);
+    const saved: Tab[] = [];
+    let closing = this.layout.closedByReset();
+    for (let pass = 0; closing.length > 0; pass++) {
+      const owners = this.environment.get(WindowPartHostService).ownersOf(closing);
+      if (pass === Resources.resetSavePasses) {
+        closingService.reportSaveFailed(owners, t => Resources.formatPartSaveFailedBeforeReset(t), Resources.resetSaveKeptOpeningViews);
+        return null;
+      }
+      if (!await closingService.saveModulesAsync(owners, t => Resources.formatPartSaveFailedBeforeReset(t)))
+        return null;
+      saved.push(...closing);
+      closing = this.layout.closedByReset().filter(t => !saved.some(u => u.equals(t)));
+    }
+    this.layout.reset();
+    return null;
   }
 
   private done(action: () => void): Promise<JsonValue> {

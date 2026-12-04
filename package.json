@@ -1,6 +1,6 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.16",
+  "version": "0.0.33",
   "desktop": {
     "protocolVersion": 1,
     "modules": [],
@@ -21,7 +21,8 @@
       "releaseRepository": "noldova-com/desktop",
       "installFolder": "Noldova",
       "titleBarName": "Noldova Desktop Sample",
-      "titleBarIcon": "assets/icons/icon-dark-512.png"
+      "titleBarIcon": "assets/icons/icon-dark-512.png",
+      "manyWindows": true
     },
     "supportedTargets": [],
     "signedPlatforms": [
@@ -33,10 +34,10 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "packageManager": "npm@11.20.0",
+  "packageManager": "npm@11.21.3",
   "engines": {
-    "node": "26.13.1",
-    "npm": "11.20.0"
+    "node": "26.14.0",
+    "npm": "11.21.3"
   },
   "workspaces": [
     "src/noldova.desktop.window.app"
@@ -54,24 +55,26 @@
     "start": "node src/noldova.desktop.build/src/services/build-command-line.ts start",
     "test": "node scripts/test.ts",
     "test:ui": "node scripts/ui-workflows.ts",
+    "test:ui:build": "node scripts/ui-workflows.ts --build-only",
     "test:ui:ci": "node scripts/ui-workflows-ci.ts"
   },
   "dependencies": {
-    "@noldova/context.collections": "0.0.12",
-    "@noldova/context.core": "0.0.12",
-    "@noldova/context.exceptions": "0.0.12",
-    "@noldova/context.json": "0.0.12",
-    "@noldova/context.text": "0.0.12",
-    "electron-updater": "6.8.9"
+    "@noldova/context.collections": "0.0.18",
+    "@noldova/context.core": "0.0.18",
+    "@noldova/context.exceptions": "0.0.18",
+    "@noldova/context.json": "0.0.18",
+    "@noldova/context.text": "0.0.18",
+    "electron-updater": "6.8.9",
+    "node-pty": "1.2.0-beta.15"
   },
   "devDependencies": {
-    "@noldova/context.testing": "0.0.12",
-    "@playwright/test": "1.63.0",
+    "@noldova/context.processes": "0.0.18",
+    "@noldova/context.testing": "0.0.18",
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "@types/semver": "7.8.0",
     "electron": "44.9.1",
     "electron-builder": "26.16.1",
-    "node-pty": "1.2.0-beta.15",
     "resedit": "3.1.0",
     "typescript": "6.0.3"
   },

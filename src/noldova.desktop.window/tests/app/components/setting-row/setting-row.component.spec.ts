@@ -29,6 +29,7 @@ describe("SettingRowComponent", () => {
   let resets: number;
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
+  const opacity: SettingDefinition = SettingsFixture.define("clock.opacity", "Opacity", "How much of the face shows.", SettingType.number(0, 1, 0.25, true), 0.5, "Clock", "Face");
 
   function render(definition: SettingDefinition, value?: JsonValue, isSet: boolean = false, query: string = String.empty, theme = DefaultTheme.theme, mode = ThemeMode.Light,
     panelSize?: number): HTMLElement {
@@ -347,6 +348,27 @@ describe("SettingRowComponent", () => {
     expect(row.querySelector("[role=alert]")?.textContent?.trim()).toBe("Enter a number from 0 to 1 in steps of 0.25.");
   });
 
+  it("draws a number that opts into a slider as a slider named by its title, over its range, and a number without the opt-in as a typed field", () => {
+    const slider = render(opacity, 0.75);
+    const thumb = DomFixture.one(slider, "[role=slider]");
+    const drawn = [thumb.getAttribute("aria-label"), thumb.getAttribute("aria-valuemin"), thumb.getAttribute("aria-valuemax"), thumb.getAttribute("aria-valuenow"), slider.querySelector("input")];
+    const shown = (value?: JsonValue): string | null => DomFixture.one(render(opacity, value), "[role=slider]").getAttribute("aria-valuenow");
+    const others = [shown(), shown("half")];
+    const typed = render(SettingsFixture.panelSize, 14);
+
+    expect([drawn, others]).toEqual([["Opacity", "0", "1", "0.75", null], ["0.5", "0"]]);
+    expect([typed.querySelector("[role=slider]"), typed.querySelector("input")?.type]).toEqual([null, "number"]);
+  });
+
+  it("moves an opted-in number's slider by its declared step with the arrow, Page, Home and End keys, saving each new value once", async () => {
+    const row = render(opacity, 0.5);
+    DomFixture.oneOf(row, "[role=slider]", HTMLElement).focus();
+
+    await userEvent.keyboard("{ArrowRight}{ArrowUp}{ArrowRight}{Home}{ArrowLeft}{ArrowUp}{End}{ArrowDown}{PageDown}");
+
+    expect(changes).toEqual([0.75, 1, 0, 0.25, 1, 0.75, 0]);
+  });
+
   it("takes a number, a text or an escape only from its own field", () => {
     const foreign = { target: document.createElement("div"), stopPropagation: () => {
       throw new Error("An escape from another element was handled.");
@@ -360,6 +382,7 @@ describe("SettingRowComponent", () => {
     render(SettingsFixture.greeting);
     fixture.debugElement.query(By.css("input")).triggerEventHandler("change", foreign);
     fixture.debugElement.query(By.css("input")).triggerEventHandler("input", foreign);
+    fixture.debugElement.query(By.css("input")).triggerEventHandler("keydown.escape", foreign);
 
     expect(numberShown).toEqual([null, "14"]);
     expect([changes, drafts]).toEqual([[], []]);
@@ -405,6 +428,35 @@ describe("SettingRowComponent", () => {
       ["github.com,gitlab.com", String.empty, "null", "false"]
     ]);
     expect(changes).toEqual(["github.com,gitlab.com"]);
+  });
+
+  it("puts the stored text back with Escape, dropping a refused entry, its message and the draft, and lets Escape through when there is nothing to put back", async () => {
+    const row = renderChecked("github.com");
+    const field = DomFixture.oneOf(row, "input", HTMLInputElement);
+    const passed: string[] = [];
+    const listen = (event: KeyboardEvent): number => passed.push(event.key);
+    document.addEventListener("keydown", listen);
+    let reverted: unknown[] = [];
+
+    try {
+      field.focus();
+      await userEvent.keyboard("{Escape}");
+      field.value = "git hub.com";
+      field.dispatchEvent(new Event("change"));
+      fixture.detectChanges();
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+      reverted = [field.value, row.querySelector("[role=alert]"), field.getAttribute("aria-invalid")];
+      field.value = "gitlab.com";
+      field.dispatchEvent(new Event("input"));
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+    } finally {
+      document.removeEventListener("keydown", listen);
+    }
+
+    expect(reverted).toEqual(["github.com", null, null]);
+    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], ["github.com", "gitlab.com", "github.com"]]);
   });
 
   it("shows its check's message for a stored text the check refuses, without changing it, until the text is fixed", () => {
@@ -574,12 +626,49 @@ describe("SettingRowComponent", () => {
         expect(measured).toEqual([[12, 0, 0, true, true], [18, 0, 0, true, true]]);
       });
 
+      it(`draws an opted-in number's slider the select's width from its description's start, and within a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {
+        const row = render(opacity, 0.5, false, String.empty, theme, mode);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const measure = (): readonly (number | boolean)[] => {
+          const end = row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight);
+          const description = DomFixture.one(row, ".nol-setting-row-description").getBoundingClientRect();
+          const slider = DomFixture.one(row, "nol-slider").getBoundingClientRect();
+          return [Math.round((slider.left - description.left) / rem * 100) / 100, Math.round(slider.width / rem * 100) / 100, slider.right <= end + 0.5, row.scrollWidth <= row.clientWidth];
+        };
+        row.style.width = "40rem";
+        const wide = measure();
+        row.style.width = "14rem";
+        const narrow = measure();
+
+        expect([wide, narrow.slice(2)]).toEqual([[0, AppearanceFixture.measureLook("select-width") / rem, true, true], [true, true]]);
+      });
+
       it(`puts a checked text's message under its field, from the field's start, in the ${theme.id} theme in ${mode} mode`, () => {
         const row = renderChecked("git hub.com", theme, mode);
         const field = DomFixture.oneOf(row, "input", HTMLInputElement).getBoundingClientRect();
         const message = DomFixture.one(row, "[role=alert]").getBoundingClientRect();
 
         expect([Math.round(message.left - field.left), message.top >= field.bottom, message.width > 0]).toEqual([0, true, true]);
+      });
+
+      it(`starts a list at its description's start, ends each item's Remove at the row's end beside Reset, and puts Edit the space-2 gap before Remove in the ${theme.id} theme in ${mode} mode`, () => {
+        const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), [], "Notes", "Links");
+        const row = render(ignored, ["*.log", "a much longer pattern that wraps onto a second line"], true, String.empty, theme, mode);
+        row.style.width = "24rem";
+        const style = getComputedStyle(row);
+        const end = row.getBoundingClientRect().right - Number.parseFloat(style.paddingRight);
+        const description = DomFixture.one(row, ".nol-setting-row-description").getBoundingClientRect();
+        const list = DomFixture.one(row, "nol-setting-list").getBoundingClientRect();
+        const reset = DomFixture.one(row, ".nol-setting-row-reset").getBoundingClientRect();
+        const gap = AppearanceFixture.measureLook("space-2");
+        const items = DomFixture.all(row, ".nol-setting-list-line").map(line => {
+          const edit = DomFixture.one(line, ".nol-setting-list-edit").getBoundingClientRect();
+          const remove = DomFixture.one(line, ".nol-setting-list-remove").getBoundingClientRect();
+          return [Math.round(remove.right - end), Math.round(remove.left - edit.right - gap), Math.round(edit.top - remove.top)];
+        });
+
+        expect([Math.round(list.left - description.left), Math.round(reset.right - end), row.scrollWidth <= row.clientWidth]).toEqual([0, 0, true]);
+        expect(items).toEqual([[0, 0, 0], [0, 0, 0]]);
       });
 
       it(`follows the component table in the ${theme.id} theme in ${mode} mode`, async () => {
@@ -600,6 +689,32 @@ describe("SettingRowComponent", () => {
         expect(getComputedStyle(DomFixture.oneOf(row, ".nol-setting-row-title", Element)).color).toBe(AppearanceFixture.readColor(theme, mode, "setting-title"));
       });
     }
+
+  it("shows a list's items with Add item, saves a removal as the row's change, and resets it", async () => {
+    const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80), ["*.tmp"], "Notes", "Links");
+    const row = render(ignored, ["*.log", "dist"], true);
+    const list = DomFixture.one(row, ".nol-setting-row-control nol-setting-list");
+
+    await page.getByRole("button", { name: "Remove *.log" }).click();
+    await page.getByRole("button", { name: "Reset Ignored files" }).click();
+
+    expect([list.getAttribute("aria-label"), list.getAttribute("aria-describedby")?.split(" ")[0]]).toEqual(["Ignored files", DomFixture.one(row, ".nol-setting-row-description").id]);
+    expect([changes, resets]).toEqual([[["dist"]], 1]);
+  });
+
+  it("checks a list's stored items one at a time, never the whole list, and shows no row message for it", () => {
+    const ignored = SettingsFixture.define("notes.ignored", "Ignored files", "The files notes skip.", SettingType.list(80, true), [], "Notes", "Links");
+    const asked: string[] = [];
+    const row = render(ignored, ["dist", "a b"], true);
+    fixture.componentRef.setInput("check", (text: string): string | null => {
+      asked.push(text);
+      return text.includes(" ") ? "Enter a pattern without spaces." : null;
+    });
+    fixture.detectChanges();
+
+    expect(asked).toEqual(["dist", "a b"]);
+    expect([DomFixture.all(row, "[role=alert]").length, DomFixture.one(row, "nol-setting-list [role=alert]").textContent?.trim()]).toEqual([1, "Enter a pattern without spaces."]);
+  });
 
   it("treats a value that is not a list of names as no modules", () => {
     const row = render(SettingsFixture.mutedModules, "clock");

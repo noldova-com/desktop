@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetachedStart, DetachedStartReply, DetachedStartRequest } from "@noldova/desktop.electron";
-import { type IProcessStarter, LaunchStartFailedException } from "@noldova/desktop.runtime";
+import { FolderCreation, type IProcessStarter, LaunchStartFailedException } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeParentPort } from "../fixtures/fake-parent-port.fixture.js";
@@ -81,7 +80,7 @@ export class DetachedStartTests {
   }
 
   private static async runInFolderAsync(test: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "nol-detached-"));
+    const folder = await FolderCreation.createTemporaryAsync("nol-detached-");
     try {
       await test(folder);
     }

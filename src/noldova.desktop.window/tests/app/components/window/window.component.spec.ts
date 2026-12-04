@@ -13,20 +13,24 @@ import { TestBed } from "@angular/core/testing";
 
 import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
+import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { Toolbar } from "../../../../src/app/models/toolbar";
+import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../../src/app/services/closing.service";
 import { LayoutStoreService } from "../../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowErrorHandler } from "../../../../src/app/services/window-error-handler";
+import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 
 @Component({
@@ -84,9 +88,32 @@ describe("WindowComponent", () => {
     expect(root.querySelector("nol-empty-window")).not.toBeNull();
   });
 
+  it("clears its own background while the window is translucent, keeping the window's color under the window row only, and keeps the toolbar band and the status bar on the window's color", async () => {
+    PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const root: HTMLElement = DomFixture.host(fixture);
+    const painted = getComputedStyle(root).backgroundColor;
+
+    const release = TestBed.inject(WindowTranslucencyService).request("notes");
+    fixture.detectChanges();
+    const style = getComputedStyle(root);
+    const row = root.querySelector("nol-window-row")?.getBoundingClientRect().height ?? 0;
+    const cleared = [style.backgroundColor, style.backgroundSize, style.backgroundRepeat];
+    const bands = [...root.querySelectorAll("nol-toolbar-band, nol-status-bar")].map(t => getComputedStyle(t).backgroundColor);
+    release();
+    fixture.detectChanges();
+
+    expect(cleared).toEqual(["rgba(0, 0, 0, 0)", `100% ${row}px`, "no-repeat"]);
+    expect(row).toBeGreaterThan(0);
+    expect(painted).not.toBe("rgba(0, 0, 0, 0)");
+    expect(bands).toEqual([painted, painted]);
+    expect(getComputedStyle(root).backgroundColor).toBe(painted);
+  });
+
   for (const [scheme, mode] of [["light", ThemeMode.Light], ["dark", ThemeMode.Dark]] as const)
     it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme}`, async () => {
-      await MediaFixture.emulateAsync([["prefers-color-scheme", scheme]]);
+      await MediaFixture.emulateAsync([new MediaFeature("prefers-color-scheme", scheme)]);
       try {
         const bridge = PreloadBridgeFixture.install();
         const fixture = TestBed.createComponent(WindowComponent);
@@ -98,7 +125,8 @@ describe("WindowComponent", () => {
           background: AppearanceFixture.readColor(theme, mode, "window"),
           titleBar: AppearanceFixture.readColor(theme, mode, "title-bar"),
           titleBarText: AppearanceFixture.readColor(theme, mode, "title-bar-text"),
-          titleBarHeight: AppearanceFixture.toPixels(2)
+          titleBarHeight: AppearanceFixture.toPixels(2),
+          translucent: false
         }]);
       }
       finally {
@@ -110,7 +138,7 @@ describe("WindowComponent", () => {
     for (const platform of ["win32", "darwin"])
       for (const count of [0, 2])
         it(`stands the window row's controls, ${count} toolbar rows and the panels 0.25rem apart at panel size ${panelSize} on ${platform}`, async () => {
-          const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.newNote", {}, "New note", "note", null, true, MenuCheck.None, false)])]);
+          const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.newNote", {}, "New note", "sticky_note_2", null, true, MenuCheck.None, false)])]);
           const rows = Array.from({ length: count }, () => [toolbar]);
           PreloadBridgeFixture.install(platform);
           TestBed.configureTestingModule({ providers: [{ provide: ToolbarService, useValue: { rowsOf: () => rows } }] });
@@ -363,6 +391,48 @@ describe("WindowComponent", () => {
     bridge.requestClose("request");
 
     await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    fixture.destroy();
+  });
+
+  it("keeps the window open without saving when an open document's close check answers false", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync").mockResolvedValue(false);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
+
+    bridge.requestClose("request", CloseRequestKind.Close);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    expect([confirm.mock.calls, save.mock.calls.length]).toEqual([[["request", false]], 0]);
+    fixture.destroy();
+  });
+
+  it.each([true, false])("only asks the open documents' close checks, telling them it is a quit, and saves nothing for a quit's ask that they answer %s", async canClose => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync").mockResolvedValue(canClose);
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
+
+    bridge.requestClose("request", CloseRequestKind.Ask);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual([`request:${String(canClose)}`]));
+    expect([confirm.mock.calls, save.mock.calls.length]).toEqual([[["request", true]], 0]);
+    fixture.destroy();
+  });
+
+  it("only saves, without asking the close checks again, for a quit's save", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
+    const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync").mockResolvedValue(false);
+
+    bridge.requestClose("request", CloseRequestKind.Save);
+
+    await vi.waitFor(() => expect(bridge.answers).toEqual(["request:false"]));
+    expect([confirm.mock.calls.length, save.mock.calls.length]).toEqual([0, 1]);
     fixture.destroy();
   });
 

@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackagedArchitecture } from "../../../src/services/packaging/packaged-architecture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
@@ -205,7 +205,7 @@ export class PackagedArchitectureTests {
   }
 
   private static async withFolderAsync(files: Readonly<Record<string, Buffer>>, run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "packaged-architecture-"));
+    const folder = await FolderCreation.createTemporaryAsync("packaged-architecture-");
     try {
       for (const [name, data] of Object.entries(files)) {
         const file = path.join(folder, ...name.split("/"));
@@ -239,7 +239,7 @@ export class PackagedArchitectureTests {
   }
 
   private static async withBundleAsync(native: Buffer, files: Partial<Record<Place, Buffer | null>>, run: (application: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "packaged-architecture-"));
+    const folder = await FolderCreation.createTemporaryAsync("packaged-architecture-");
     try {
       const application = path.join(folder, "Sample App.app");
       const write = async (segments: readonly string[], data: Buffer): Promise<void> => {

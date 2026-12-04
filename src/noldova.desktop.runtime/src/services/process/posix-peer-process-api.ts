@@ -15,27 +15,31 @@ import "@noldova/context.core";
 import { AddonIncompleteException } from "../../exceptions/addon-incomplete.exception.js";
 import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import type { IPeerProcessApi } from "../../interfaces/i-peer-process-api.js";
+import type { IPeerUserApi } from "../../interfaces/i-peer-user-api.js";
 import type { IPosixProcessAddon } from "../../interfaces/i-posix-process-addon.js";
 import { PeerProcess } from "../../models/peer-process.js";
 import { Resources } from "../../resources.js";
 import { NativeAddon } from "../native/native-addon.js";
 import { LinuxProcessStart } from "./linux-process-start.js";
 
-export class PosixPeerProcessApi implements IPeerProcessApi {
+export class PosixPeerProcessApi implements IPeerProcessApi, IPeerUserApi {
   private readonly addon: NativeAddon<IPosixProcessAddon>;
   private readonly platform: string;
   private readonly processFolder: string;
+  private readonly userId: number;
 
-  public constructor(addon: NativeAddon<IPosixProcessAddon>, platform: string = process.platform, processFolder: string = Resources.processFolder) {
+  public constructor(addon: NativeAddon<IPosixProcessAddon>, platform: string = process.platform, processFolder: string = Resources.processFolder,
+    userId: number = process.getuid?.() ?? Resources.unknownUserId) {
     this.addon = addon;
     this.platform = platform;
     this.processFolder = processFolder;
+    this.userId = userId;
   }
 
   public static create(platform: string = process.platform): PosixPeerProcessApi {
     const functions = platform === Resources.linuxPlatform
-      ? [Resources.peerProcessIdFunction]
-      : [Resources.peerTokenFunction, Resources.readProcessPathFunction, Resources.readEnvironmentFunction];
+      ? [Resources.peerProcessIdFunction, Resources.peerUserIdFunction]
+      : [Resources.peerTokenFunction, Resources.peerUserIdFunction, Resources.readProcessPathFunction, Resources.readEnvironmentFunction];
     return new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(NativeAddon.locate(Resources.posixAddonFile), functions), platform);
   }
 
@@ -69,6 +73,10 @@ export class PosixPeerProcessApi implements IPeerProcessApi {
     return new PeerProcess(path.posix.join(folder, Resources.executableLink), environment.split(Resources.environmentSeparator).filter(t => t.length > 0), null, processId, startTime);
   }
 
+  public isSameUserAsync(socket: Socket): Promise<boolean> {
+    return Promise.try(() => this.isSameUser(socket));
+  }
+
   public readSender(socket: Socket): string | null {
     if (this.platform === Resources.linuxPlatform)
       return null;
@@ -81,6 +89,16 @@ export class PosixPeerProcessApi implements IPeerProcessApi {
       return null;
     const processId = this.findProcessId(socket);
     return Object.isNull(processId) ? null : LinuxProcessStart.read(this.processFolder, processId);
+  }
+
+  private isSameUser(socket: Socket): boolean {
+    const descriptor = PosixPeerProcessApi.findDescriptor(socket);
+    if (Object.isNull(descriptor))
+      return false;
+    const addon = this.addon.load();
+    if (Object.isUndefined(addon.peerUserId))
+      throw new AddonIncompleteException(this.addon.name);
+    return this.addon.expect(addon.peerUserId(descriptor), (t): t is number => Object.isNumber(t) && Number.isInteger(t)) === this.userId;
   }
 
   private findProcessId(socket: Socket): number | null {

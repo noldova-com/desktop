@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {} from "@vitest/browser-playwright";
+import { cdp } from "vitest/browser";
+
+import { MediaFeature } from "./media-feature";
 import { MediaFixture } from "./media.fixture";
 
 describe("MediaFixture", () => {
@@ -27,6 +31,30 @@ describe("MediaFixture", () => {
     finally {
       text.remove();
       await MediaFixture.forceColorsAsync("none");
+    }
+  });
+
+  it("sends no-preference for reduced motion with every emulation that doesn't name it, and lets a test reduce motion until its reset", async () => {
+    const send = vi.spyOn(cdp(), "send");
+    try {
+      await MediaFixture.forceColorsAsync("active");
+      await MediaFixture.emulateAsync([]);
+      await MediaFixture.emulateAsync([new MediaFeature("prefers-reduced-motion", "reduce")]);
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      await MediaFixture.emulateAsync([]);
+      const motion = { name: "prefers-reduced-motion", value: "no-preference" };
+
+      expect(send.mock.calls.map(t => t[1])).toEqual([
+        { features: [motion, { name: "forced-colors", value: "active" }] },
+        { features: [motion] },
+        { features: [{ name: "prefers-reduced-motion", value: "reduce" }] },
+        { features: [motion] }
+      ]);
+      expect([reduced, matchMedia("(prefers-reduced-motion: reduce)").matches]).toEqual([true, false]);
+    }
+    finally {
+      send.mockRestore();
+      await MediaFixture.emulateAsync([]);
     }
   });
 });

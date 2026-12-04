@@ -27,6 +27,8 @@ import { FakeToolsContext } from "./fake-tools-context.js";
 export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements IRuntimePartContext {
   private readonly clientClosed: Set<(closure: ClientClosure) => void | Promise<void>> = new Set<(closure: ClientClosure) => void | Promise<void>>();
   private readonly dependencyChanged: Set<(moduleId: string, isActive: boolean) => void> = new Set<(moduleId: string, isActive: boolean) => void>();
+  private readonly windowKeys: Set<(keys: ReadonlySet<string>) => void | Promise<void>> = new Set<(keys: ReadonlySet<string>) => void | Promise<void>>();
+  private liveKeys: ReadonlySet<string> | null = null;
 
   public readonly database: FakeModuleDatabase = new FakeModuleDatabase();
   public readonly settings: FakeModuleSettings = new FakeModuleSettings();
@@ -43,11 +45,20 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly readEnvironmentAsync: IRuntimePartContext["readEnvironmentAsync"] = (...args) => this.respondAsync("readEnvironmentAsync", args, this.answers.readEnvironmentAsync);
   public readonly startProcessAsync: IRuntimePartContext["startProcessAsync"] = (...args) => this.respondAsync("startProcessAsync", args, this.answers.startProcessAsync);
   public readonly startPseudoTerminalAsync: IRuntimePartContext["startPseudoTerminalAsync"] = (...args) => this.respondAsync("startPseudoTerminalAsync", args, this.answers.startPseudoTerminalAsync);
+  public readonly listLastingPseudoTerminalsAsync: IRuntimePartContext["listLastingPseudoTerminalsAsync"] = (...args) => this.respondAsync("listLastingPseudoTerminalsAsync", args, this.answers.listLastingPseudoTerminalsAsync);
+  public readonly attachPseudoTerminalAsync: IRuntimePartContext["attachPseudoTerminalAsync"] = (...args) => this.respondAsync("attachPseudoTerminalAsync", args, this.answers.attachPseudoTerminalAsync);
+  public readonly forgetPseudoTerminalAsync: IRuntimePartContext["forgetPseudoTerminalAsync"] = (...args) => this.respondAsync("forgetPseudoTerminalAsync", args, this.answers.forgetPseudoTerminalAsync);
   public readonly registerMethod: IRuntimePartContext["registerMethod"] = (...args) => this.tell("registerMethod", args, this.answers.registerMethod);
   public readonly declareEvent: IRuntimePartContext["declareEvent"] = (...args) => this.ask("declareEvent", args, this.answers.declareEvent);
   public readonly registerCommand: IRuntimePartContext["registerCommand"] = (...args) => this.tell("registerCommand", args, this.answers.registerCommand);
   public readonly onClientClosed: IRuntimePartContext["onClientClosed"] = listener => {
     this.listen("onClientClosed", [listener], this.clientClosed, listener);
+  };
+  public readonly onWindowKeys: IRuntimePartContext["onWindowKeys"] = listener => {
+    this.listen("onWindowKeys", [listener], this.windowKeys, listener);
+    const keys = this.liveKeys;
+    if (!Object.isNull(keys))
+      void this.raiseLiveAsync(new Set([listener]), t => t(keys));
   };
   public readonly postNotification: IRuntimePartContext["postNotification"] = (...args) => this.ask("postNotification", args, this.answers.postNotification);
   public readonly publishService: IRuntimePartContext["publishService"] = (...args) => this.tell("publishService", args, this.answers.publishService);
@@ -71,6 +82,12 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
 
   public raiseClientClosedAsync(closure: ClientClosure): Promise<void> {
     return this.raiseLiveAsync(this.clientClosed, t => t(closure));
+  }
+
+  public raiseWindowKeysAsync(keys: Iterable<string>): Promise<void> {
+    const live = new Set(keys);
+    this.liveKeys = live;
+    return this.raiseLiveAsync(this.windowKeys, t => t(live));
   }
 
   public raiseDependencyChanged(moduleId: string, isActive: boolean): void {

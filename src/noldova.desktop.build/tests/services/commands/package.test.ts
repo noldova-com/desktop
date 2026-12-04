@@ -20,6 +20,7 @@ import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { Resources } from "../../../src/resources.js";
 import { Package } from "../../../src/services/commands/package.js";
+import { BuildLayout } from "../../../src/services/packages/build-layout.js";
 import { PackageAssets } from "../../../src/services/packaging/package-assets.js";
 import { LinuxSigning } from "../../../src/services/packaging/linux-signing.js";
 import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
@@ -164,6 +165,23 @@ export class PackageTests {
 
     Assert.areEqual("public.app-category.productivity", mac.readString("category"));
     Assert.areEqual("Office", linux.readString("category"));
+  }
+
+  @TestMethod
+  public async writesTheIconsAPackageNamesAndPointsTheConfigurationAtThemWithoutABuildBefore(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ icons: { package: "sample-brand", app: "sample" } });
+    await app.writeAppFileAsync("node_modules/sample-brand/package.json", JSON.stringify({ name: "sample-brand", exports: { "./icons/*": "./icons/*" } }));
+    for (const file of ["sample.ico", "sample-512.png", "sample-128.png", "sample-dock-512.png"])
+      await app.writeAppFileAsync(`node_modules/sample-brand/icons/${file}`, `brand ${file}`);
+    for (const state of ["idle", "unread", "running", "both"])
+      for (const suffix of [".ico", ".png", "@2x.png", "Template.png", "Template@2x.png"])
+        await app.writeAppFileAsync(`node_modules/sample-brand/icons/tray/sample/tray-${state}${suffix}`, suffix);
+
+    await app.packageAsync("linux");
+
+    const icon = path.join(app.path, "_build", "icons", "icon-dark-512.png");
+    Assert.areEqual(icon, (await app.readConfigurationAsync()).readObject("linux").readString("icon"));
+    Assert.areEqual("brand sample-512.png", await readFile(icon, "utf8"));
   }
 
   @TestMethod
@@ -546,10 +564,11 @@ export class PackageTests {
     await using app = await InstalledAppFixture.createAsync();
 
     const results: string[] = [];
-    for (const packageArguments of [["--signed", "--signed"], ["--quick"], ["--update-feed"], ["--update-feed", "ftp://updates.example.test/app/"]])
+    for (const packageArguments of [["--signed", "--signed"], ["--quick"], ["--update-feed"], ["--update-feed", "ftp://updates.example.test/app/"], ["--with-fixture"],
+      ["--with-fixture", "../clock"], ["--signed", "--with-fixture", "clock"], ["--with-fixture", "clock", "--quick"]])
       results.push(await app.packageAsync("linux", packageArguments));
 
-    Assert.areEqual(JSON.stringify(Array(4).fill(`2 ${Resources.packageUsage}`)), JSON.stringify(results));
+    Assert.areEqual(JSON.stringify(Array(8).fill(`2 ${Resources.packageUsage}`)), JSON.stringify(results));
   }
 
   @TestMethod
@@ -589,6 +608,35 @@ export class PackageTests {
     Assert.areEqual(0, unsigned.exitCode, unsigned.output);
     Assert.isFalse(existsSync(new PackageLayout(plain.path).updateSignatures));
     Assert.isFalse(JsonReader.parse(await readFile(new PackageLayout(plain.path).stagedProduct, "utf8")).hasField("linuxUpdateKeys"));
+  }
+
+  @TestMethod
+  public async packagesTheNamedFixtureModulesAndListsThemInItsReportAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    const runtime = "@noldova/desktop.fixture.clock.runtime";
+    const folder = `${Resources.moduleFixtureFolder}/clock`;
+    await app.writeAppFileAsync(`${folder}/module.json`, JSON.stringify({
+      id: "clock",
+      version: "0.0.1",
+      displayName: "Clock",
+      description: "A fixture module a package carries for its smoke.",
+      parts: ["runtime"],
+      dependencies: {},
+      contributes: {}
+    }));
+    await app.writeAppFileAsync(`${folder}/runtime/runtime-part.ts`, String.empty);
+    await app.writeAppFileAsync(`${folder}/runtime/package.json`, JSON.stringify({ name: runtime, version: "__VERSION__" }));
+    const archives = new BuildLayout(app.path).archivesFolder;
+    await mkdir(archives, { recursive: true });
+    await writeFile(path.join(archives, BuildLayout.nameArchive(runtime, "0.0.1")), TarballFixture.create({ "package.json": JSON.stringify({ name: runtime, version: "0.0.1", license: "MIT" }) }));
+    const build = new StandInBuildFixture(app.path);
+
+    const result = await PackageTests.buildAsync(app, "linux", "x64", true, ["--with-fixture", "clock"], {}, undefined, build);
+    const report = JsonReader.parse(await readFile(new PackageLayout(app.path).report, "utf8"));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual("clock", build.fixtures.join(","));
+    Assert.areEqual(JSON.stringify(["clock"]), JSON.stringify(report.readStringArray("fixtures")));
   }
 
   @TestMethod

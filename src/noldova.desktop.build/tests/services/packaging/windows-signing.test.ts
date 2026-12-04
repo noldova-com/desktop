@@ -7,14 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
@@ -60,7 +60,7 @@ export class WindowsSigningTests {
 
   @TestMethod
   public async checksEachProgramLibraryAndAddonWhateverTheCaseOfItsExtension(): Promise<void> {
-    const output = await mkdtemp(path.join(tmpdir(), "windows-signing-"));
+    const output = await FolderCreation.createTemporaryAsync("windows-signing-");
     try {
       const unpacked = path.join(output, "win-unpacked");
       const modules = path.join(unpacked, "resources", "app.asar.unpacked", "node_modules", "sample");
@@ -85,7 +85,7 @@ export class WindowsSigningTests {
 
   @TestMethod
   public async checksThePackagesAndTheArmProgramInItsOwnUnpackedFolder(): Promise<void> {
-    const output = await mkdtemp(path.join(tmpdir(), "windows-signing-"));
+    const output = await FolderCreation.createTemporaryAsync("windows-signing-");
     try {
       const program = path.join(output, "win-arm64-unpacked", "Sample App.exe");
       const installer = path.join(output, "Sample App-1.2.3-windows-arm64.exe");
@@ -106,7 +106,7 @@ export class WindowsSigningTests {
 
   @TestMethod
   public async refusesAnOutputWithoutTheUnpackedProgram(): Promise<void> {
-    const output = await mkdtemp(path.join(tmpdir(), "windows-signing-"));
+    const output = await FolderCreation.createTemporaryAsync("windows-signing-");
     try {
       const signing = new WindowsSigning(new SigningRunner(), output, output, output, new PackageTarget("windows", "x64"), {}, WindowsSigningTests.CREDENTIALS, [],
         WindowsSigningTests.PRODUCT);
@@ -123,7 +123,7 @@ export class WindowsSigningTests {
 
   @TestMethod
   public async describesTheBuildersEnvironmentAndExpandsTheModuleWithNothingToFinishOrDispose(): Promise<void> {
-    const output = await mkdtemp(path.join(tmpdir(), "windows-signing-"));
+    const output = await FolderCreation.createTemporaryAsync("windows-signing-");
     try {
       const folder = path.join(output, "signing");
       const signing = new WindowsSigning(new SigningRunner(), output, folder, output, new PackageTarget("windows", "x64"), {}, WindowsSigningTests.CREDENTIALS, [],

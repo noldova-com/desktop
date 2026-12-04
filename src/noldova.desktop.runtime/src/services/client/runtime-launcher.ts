@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm } from "node:fs/promises";
+import { readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -42,6 +42,7 @@ import { ProductInfo } from "../../models/product-info.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
+import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
@@ -101,7 +102,7 @@ export class RuntimeLauncher {
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
-    const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log);
+    const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
@@ -145,12 +146,13 @@ export class RuntimeLauncher {
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
-        const timeout = this.readTimeout(deadline, limit);
+        const now = Date.now();
+        const timeout = this.readTimeout(now, deadline, limit);
         if (!Object.isNull(timeout)) {
           await RuntimeLauncher.forgetAsync(started);
           throw timeout;
         }
-        await watch.waitAsync((Date.now() < deadline ? deadline : limit) - Date.now(), () => this.isLost(started));
+        await watch.waitAsync((now < deadline ? deadline : limit) - Date.now(), () => this.isLost(started));
       }
     }
     finally {
@@ -162,11 +164,11 @@ export class RuntimeLauncher {
     return (Object.isNull(started) || !started.isRunning) && !OwnershipLock.isOwned(this.settings.dataDirectory);
   }
 
-  private readTimeout(deadline: number, limit: number): LaunchException | null {
-    if (Date.now() < deadline)
+  private readTimeout(now: number, deadline: number, limit: number): LaunchException | null {
+    if (now < deadline)
       return null;
     const isOwned = OwnershipLock.isOwned(this.settings.dataDirectory);
-    if (isOwned && Date.now() < limit)
+    if (isOwned && now < limit)
       return null;
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
   }
@@ -268,13 +270,15 @@ export class RuntimeLauncher {
       directory.root,
       Resources.idleGraceArgument,
       String(this.settings.idleGraceMilliseconds),
+      Resources.launchTimeoutArgument,
+      String(this.settings.launchTimeout),
       Resources.startLogArgument,
       startLogName,
       Resources.installationArgument,
       this.installation.folder
     ];
     const source = this.settings.platform === Resources.linuxPlatform ? AppImageSource.find(this.settings.environment, this.settings.executablePath) : null;
-    await mkdir(directory.logsFolder, { recursive: true });
+    await FolderCreation.createAsync(directory.logsFolder);
     const startLog = path.join(directory.logsFolder, startLogName);
     const processId = await (Object.isNull(source)
       ? this.starter.startAsync(this.settings.executablePath, launchArguments, this.settings.environment, startLog)

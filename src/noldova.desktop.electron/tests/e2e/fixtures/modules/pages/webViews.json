@@ -5,8 +5,11 @@
     { "name": "Input.insertText", "parameters": { "text": {} } },
     { "name": "Input.dispatchMouseEvent", "parameters": { "type": { "values": ["mousePressed", "mouseReleased", "mouseMoved"] }, "x": {}, "y": {}, "button": { "values": ["left", "none"] }, "clickCount": {} } },
     { "name": "Runtime.evaluate", "parameters": { "expression": {} } },
+    { "name": "Runtime.enable" },
+    { "name": "Runtime.disable" },
     { "name": "DOM.focus", "parameters": { "objectId": {} } }
   ],
+  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled"],
   "keys": [
     { "name": "find", "keys": ["F7"] },
     { "name": "findLetter", "keys": ["F8"] },

@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { AuthenticodeCheck } from "../../../src/services/packaging/authenticode-check.js";
@@ -148,7 +148,7 @@ export class AuthenticodeCheckTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async readsAnUnsignedProgramsSignatureWithPowerShell(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "authenticode-"));
+    const folder = await FolderCreation.createTemporaryAsync("authenticode-");
     try {
       const unsigned = path.join(folder, "Sample.exe");
       await writeFile(unsigned, "MZ");
@@ -165,7 +165,7 @@ export class AuthenticodeCheckTests {
   @TestMethod
   @PlatformFixture.windowsOnly()
   public async matchesAVendorOnlyOnItsExactOrganizationWithPowerShell(): Promise<void> {
-    const folder = await mkdtemp(path.join(tmpdir(), "authenticode-"));
+    const folder = await FolderCreation.createTemporaryAsync("authenticode-");
     try {
       const organizations = [Resources.authenticodeGitForWindowsOrganization, `${Resources.authenticodeGitForWindowsOrganization} Ltd`,
         Resources.authenticodeGitForWindowsOrganization.toLowerCase()];

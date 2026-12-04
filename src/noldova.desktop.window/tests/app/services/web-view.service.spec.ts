@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Component, ErrorHandler, InjectionToken, Injector, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { QualifiedName, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
@@ -25,6 +26,7 @@ import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
+import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { TabDragService } from "../../../src/app/services/tab-drag.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
@@ -132,7 +134,7 @@ describe("WebViewService", () => {
     return Injector.create({ providers: [{ provide: LAYER_NAME, useValue: "Ada clicks Save" }], parent: TestBed.inject(Injector) });
   }
 
-  it("opens a view for an open pane, hidden and unmounted, as a webview element in the main process's partition, and refuses a pane that isn't open or a view the main process refuses", async () => {
+  it("opens a view for an open pane, hidden and unmounted, as a webview element in the main process's partition that names its view, and refuses a pane that isn't open or a view the main process refuses", async () => {
     const handle = await openAsync();
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
@@ -141,8 +143,9 @@ describe("WebViewService", () => {
     const refused = await openAsync().catch((error: unknown) => error);
 
     expect([handle.id, handle.pane.toJson(), handle.profileKey, handle.isClosed]).toEqual(["1", { name: "notes.note", instance: "plan" }, "workspace-1", false]);
-    expect([handle.guest.localName, handle.guest.getAttributeNames().sort(), handle.guest.getAttribute("partition"), handle.guest.getAttribute("src")])
-      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style"], "persist:notes.workspace-1", "about:blank"]);
+    expect([handle.guest.localName, handle.guest.getAttributeNames().sort(), handle.guest.getAttribute("partition"), handle.guest.getAttribute("src"),
+      handle.guest.getAttribute("webpreferences")])
+      .toEqual(["webview", ["allowpopups", "class", "partition", "src", "style", "webpreferences"], "persist:notes.workspace-1", "about:blank", "noldovaView=view:1"]);
     expect([handle.guest.parentElement, handle.frame.isConnected, handle.frame.style.visibility]).toEqual([handle.frame, false, "hidden"]);
     expect(closedPane).toBeInstanceOf(WebViewNotOpenedException);
     expect(refused).toBeInstanceOf(WebViewNotOpenedException);
@@ -373,6 +376,87 @@ describe("WebViewService", () => {
     expect(pointers([first, second])).toEqual(["auto", "auto"]);
   });
 
+  it("sends the person's own press the window caught on a view's element on to its page, each button going down and up at the page's point, but no synthetic press or a press on what the element holds", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const inner = document.createElement("span");
+    inner.style.cssText = "display:block;width:10px;height:10px";
+    handle.guest.append(inner);
+    const box = handle.guest.getBoundingClientRect();
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+
+    handle.guest.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: box.left + 40, clientY: box.top + 50 }));
+    handle.guest.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, clientX: box.left + 40, clientY: box.top + 50 }));
+    await userEvent.click(inner);
+    const beforeTheirs = presses();
+    await userEvent.keyboard("{Shift>}");
+    await userEvent.click(handle.guest, { position: { x: 40, y: 50 } });
+    await userEvent.keyboard("{/Shift}");
+
+    const press = (kind: string): unknown => ({ kind, x: expect.closeTo(40, 0), y: expect.closeTo(50, 0), button: 0, count: 1, modifiers: ["shift"] });
+    expect(beforeTheirs).toEqual([]);
+    expect(presses()).toEqual([press("mouseDown"), press("mouseUp")]);
+  });
+
+  it("focuses a view's element afresh when the main process says a press it sent on left the keys' focus on the window, but not on a press alone or once focus is elsewhere", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    handle.guest.tabIndex = 0;
+    await userEvent.click(handle.guest);
+    const calls: string[] = [];
+    const blur = handle.guest.blur.bind(handle.guest);
+    const focus = handle.guest.focus.bind(handle.guest);
+    vi.spyOn(handle.guest, "blur").mockImplementation(() => {
+      calls.push("blur");
+      blur();
+    });
+    vi.spyOn(handle.guest, "focus").mockImplementation(options => {
+      calls.push("focus");
+      focus(options);
+    });
+
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const afterPress = calls.splice(0);
+    bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+    const refocused = calls.splice(0);
+    const active = document.activeElement;
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      outside.focus();
+      bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Refocus });
+
+      expect([afterPress, refocused, active === handle.guest]).toEqual([[], ["blur", "focus"], true]);
+      expect([calls, document.activeElement]).toEqual([[], outside]);
+    }
+    finally {
+      outside.remove();
+    }
+  });
+
+  it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const outside = document.createElement("div");
+    outside.style.cssText = "position:fixed;right:0;bottom:0;width:2rem;height:2rem";
+    document.body.append(outside);
+    const presses = (): unknown[] => bridge.webViewCalls.filter(t => t.startsWith("press notes 1 ")).map(t => JSON.parse(t.slice("press notes 1 ".length)));
+    const down = expect.objectContaining({ kind: "mouseDown" });
+
+    await userEvent.dragAndDrop(outside, handle.guest);
+    const fromWindow = presses();
+    await userEvent.dragAndDrop(handle.guest, outside);
+    const draggedAway = presses();
+    await userEvent.dragAndDrop(outside, handle.guest);
+    outside.remove();
+
+    expect([fromWindow, draggedAway]).toEqual([[], [down]]);
+    expect(presses()).toEqual([down]);
+  });
+
   it("answers a view's moves, and rejects them once the view is closed or the main process no longer knows it", async () => {
     const handle = await openAsync();
 
@@ -566,6 +650,24 @@ describe("WebViewService", () => {
     bridge.publishWebViewShortcut({ key: "b", code: "KeyB", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false });
 
     expect(dispatch.mock.calls.map(([t]) => `${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.metaKey}`)).toEqual(["keydown b KeyB true false"]);
+  });
+
+  it("offers a key pressed in a view that no command runs to the menu bar's access letters, and answers whether either took it", () => {
+    vi.spyOn(TestBed.inject(CommandService), "dispatch").mockReturnValue(false);
+    const offered: string[] = [];
+    const stop = TestBed.inject(MenuBarService).setOpener(t => {
+      offered.push(`${t.key} ${t.code} ${t.altKey}`);
+      return t.key === "f";
+    });
+    const stroke = { key: "f", code: "KeyF", ctrlKey: false, altKey: true, shiftKey: false, metaKey: false };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1 });
+    bridge.publishWebViewShortcut({ ...stroke, key: "q", code: "KeyQ", press: 2 });
+    stop();
+    bridge.publishWebViewShortcut({ ...stroke, press: 3 });
+
+    expect(offered).toEqual(["f KeyF true", "q KeyQ true"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true], [2, false], [3, false]]);
   });
 
   it("opens a layer over the view with the part's component, made with the part's injector, filling the view, above it, taking no pointer, and showing and hiding with it", async () => {

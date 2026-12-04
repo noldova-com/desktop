@@ -103,12 +103,30 @@ export class ForegroundProcessGroupReader {
       return await read();
     }
     catch (error) {
-      if (!ProcessSignals.isRunning(watched))
+      if (!await this.isLiveAsync(watched))
         return null;
       throw error instanceof SystemCommandException
         ? error
         : new ForegroundGroupReadFailedException(processId, error);
     }
+  }
+
+  private async isLiveAsync(processId: number): Promise<boolean> {
+    if (!ProcessSignals.isRunning(processId))
+      return false;
+    try {
+      const state = this.platform === Resources.linuxPlatform
+        ? ForegroundProcessGroupReader.stateOf(await this.read(this.fileOf(processId, Resources.processStatFile)))
+        : await this.runStatusAsync([...Resources.processStateArguments, String(processId)]);
+      return !Resources.endedProcessStates.some(t => state.trim().startsWith(t));
+    }
+    catch {
+      return ProcessSignals.isRunning(processId);
+    }
+  }
+
+  private static stateOf(text: string): string {
+    return text.slice(text.lastIndexOf(Resources.processNameEnd) + 1).trim().split(Resources.processStatFieldSeparator, 1).join(String.empty);
   }
 
   private static commandLineOf(text: string): string {

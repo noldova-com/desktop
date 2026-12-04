@@ -49,6 +49,7 @@ import type { ServerSettings } from "../../models/server-settings.js";
 import { Resources } from "../../resources.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
 import { ClientClosures } from "./client-closures.js";
+import { WindowKeys } from "./window-keys.js";
 import { ClientSession } from "./client-session.js";
 import { MainProcessCheck } from "./main-process-check.js";
 
@@ -80,6 +81,7 @@ export class RuntimeServer implements IEventSink {
   private nextConnection: number = 1;
 
   public readonly closures: ClientClosures;
+  public readonly windowKeys: WindowKeys;
 
   public constructor(
     identity: BuildIdentity,
@@ -100,6 +102,7 @@ export class RuntimeServer implements IEventSink {
     this.mainProcessCheck = mainProcessCheck;
     this.writer = new FrameWriter(settings.maximumFrameLength);
     this.closures = new ClientClosures(diagnostics);
+    this.windowKeys = new WindowKeys(this.closures, diagnostics);
     this.listener = {
       onMessage: (session, message) => this.handleMessage(session, message),
       onInvalidFrame: (session, error) => this.handleInvalidFrame(session, error),
@@ -182,10 +185,10 @@ export class RuntimeServer implements IEventSink {
       session.write(frame);
   }
 
-  public closeWindow(context: RequestContext, window: number): void {
+  public closeWindow(context: RequestContext, window: number, windowKey: string | null = null, isForgotten: boolean = false): void {
     const session = this.askers.get(context);
     if (!Object.isUndefined(session) && this.admitted.has(session) && session.closeWindow(window))
-      this.closures.report(new ClientClosure(session.connection, window));
+      this.closures.report(new ClientClosure(session.connection, window, windowKey, isForgotten));
   }
 
   public async closeAsync(): Promise<void> {
@@ -427,7 +430,10 @@ export class RuntimeServer implements IEventSink {
       settle(Response.failure(request.id, new Failure(code, code === FailureCode.DeadlineExceeded ? Resources.deadlineExceeded : Resources.cancelled)));
     }, { once: true });
     session.trackRequest(request.id, controller, request.window ?? null);
-    const context = new RequestContext(session.client, request.payload, controller.signal, session.connection, request.window ?? null, request.page ?? null);
+    if (session.client === ShellClients.mainProcess && !Object.isUndefined(request.windowKey))
+      this.windowKeys.hear(session.connection, request.windowKey);
+    const context = new RequestContext(session.client, request.payload, controller.signal, session.connection, request.window ?? null, request.page ?? null,
+      request.windowKey ?? null);
     this.askers.set(context, session);
     Promise.try(() => handler.handleAsync(context)).then(
       (result: JsonValue) => settle(Response.success(request.id, result)),

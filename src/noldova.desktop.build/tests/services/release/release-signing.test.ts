@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProductIdentity } from "../../../src/models/packages/product-identity.js";
 import { ReleaseSigning } from "../../../src/services/release/release-signing.js";
@@ -60,7 +60,7 @@ export class ReleaseSigningTests {
   }
 
   private static async readAsync(desktop: Readonly<Record<string, unknown>>): Promise<ReleaseSigning> {
-    const folder = await mkdtemp(path.join(tmpdir(), "desktop-release-signing-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-release-signing-");
     try {
       await writeFile(path.join(folder, "package.json"), JSON.stringify({ desktop }));
       return await ReleaseSigning.readAsync(folder);

@@ -29,6 +29,7 @@ export class WindowsPeerProcessApiTests {
     readCreationTime(handle) { return handle === 4121n ? 2001n : handle === 4122n ? null : 1999n; },
     readImagePath(handle) { return handle === 4199n ? null : "C:\\\\Program Files\\\\Notes\\\\Notes.exe"; },
     readEnvironment(handle) { return ["Path=C:\\\\Windows", "ELECTRON_RUN_AS_NODE=1"]; },
+    isSameUser(handle) { this.calls.push(["isSameUser", String(handle)]); return handle === 4120n; },
     closeHandle(handle) { this.calls.push(["closeHandle", String(handle)]); }
   }`;
 
@@ -93,6 +94,46 @@ export class WindowsPeerProcessApiTests {
   }
 
   @TestMethod
+  public async comparesTheConnectionOwnersUserWithItsOwnAndClosesTheProcess(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync(WindowsPeerProcessApiTests.ADDON);
+    const api = new WindowsPeerProcessApi(fake.file);
+
+    const same = await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(5_000, 6_000));
+    const other = await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(5_003, 6_000));
+
+    Assert.isTrue(same);
+    Assert.isFalse(other);
+    Assert.areEqual(
+      "[[\"findTcpOwner\",5000,6000],[\"openProcess\",4120,1040],[\"isSameUser\",\"4120\"],[\"closeHandle\",\"4120\"],"
+      + "[\"findTcpOwner\",5003,6000],[\"openProcess\",4123,1040],[\"isSameUser\",\"4123\"],[\"closeHandle\",\"4123\"]]",
+      JSON.stringify(createRequire(import.meta.url)(fake.file).calls));
+  }
+
+  @TestMethod
+  public async findsNoSameUserWithoutAConnectionAnOwnerAccessOrAKnownStart(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync(WindowsPeerProcessApiTests.ADDON);
+    const api = new WindowsPeerProcessApi(fake.file);
+
+    Assert.isFalse(await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(undefined, 6_000)));
+    Assert.isFalse(await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(5_005, 6_000)));
+    Assert.isFalse(await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(5_068, 6_000)));
+    Assert.isFalse(await api.isSameUserAsync(WindowsPeerProcessApiTests.socket(5_001, 6_000)));
+    Assert.isFalse(createRequire(import.meta.url)(fake.file).calls.some((t: readonly string[]) => t[0] === "isSameUser"));
+  }
+
+  @TestMethod
+  @TestData("{ isSameUser: () => 1 }")
+  @TestData("{ isSameUser: () => null }")
+  @TestData("{ readCreationTime: () => 1999 }")
+  public async refusesASameUserAnswerThatIsNotABooleanAndClosesTheProcess(replaced: string): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync(`Object.assign(${WindowsPeerProcessApiTests.ADDON}, ${replaced})`);
+
+    await Assert.throwsAsync(() => new WindowsPeerProcessApi(fake.file).isSameUserAsync(WindowsPeerProcessApiTests.socket(5_000, 6_000)), AddonUnexpectedValueException);
+
+    Assert.areEqual("[\"closeHandle\",\"4120\"]", JSON.stringify(createRequire(import.meta.url)(fake.file).calls.at(-1)));
+  }
+
+  @TestMethod
   @PlatformFixture.windowsOnly()
   public async findsAndReadsTheProcessAtTheOtherEndOfALoopbackConnection(): Promise<void> {
     const accepted = Promise.withResolvers<Socket>();
@@ -108,6 +149,7 @@ export class WindowsPeerProcessApiTests {
 
       Assert.areEqual(process.execPath.toLowerCase(), peer?.program.toLowerCase());
       Assert.isTrue(peer?.environment.some(t => t.toLowerCase().startsWith("path=")) === true, "the environment holds Path");
+      Assert.isTrue(await WindowsPeerProcessApi.create().isSameUserAsync(socket));
     }
     finally {
       client.destroy();

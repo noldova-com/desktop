@@ -29,6 +29,11 @@ export class Resources {
   public static readonly mouseTypes: readonly string[] = ["mousePressed", "mouseReleased"];
   public static readonly moveType: string = "mouseMoved";
   public static readonly evaluateMethod: string = "Runtime.evaluate";
+  public static readonly runtimeEnableMethod: string = "Runtime.enable";
+  public static readonly runtimeDisableMethod: string = "Runtime.disable";
+  public static readonly runtimeMethod: string = "pages.runtime";
+  public static readonly protocolMethod: string = "pages.protocol";
+  public static readonly isEnabledField: string = "isEnabled";
   public static readonly focusNodeMethod: string = "DOM.focus";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";
   public static readonly insertTextMethod: string = "Input.insertText";

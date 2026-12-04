@@ -18,12 +18,12 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
-import { TemporaryFolderFixture } from "../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass
 export class RuntimeEntryTests {
-  private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
+  private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
 
   @TestMethod
   public explainsItsUsage(): Promise<void> {
@@ -91,6 +91,81 @@ export class RuntimeEntryTests {
 
       Assert.areEqual(0, await running);
       Assert.areEqual("0,0,0", ["SIGTERM", "SIGINT", "SIGHUP"].map(t => signals.listenerCount(t)).join(","));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public stopsAndSaysWhyWhenNoClientReachesItWithinItsLaunchTimeout(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const code = await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, process.env, signals, error);
+
+      Assert.areEqual(1, code);
+      Assert.areEqual("No client reached the runtime within its launch timeout of 50 ms, so it stopped.\n", RuntimeEntryTests.read(error));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public writesWhenStartupReachesEachStepToItsLogAtDebugLevelAndKeepsTheLevelFromWhatItStarts(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment = process.env;
+      const level = environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "debug";
+      try {
+        const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
+        const running = RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "60000"], process.platform, environment, signals, error);
+        const endedWith = await Promise.race([listening.then(() => null), running]);
+        Assert.isNull(endedWith, `the runtime ended before it started: ${RuntimeEntryTests.read(error)}`);
+
+        signals.emit("SIGTERM");
+
+        Assert.areEqual(0, await running);
+        const phases = (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).split("\n").flatMap(t => /Debug: startup reached (?<phase>[^,]+?) at /u.exec(t)?.groups?.["phase"] ?? [])
+          .filter(t => !/^module .+ activated$/u.test(t));
+        Assert.areEqual(JSON.stringify(["runtime entry run", "module declarations read", "ownership taken", "log opened", "installation joined", "AppImage copies removed", "data directory inspected",
+          "database opened", "earlier discovery withdrawn", "staged file grants cleared", "modules activated", "listening", "discovery published"]), JSON.stringify(phases));
+        Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+      } finally {
+        RuntimeEntryTests.restore(environment, level);
+      }
+    });
+  }
+
+  @TestMethod
+  public writesNoStartupStepsToItsLogWithoutTheDebugLevel(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const environment = process.env;
+      const level = environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = "info";
+      try {
+        await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "50"], process.platform, environment, signals, error);
+
+        Assert.isFalse((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("Debug:"));
+        Assert.isFalse(Object.hasOwn(environment, "NOLDOVA_DESKTOP_LOG_LEVEL"));
+      } finally {
+        RuntimeEntryTests.restore(environment, level);
+      }
+    });
+  }
+
+  @TestMethod
+  public endsAsAProgramThatNoClientReachesAtItsLaunchTimeout(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async fixture => {
+      const startedAt = Date.now();
+      const child = spawn(process.execPath, [RuntimeEntry.entryPath, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
+        env: CoverageEnvironmentFixture.forChild(process.env),
+        stdio: ["ignore", "ignore", "pipe"],
+        windowsHide: true
+      });
+      let output = String.empty;
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
+
+      const [code] = await once(child, "exit");
+
+      Assert.areEqual(1, code);
+      Assert.areEqual("No client reached the runtime within its launch timeout of 300 ms, so it stopped.\n", output.replaceAll("\r\n", "\n"));
+      Assert.isTrue(Date.now() - startedAt >= 300, "it waited for its launch timeout");
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
@@ -240,6 +315,13 @@ export class RuntimeEntryTests {
 
     Assert.areEqual(1, exit.exitCode);
     Assert.isTrue(RuntimeEntryTests.read(error).startsWith("RangeError: The run broke.\n    at "));
+  }
+
+  private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {
+    if (Object.isUndefined(level))
+      delete environment["NOLDOVA_DESKTOP_LOG_LEVEL"];
+    else
+      environment["NOLDOVA_DESKTOP_LOG_LEVEL"] = level;
   }
 
   private static read(stream: PassThrough): string {

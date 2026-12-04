@@ -40,10 +40,14 @@ export class FakeRuntimePartContextTests {
     readEnvironmentAsync: ["answered", t => t.readEnvironmentAsync()],
     startProcessAsync: ["answered", t => t.startProcessAsync(new ProcessRequest("git", ["status"], FakeRuntimePartContextTests.FOLDER))],
     startPseudoTerminalAsync: ["answered", t => t.startPseudoTerminalAsync(new PseudoTerminalRequest(new PseudoTerminalLibraryFixture(), "bash", [], FakeRuntimePartContextTests.FOLDER, 80, 24, {}))],
+    listLastingPseudoTerminalsAsync: ["answered", t => t.listLastingPseudoTerminalsAsync()],
+    attachPseudoTerminalAsync: ["answered", t => t.attachPseudoTerminalAsync("shell-1")],
+    forgetPseudoTerminalAsync: ["answered", t => t.forgetPseudoTerminalAsync("shell-1")],
     registerMethod: ["told", t => t.registerMethod("notes.read", FakeRuntimePartContextTests.HANDLER)],
     declareEvent: ["answered", t => t.declareEvent("notes.changed")],
     registerCommand: ["told", t => t.registerCommand(new RuntimeCommand("clock.tick", "Tick", null, null, FakeRuntimePartContextTests.HANDLER))],
     onClientClosed: ["kept", t => t.onClientClosed(() => undefined)],
+    onWindowKeys: ["kept", t => t.onWindowKeys(() => undefined)],
     postNotification: ["answered", t => t.postNotification(new NotificationPost(QualifiedName.parse("clock.alarm"), "window", "Alarm", null, NotificationSeverity.Warning, null, [], null))],
     publishService: ["told", t => t.publishService(FakeRuntimePartContextTests.SERVICE, new Map<string, string>())],
     onDependencyChanged: ["registered", t => t.onDependencyChanged(() => undefined)],
@@ -73,6 +77,34 @@ export class FakeRuntimePartContextTests {
     await context.raiseClientClosedAsync(new ClientClosure(3, null));
 
     Assert.areEqual("first 3|second 3", heard.join("|"));
+  }
+
+  @TestMethod
+  public async raisesTheWindowKeysToEachListenerAndToOneAddedLater(): Promise<void> {
+    const context = new FakeRuntimePartContext();
+    const heard: string[] = [];
+    context.onWindowKeys(t => {
+      heard.push(`first ${[...t].join(",")}`);
+    });
+
+    await context.raiseWindowKeysAsync(["main", "window-1"]);
+    context.onWindowKeys(t => {
+      heard.push(`later ${[...t].join(",")}`);
+    });
+
+    Assert.areEqual("first main,window-1|later main,window-1", heard.join("|"));
+  }
+
+  @TestMethod
+  public hearsNoWindowKeysUntilTheyAreRaised(): void {
+    const context = new FakeRuntimePartContext();
+    const heard: string[] = [];
+
+    context.onWindowKeys(t => {
+      heard.push([...t].join(","));
+    });
+
+    Assert.areEqual(0, heard.length);
   }
 
   @TestMethod

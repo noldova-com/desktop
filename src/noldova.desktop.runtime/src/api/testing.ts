@@ -18,3 +18,4 @@ export { FakeRuntimePartContext } from "../testing/models/fake-runtime-part-cont
 export { FakeRuntimeWebViews } from "../testing/models/fake-runtime-web-views.js";
 export { FakeToolsContext } from "../testing/models/fake-tools-context.js";
 export { FakeWebViewRelay } from "../testing/models/fake-web-view-relay.js";
+export { TemporaryFolderFixture } from "../testing/models/temporary-folder-fixture.js";

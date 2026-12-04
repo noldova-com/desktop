@@ -16,9 +16,13 @@ LICENSE file in the root directory of this source tree.
         <ng-container [ngTemplateOutlet]="groupActions" />
       </div>
     </div>
-  } @else {
-    <div class="nol-tab-group-bar nol-tab-group-tabs" data-drop-tabs>
-      <div #scroller="nolTabScroller" class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length">
+  } @else if (!isInWindowRow()) {
+    <ng-container [ngTemplateOutlet]="bar" />
+  }
+  <ng-template #bar>
+    <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" data-drop-tabs [attr.data-drop-group]="group().id"
+      (focusin)="layout.focusGroup(group().id)">
+      <div #scroller="nolTabScroller" class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length">
         <div class="nol-tab-group-strip" role="tablist" (keydown)="onStripKey($event)">
           @for (tab of group().tabs; track tab.key; let index = $index) {
             @let label = labels.of(tab);
@@ -27,7 +31,7 @@ LICENSE file in the root directory of this source tree.
             @let look = labels.lookOf(tab);
             <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
               [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [leadingSpinner]="tab.leadsSpinner"
-              [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())" [class.nol-tab-overflowed]="scroller.isHidden(tab.key) && !tab.equals(group().active)"
+              [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
               [nolTooltip]="label.title" [nolTooltipSide]="below" [nolTooltipTruncated]="true"
               [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
               (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
@@ -57,6 +61,10 @@ LICENSE file in the root directory of this source tree.
                   <button nol-menu-item class="nol-tab-group-overflow-actions" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel" [nolMenuTriggerFor]="folded.menu()"></button>
                   <nol-menu-separator />
                 }
+                @if (hideSide(); as side) {
+                  <button nol-menu-item class="nol-tab-group-overflow-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph"
+                    [label]="isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side]" (triggered)="layout.toggleMaximized(side)"></button>
+                }
                 <button nol-menu-item class="nol-tab-group-overflow-close-all" [icon]="resources.closeAllGlyph" [label]="resources.closeAllLabel" (triggered)="closeAll()"></button>
                 <nol-menu-separator />
                 @for (tab of group().tabs; track tab.key) {
@@ -70,8 +78,9 @@ LICENSE file in the root directory of this source tree.
           <ng-container [ngTemplateOutlet]="groupActions" [ngTemplateOutletContext]="{ $implicit: scroller.isOverflowing() }" />
         </div>
       </div>
+      <div #thumb class="nol-tab-group-thumb" hidden aria-hidden="true" (pointerdown)="scroller.grab($event)" (pointermove)="scroller.drag($event)" (lostpointercapture)="scroller.release()"></div>
     </div>
-  }
+  </ng-template>
   <ng-template #groupActions let-folded>
     @if (!folded && group().active; as active) {
       <nol-place-menu #actions [place]="resources.tabMenu" [context]="{ tab: active.key }" />
@@ -79,11 +88,20 @@ LICENSE file in the root directory of this source tree.
         [nolTooltip]="resources.panelActionsLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="actions.menu()" [nolMenuAlignment]="end"></button>
     }
     @if (hideSide(); as side) {
+      @if (!folded) {
+        @let maximizeLabel = isMaximized() ? resources.restoreDockLabels[side] : resources.maximizeDockLabels[side];
+        <button type="button" nol-icon-button class="nol-tab-group-maximize" [icon]="isMaximized() ? resources.restoreDockGlyph : resources.maximizeDockGlyph" [label]="maximizeLabel"
+          [nolTooltip]="maximizeLabel" [nolTooltipSide]="below" (click)="layout.toggleMaximized(side)"></button>
+      }
       <button type="button" nol-icon-button class="nol-tab-group-hide" [icon]="resources.hideDockGlyphs[side]" [label]="resources.hideDockLabels[side]"
         [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="layout.toggleDock(side)"></button>
     }
   </ng-template>
-  <div class="nol-tab-group-body" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
+  <div #bodyElement class="nol-tab-group-body" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">
     <ng-content />
   </div>
 </nol-panel-card>
+@if (accentSides().length > 0) {
+  <span class="nol-tab-group-accent" aria-hidden="true" [attr.data-accent-sides]="accentSides().join(' ')" [attr.data-accent-reach]="isAccentOnContent() ? 'Content' : null"
+    [style.inset-block-start.px]="isAccentOnContent() ? contentTop() : null"></span>
+}

@@ -22,7 +22,7 @@ import { PermissionCenter } from "../../../src/services/permissions/permission-c
 import { RememberedPermissionStore } from "../../../src/services/permissions/remembered-permission-store.js";
 import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 @TestClass
 export class ModulePermissionsTests {

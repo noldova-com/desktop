@@ -49,6 +49,22 @@ export class VersionRangeTests {
   }
 
   @TestMethod
+  public tellsAVersionOrARange(): void {
+    Assert.areEqual("true,true,false,false,false", ["1.2.3", ">=1.2.0 <2.0.0", "^1.2.3", ">=1.2.0", ">=2.0.0 <2.0.0"].map(t => String(VersionRange.isVersionOrRange(t))).join(","));
+  }
+
+  @TestMethod
+  @TestData("1.2.3", "1.2.3", true)
+  @TestData("1.2.3", "1.2.4", false)
+  @TestData(">=1.2.0 <2.0.0", "1.2.0", true)
+  @TestData(">=1.2.0 <2.0.0", "1.9.9", true)
+  @TestData(">=1.2.0 <2.0.0", "2.0.0", false)
+  @TestData(">=1.2.0 <2.0.0", "1.1.9", false)
+  public acceptsTheOneVersionItNamesOrAVersionInsideItsRange(needed: string, version: string, accepted: boolean): void {
+    Assert.areEqual(accepted, VersionRange.accepts(needed, version));
+  }
+
+  @TestMethod
   public tellsAVersion(): void {
     Assert.areEqual("true,true,false,false,false", ["0.0.0", "10.20.30", "01.0.0", "1.0", "1.0.0-rc.1"].map(t => String(VersionRange.isVersion(t))).join(","));
   }

@@ -20,7 +20,9 @@ import { UpdateFeed } from "../../services/packages/update-feed.ts";
 import { ProductAbout } from "./product-about.ts";
 import { ProductCategories } from "./product-categories.ts";
 import { ProductDeviceFolders } from "./product-device-folders.ts";
+import { ProductIconsPackage } from "./product-icons-package.ts";
 import { ProductTitleBar } from "./product-title-bar.ts";
+import { ProductTrayItem } from "./product-tray-item.ts";
 import { Resources } from "../../resources.ts";
 
 export class ProductIdentity {
@@ -45,6 +47,10 @@ export class ProductIdentity {
   public readonly installFolder: string | null;
   public readonly titleBarName: string | null;
   public readonly titleBarIcon: string | null;
+  public readonly isTitleBarDocumentTabs: boolean;
+  public readonly tray: readonly ProductTrayItem[] | null;
+  public readonly isManyWindows: boolean;
+  public readonly iconsPackage: ProductIconsPackage | null;
 
   public constructor(
     name: string,
@@ -63,7 +69,10 @@ export class ProductIdentity {
     about: ProductAbout = ProductAbout.NONE,
     namedUpdateFeed: string | null = null,
     installFolder: string | null = null,
-    titleBar: ProductTitleBar = ProductTitleBar.NONE) {
+    titleBar: ProductTitleBar = ProductTitleBar.NONE,
+    tray: readonly ProductTrayItem[] | null = null,
+    isManyWindows: boolean = false,
+    iconsPackage: ProductIconsPackage | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -77,6 +86,12 @@ export class ProductIdentity {
     ProductIdentity.requireRelativeFolder(deviceFolders.macos, Resources.productMacosDeviceFolderPath);
     ProductIdentity.requireRelativeFolder(deviceFolders.linux, Resources.productLinuxDeviceFolderPath);
     ProductIdentity.requireRelativeFolder(icons, Resources.productIconsField);
+    if (!Object.isNull(iconsPackage)) {
+      ProductIdentity.require(Resources.productIconsPackagePattern.test(iconsPackage.name), Resources.productIconsPackagePath, Resources.productIconsPackageExpected);
+      ProductIdentity.require(Resources.productIconsAppPattern.test(iconsPackage.app), Resources.productIconsAppPath, Resources.productIconsAppExpected);
+      if (!Object.isNull(iconsPackage.folder))
+        ProductIdentity.requireRelativeFolder(iconsPackage.folder, Resources.productIconsFolderPath);
+    }
     ProductIdentity.require(Resources.productVariablePattern.test(dataDirectoryVariable), Resources.productDataDirectoryVariableField, Resources.productVariableExpected);
     ProductIdentity.require(Resources.productRepositoryPattern.test(releaseRepository), Resources.productReleaseRepositoryField, Resources.productRepositoryExpected);
     ProductIdentity.require(Resources.productMacCategoryPattern.test(categories.macos), Resources.productMacCategoryPath, Resources.productMacCategoryExpected);
@@ -92,6 +107,7 @@ export class ProductIdentity {
     ProductIdentity.require(Object.isNull(titleBarName) || (titleBarName.trim().length > 0 && !Resources.productLineBreakPattern.test(titleBarName)),
       Resources.productTitleBarNameField, Resources.productTitleBarNameExpected);
     ProductIdentity.require(Object.isNull(titleBarIcon) || ProductIdentity.isTitleBarIcon(titleBarIcon), Resources.productTitleBarIconField, Resources.productTitleBarIconExpected);
+    tray?.forEach((t, index) => ProductIdentity.requireTrayItem(t, index, tray.slice(0, index)));
 
     this.name = name;
     this.publisher = publisher;
@@ -114,6 +130,10 @@ export class ProductIdentity {
     this.installFolder = installFolder;
     this.titleBarName = titleBarName;
     this.titleBarIcon = titleBarIcon;
+    this.isTitleBarDocumentTabs = titleBar.isDocumentTabs;
+    this.tray = tray;
+    this.isManyWindows = isManyWindows;
+    this.iconsPackage = iconsPackage;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -138,6 +158,10 @@ export class ProductIdentity {
     const about = ProductIdentity.readRecord(product, Resources.productAboutField);
     ProductIdentity.require(!product.hasField(Resources.productAboutField) || !Object.isNull(about), Resources.productAboutField, Resources.productAboutExpected);
     const permissionsModule = product.hasField(Resources.productPermissionsModuleField) ? product.readValue(Resources.productPermissionsModuleField) : null;
+    const tray = ProductIdentity.readTray(product);
+    const isManyWindows = ProductIdentity.readFlag(product, Resources.productManyWindowsField, Resources.productManyWindowsExpected);
+    const iconsPackage = ProductIdentity.readIconsPackage(product);
+    ProductIdentity.requireNewWindowItem(tray, isManyWindows);
     return new ProductIdentity(
       ProductIdentity.readText(product, Resources.productNameField),
       ProductIdentity.readText(product, Resources.productPublisherField),
@@ -148,7 +172,7 @@ export class ProductIdentity {
       new ProductDeviceFolders(ProductIdentity.readText(folders, Resources.windowsTarget), ProductIdentity.readText(folders, Resources.macosTarget),
         ProductIdentity.readText(folders, Resources.linuxTarget)),
       ProductIdentity.readText(product, Resources.productDataDirectoryVariableField),
-      ProductIdentity.readText(product, Resources.productIconsField),
+      Object.isNull(iconsPackage) ? ProductIdentity.readText(product, Resources.productIconsField) : Resources.productIconsBuildFolder,
       ProductIdentity.readText(product, Resources.productReleaseRepositoryField),
       new ProductCategories(ProductIdentity.readText(categories, Resources.macosTarget, Resources.productDefaultMacCategory),
         ProductIdentity.readText(categories, Resources.linuxTarget, Resources.productDefaultLinuxCategory)),
@@ -158,7 +182,11 @@ export class ProductIdentity {
         ProductIdentity.readOptionalText(about, Resources.productReleasesField), ProductIdentity.readOptionalText(about, Resources.productLicensesField)),
       ProductIdentity.readOptionalText(product, Resources.productUpdateFeedField),
       ProductIdentity.readOptionalText(product, Resources.productInstallFolderField),
-      new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField)));
+      new ProductTitleBar(ProductIdentity.readOptionalText(product, Resources.productTitleBarNameField), ProductIdentity.readOptionalText(product, Resources.productTitleBarIconField),
+        ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
+      tray,
+      isManyWindows,
+      iconsPackage);
   }
 
   public get updateFeed(): string {
@@ -195,8 +223,79 @@ export class ProductIdentity {
     return Resources.productTitleBarIconDataPattern.test(icon) || (ProductIdentity.isRelativeFolder(icon) && Resources.productTitleBarIconFilePattern.test(icon));
   }
 
+  private static readTray(product: JsonReader): readonly ProductTrayItem[] | null {
+    if (!product.hasField(Resources.productTrayField))
+      return null;
+    const entries = product.readValue(Resources.productTrayField);
+    if (!Array.isArray(entries))
+      throw new BuildException(Resources.formatProductFieldInvalid(Resources.productTrayField, Resources.productTrayExpected));
+    entries.forEach((t, index) => ProductIdentity.require(Object.isPlainObject(t), Resources.formatTrayFieldPath(index), Resources.productTrayEntryExpected));
+    return product.readObjectArray(Resources.productTrayField).map((t, index) => ProductIdentity.readTrayItem(t, index));
+  }
+
+  private static requireNewWindowItem(tray: readonly ProductTrayItem[] | null, isManyWindows: boolean): void {
+    const index = tray?.findIndex(t => t.item === Resources.productTrayNewWindowItem) ?? -1;
+    ProductIdentity.require(index < 0 || isManyWindows, Resources.formatTrayFieldPath(index, Resources.productTrayItemField), Resources.productTrayNewWindowExpected);
+  }
+
+  private static readTrayItem(entry: JsonReader, index: number): ProductTrayItem {
+    if (entry.hasField(Resources.productTraySeparatorField)) {
+      ProductIdentity.require(entry.readValue(Resources.productTraySeparatorField) === true && Object.keys(entry.toJson()).length === 1,
+        Resources.formatTrayFieldPath(index, Resources.productTraySeparatorField), Resources.productTraySeparatorExpected);
+      return ProductTrayItem.SEPARATOR;
+    }
+    return new ProductTrayItem(ProductIdentity.readOptionalText(entry, Resources.productTrayItemField), false, ProductIdentity.readOptionalText(entry, Resources.productTrayTextField),
+      ProductIdentity.readOptionalText(entry, Resources.productTrayToggledTextField), ProductIdentity.readOptionalText(entry, Resources.productTrayCommandField), ProductIdentity.readOptionalText(entry, Resources.productTrayIconField),
+      ProductIdentity.readOptionalText(entry, Resources.productTrayIconDarkField));
+  }
+
+  private static requireTrayItem(entry: ProductTrayItem, index: number, earlier: readonly ProductTrayItem[]): void {
+    if (entry.isSeparator)
+      return;
+    const item = entry.item;
+    const text = entry.text;
+    const command = entry.command;
+    if (Object.isNull(item)) {
+      ProductIdentity.require(!Object.isNull(command) && Resources.qualifiedNamePattern.test(command), Resources.formatTrayFieldPath(index, Resources.productTrayCommandField),
+        Resources.productTrayCommandExpected);
+      ProductIdentity.require(!Object.isNull(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayTextExpected);
+    }
+    else {
+      ProductIdentity.require(Resources.productTrayItems.includes(item) && earlier.every(t => t.item !== item), Resources.formatTrayFieldPath(index, Resources.productTrayItemField),
+        Resources.productTrayItemExpected);
+      ProductIdentity.require(Object.isNull(command), Resources.formatTrayFieldPath(index, Resources.productTrayCommandField), Resources.productTrayCommandExpected);
+    }
+    const isNotifications = item === Resources.productTrayNotificationsItem;
+    ProductIdentity.require(!isNotifications || Object.isNull(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayNotificationsTextExpected);
+    ProductIdentity.require(!isNotifications || Object.isNull(entry.toggledText), Resources.formatTrayFieldPath(index, Resources.productTrayToggledTextField),
+      Resources.productTrayNotificationsTextExpected);
+    ProductIdentity.require(ProductIdentity.isLabel(text), Resources.formatTrayFieldPath(index, Resources.productTrayTextField), Resources.productTrayTextExpected);
+    ProductIdentity.require(Object.isNull(entry.toggledText) || (!Object.isNull(item) && Resources.productTrayToggleItems.includes(item) && ProductIdentity.isLabel(entry.toggledText)),
+      Resources.formatTrayFieldPath(index, Resources.productTrayToggledTextField), Resources.productTrayToggledTextExpected);
+    ProductIdentity.requireTrayIcon(entry.icon, Resources.formatTrayFieldPath(index, Resources.productTrayIconField));
+    ProductIdentity.requireTrayIcon(entry.iconDark, Resources.formatTrayFieldPath(index, Resources.productTrayIconDarkField));
+  }
+
+  private static isLabel(text: string | null): boolean {
+    return Object.isNull(text) || (text.trim().length > 0 && !Resources.productLineBreakPattern.test(text));
+  }
+
+  private static requireTrayIcon(icon: string | null, field: string): void {
+    ProductIdentity.require(Object.isNull(icon) || Resources.productTrayIconDataPattern.test(icon) || (ProductIdentity.isRelativeFolder(icon) && Resources.productTrayIconFilePattern.test(icon)),
+      field, Resources.productTrayIconExpected);
+  }
+
   private static isSecureAddress(address: string): boolean {
     return URL.canParse(address) && new URL(address).protocol === Resources.secureProtocol && !Resources.productWhitespacePattern.test(address);
+  }
+
+  private static readIconsPackage(product: JsonReader): ProductIconsPackage | null {
+    if (!product.hasField(Resources.productIconsField) || Object.isString(product.readValue(Resources.productIconsField)))
+      return null;
+    const icons = ProductIdentity.readRecord(product, Resources.productIconsField);
+    ProductIdentity.require(!Object.isNull(icons), Resources.productIconsField, Resources.productIconsExpected);
+    return new ProductIconsPackage(ProductIdentity.readText(icons, Resources.productIconsPackageField), ProductIdentity.readText(icons, Resources.productIconsAppField),
+      ProductIdentity.readOptionalText(icons, Resources.productIconsFolderField));
   }
 
   private static readRecord(value: JsonReader | null, field: string): JsonReader | null {
@@ -215,6 +314,14 @@ export class ProductIdentity {
       return null;
     const value = record.readValue(field);
     return Object.isString(value) ? value : String.empty;
+  }
+
+  private static readFlag(record: JsonReader, field: string, expected: string): boolean {
+    if (!record.hasField(field))
+      return false;
+    const value = record.readValue(field);
+    ProductIdentity.require(Object.isBoolean(value), field, expected);
+    return value === true;
   }
 
   private static require(isValid: boolean, field: string, expected: string): void {

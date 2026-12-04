@@ -7,12 +7,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AppImageHandoff, NotAnAppImageException, UpdateChangedBeforeHandoffException, UpdateReadyRecord, UpdateUnsignedAtHandoffException } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 @TestClass
 export class AppImageHandoffTests {
@@ -104,7 +104,7 @@ export class AppImageHandoffTests {
   }
 
   private static async withDownloadAsync(run: (download: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-app-image-handoff-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-app-image-handoff-");
     try {
       const download = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(download, "Noldova Desktop Sample 1.3.0");

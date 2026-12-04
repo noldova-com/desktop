@@ -16,8 +16,9 @@ export class WindowAppearance {
   public readonly titleBar: string;
   public readonly titleBarText: string;
   public readonly titleBarHeight: number;
+  public readonly isTranslucent: boolean;
 
-  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number) {
+  public constructor(background: string, titleBar: string, titleBarText: string, titleBarHeight: number, isTranslucent: boolean = false) {
     WindowAppearance.requireColor(background, Resources.backgroundField);
     WindowAppearance.requireColor(titleBar, Resources.titleBarField);
     WindowAppearance.requireColor(titleBarText, Resources.titleBarTextField);
@@ -27,6 +28,7 @@ export class WindowAppearance {
     this.titleBar = titleBar;
     this.titleBarText = titleBarText;
     this.titleBarHeight = titleBarHeight;
+    this.isTranslucent = isTranslucent;
   }
 
   public static fromJson(value: unknown): WindowAppearance {
@@ -35,8 +37,9 @@ export class WindowAppearance {
     const titleBar = json.readString(Resources.titleBarField);
     const titleBarText = json.readString(Resources.titleBarTextField);
     const titleBarHeight = json.readInteger(Resources.titleBarHeightField);
+    const isTranslucent = json.hasField(Resources.translucentField) && json.readBoolean(Resources.translucentField);
     try {
-      return new WindowAppearance(background, titleBar, titleBarText, titleBarHeight);
+      return new WindowAppearance(background, titleBar, titleBarText, titleBarHeight, isTranslucent);
     }
     catch (error) {
       throw new JsonException(Resources.invalidAppearance, json.path, new ExceptionOptions(error));
@@ -48,7 +51,8 @@ export class WindowAppearance {
       [Resources.backgroundField]: this.background,
       [Resources.titleBarField]: this.titleBar,
       [Resources.titleBarTextField]: this.titleBarText,
-      [Resources.titleBarHeightField]: this.titleBarHeight
+      [Resources.titleBarHeightField]: this.titleBarHeight,
+      [Resources.translucentField]: this.isTranslucent
     };
   }
 

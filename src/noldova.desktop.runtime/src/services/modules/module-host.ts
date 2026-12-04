@@ -26,6 +26,7 @@ import { AppSurface } from "../app-surface/app-surface.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
+import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
@@ -42,6 +43,7 @@ import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import type { WorkTracker } from "../work/work-tracker.js";
+import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleContext } from "./module-context.js";
 
@@ -57,6 +59,7 @@ export class ModuleHost {
   private readonly work: WorkTracker;
   private readonly redactor: DiagnosticRedactor;
   private readonly closures: ClientClosures;
+  private readonly windowKeys: WindowKeys;
   private readonly webViews: WebViewCenter;
   private readonly grants: FileGrantTable;
   private readonly secrets: ISecretBackend;
@@ -93,7 +96,8 @@ export class ModuleHost {
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     platform: string = process.platform,
-    noldovaDesktop: string | null = null) {
+    noldovaDesktop: string | null = null,
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.dataDirectory = dataDirectory;
@@ -107,6 +111,7 @@ export class ModuleHost {
     this.work = work;
     this.redactor = redactor;
     this.closures = closures;
+    this.windowKeys = windowKeys;
     this.webViews = webViews;
     this.grants = grants;
     this.secrets = secrets;
@@ -125,11 +130,15 @@ export class ModuleHost {
     return this.declarations.filter(t => !this.unavailable.has(t.id)).flatMap(t => t.settings);
   }
 
+  public get activeModuleIds(): ReadonlySet<string> {
+    return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
+  }
+
   public get switching(): Promise<void> {
     return this.switchingValue;
   }
 
-  public async activateAsync(settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
+  public async activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline: StartupTimeline = StartupTimeline.off): Promise<void> {
     const switches = new Map(this.declarations.flatMap(t => Object.isNull(t.switchSetting) || this.unavailable.has(t.id) ? [] : [[t.switchSetting, t] as const]));
     const started = Promise.withResolvers<void>();
     this.switchingValue = started.promise;
@@ -139,9 +148,11 @@ export class ModuleHost {
         this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, settings, processes));
     });
     try {
-      for (const declaration of this.order())
+      for (const declaration of this.order()) {
         this.statuses.set(declaration.id, this.unavailable.has(declaration.id) ? ModuleHost.describe(declaration, ModuleState.Unavailable, Resources.formatModuleUnavailable(this.platformName))
           : ModuleHost.isOff(declaration, settings) ? ModuleHost.describe(declaration, ModuleState.Off, null) : await this.activateModuleAsync(declaration, settings, processes));
+        timeline.mark(Resources.formatModuleActivatedPhase(declaration.id));
+      }
     }
     finally {
       started.resolve();
@@ -152,10 +163,10 @@ export class ModuleHost {
     this.switchListener?.[Symbol.dispose]();
     this.switchListener = null;
     await this.switchingValue;
-    await this.stopAsync(this.activations.splice(0));
+    await this.stopAsync(this.activations.splice(0), false);
   }
 
-  private async stopAsync(activations: readonly ModuleActivation[]): Promise<void> {
+  private async stopAsync(activations: readonly ModuleActivation[], endsLasting: boolean): Promise<void> {
     const failures: unknown[] = [];
     const stops: Promise<void>[] = [];
     for (const activation of [...activations].reverse()) {
@@ -168,7 +179,9 @@ export class ModuleHost {
         failures.push(error);
       }
       finally {
-        stops.push(activation.processes.stopOwnedByAsync(activation.context.moduleId).finally(() => {
+        const moduleId = activation.context.moduleId;
+        const stopping = activation.processes.stopOwnedByAsync(moduleId);
+        stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
           activation.context[Symbol.dispose]();
           activation.database?.close();
         }));
@@ -205,7 +218,7 @@ export class ModuleHost {
     const stopping = this.activations.filter(t => reached.has(t.declaration.id));
     this.activations.splice(0, this.activations.length, ...this.activations.filter(t => !stopping.includes(t)));
     try {
-      await this.stopAsync(stopping);
+      await this.stopAsync(stopping, true);
     }
     finally {
       this.statuses.set(declaration.id, ModuleHost.describe(declaration, ModuleState.Off, null));
@@ -306,7 +319,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface);
+      this.appSurface, this.windowKeys);
     try {
       await part.activateAsync(context);
     }

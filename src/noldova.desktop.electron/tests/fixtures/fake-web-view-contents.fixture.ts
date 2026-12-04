@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { WindowOpenHandlerResponse } from "electron";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -40,12 +40,15 @@ export class FakeWebViewContents implements IWebViewContents {
   public findRequest: number = 0;
   public zoomFactor: number = 1;
   public readonly inputs: IWebViewKeyEvent[] = [];
+  public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
   public readonly isolated: string[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
+  public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
   public onText: (text: string) => Promise<void> = () => Promise.resolve();
   public onIsolated: () => Promise<unknown> = () => Promise.resolve(0);
   public readonly links: string[] = [];
+  public isKeyboardOnHostValue: boolean = false;
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -146,6 +149,15 @@ export class FakeWebViewContents implements IWebViewContents {
   public sendInputEvent(event: IWebViewKeyEvent): void {
     this.inputs.push(event);
     this.onInput(event);
+  }
+
+  public sendMouseEvent(event: IWebViewMouseEvent): void {
+    this.mouseEvents.push(event);
+    this.onMouseEvent(event);
+  }
+
+  public isKeyboardOnHost(): boolean {
+    return this.isKeyboardOnHostValue;
   }
 
   public insertText(text: string): Promise<void> {

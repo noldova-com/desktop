@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { NotificationPost, NotificationSeverity, NotificationState } from "@noldova/desktop.protocol";
+import { Notification, NotificationPost, NotificationSeverity, NotificationState } from "@noldova/desktop.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -48,6 +48,22 @@ describe("NotificationsPopoverComponent", () => {
       .toEqual([["Run notes.undo", false], ["Run clock.reset", true]]);
     expect(rows[0]?.querySelector<HTMLButtonElement>("button.nol-notifications-open")?.disabled).toBe(false);
     expect(rows[1]?.querySelector("button.nol-notifications-open")).toBeNull();
+  });
+
+  it("writes each notification's time in the time format, and rewrites it when the format changes", async () => {
+    const postedAt = new Date(2026, 9, 3, 13, 5).toISOString();
+    const posted = NotificationsFixture.createNotification(1, "notes.saved", "Saved", { isRead: true });
+    service.stateValue.set(new NotificationState([new Notification(posted.id, posted.sequence, posted.post, postedAt, posted.isRead)], false, [], 1));
+    const fixture = await NotificationsFixture.renderAsync();
+    const meta = async (): Promise<string | undefined> => {
+      await fixture.whenStable();
+      return DomFixture.present(NotificationsFixture.findPopover()).querySelector(".nol-notifications-meta")?.textContent?.trim();
+    };
+    await NotificationsFixture.openAsync(fixture);
+    const before = await meta();
+    service.formats.use("HH:mm", "d MMM yyyy, HH:mm");
+
+    expect([before, await meta()]).toEqual(["Notes · 1:05 PM", "Notes · 13:05"]);
   });
 
   it("scrolls its list from edge to edge of the popover and down to its bottom, with the popover's padding inside the list, so its rows start and end where they did and a row brought into view keeps that padding below it", async () => {

@@ -10,7 +10,7 @@ import type { AriaLivePoliteness, FocusOrigin } from "@angular/cdk/a11y";
 import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
-import { DockingDirection, OverlaySide } from "@noldova/ui.components.angular";
+import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
 import { EditAction, ModuleState, NotificationSeverity } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
@@ -32,7 +32,8 @@ export class Resources {
   public static readonly activeDocumentToken: string = "Whether the page a tab shows is the window's active document";
   public static readonly windowPartSourcesToken: string = "The build's window parts";
   public static readonly documentsGroupId: number = 0;
-  public static readonly layoutFormatVersion: number = 1;
+  public static readonly layoutFormatVersion: number = 2;
+  public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
   public static readonly panelGapLook: string = "panel-card-gap";
@@ -75,6 +76,7 @@ export class Resources {
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly webViewPressField: string = "press";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
+  public static readonly partOwnerAttribute: string = "data-part-owner";
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
@@ -82,8 +84,6 @@ export class Resources {
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
   public static readonly contextMenuEvent: "contextmenu" = "contextmenu";
-  public static readonly timeFormat: Readonly<Intl.DateTimeFormatOptions> = { hour: "numeric", minute: "2-digit" };
-  public static readonly dayAndTimeFormat: Readonly<Intl.DateTimeFormatOptions> = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
   public static readonly languageNamesFormat: Readonly<Intl.DisplayNamesOptions> = { type: "language", languageDisplay: "standard" };
   public static readonly maximumProgress: number = 100;
   public static readonly idListSeparator: string = " ";
@@ -124,6 +124,7 @@ export class Resources {
   public static readonly dropAxisData: string = "dropAxis";
   public static readonly dropTargetSeparator: string = ":";
   public static readonly tabKeySelector: string = "[data-tab-key]";
+  public static readonly tabContentSelector: string = "[data-tab-content]";
   public static readonly tabKeyData: string = "tabKey";
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
@@ -131,6 +132,7 @@ export class Resources {
   public static readonly tabCloseSelector: string = ".nol-tab-close";
   public static readonly selectedTabSelector: string = ".nol-tab-selected";
   public static readonly tabActionsWidthProperty: string = "--nol-tab-group-actions-width";
+  public static readonly tabsWidthProperty: string = "--nol-tab-group-tabs-width";
   public static readonly arrowLeftKey: string = "ArrowLeft";
   public static readonly arrowRightKey: string = "ArrowRight";
   public static readonly homeKey: string = "Home";
@@ -150,31 +152,32 @@ export class Resources {
   };
   public static readonly dockingPlateGap: number = 0.125;
   public static readonly dockingPlateClearance: number = 0.25;
-  public static readonly viewGlyph: string = "web_asset";
-  public static readonly documentGlyph: string = "description";
-  public static readonly moduleFailureGlyph: string = "error";
-  public static readonly moduleOffGlyph: string = "toggle_off";
-  public static readonly moduleUnavailableGlyph: string = "block";
-  public static readonly copyGlyph: string = "content_copy";
-  public static readonly copiedGlyph: string = "check";
-  public static readonly logFolderGlyph: string = "folder_open";
-  public static readonly panelActionsGlyph: string = "more_horiz";
-  public static readonly moveToGlyph: string = "drive_file_move";
-  public static readonly splitGlyph: string = "splitscreen";
-  public static readonly dockGlyph: string = "dock_to_right";
-  public static readonly closeGlyph: string = "close";
-  public static readonly closeOthersGlyph: string = "tab_close";
-  public static readonly keepGlyph: string = "keep";
-  public static readonly renameGlyph: string = "edit";
-  public static readonly closeToTheRightGlyph: string = "tab_close_right";
-  public static readonly closeAllGlyph: string = "clear_all";
-  public static readonly moveEarlierGlyph: string = "arrow_back";
-  public static readonly moveLaterGlyph: string = "arrow_forward";
-  public static readonly resetLayoutGlyph: string = "restart_alt";
+  public static readonly viewGlyph: IconName = "web_asset";
+  public static readonly documentGlyph: IconName = "description";
+  public static readonly moduleFailureGlyph: IconName = "error";
+  public static readonly moduleOffGlyph: IconName = "toggle_off";
+  public static readonly moduleUnavailableGlyph: IconName = "block";
+  public static readonly copyGlyph: IconName = "content_copy";
+  public static readonly copiedGlyph: IconName = "check";
+  public static readonly logFolderGlyph: IconName = "folder_open";
+  public static readonly panelActionsGlyph: IconName = "more_horiz";
+  public static readonly moveToGlyph: IconName = "drive_file_move";
+  public static readonly splitGlyph: IconName = "splitscreen";
+  public static readonly dockGlyph: IconName = "dock_to_right";
+  public static readonly closeGlyph: IconName = "close";
+  public static readonly closeOthersGlyph: IconName = "tab_close";
+  public static readonly keepGlyph: IconName = "keep";
+  public static readonly renameGlyph: IconName = "edit";
+  public static readonly closeToTheRightGlyph: IconName = "tab_close_right";
+  public static readonly closeAllGlyph: IconName = "clear_all";
+  public static readonly moveEarlierGlyph: IconName = "arrow_back";
+  public static readonly moveLaterGlyph: IconName = "arrow_forward";
+  public static readonly resetLayoutGlyph: IconName = "restart_alt";
   public static readonly panelActionsLabel: string = "Panel actions";
-  public static readonly overflowGlyph: string = "expand_more";
-  public static readonly tabRowSubmenuGlyph: string = "expand_more";
-  public static readonly tabRowCommandGlyph: string = "play_arrow";
+  public static readonly overflowGlyph: IconName = "keyboard_arrow_down";
+  public static readonly tabRowSubmenuGlyph: IconName = "keyboard_arrow_down";
+  public static readonly tabRowCommandGlyph: IconName = "play_arrow";
+  public static readonly topBarActionGlyph: IconName = "play_arrow";
   public static readonly overflowLabel: string = "Show all tabs";
   public static readonly moveToLabel: string = "Move to";
   public static readonly splitLabel: string = "Split";
@@ -192,7 +195,7 @@ export class Resources {
     [BottomDockSpan.Full]: "desktop.spanBottomDock",
     [BottomDockSpan.Between]: "desktop.fitBottomDockBetween"
   };
-  public static readonly bottomSpanGlyphs: Readonly<Record<BottomDockSpan, string>> = {
+  public static readonly bottomSpanGlyphs: Readonly<Record<BottomDockSpan, IconName>> = {
     [BottomDockSpan.Full]: "width_full",
     [BottomDockSpan.Between]: "width_normal"
   };
@@ -212,7 +215,7 @@ export class Resources {
     [PanelEdge.Top]: "Split up",
     [PanelEdge.Bottom]: "Split down"
   };
-  public static readonly splitGlyphs: Readonly<Record<PanelEdge, string>> = {
+  public static readonly splitGlyphs: Readonly<Record<PanelEdge, IconName>> = {
     [PanelEdge.Left]: "arrow_back",
     [PanelEdge.Right]: "arrow_forward",
     [PanelEdge.Top]: "arrow_upward",
@@ -228,12 +231,16 @@ export class Resources {
     [DockSide.Right]: "Dock right",
     [DockSide.Bottom]: "Dock at the bottom"
   };
-  public static readonly dockGlyphs: Readonly<Record<DockSide, string>> = {
+  public static readonly dockGlyphs: Readonly<Record<DockSide, IconName>> = {
     [DockSide.Left]: "dock_to_left",
     [DockSide.Right]: "dock_to_right",
     [DockSide.Bottom]: "dock_to_bottom"
   };
   public static readonly closeTabCommand: string = "desktop.closeTab";
+  public static readonly newWindowCommand: string = "desktop.newWindow";
+  public static readonly newWindowTitle: string = "New window";
+  public static readonly newWindowGlyph: IconName = "new_window";
+  public static readonly newWindowKey: string = "Mod+Shift+N";
   public static readonly keepTabCommand: string = "desktop.keepTab";
   public static readonly renameTabCommand: string = "desktop.renameTab";
   public static readonly closeOtherTabsCommand: string = "desktop.closeOtherTabs";
@@ -248,30 +255,32 @@ export class Resources {
   public static readonly openSettingsTitle: string = "Settings…";
   public static readonly showShortcutsCommand: string = "desktop.showShortcuts";
   public static readonly showShortcutsTitle: string = "Show keyboard shortcuts";
-  public static readonly showShortcutsGlyph: string = "keyboard";
+  public static readonly showShortcutsGlyph: IconName = "keyboard";
   public static readonly showInDialogCommand: string = "desktop.showInDialog";
   public static readonly showInDialogTitle: string = "Show in a dialog";
-  public static readonly showInDialogGlyph: string = "open_in_full";
+  public static readonly showInDialogGlyph: IconName = "open_in_full";
   public static readonly openInMainWindowLabel: string = "Open in main window";
-  public static readonly openInMainWindowGlyph: string = "tab_move";
+  public static readonly openInMainWindowGlyph: IconName = "tab_move";
   public static readonly dialogAlreadyOpen: string = "A dialog is already open.";
   public static readonly dialogWhileReconnecting: string = "A dialog can't open while the window reconnects to the runtime.";
   public static readonly settingsDocument: string = "desktop.settings";
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsReason: string = "Settings opens once the window has started";
-  public static readonly settingsGlyph: string = "settings";
+  public static readonly settingsGlyph: IconName = "settings";
   public static readonly installCommandCommand: string = "desktop.installCommand";
   public static readonly installCommandTitle: string = "Install command in PATH";
-  public static readonly installCommandGlyph: string = "terminal";
+  public static readonly installCommandGlyph: IconName = "terminal";
   public static readonly checkForUpdatesCommand: string = "desktop.checkForUpdates";
   public static readonly checkForUpdatesTitle: string = "Check for updates";
   public static readonly releasesLink: string = "Releases";
   public static readonly licensesTitle: string = "Licenses";
-  public static readonly checkForUpdatesGlyph: string = "update";
+  public static readonly openLicensesLink: string = "Show license files";
+  public static readonly licensesNotOpened: string = "The license files didn't open. They come with an installed app, not a development build.";
+  public static readonly checkForUpdatesGlyph: IconName = "update";
   public static readonly restartToUpdateCommand: string = "desktop.restartToUpdate";
   public static readonly restartToUpdateTitle: string = "Restart to update";
   public static readonly restartToUpdateLabel: string = "Restart to update";
-  public static readonly restartToUpdateGlyph: string = "restart_alt";
+  public static readonly restartToUpdateGlyph: IconName = "restart_alt";
   public static readonly pageArgument: string = "page";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly copyDetailsCommand: string = "desktop.copyDetails";
@@ -279,9 +288,9 @@ export class Resources {
   public static readonly openModulesTitle: string = "Modules…";
   public static readonly modulesDocument: string = "desktop.modules";
   public static readonly modulesTitle: string = "Modules";
-  public static readonly modulesGlyph: string = "extension";
+  public static readonly modulesGlyph: IconName = "extension";
   public static readonly modifiedLabel: string = "Modified";
-  public static readonly modifiedGlyph: string = "circle";
+  public static readonly modifiedGlyph: IconName = "circle";
   public static readonly resetLabel: string = "Reset";
   public static readonly generalPage: string = "General";
   public static readonly dateTimeGroup: string = "Date and time";
@@ -301,12 +310,24 @@ export class Resources {
     [ClockChoice.TwelveHour]: ["h:mm a", "MMM d, yyyy, h:mm a"],
     [ClockChoice.TwentyFourHour]: ["HH:mm", "d MMM yyyy, HH:mm"]
   };
+  public static readonly defaultShortDateFormat: string = "d MMM";
+  public static readonly defaultDateFormat: string = "d MMM yyyy";
+  public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
+  public static readonly datePatternQuote: string = "'";
+  public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
+  public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
+  public static readonly shortWeekdayToken: string = "EEE";
+  public static readonly minutesToken: string = "mm";
+  public static readonly secondsToken: string = "ss";
+  public static readonly plainSeparator: RegExp = /^[\p{P}\p{Z}]*$/u;
+  public static readonly defaultSecondsSeparator: string = ":";
   public static readonly appearancePage: string = "Appearance";
   public static readonly themeSetting: string = "desktop.theme";
   public static readonly modeSetting: string = "desktop.mode";
   public static readonly spellCheckSetting: string = "desktop.spellCheck";
   public static readonly spellCheckLanguagesSetting: string = "desktop.spellCheckLanguages";
   public static readonly trayIconSetting: string = "desktop.trayIcon";
+  public static readonly hideDockSetting: string = "desktop.hideDockWithoutWindows";
   public static readonly languagesField: string = "languages";
   public static readonly fallbackField: string = "fallback";
   public static readonly xField: string = "x";
@@ -346,6 +367,17 @@ export class Resources {
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
   public static readonly settingNoteIdPrefix: string = "nol-setting-note-";
+  public static readonly settingListErrorIdPrefix: string = "nol-setting-list-error-";
+  public static readonly settingListItemIdSeparator: string = "-";
+  public static readonly settingListFieldSelector: string = ".nol-setting-list-field";
+  public static readonly settingListAddSelector: string = ".nol-setting-list-add";
+  public static readonly settingListEditSelector: string = ".nol-setting-list-edit";
+  public static readonly settingListRemoveSelector: string = ".nol-setting-list-remove";
+  public static readonly addItemLabel: string = "Add item";
+  public static readonly compositionKeyCode: number = 229;
+  public static readonly okLabel: string = "OK";
+  public static readonly editItemGlyph: IconName = "edit";
+  public static readonly removeItemGlyph: IconName = "close";
   public static readonly shortcutCollisionIdPrefix: string = "nol-shortcut-collision-";
   public static readonly shortcutPaneNoteIdPrefix: string = "nol-shortcut-pane-note-";
   public static readonly shortcutNoticeIdPrefix: string = "nol-shortcut-notice-";
@@ -395,8 +427,8 @@ export class Resources {
   public static readonly moveTabRightTitle: string = "Move the tab right";
   public static readonly nextTabTitle: string = "Show the next tab";
   public static readonly previousTabTitle: string = "Show the previous tab";
-  public static readonly nextTabGlyph: string = "keyboard_tab";
-  public static readonly previousTabGlyph: string = "keyboard_tab_rtl";
+  public static readonly nextTabGlyph: IconName = "keyboard_tab";
+  public static readonly previousTabGlyph: IconName = "keyboard_tab_rtl";
   public static readonly splitTabTitles: Readonly<Record<PanelEdge, string>> = {
     [PanelEdge.Left]: "Split the tab left",
     [PanelEdge.Right]: "Split the tab right",
@@ -414,6 +446,7 @@ export class Resources {
     [DockSide.Bottom]: "Show or hide the bottom dock"
   };
   public static readonly tabArgument: string = "tab";
+  public static readonly dockArgument: string = "dock";
   public static readonly tabGroupArgument: string = "tabGroup";
   public static readonly documentArgument: string = "document";
   public static readonly instanceArgument: string = "instance";
@@ -422,19 +455,19 @@ export class Resources {
   public static readonly sourceArgument: string = "source";
   public static readonly showCommandsCommand: string = "desktop.showCommands";
   public static readonly showCommandsTitle: string = "Show all commands";
-  public static readonly showCommandsGlyph: string = "search";
+  public static readonly showCommandsGlyph: IconName = "search";
   public static readonly goBackCommand: string = "desktop.goBack";
   public static readonly goBackTitle: string = "Back";
-  public static readonly goBackGlyph: string = "arrow_back";
+  public static readonly goBackGlyph: IconName = "arrow_back";
   public static readonly goForwardCommand: string = "desktop.goForward";
   public static readonly goForwardTitle: string = "Forward";
-  public static readonly goForwardGlyph: string = "arrow_forward";
+  public static readonly goForwardGlyph: IconName = "arrow_forward";
   public static readonly goBackReason: string = "No earlier document to go back to";
   public static readonly goForwardReason: string = "No later document to go forward to";
   public static readonly documentHistoryLimit: number = 50;
   public static readonly toggleViewCommand: string = "desktop.toggleView";
   public static readonly toggleViewTitle: string = "Show or hide a view";
-  public static readonly toggleViewGlyph: string = "view_sidebar";
+  public static readonly toggleViewGlyph: IconName = "view_sidebar";
   public static readonly viewArgument: string = "view";
   public static readonly commandsOnlyPrefix: string = ">";
   public static readonly wordCharacterPattern: RegExp = /[\p{L}\p{N}]/u;
@@ -448,16 +481,16 @@ export class Resources {
   public static readonly commandsSearchLabel: string = "Commands";
   public static readonly commandsPlaceholderName: string = "commands";
   public static readonly recentCommandsHeading: string = "Recent commands";
-  public static readonly commandsSearchGlyph: string = "terminal";
+  public static readonly commandsSearchGlyph: IconName = "terminal";
   public static readonly settingsSearchSource: string = "desktop.settings";
   public static readonly settingsSearchLabel: string = "Settings";
   public static readonly settingsPlaceholderName: string = "settings";
-  public static readonly settingsSearchGlyph: string = "settings";
+  public static readonly settingsSearchGlyph: IconName = "settings";
   public static readonly settingControlSelector: string = "input, select, textarea, button, [tabindex]:not([tabindex=\"-1\"])";
   public static readonly recentCommandCountSetting: string = "desktop.recentCommandCount";
   public static readonly searchPaneClass: string = "nol-search-pane";
   public static readonly searchMarginProbeStyle: string = "position: fixed; visibility: hidden; height: var(--nol-quick-input-margin)";
-  public static readonly searchGlyph: string = "search";
+  public static readonly searchGlyph: IconName = "search";
   public static readonly cappedCountMark: string = "+";
   public static readonly nothingFound: string = "Nothing found.";
   public static readonly searchFooterHints: readonly string[] = ["Enter to open", "↑ ↓ to move", "Tab for the next filter"];
@@ -490,12 +523,26 @@ export class Resources {
     [DockSide.Right]: OverlaySide.start,
     [DockSide.Bottom]: OverlaySide.above
   };
-  public static readonly hideDockGlyphs: Readonly<Record<DockSide, string>> = {
+  public static readonly hideDockGlyphs: Readonly<Record<DockSide, IconName>> = {
     [DockSide.Left]: "left_panel_close",
     [DockSide.Right]: "right_panel_close",
     [DockSide.Bottom]: "bottom_panel_close"
   };
-  public static readonly showLeftDockGlyph: string = "left_panel_open";
+  public static readonly maximizeDockGlyph: IconName = "crop_square";
+  public static readonly restoreDockGlyph: IconName = "filter_none";
+  public static readonly maximizeDockCommand: string = "desktop.maximizeDock";
+  public static readonly maximizeDockTitle: string = "Maximize or restore the dock";
+  public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
+    [DockSide.Left]: "Maximize the left dock",
+    [DockSide.Right]: "Maximize the right dock",
+    [DockSide.Bottom]: "Maximize the bottom dock"
+  };
+  public static readonly restoreDockLabels: Readonly<Record<DockSide, string>> = {
+    [DockSide.Left]: "Restore the left dock's size",
+    [DockSide.Right]: "Restore the right dock's size",
+    [DockSide.Bottom]: "Restore the bottom dock's size"
+  };
+  public static readonly showLeftDockGlyph: IconName = "left_panel_open";
   public static readonly showLeftDockLabel: string = "Show the left dock";
   public static readonly hideLeftDockLabel: string = "Hide the left dock";
   public static readonly resizeDockLabels: Readonly<Record<DockSide, string>> = {
@@ -518,6 +565,8 @@ export class Resources {
   public static readonly rootField: string = "root";
   public static readonly sizeField: string = "size";
   public static readonly collapsedField: string = "collapsed";
+  public static readonly maximizedField: string = "maximized";
+  public static readonly foldedField: string = "folded";
   public static readonly bottomSpanField: string = "bottomSpan";
   public static readonly toolbarsField: string = "toolbars";
   public static readonly viewToolbarsField: string = "viewToolbars";
@@ -544,6 +593,10 @@ export class Resources {
   public static readonly lifetimeParameter: string = "lifetime";
   public static readonly minimumParameter: string = "minimum";
   public static readonly dockGrowthMinimumInvalid: string = "A dock growth's minimum is a finite number of rem above 0.";
+  public static readonly sidesParameter: string = "sides";
+  public static readonly reachParameter: string = "reach";
+  public static readonly accentEdgeSidesInvalid: string = "An accent edge names one or more sides, each Top, End, Bottom or Start, each once.";
+  public static readonly accentEdgeReachInvalid: string = "An accent edge reaches the Card or the Content.";
   public static readonly filesParameter: string = "files";
   public static readonly maximumOfferedFiles: number = 256;
   public static readonly fileGrantLifetimeInvalid: string = "A file grant's lifetime is a whole number of milliseconds from 1 to 600 000.";
@@ -586,6 +639,7 @@ export class Resources {
   public static readonly commandParameter: string = "command";
   public static readonly viewKind: string = "view";
   public static readonly documentKind: string = "document";
+  public static readonly closeCheckKind: string = "close check";
   public static readonly placeholderKind: string = "placeholder";
   public static readonly settingsPageKind: string = "settings page";
   public static readonly settingsPageLoading: string = "Loading the page";
@@ -598,8 +652,9 @@ export class Resources {
   public static readonly renamableKind: string = "renamable view or document";
   public static readonly statusBarItemKind: string = "status bar item";
   public static readonly dynamicMenuGroupKind: string = "dynamic menu group";
+  public static readonly menuPlaceKind: string = "menu place";
   public static readonly dynamicSettingKind: string = "dynamic choice setting";
-  public static readonly checkedSettingKind: string = "checked text setting";
+  public static readonly checkedSettingKind: string = "checked text or list setting";
   public static readonly topBarActionKind: string = "top bar action";
   public static readonly notificationKind: string = "notification kind";
   public static readonly statusBarItemEmpty: string = "A status bar item shows text, an icon or both.";
@@ -636,6 +691,7 @@ export class Resources {
   public static readonly extensionsField: string = "extensions";
   public static readonly folderField: string = "folder";
   public static readonly titleField: string = "title";
+  public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
   public static readonly afterField: string = "after";
@@ -656,6 +712,7 @@ export class Resources {
   public static readonly commandField: string = "command";
   public static readonly argumentsField: string = "arguments";
   public static readonly menusField: string = "menus";
+  public static readonly undoField: string = "undo";
   public static readonly rowsField: string = "rows";
   public static readonly typeField: string = "type";
   public static readonly idField: string = "id";
@@ -668,10 +725,14 @@ export class Resources {
   public static readonly submenuRowType: string = "Submenu";
   public static readonly separatorRowType: string = "Separator";
   public static readonly menuRowPathSeparator: string = "/";
+  public static readonly undoRowId: string = "desktop.undo";
+  public static readonly undoKey: string = "Mod+Z";
   public static readonly menuTitleSeparator: string = " › ";
-  public static readonly menuGlyph: string = "menu";
-  public static readonly focusInEvent: string = "focusin";
-  public static readonly focusOutEvent: string = "focusout";
+  public static readonly menuGlyph: IconName = "menu";
+  public static readonly focusInEvent: "focusin" = "focusin";
+  public static readonly focusOutEvent: "focusout" = "focusout";
+  public static readonly windowFocusEvent: "focus" = "focus";
+  public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: string = "pointerdown";
   public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome]";
   public static readonly textInputTypes: readonly string[] = ["text", "search", "url", "tel", "password", "email", "number"];
@@ -693,7 +754,7 @@ export class Resources {
     [EditAction.Paste]: "Paste",
     [EditAction.SelectAll]: "Select all"
   };
-  public static readonly editGlyphs: Readonly<Record<EditAction, string>> = {
+  public static readonly editGlyphs: Readonly<Record<EditAction, IconName>> = {
     [EditAction.Undo]: "undo",
     [EditAction.Redo]: "redo",
     [EditAction.Cut]: "content_cut",
@@ -707,6 +768,7 @@ export class Resources {
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
+  public static readonly windowRowTabsMinimumRem: number = 10;
   public static readonly searchFieldWidthProperty: string = "--nol-window-row-search-width";
   public static readonly titleBarNameMinimumRem: number = 3;
   public static readonly windowControlsLabel: string = "Window controls";
@@ -725,11 +787,17 @@ export class Resources {
   public static readonly windowMenu: string = "desktop.window";
   public static readonly helpMenu: string = "desktop.help";
   public static readonly tabMenu: string = "desktop.tab";
-  public static readonly fileMenuTitle: string = "File";
-  public static readonly editMenuTitle: string = "Edit";
-  public static readonly viewMenuTitle: string = "View";
-  public static readonly windowMenuTitle: string = "Window";
-  public static readonly helpMenuTitle: string = "Help";
+  public static readonly accessKeyMarker: string = "&";
+  public static readonly accessKeyCharacter: RegExp = /^[\p{L}\p{N}]$/u;
+  public static readonly accessKeyMarkerPattern: RegExp = /&([&\p{L}\p{N}])/gu;
+  public static readonly accessKeyMarkerReplacement: string = "$1";
+  public static readonly accessKeyCode: RegExp = /^(?:Key|Digit)([A-Z0-9])$/;
+  public static readonly latinKey: RegExp = /^[A-Za-z0-9]$/;
+  public static readonly fileMenuTitle: string = "&File";
+  public static readonly editMenuTitle: string = "&Edit";
+  public static readonly viewMenuTitle: string = "&View";
+  public static readonly windowMenuTitle: string = "&Window";
+  public static readonly helpMenuTitle: string = "&Help";
   public static readonly tabMenuTitle: string = "Tab";
   public static readonly fieldMenu: string = "desktop.field";
   public static readonly fieldMenuTitle: string = "Text field";
@@ -740,17 +808,19 @@ export class Resources {
   public static readonly replaceMisspellingTitle: string = "Replace the misspelled word";
   public static readonly addToDictionaryCommand: string = "desktop.addToDictionary";
   public static readonly addToDictionaryTitle: string = "Add to dictionary";
-  public static readonly addToDictionaryGlyph: string = "library_add";
+  public static readonly addToDictionaryGlyph: IconName = "library_add";
   public static readonly linkMenu: string = "desktop.link";
   public static readonly linkMenuTitle: string = "Link";
   public static readonly linkOpenGroup: string = "desktop.linkOpen";
   public static readonly openLinkInAppCommand: string = "desktop.openLinkInApp";
-  public static readonly openLinkInAppGlyph: string = "tab";
+  public static readonly openLinkInAppGlyph: IconName = "tab";
   public static readonly openLinkInBrowserCommand: string = "desktop.openLinkInBrowser";
   public static readonly openLinkInBrowserTitle: string = "Open in your browser";
-  public static readonly openLinkInBrowserGlyph: string = "open_in_new";
+  public static readonly openLinkInBrowserGlyph: IconName = "open_in_new";
   public static readonly urlArgument: string = "url";
   public static readonly inAppBrowserTaken: string = "Another window part is already the in-app browser.";
+  public static readonly undoProviderTaken: string = "Another window part already provides Undo in this window.";
+  public static readonly pathOpenerTaken: string = "Another window part already opens the path the app was launched with.";
   public static readonly noSuggestionsLabel: string = "No suggestions";
   public static readonly textArgument: string = "text";
   public static readonly wordArgument: string = "word";
@@ -758,6 +828,7 @@ export class Resources {
   public static readonly suggestionLimit: number = 5;
   public static readonly fieldMenuSlack: number = 1;
   public static readonly closeGroup: string = "desktop.close";
+  public static readonly newGroup: string = "desktop.new";
   public static readonly tabMoveToMenu: string = "desktop.tabMoveTo";
   public static readonly tabSplitMenu: string = "desktop.tabSplit";
   public static readonly tabDockMenu: string = "desktop.tabDock";
@@ -775,16 +846,18 @@ export class Resources {
   public static readonly focusPreviousGroupCommand: string = "desktop.focusPreviousGroup";
   public static readonly focusNextGroupTitle: string = "Focus the next group";
   public static readonly focusPreviousGroupTitle: string = "Focus the previous group";
-  public static readonly focusNextGroupGlyph: string = "keyboard_double_arrow_right";
-  public static readonly focusPreviousGroupGlyph: string = "keyboard_double_arrow_left";
+  public static readonly focusNextGroupGlyph: IconName = "keyboard_double_arrow_right";
+  public static readonly focusPreviousGroupGlyph: IconName = "keyboard_double_arrow_left";
   public static readonly focusNextRegionCommand: string = "desktop.focusNextRegion";
   public static readonly focusPreviousRegionCommand: string = "desktop.focusPreviousRegion";
   public static readonly focusNextRegionTitle: string = "Focus the next region";
   public static readonly focusPreviousRegionTitle: string = "Focus the previous region";
-  public static readonly focusNextRegionGlyph: string = "move_down";
-  public static readonly focusPreviousRegionGlyph: string = "move_up";
+  public static readonly focusNextRegionGlyph: IconName = "move_down";
+  public static readonly focusPreviousRegionGlyph: IconName = "move_up";
+  public static readonly viewToolbarBandSelector: string = "nol-view-toolbar-band";
   public static readonly regionSelector: string = "nol-window-row, nol-toolbar-band:not(nol-view-toolbar-band nol-toolbar-band), nol-dock, nol-tab-group, nol-status-bar";
   public static readonly regionContentSelector: string = "nol-tab-slot";
+  public static readonly regionPassedSelector: string = "nol-sash";
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
@@ -798,7 +871,7 @@ export class Resources {
   public static readonly layoutGroup: string = "desktop.layout";
   public static readonly layoutMenu: string = "desktop.layoutMenu";
   public static readonly layoutMenuTitle: string = "Layout";
-  public static readonly layoutMenuGlyph: string = "dashboard";
+  public static readonly layoutMenuGlyph: IconName = "dashboard";
   public static readonly layoutDocksGroup: string = "desktop.layoutDocks";
   public static readonly layoutViewsGroup: string = "desktop.layoutViews";
   public static readonly layoutResetGroup: string = "desktop.layoutReset";
@@ -816,7 +889,7 @@ export class Resources {
   public static readonly bandArgument: string = "band";
   public static readonly focusToolbarsCommand: string = "desktop.focusToolbars";
   public static readonly focusToolbarsTitle: string = "Focus the toolbars";
-  public static readonly focusToolbarsGlyph: string = "toolbar";
+  public static readonly focusToolbarsGlyph: IconName = "toolbar";
   public static readonly toolbarItemSelector: string = ".nol-toolbar-item[tabindex=\"0\"]";
   public static readonly toolbarSectionSelector: string = ".nol-toolbar-ghost-section";
   public static readonly toolbarOverflowSelector: string = ".nol-toolbar-ghost-overflow";
@@ -829,7 +902,7 @@ export class Resources {
   public static readonly toolbarRowData: string = "toolbarRow";
   public static readonly toolbarIndexData: string = "toolbarIndex";
   public static readonly toolbarOverflowLabel: string = "More actions";
-  public static readonly toolbarOverflowGlyph: string = "more_horiz";
+  public static readonly toolbarOverflowGlyph: IconName = "more_horiz";
   public static readonly toolbarGripLabel: string = "Move toolbar";
   public static readonly toolbarMenu: string = "desktop.toolbar";
   public static readonly toolbarMenuTitle: string = "Toolbar";
@@ -853,13 +926,13 @@ export class Resources {
     [ToolbarMove.Up]: "Move to the row above",
     [ToolbarMove.Down]: "Move to the row below"
   };
-  public static readonly moveToolbarGlyphs: Readonly<Record<ToolbarMove, string>> = {
+  public static readonly moveToolbarGlyphs: Readonly<Record<ToolbarMove, IconName>> = {
     [ToolbarMove.Left]: "arrow_back",
     [ToolbarMove.Right]: "arrow_forward",
     [ToolbarMove.Up]: "arrow_upward",
     [ToolbarMove.Down]: "arrow_downward"
   };
-  public static readonly hideToolbarGlyph: string = "visibility_off";
+  public static readonly hideToolbarGlyph: IconName = "visibility_off";
   public static readonly hideToolbarCommand: string = "desktop.hideToolbar";
   public static readonly hideToolbarTitle: string = "Hide the toolbar";
   public static readonly hideToolbarLabel: string = "Hide toolbar";
@@ -891,11 +964,20 @@ export class Resources {
   public static readonly invalidPreferredWidth: string = "A preferred width is a finite number of rem greater than 0.";
   public static readonly invalidModuleId: string = "A module id is lowercase kebab-case.";
   public static readonly windowPartLoadFailed: string = "Its window part could not be loaded.";
+  public static readonly startupRuntimeReady: string = "runtime ready";
+  public static readonly startupSettingsLoaded: string = "settings loaded";
+  public static readonly startupModulesRead: string = "module report read";
+  public static readonly startupCommandsRead: string = "commands read";
+  public static readonly startupPartsActivated: string = "parts activated";
+  public static readonly startupLayoutRestored: string = "layout restored";
   public static readonly windowPartActivationFailed: string = "Its window part failed to activate.";
   public static readonly fileNotShownWithoutReason: string = "the main process gave no reason.";
   public static readonly windowPartReconnectionFailed: string = "Its window part failed to continue after the runtime started again.";
+  public static readonly windowPartPathOpenFailed: string = "Its window part failed to open the path the app was launched with.";
   public static readonly windowPartDependencyListenerFailed: string = "Its window part failed to follow a change of a module it optionally depends on.";
   public static readonly partSaveTimeout: number = 4000;
+  public static readonly resetSavePasses: number = 3;
+  public static readonly resetSaveKeptOpeningViews: string = `Its window part opened another view each time it saved, ${Resources.resetSavePasses} times in a row.`;
   public static readonly windowLogLimit: number = 65536;
   public static readonly imageCopyByteLimit: number = 64 * 1024 * 1024;
   public static readonly imageCopyPixelLimit: number = 50_000_000;
@@ -936,6 +1018,7 @@ export class Resources {
   public static readonly repeatedNodeId: string = "Each group and split in a layout has its own id.";
   public static readonly repeatedViewType: string = "A view or document type is registered once.";
   public static readonly unknownTab: string = "A tab names a view or a document.";
+  public static readonly jsonPathSeparator: string = ": ";
   public static readonly invalidLayoutPart: string = "The value does not describe a valid part of a layout.";
   public static readonly unknownNode: string = "A node is a split, with children, or a group, with tabs.";
   public static readonly appMenu: string = "desktop.app";
@@ -995,7 +1078,6 @@ export class Resources {
   public static readonly programExited: string = "Exited, its processes still run";
   public static readonly pathSeparators: RegExp = /[\\/]/u;
   public static readonly minuteDuration: number = 60_000;
-  public static readonly programStartFormat: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
   public static readonly moduleSelector: string = "[data-module]";
   public static readonly moduleData: string = "module";
   public static readonly bridgeName: string = "desktop";
@@ -1005,6 +1087,10 @@ export class Resources {
   public static readonly titleBarField: string = "titleBar";
   public static readonly titleBarTextField: string = "titleBarText";
   public static readonly titleBarHeightField: string = "titleBarHeight";
+  public static readonly translucentField: string = "translucent";
+  public static readonly translucentWindowClass: string = "nol-window-translucent";
+  public static readonly clearColor: string = "transparent";
+  public static readonly windowColor: string = "var(--nol-window)";
   public static readonly colorChannelPattern: RegExp = /none|-?[\d.]+(?:e[-+]?\d+)?/g;
   public static readonly missingColorComponent: string = "none";
   public static readonly opacityTransition: string = "opacity";
@@ -1051,18 +1137,24 @@ export class Resources {
   public static readonly cancel: string = "Cancel";
   public static readonly quitListLimit: number = 5;
   public static readonly waitFocusSelector: string = "[data-nol-quit=Wait]";
+  public static readonly closeNoticeDelay: number = 10000;
+  public static readonly keepOpen: string = "Keep open";
+  public static readonly closeAnyway: string = "Close anyway";
+  public static readonly keepOpenChoice: string = "KeepOpen";
+  public static readonly closeAnywayChoice: string = "CloseAnyway";
+  public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
   public static readonly cancelReference: string = "cancel";
-  public static readonly notificationsGlyph: string = "notifications";
+  public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";
   public static readonly moveToUpdateItem: string = "Move to Applications to update";
-  public static readonly updateAvailableGlyph: string = "deployed_code_update";
-  public static readonly updateFailedGlyph: string = "error";
+  public static readonly updateAvailableGlyph: IconName = "deployed_code_update";
+  public static readonly updateFailedGlyph: IconName = "error";
   public static readonly checkingForUpdates: string = "Checking for updates…";
   public static readonly updateFailed: string = "The update failed.";
   public static readonly updatesOff: string = "Updates are turned off in this build.";
   public static readonly platformTitles: Readonly<Record<string, string>> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
   public static readonly processorTitles: Readonly<Record<string, string>> = { x64: "x64", arm64: "ARM64" };
-  public static readonly notificationsOffGlyph: string = "notifications_off";
+  public static readonly notificationsOffGlyph: IconName = "notifications_off";
   public static readonly notificationsTitle: string = "Notifications";
   public static readonly clearAllLabel: string = "Clear all";
   public static readonly doNotDisturbLabel: string = "Do not disturb";
@@ -1077,7 +1169,7 @@ export class Resources {
   public static readonly toastDuration: number = 8000;
   public static readonly toastKindInterval: number = 5000;
   public static readonly closeToastLabel: string = "Close";
-  public static readonly severityGlyphs: Readonly<Record<NotificationSeverity, string>> = {
+  public static readonly severityGlyphs: Readonly<Record<NotificationSeverity, IconName>> = {
     [NotificationSeverity.Info]: "info",
     [NotificationSeverity.Success]: "check_circle",
     [NotificationSeverity.Warning]: "warning",
@@ -1093,10 +1185,20 @@ export class Resources {
   public static readonly webViewPartitionAttribute: string = "partition";
   public static readonly webViewSourceAttribute: string = "src";
   public static readonly webViewPopupsAttribute: string = "allowpopups";
+  public static readonly webViewPreferencesAttribute: string = "webpreferences";
+  public static readonly webViewMarker: string = "noldovaView=view:";
   public static readonly webViewStartAddress: string = "about:blank";
   public static readonly webViewAttachEvent: string = "dom-ready";
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
+  public static readonly mouseDownEvent: "mousedown" = "mousedown";
+  public static readonly mouseUpEvent: "mouseup" = "mouseup";
+  public static readonly pressDownKind: string = "mouseDown";
+  public static readonly pressUpKind: string = "mouseUp";
+  public static readonly pressButtonField: string = "button";
+  public static readonly pressCountField: string = "count";
+  public static readonly pressModifiersField: string = "modifiers";
+  public static readonly pressModifiers: readonly string[] = ["shift", "control", "alt", "meta"];
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex" };
@@ -1180,6 +1282,14 @@ export class Resources {
   public static readonly webpExtendedHeightOffset: number = 27;
   public static readonly uint16Range: number = 0x10000;
 
+  public static formatPathOpenerWithdrawn(path: string): string {
+    return `Its window part withdrew its opener while the window took the path the app was launched with, so ${path} didn't open.`;
+  }
+
+  public static formatWeekdayTimePattern(time: string): string {
+    return `${Resources.shortWeekdayToken} ${time}`;
+  }
+
   public static formatToolbarBandSelector(id: string): string {
     return `.nol-toolbar-band[data-toolbar-band-id="${id}"]`;
   }
@@ -1190,6 +1300,22 @@ export class Resources {
 
   public static formatOpenLinkInAppTitle(productName: string): string {
     return `Open in ${productName}`;
+  }
+
+  public static formatUnknownIcon(name: string): string {
+    return `The icon ${name} isn't one of the kit's icon names, so it shows as if no icon were given.`;
+  }
+
+  public static formatCloseNoticeTitle(document: string): string {
+    return `${document} is taking a while to close`;
+  }
+
+  public static formatCloseNoticeText(productName: string, isQuitting: boolean): string {
+    return `It may still be busy. If you close it anyway, its unsaved changes may be lost. ${isQuitting ? `Keep open stops ${productName} from quitting.` : "Keep open stops the window from closing."}`;
+  }
+
+  public static formatCloseCheckFailed(document: string, error: unknown): string {
+    return `The close check of the document ${document} failed, so its tab stayed open: ${error instanceof Error ? error.name : typeof error}.`;
   }
 
   public static formatSettingCheckFailed(setting: string, error: unknown): string {
@@ -1365,6 +1491,10 @@ export class Resources {
     return `${moduleName} couldn't save before it stopped`;
   }
 
+  public static formatPartSaveFailedBeforeReset(moduleName: string): string {
+    return `${moduleName} couldn't save, so the layout wasn't reset`;
+  }
+
   public static formatPartSaveFailedForUpdate(moduleName: string): string {
     return `${moduleName} couldn't save`;
   }
@@ -1469,6 +1599,14 @@ export class Resources {
     return Object.isNull(cause) ? `${moduleId} ${version}: ${state}` : `${moduleId} ${version}: ${state}: ${cause}`;
   }
 
+  public static formatStartupPartLoaded(moduleId: string): string {
+    return `part ${moduleId} loaded`;
+  }
+
+  public static formatStartupPartActivated(moduleId: string): string {
+    return `part ${moduleId} activated`;
+  }
+
   public static formatModuleBlocked(dependency: string): string {
     return `It depends on ${dependency}, which is not active.`;
   }
@@ -1526,10 +1664,6 @@ export class Resources {
     return `[data-tab-key="${CSS.escape(key)}"], [data-tab-content="${CSS.escape(key)}"]`;
   }
 
-  public static formatDockStripView(side: DockSide, key: string): string {
-    return `nol-dock[data-side="${side}"] .nol-dock-strip-view[data-view="${CSS.escape(key)}"]`;
-  }
-
   public static formatBadged(label: string, badge: string): string {
     return `${label}, ${badge}`;
   }
@@ -1561,6 +1695,10 @@ export class Resources {
   public static formatSearchPlaceholder(names: readonly string[]): string {
     const listed = names.length < 2 ? names.join(String.empty) : [names.slice(0, -1).join(", "), ...names.slice(-1)].join(" and ");
     return `Search ${listed}`;
+  }
+
+  public static formatLayoutDropped(reason: string): string {
+    return `The saved layout could not be read, so the window starts from the default layout, which replaces it at the next change: ${reason}`;
   }
 
   public static formatSearchSourceFailed(name: string, error: unknown): string {
@@ -1604,7 +1742,7 @@ export class Resources {
   }
 
   public static formatUnsupportedVersion(version: number): string {
-    return `Layout format version ${version} is not supported; this build reads version ${Resources.layoutFormatVersion}.`;
+    return `Layout format version ${version} is not supported; this build reads versions ${Resources.layoutEmptyDocksExpandedVersion} and ${Resources.layoutFormatVersion}.`;
   }
 
   public static formatModuleNotifications(displayName: string): string {
@@ -1613,6 +1751,22 @@ export class Resources {
 
   public static formatResetLabel(title: string): string {
     return `Reset ${title}`;
+  }
+
+  public static formatEditItemLabel(item: string): string {
+    return `Edit ${item}`;
+  }
+
+  public static formatRemoveItemLabel(item: string): string {
+    return `Remove ${item}`;
+  }
+
+  public static formatListItemFieldLabel(title: string): string {
+    return `${title} item`;
+  }
+
+  public static formatSettingListItemSelector(item: number, control: string): string {
+    return `[data-item="${item}"] ${control}`;
   }
 
   public static formatNumberRange(minimum: number | null, maximum: number | null, step: number | null): string {
@@ -1628,6 +1782,12 @@ export class Resources {
   public static formatKeyTakenInPages(key: string, module: string): string {
     return `${module} takes ${key} in its pages`;
   }
+
+  public static formatKeyTakenInPart(key: string): string {
+    return `A focused part that uses ${key} itself takes it`;
+  }
+
+  public static readonly keyListSeparator: string = ", ";
 
   public static formatWithKey(label: string, key: string | null): string {
     return Object.isNull(key) ? label : `${label} (${key})`;

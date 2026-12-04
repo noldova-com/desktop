@@ -15,9 +15,11 @@ export interface IMainProcessWindow {
   readonly id: number;
   readonly webContents: IWindowContents;
 
-  loadFile(filePath: string): Promise<void>;
+  loadURL(url: string): Promise<void>;
   setBackgroundColor(color: string): void;
   setTitleBarOverlay(options: TitleBarOverlayOptions): void;
+  setBackgroundMaterial(material: "acrylic" | "none"): void;
+  setVibrancy(type: "under-window" | null): void;
   setAppDetails(options: AppDetailsOptions): void;
   setIcon(iconPath: string): void;
   getNormalBounds(): Rectangle;
@@ -50,6 +52,7 @@ export interface IMainProcessWindow {
   on(event: "responsive", listener: () => void): unknown;
   on(event: "show", listener: () => void): unknown;
   on(event: "hide", listener: () => void): unknown;
+  on(event: "focus", listener: () => void): unknown;
   on(event: "page-title-updated", listener: (event: IPreventableEvent, title: string) => void): unknown;
   once(event: "closed", listener: () => void): unknown;
 }

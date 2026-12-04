@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { StringBuilder } from "@noldova/context.text";
 
+import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
 import { Resources } from "../resources.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 import { VersionFileCheck } from "./version-file-check.ts";
@@ -23,7 +23,7 @@ export class VersionFileCaseCheck implements ICheck {
 
   public async runAsync(output: Writable): Promise<boolean> {
     const findings: string[] = [];
-    const folder = await mkdtemp(path.join(tmpdir(), Resources.versionFileCaseFolderPrefix));
+    const folder = await FolderCreation.createTemporaryAsync(Resources.versionFileCaseFolderPrefix);
     try {
       for (const [index, [name, versionFile, passes, line]] of Resources.versionFileCases.entries()) {
         const root = path.join(folder, String(index));

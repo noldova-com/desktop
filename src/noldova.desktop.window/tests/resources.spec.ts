@@ -11,7 +11,7 @@ import { Resources } from "../src/resources";
 describe("Resources", () => {
   it("formats the unregistered-view and unsupported-version messages", () => {
     expect(Resources.formatUnregisteredView("files.tree")).toBe("No view named \"files.tree\" is registered.");
-    expect(Resources.formatUnsupportedVersion(2)).toBe("Layout format version 2 is not supported; this build reads version 1.");
+    expect(Resources.formatUnsupportedVersion(3)).toBe("Layout format version 3 is not supported; this build reads versions 1 and 2.");
     expect(Resources.formatDraggedTab("Files")).toBe("Moving Files");
     expect(Resources.formatForeignDocument("notes", "clock.face")).toBe("The module \"notes\" can open only its own documents, not \"clock.face\".");
     expect(Resources.formatUnregisteredDocument("notes.page")).toBe("No document named \"notes.page\" is registered.");
@@ -25,6 +25,8 @@ describe("Resources", () => {
     expect(Resources.formatModuleOff("Clock")).toBe("Clock is off");
     expect(Resources.formatPartSaveFailedStayedOn("Clock")).toBe("Clock couldn't save, so nothing was turned off");
     expect(Resources.formatPartSaveFailedBeforeStop("Clock")).toBe("Clock couldn't save before it stopped");
+    expect(Resources.formatPartSaveFailedBeforeReset("Clock")).toBe("Clock couldn't save, so the layout wasn't reset");
+    expect(Resources.resetSaveKeptOpeningViews).toBe("Its window part opened another view each time it saved, 3 times in a row.");
     expect(Resources.formatPlatformDetails("win32", "x64")).toBe("Platform: win32 x64");
     expect(Resources.formatModuleDetails("clock", "0.4.0", "Failed", "Its runtime part failed to activate.")).toBe("clock 0.4.0: Failed: Its runtime part failed to activate.");
     expect(Resources.formatModuleDetails("clock", "0.4.0", "Active", null)).toBe("clock 0.4.0: Active");

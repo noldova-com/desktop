@@ -9,12 +9,14 @@
 import "@noldova/context.core";
 import { OverlayContainer } from "@angular/cdk/overlay";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, DestroyRef, ElementRef, ErrorHandler, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild } from "@angular/core";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild, viewChildren } from "@angular/core";
 
-import { AppearanceService, DialogService, IconButtonComponent, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
+import { AppearanceService, DialogService, IconButtonComponent, type IconName, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 
 import { BuildTokens } from "../../models/build-tokens.js";
+import { KnownIcon } from "../../models/known-icon.js";
+import type { TopBarActionState } from "../../models/top-bar-action-state.js";
 import { ProductName } from "../../models/product-name.js";
 import { Resources } from "../../../resources.js";
 import { DockSide } from "../../enums/dock-side.js";
@@ -35,6 +37,8 @@ import { SearchPaletteService } from "../../services/search-palette.service.js";
 import { SearchService } from "../../services/search.service.js";
 import { SettingsService } from "../../services/settings.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
+import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
+import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { WindowControlsComponent } from "../window-controls/window-controls.component.js";
 
@@ -48,6 +52,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
     "[class.nol-window-row-mac]": "isMac",
     "[class.nol-window-row-drawn-controls]": "isDrawingControls",
     "[class.nol-window-row-full-screen]": "isFullScreen()",
+    "[class.nol-window-row-with-tabs]": "documentTabs.isEnabled",
     "(document:keydown)": "pressed($event)",
     "(document:keyup)": "released($event)",
     "(document:pointerdown)": "pointed()"
@@ -61,7 +66,9 @@ export class WindowRowComponent {
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly settings: SettingsService = inject(SettingsService);
+  private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private readonly foldedValue: WritableSignal<boolean> = signal(false);
   private readonly shiftValue: WritableSignal<number> = signal(0);
   private readonly iconShownValue: WritableSignal<boolean> = signal(true);
@@ -71,6 +78,9 @@ export class WindowRowComponent {
   private readonly fullScreenValue: WritableSignal<boolean> = signal(false);
   private readonly bar: Signal<ElementRef<HTMLElement> | undefined> = viewChild("bar", { read: ElementRef });
   private readonly menuButton: Signal<ElementRef<HTMLElement> | undefined> = viewChild("menuButton", { read: ElementRef });
+  private readonly menuButtonTrigger: Signal<MenuTriggerDirective | undefined> = viewChild("menuButton", { read: MenuTriggerDirective });
+  private readonly placeTriggers: Signal<readonly MenuTriggerDirective[]> = viewChildren("placeTrigger", { read: MenuTriggerDirective });
+  private readonly placeRows: Signal<readonly MenuTriggerDirective[]> = viewChildren("placeRow", { read: MenuTriggerDirective });
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required("start", { read: ElementRef });
   private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
   private readonly controls: Signal<ElementRef<HTMLElement> | undefined> = viewChild(WindowControlsComponent, { read: ElementRef });
@@ -97,11 +107,12 @@ export class WindowRowComponent {
   protected readonly menuBar: MenuBarService = inject(MenuBarService);
   protected readonly search: SearchService = inject(SearchService);
   protected readonly palette: SearchPaletteService = inject(SearchPaletteService);
+  protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly leftDockCommand: string = Resources.toggleDockCommands[DockSide.Left];
-  protected readonly leftDockGlyph: string = Resources.hideDockGlyphs[DockSide.Left];
+  protected readonly leftDockGlyph: IconName = Resources.hideDockGlyphs[DockSide.Left];
   protected readonly isLeftDockShown: Signal<boolean> = computed(() => this.commands.isChecked(this.leftDockCommand));
   protected readonly heading: Signal<DocumentHeading | null> = computed(() => {
     const active = this.layout.layout().documents.active;
@@ -149,18 +160,23 @@ export class WindowRowComponent {
       host.ownerDocument.removeEventListener(Resources.transitionEndEvent, ended);
       showing.disconnect();
       leaving.disconnect();
+      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass);
+      host.ownerDocument.body.style.backgroundColor = String.empty;
     });
     let isReported = false;
     afterNextRender(() => {
       leaving.observe(overlays.getContainerElement(), Resources.overlayHostMutations);
-      this.bridge.notifyReady(WindowAppearance.read(host, backdrops()));
+      this.bridge.notifyReady(WindowAppearance.read(host, backdrops(), this.translucency.isTranslucent()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
       const shown = backdrops();
+      const isTranslucent = this.translucency.isTranslucent();
+      host.ownerDocument.documentElement.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+      host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
       if (isReported)
-        this.bridge.notifyAppearance(WindowAppearance.read(host, shown));
+        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, isTranslucent));
       isReported = true;
     });
     effect(() => {
@@ -180,6 +196,7 @@ export class WindowRowComponent {
           observer.observe(element);
     });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+    inject(DestroyRef).onDestroy(this.menuBar.setOpener(t => this.openMenuOf(t)));
     if (this.isMac) {
       effect(() => this.bridge.setMenuBar(this.menuBar.tree()));
       inject(DestroyRef).onDestroy(this.bridge.onMenuCommand(t => this.menuBar.run(t)));
@@ -191,11 +208,14 @@ export class WindowRowComponent {
   }
 
   protected pressed(event: KeyboardEvent): void {
-    this.isAltAlone = event.key === Resources.altKey && !event.repeat;
-    if (event.key === Resources.functionKey && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey)
+    const isHandled = event.defaultPrevented || event.isComposing;
+    this.isAltAlone = event.key === Resources.altKey && !event.repeat && !isHandled;
+    if (event.key === Resources.functionKey && !isHandled && !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey)
       this.focusMenu(event);
     else if (event.key === Resources.escapeKey && this.isReturnable(event.target) && !Object.isNull(this.returnFocus))
       this.giveFocusBack(event, this.returnFocus);
+    else if (!isHandled)
+      this.openMenuOf(event);
   }
 
   protected pointed(): void {
@@ -203,14 +223,22 @@ export class WindowRowComponent {
   }
 
   protected released(event: KeyboardEvent): void {
-    const isAlone = this.isAltAlone && event.key === Resources.altKey;
+    const isAlone = this.isAltAlone && event.key === Resources.altKey && !event.defaultPrevented && !event.isComposing;
     this.isAltAlone = false;
     if (isAlone)
       this.focusMenu(event);
   }
 
+  protected iconOf(state: TopBarActionState): IconName {
+    return KnownIcon.of(state.icon) ?? Resources.topBarActionGlyph;
+  }
+
   protected isAvailable(command: string, commandArguments: JsonValue): boolean {
     return this.commands.isAvailable(command, commandArguments);
+  }
+
+  protected pressedOf(command: string, commandArguments: JsonValue): boolean | undefined {
+    return this.commands.pressedOf(command, commandArguments);
   }
 
   protected withKey(command: string, label: string): string {
@@ -230,6 +258,35 @@ export class WindowRowComponent {
       this.run(command, commandArguments);
   }
 
+  private openMenuOf(event: KeyboardEvent): boolean {
+    if (this.isMac || this.dialogs.isOpen || event.repeat || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)
+      return false;
+    const keys = this.menuBar.accessKeys();
+    const letter = Resources.latinKey.test(event.key) ? undefined : Resources.accessKeyCode.exec(event.code)?.[1]?.toLocaleLowerCase();
+    const place = keys.get(event.key.toLocaleLowerCase()) ?? (Object.isUndefined(letter) ? undefined : keys.get(letter));
+    const index = Object.isUndefined(place) ? -1 : this.menuBar.shownPlaces().findIndex(t => t.name === place);
+    const inline = this.isFolded() ? undefined : this.placeTriggers()[index];
+    const button = this.menuButtonTrigger();
+    if (index < 0 || (Object.isUndefined(inline) && Object.isUndefined(button)))
+      return false;
+
+    event.preventDefault();
+    this.noteReturnFocus();
+    if (!Object.isUndefined(inline))
+      inline.openFocusing(Resources.keyboardFocusOrigin);
+    else {
+      button?.openFocusing(Resources.keyboardFocusOrigin);
+      afterNextRender(() => this.placeRows()[index]?.openFocusing(Resources.keyboardFocusOrigin), { injector: this.injector });
+    }
+    return true;
+  }
+
+  private noteReturnFocus(): void {
+    const active = this.host.ownerDocument.activeElement;
+    if (!this.host.contains(active))
+      this.returnFocus = active instanceof HTMLElement ? active : null;
+  }
+
   private focusMenu(event: Event): void {
     const target = this.isFolded() || this.style() !== MenuBarStyle.Inline
       ? this.menuButton()?.nativeElement
@@ -238,9 +295,7 @@ export class WindowRowComponent {
       return;
 
     event.preventDefault();
-    const active = this.host.ownerDocument.activeElement;
-    if (!this.host.contains(active))
-      this.returnFocus = active instanceof HTMLElement ? active : null;
+    this.noteReturnFocus();
     target.focus();
   }
 
@@ -264,14 +319,14 @@ export class WindowRowComponent {
     const controlsWidth = Object.isUndefined(controls) ? 0 : controls.getBoundingClientRect().width;
     const inner = this.host.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
     const room = inner - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - start.getBoundingClientRect().width - end.getBoundingClientRect().width
-      - controlsWidth - Resources.windowRowMinimumDragRem * rem;
+      - controlsWidth - Resources.windowRowMinimumDragRem * rem - (this.documentTabs.isEnabled ? Resources.windowRowTabsMinimumRem * rem : 0);
     const bar = this.bar()?.nativeElement;
     const isFolded = !Object.isUndefined(bar) && WindowRowComponent.outerWidth(bar) > room - Resources.searchFieldMinimumRem * rem;
     this.foldedValue.set(isFolded);
     const menuButton = this.menuButton()?.nativeElement;
     const menu = isFolded || Object.isUndefined(bar) ? (Object.isUndefined(menuButton) ? 0 : WindowRowComponent.outerWidth(menuButton)) : WindowRowComponent.outerWidth(bar);
     this.placeIdentity(room - menu - Resources.searchFieldMinimumRem * rem, rem);
-    this.shiftValue.set(this.centringShift());
+    this.shiftValue.set(this.documentTabs.isEnabled ? 0 : this.centringShift());
   }
 
   private placeIdentity(room: number, rem: number): void {
@@ -288,7 +343,7 @@ export class WindowRowComponent {
     const centred = host.width / 2 - parseFloat(getComputedStyle(this.host).getPropertyValue(Resources.searchFieldWidthProperty)) * rem / 2 - lead;
     const isIconShown = !Object.isUndefined(icon) && room >= iconWidth + end;
     this.iconShownValue.set(isIconShown);
-    const nameRoom = Math.floor(Math.min(room, centred) - end - (isIconShown ? iconWidth : 0));
+    const nameRoom = Math.floor((this.documentTabs.isEnabled ? room : Math.min(room, centred)) - end - (isIconShown ? iconWidth : 0));
     this.nameShownValue.set(nameRoom >= Resources.titleBarNameMinimumRem * rem);
     this.nameRoom.set(nameRoom);
   }

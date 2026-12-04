@@ -7,8 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import "@noldova/context.core";
@@ -20,6 +19,7 @@ import {
   FeedProvider, FeedSource, FeedUpdater, type IFeedResponse, UpdateDownloadInterruptedException, UpdateDownloadMismatchException, UpdateFailedUnexpectedlyException,
   UpdateFeedRefusedException, UpdateInfoInvalidException, UpdateNotSignedException
 } from "@noldova/desktop.electron";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { CodedError } from "../fixtures/coded-error.fixture.js";
 import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
@@ -340,7 +340,7 @@ export class FeedUpdaterTests {
   }
 
   private static async withFolderAsync(run: (folder: string) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-feed-updater-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-feed-updater-");
     try {
       await run(folder);
     }

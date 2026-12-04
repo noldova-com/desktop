@@ -59,6 +59,10 @@ export class UpdatePreparation implements Disposable {
     this.installationFolder = installationFolder;
   }
 
+  public get isUpdating(): boolean {
+    return !Object.isNull(this.answers);
+  }
+
   public async prepareAsync(connection: number, request: UpdateRequest): Promise<UpdateReady> {
     const failure = new Failure(FailureCode.Updating, Resources.formatUpdating(ProductInfo.current.name));
     const installationFolder = this.installationFolder;
@@ -125,7 +129,9 @@ export class UpdatePreparation implements Disposable {
       const saved = answers.get(t.connection);
       return Object.isUndefined(saved) ? [] : [[saved.processId, t.client]];
     });
-    const processes: UpdateProcess[] = [...await this.presence.stampAsync(clients), ...this.processes.updateProcesses];
+    const host = await this.processes.readLastingHostProcessIdAsync();
+    const stamped: (readonly [number, string])[] = Object.isNull(host) ? clients : [...clients, [host, Resources.terminalHostRole]];
+    const processes: UpdateProcess[] = [...await this.presence.stampAsync(stamped), ...this.processes.updateProcesses];
     return new UpdateReady(problems, processes);
   }
 

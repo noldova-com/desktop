@@ -9,8 +9,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -18,7 +17,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents, UpdateReady } from "@noldova/desktop.protocol";
-import { DataDirectory, Installation, ProductInfo, RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, Installation, ProductInfo, RuntimeDiscovery } from "@noldova/desktop.runtime";
 import { type IIpcEvent, InstallerNotHeldException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -37,6 +36,8 @@ import { FakeUpdater } from "../fixtures/fake-updater.fixture.js";
 
 @TestClass
 export class UpdateRestartTests {
+  private static readonly QUIT_ANSWER: number = 2;
+
   @TestMethod
   @TestData("win32")
   @TestData("linux")
@@ -234,7 +235,8 @@ export class UpdateRestartTests {
         await Condition.waitAsync(() => JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:startupState").at(-1)?.[1]) === JSON.stringify({ kind: "Ready", details: [] }));
 
         Assert.isTrue(window.webContents.sent.some(t => t[0] === "desktop:startupState" && JsonReader.fromValue(t[1]).readString("kind") === "Updating"));
-        Assert.areEqual("The update's installer couldn't be held unchanged for its start (Windows error 32).", JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason"));
+        Assert.areEqual("The update's installer couldn't be held unchanged for its start (Windows error 32).", JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", trusted)).readNullableString("reason"),
+          JSON.stringify({ sent: window.webContents.sent.filter(t => !String(t[0]).includes("theme")).map(t => [t[0], t[1]]), calls: target.calls, launcher: launcher.calls, update: electron.ipcMain.invoke("desktop:readUpdate", trusted), log: mainProcess.errors }));
         Assert.areEqual(JSON.stringify(["The update failed: The update's installer couldn't be held unchanged for its start (Windows error 32)."]), JSON.stringify(MainProcessStartFixture.readErrors(mainProcess, "The update failed")));
         Assert.isFalse(electron.app.calls.includes("exit 0"));
       }, target, true, runtime.pid);
@@ -299,6 +301,7 @@ export class UpdateRestartTests {
       Assert.isNull(UpdateRestartTests.quitQuestions(window)[1]);
       Assert.areEqual(0, handoff.handedOff.length);
       Assert.isFalse(electron.app.calls.includes("exit 0"));
+      Assert.areEqual("Ready null", ["kind", "reason"].map(t => String(JsonReader.fromValue(electron.ipcMain.invoke("desktop:readUpdate", MainProcessStartFixture.trustedEvent("linux"))).readNullableString(t))).join(" "));
     }, target);
   }
 
@@ -404,6 +407,28 @@ export class UpdateRestartTests {
   }
 
   @TestMethod
+  public async opensNoWindowToAskAboutWorkOnceAMainProcessFailureReleasesItDuringTheRestart(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    const target = new FakeRuntimeConnection();
+    const working = Promise.withResolvers<Response>();
+    target.deferred.set("desktop.work", () => working.promise);
+    await UpdateRestartTests.restartToUpdateAsync("linux", handoff, async (electron, mainProcess) => {
+      const window = MainProcessStartFixture.firstWindow(electron);
+      await Condition.waitAsync(() => target.calls.includes("desktop.work"));
+      window.destroy();
+      electron.dialog.answers.push(UpdateRestartTests.QUIT_ANSWER);
+      for (const listener of mainProcess.exceptionListeners)
+        listener(new Error("The pipe broke."));
+      await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+      working.resolve(Response.success("r", { descriptions: ["Indexing the project"], sequence: 1 }));
+      await Condition.waitAsync(() => electron.windows.length === 2 || target.isClosed);
+
+      Assert.areEqual(1, electron.windows.length);
+      Assert.areEqual(0, handoff.handedOff.length);
+    }, target, false);
+  }
+
+  @TestMethod
   public async cancelsTheUpdateAndLetsQuitGoOnWhenTheWindowAskingAboutWorkCloses(): Promise<void> {
     const handoff = new FakeUpdateHandoff();
     const target = new FakeRuntimeConnection();
@@ -422,6 +447,48 @@ export class UpdateRestartTests {
     }, target);
   }
 
+  @TestMethod
+  public async asksFirstWhenMacOSWillAskForAnAdministratorsPasswordAndHandsOffNothingWhenThePersonCancels(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    handoff.needsAdministrator = true;
+    await UpdateRestartTests.restartToUpdateAsync("darwin", handoff, async electron => {
+      await Condition.waitAsync(() => electron.dialog.pendingBoxes.length === 1);
+      electron.dialog.pendingBoxes[0]?.({ response: 1, checkboxChecked: false });
+      electron.dialog.answers.push(1);
+      await Condition.waitAsync(() => electron.ipcMain.invoke("desktop:updateAction", MainProcessStartFixture.trustedEvent("darwin"), "Restart") === true);
+      await Condition.waitAsync(() => electron.dialog.boxes.length === 2);
+
+      Assert.areEqual(0, handoff.handedOff.length);
+      Assert.isFalse(electron.app.calls.includes("exit 0"));
+      Assert.areEqual(JSON.stringify({
+        type: "info",
+        message: "macOS will ask for an administrator's password",
+        detail: "This copy of Noldova Desktop Sample was installed for the whole Mac rather than for you, so only an administrator can replace it. "
+          + "When you continue, macOS asks for an administrator's name and password, then installs Noldova Desktop Sample 999.0.0 and restarts it.",
+        buttons: ["Continue", "Cancel"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      }), JSON.stringify(electron.dialog.boxes[0]?.options));
+      Assert.isNull(electron.dialog.boxes[0]?.windowId);
+    });
+  }
+
+  @TestMethod
+  public async handsTheUpdateOffOnceThePersonContinuesToMacOSsAdministratorsPassword(): Promise<void> {
+    const handoff = new FakeUpdateHandoff();
+    handoff.needsAdministrator = true;
+    await UpdateRestartTests.restartToUpdateAsync("darwin", handoff, async electron => {
+      await Condition.waitAsync(() => electron.dialog.pendingBoxes.length === 1);
+      Assert.areEqual(0, handoff.handedOff.length);
+      electron.dialog.pendingBoxes[0]?.({ response: 0, checkboxChecked: false });
+      await Condition.waitAsync(() => handoff.handedOff.length === 1);
+
+      Assert.areEqual(JSON.stringify(["999.0.0"]), JSON.stringify(handoff.handedOff));
+      Assert.areEqual(1, electron.dialog.boxes.length);
+    });
+  }
+
   private static async restartToUpdateAsync(
     platform: string,
     handoff: FakeUpdateHandoff,
@@ -432,7 +499,7 @@ export class UpdateRestartTests {
     beforeRestartAsync: (mainProcess: FakeMainProcessEnvironment, installation: Installation) => Promise<unknown> = () => Promise.resolve(),
     start: (electron: FakeElectron, trusted: IIpcEvent) => unknown = (electron, trusted) => electron.ipcMain.invoke("desktop:updateAction", trusted, "Restart")): Promise<void> {
     await UpdateRestartTests.withReadyFileAsync(async record => {
-      const folder = await mkdtemp(join(tmpdir(), "desktop-restart-"));
+      const folder = await FolderCreation.createTemporaryAsync("desktop-restart-");
       try {
         const files = new FakeDeviceFiles();
         files.updateReady.kept = record;
@@ -481,7 +548,7 @@ export class UpdateRestartTests {
   }
 
   private static async withReadyFileAsync(run: (record: JsonObject) => Promise<void>): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "desktop-update-ready-"));
+    const folder = await FolderCreation.createTemporaryAsync("desktop-update-ready-");
     try {
       const file = join(folder, "Noldova Desktop Sample-linux-x64.AppImage");
       await writeFile(file, "Noldova Desktop Sample 999.0.0");

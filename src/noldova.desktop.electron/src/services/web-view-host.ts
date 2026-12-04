@@ -27,6 +27,7 @@ import {
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
+import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
@@ -67,6 +68,8 @@ export class WebViewHost {
   private lastPress: number = 0;
   private isFlushing: boolean = false;
   private claimed: OpenWebView | null = null;
+  private attaching: OpenWebView | null = null;
+  private readonly unbound: Map<OpenWebView, number> = new Map();
 
   public constructor(
     engine: IWebViewEngine,
@@ -92,7 +95,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
-      (windowId, partition) => this.claim(windowId, partition), (windowId, contents) => this.restore(windowId, contents));
+      (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown): Promise<JsonObject | null> {
@@ -124,6 +127,8 @@ export class WebViewHost {
     const guest = this.engine.findGuest(Number(contentsId));
     if (Object.isNull(guest) || guest.hostId !== windowId || guest.partition !== open.partition || this.isBoundElsewhere(open, guest.contents.id))
       return null;
+    this.forget(open);
+    this.unbound.delete(open);
     const previous = open.contents;
     if (!Object.isNull(previous) && previous.id !== guest.contents.id)
       this.remember(previous);
@@ -197,6 +202,15 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     open?.releaseFocus();
     return !Object.isNull(open);
+  }
+
+  public press(windowId: number, module: unknown, view: unknown, press: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    const event = WebViewHost.read(() => WebViewHost.readPress(press));
+    if (Object.isNull(open) || Object.isNull(event))
+      return false;
+    open.deliverPress(event);
+    return true;
   }
 
   public setShortcuts(windowId: number, keys: unknown): boolean {
@@ -373,8 +387,10 @@ export class WebViewHost {
     return [...this.views.values()].some(t => t.windowId === windowId && t.partition === partition);
   }
 
-  private claim(windowId: number, partition: string): boolean {
-    const claimed = this.expected.find(t => t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+  private claim(windowId: number, partition: string, view: string): boolean {
+    const named = this.views.get(view) ?? null;
+    this.attaching = !Object.isNull(named) && named.windowId === windowId && named.partition === partition ? named : null;
+    const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
     if (!Object.isNull(claimed))
       this.forget(claimed);
     this.claimed = claimed;
@@ -383,13 +399,36 @@ export class WebViewHost {
 
   private restore(windowId: number, contents: IWebViewContents): void {
     const open = this.claimed;
+    const attaching = this.attaching;
     this.claimed = null;
+    this.attaching = null;
+    if (!Object.isNull(attaching) && attaching !== open && attaching.windowId === windowId)
+      this.watchUnbound(attaching, contents);
     if (Object.isNull(open) || open.windowId !== windowId)
       return;
     const previous = open.contents;
     if (!Object.isNull(previous))
       this.remember(previous);
     void open.bindAsync(contents, true);
+  }
+
+  private watchUnbound(open: OpenWebView, contents: IWebViewContents): void {
+    this.unbound.set(open, contents.id);
+    const lose = (): void => {
+      if (this.unbound.get(open) !== contents.id || contents.isDestroyed())
+        return;
+      this.log(Resources.formatWebViewGuestLost(open.info.module, open.info.id));
+      this.end(open);
+    };
+    contents.on(Resources.destroyedEvent, () => {
+      if (this.unbound.get(open) === contents.id)
+        this.unbound.delete(open);
+    });
+    contents.on(Resources.renderProcessGoneEvent, lose);
+    contents.on(Resources.didFailLoadEvent, (_event, code, _description, _url, isMainFrame) => {
+      if (isMainFrame && code !== Resources.webViewAbortedLoadCode)
+        lose();
+    });
   }
 
   private forget(open: OpenWebView): void {
@@ -443,6 +482,7 @@ export class WebViewHost {
 
   private end(open: OpenWebView): void {
     this.views.delete(open.info.id);
+    this.unbound.delete(open);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);
@@ -468,6 +508,22 @@ export class WebViewHost {
         return null;
       throw error;
     }
+  }
+
+  private static readPress(press: unknown): IWebViewMouseEvent | null {
+    const reader = JsonReader.fromValue(press);
+    const kind = reader.readString(Resources.kindField);
+    const type = Resources.mouseTypes.find(t => t === kind);
+    const x = reader.readNumber(Resources.xField);
+    const y = reader.readNumber(Resources.yField);
+    const buttonIndex = reader.readInteger(Resources.buttonField);
+    const button = Resources.mouseButtons.find((_, index) => index === buttonIndex);
+    const clickCount = reader.readInteger(Resources.countField);
+    const names = reader.readStringArray(Resources.modifiersField);
+    const modifiers = Resources.mouseModifiers.filter(t => names.includes(t));
+    if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
+      return null;
+    return { type, x, y, button, clickCount, modifiers };
   }
 
   private static readStrings(value: unknown): readonly string[] | null {

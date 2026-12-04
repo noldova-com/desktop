@@ -6,17 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { FakeDeviceFileMissingException } from "../exceptions/fake-device-file-missing.exception.js";
+import { CreatedDeviceFile } from "./created-device-file.fixture.js";
 import { FakeDeviceFileStore } from "./fake-device-file-store.fixture.js";
 
 export class FakeDeviceFiles {
-  public readonly created: (readonly [string, string])[] = [];
+  public readonly created: CreatedDeviceFile[] = [];
   public readonly appearance: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly state: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
 
   public create(folder: string, fileName: string): FakeDeviceFileStore {
-    this.created.push([folder, fileName]);
+    this.created.push(new CreatedDeviceFile(folder, fileName));
     switch (fileName) {
       case "appearance.json":
         return this.appearance;
@@ -26,8 +30,18 @@ export class FakeDeviceFiles {
         return this.updateReady;
       case "window-state.json":
         return this.windowState;
+      case "window-list.json":
+        return this.windowList;
       default:
-        throw new Error(`No fake device file is named ${fileName}.`);
+        return this.createWindowState(fileName);
     }
+  }
+
+  private createWindowState(fileName: string): FakeDeviceFileStore {
+    if (!fileName.startsWith("window-state-"))
+      throw new FakeDeviceFileMissingException(fileName);
+    const store = this.windowStates.get(fileName) ?? new FakeDeviceFileStore();
+    this.windowStates.set(fileName, store);
+    return store;
   }
 }

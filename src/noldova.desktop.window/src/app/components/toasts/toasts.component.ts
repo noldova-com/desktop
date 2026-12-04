@@ -14,6 +14,7 @@ import { type CommandRun, type Notification, NotificationPost, type Notification
 
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import { NotificationService } from "../../services/notification.service.js";
+import { TimeFormatService } from "../../services/time-format.service.js";
 import { ToastService } from "../../services/toast.service.js";
 import { Resources } from "../../../resources.js";
 
@@ -28,7 +29,7 @@ export class ToastsComponent {
   private readonly service: ToastService = inject(ToastService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
-  private readonly time: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.timeFormat);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -47,7 +48,7 @@ export class ToastsComponent {
   }
 
   protected timeOf(notification: Notification): string {
-    return this.time.format(new Date(notification.postedAt));
+    return this.times.time(notification.postedAt);
   }
 
   protected progressOf(notification: Notification): number | null {

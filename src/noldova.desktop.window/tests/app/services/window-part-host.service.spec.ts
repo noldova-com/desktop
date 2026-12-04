@@ -7,20 +7,23 @@
  */
 
 import "@noldova/context.core";
-import { Component, ElementRef, ErrorHandler, type Injector, type Type, afterNextRender, inject } from "@angular/core";
+import { Component, ElementRef, EnvironmentInjector, ErrorHandler, type Injector, type Type, afterNextRender, effect, inject, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
-import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException } from "@noldova/desktop.window";
+import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ModulesComponent } from "../../../src/app/components/modules/modules.component";
 import { SettingsComponent } from "../../../src/app/components/settings/settings.component";
+import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
+import { AccentEdgeSide } from "../../../src/app/enums/accent-edge-side";
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { DockSide } from "../../../src/app/enums/dock-side";
 import { LinkPlace } from "../../../src/app/enums/link-place";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { CommandNotEnabledException } from "../../../src/app/exceptions/command-not-enabled.exception";
 import { FileNotOpenedException } from "../../../src/app/exceptions/file-not-opened.exception";
@@ -43,6 +46,8 @@ import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabLabel } from "../../../src/app/models/layout/tab-label";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
@@ -53,6 +58,7 @@ import type { NotificationHandle } from "../../../src/app/models/notification-ha
 import { ShellDocuments } from "../../../src/app/models/shell-documents";
 import { StatusBarItemContribution } from "../../../src/app/models/status-bar-item-contribution";
 import { StatusBarItemState } from "../../../src/app/models/status-bar-item-state";
+import type { TopBarAction } from "../../../src/app/models/top-bar-action";
 import { TopBarActionContribution } from "../../../src/app/models/top-bar-action-contribution";
 import { TopBarActionState } from "../../../src/app/models/top-bar-action-state";
 import { ViewBadge } from "../../../src/app/models/view-badge";
@@ -60,6 +66,7 @@ import { ViewContribution } from "../../../src/app/models/view-contribution";
 import type { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPartTokens } from "../../../src/app/models/window-part-tokens";
+import { AccentEdgeService } from "../../../src/app/services/accent-edge.service";
 import { BarItemsService } from "../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { DockGrowthService } from "../../../src/app/services/dock-growth.service";
@@ -75,11 +82,16 @@ import { ModuleStatusService } from "../../../src/app/services/module-status.ser
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
 import { SettingOptionsService } from "../../../src/app/services/setting-options.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
+import { CloseCheckService } from "../../../src/app/services/close-check.service";
 import { TabRenameService } from "../../../src/app/services/tab-rename.service";
+import { UndoService } from "../../../src/app/services/undo.service";
 import { ViewDialogService } from "../../../src/app/services/view-dialog.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { WindowTranslucencyService } from "../../../src/app/services/window-translucency.service";
+import { AccentEdgeFixture } from "../../fixtures/accent-edge.fixture";
+import { AccentEdgeReadingFixture } from "../../fixtures/accent-edge-reading.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { LayoutMetricsFixture } from "../../fixtures/layout-metrics.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -98,11 +110,88 @@ class PaletteComponent {
   public readonly activeDocument = inject(WindowPartTokens.activeDocument);
 }
 
+@Component({ selector: "nol-test-saved", template: "" })
+class SavedComponent {
+  public readonly times = inject(TimeFormatService);
+}
+
 @Component({ template: "<input class=\"palette-field\" aria-label=\"Find\" />" })
 class FocusingPaletteComponent {
   public constructor() {
     const host: HTMLElement = DomFixture.host(inject(ElementRef));
     afterNextRender(() => host.querySelector("input")?.focus());
+  }
+}
+
+class EffectCase {
+  public readonly name: string;
+  public readonly prepareAsync: (context: IWindowPartContext, compose: TopBarAction) => Promise<(context: IWindowPartContext) => unknown>;
+  public readonly change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void;
+
+  public constructor(
+    name: string,
+    prepareAsync: (context: IWindowPartContext, compose: TopBarAction) => Promise<(context: IWindowPartContext) => unknown>,
+    change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void = () => undefined) {
+    this.name = name;
+    this.prepareAsync = prepareAsync;
+    this.change = change;
+  }
+
+  public static of(name: string, call: (context: IWindowPartContext) => unknown,
+    change: (context: IWindowPartContext, bridge: PreloadBridgeFixture) => void = () => undefined): EffectCase {
+    return new EffectCase(name, () => Promise.resolve(call), change);
+  }
+
+  public static swapping(name: string, provide: (context: IWindowPartContext) => () => void): EffectCase {
+    return new EffectCase(name, () => {
+      let release: (() => void) | null = null;
+      return Promise.resolve((context: IWindowPartContext) => {
+        release?.();
+        release = provide(context);
+      });
+    });
+  }
+
+  public static all(): readonly EffectCase[] {
+    const saved = new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Success, null, [], null);
+    return [
+      EffectCase.of("updateDocument with a title and a breadcrumb", t => t.updateDocument("notes.note", "1", { title: "Plan", breadcrumb: ["Notes"] })),
+      EffectCase.of("updateDocument with a look", t => t.updateDocument("notes.note", "1", { imageGlyph: "share", status: { glyph: "error", description: "Gone" }, marker: { glyph: "lock", label: "Locked" } })),
+      EffectCase.of("openDocument", t => t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "share" })),
+      EffectCase.of("openDocument in the background", t => t.openDocument("notes.note", "3", "Note 3", { activate: false })),
+      EffectCase.of("keepDocument", t => t.keepDocument("notes.note", "1")),
+      EffectCase.of("closeDocument", t => t.closeDocument("notes.note", "1")),
+      EffectCase.of("forgetDocument", t => t.forgetDocument("notes.note", "1")),
+      EffectCase.of("updateView", t => t.updateView("notes.shell", "1", { title: "Build", breadcrumb: ["Work"] })),
+      EffectCase.of("openView", t => t.openView("notes.shell", "2", "Shell 2")),
+      EffectCase.of("closeView", t => t.closeView("notes.shell", "1")),
+      EffectCase.of("returnView", t => t.returnView("notes.shell", "1")),
+      EffectCase.of("closeDialog", t => t.closeDialog("notes.note", "1")),
+      EffectCase.of("setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(2, "2 new"))),
+      EffectCase.of("showView", t => t.showView("notes.list")),
+      EffectCase.of("hideViewDock", t => t.hideViewDock("notes.list")),
+      EffectCase.of("recordPlace", t => t.recordPlace("notes.list", "inbox")),
+      EffectCase.of("forgetPlace", t => t.forgetPlace("notes.list", "inbox")),
+      EffectCase.of("listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note"), t => t.openDocument("notes.note", "5", "Note 5")),
+      EffectCase.of("readSetting", t => t.readSetting("notes.size"), (_, u) => u.publishEvent("desktop.settingsChanged", { name: "notes.size", value: 14, isSet: true })),
+      EffectCase.of("onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)),
+      EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
+      EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
+      EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
+      EffectCase.swapping("growViewDock and its release", t => t.growViewDock("notes.list", 20)),
+      EffectCase.swapping("showViewAccentEdge and its end", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top])),
+      EffectCase.swapping("requestTranslucentWindow and its release", t => t.requestTranslucentWindow()),
+      EffectCase.swapping("showDocumentAccentEdge and its end", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])),
+      EffectCase.swapping("provideUndo and its withdraw", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })),
+      EffectCase.swapping("registerCloseCheck and its withdraw", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))),
+      EffectCase.swapping("registerPathOpener and its withdraw", t => t.registerPathOpener(() => undefined)),
+      EffectCase.swapping("registerInAppBrowser and its unregister", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })),
+      new EffectCase("a top bar action's update", (_, compose) => Promise.resolve(() => compose.update(new TopBarActionState("note_add", "New note", "notes.newNote")))),
+      new EffectCase("a notification's dismiss", async t => {
+        const handle = await t.postNotificationAsync(saved);
+        return () => handle.dismiss();
+      })
+    ];
   }
 }
 
@@ -204,6 +293,60 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("tells the main process when its startup reaches each phase, with the page's time, and stops once the layout is restored", async () => {
+    bridge.isTimingStartup = true;
+    const { host } = start([source("tasks", new WindowPartFixture("tasks", log)), source("notes", notesPart(log), ["tasks"])],
+      [status("tasks"), status("notes", ModuleState.Active, null, ["tasks"])]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    await vi.waitFor(() => expect(bridge.startupPhases.map(t => t.phase)).toContain("layout restored"));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+
+    const times = bridge.startupPhases.map(t => t.at);
+    expect(bridge.startupPhases.map(t => t.phase)).toEqual(["runtime ready", "settings loaded", "module report read", "commands read", "part tasks loaded", "part tasks activated",
+      "part notes loaded", "part notes activated", "parts activated", "layout restored"]);
+    expect(times).toEqual(times.toSorted((first, second) => first - second));
+    expect(times.every(t => t > 0)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process nothing of its startup's phases when its timings are off", async () => {
+    start([source("tasks", new WindowPartFixture("tasks", log))], [status("tasks")]);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
+
+    expect(bridge.startupPhases).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it("gives the path the window was opened with to the part that registered for it, once its parts have activated and the layout loaded", async () => {
+    bridge.openPath = "/home/person/notes";
+    const opened: string[] = [];
+    let loaded: readonly string[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
+      t.registerPathOpener(u => opened.push(`${u} after ${loaded.join(",")}`));
+    });
+    const { loads } = start([source("notes", part)], [status("notes")]);
+    loaded = loads;
+
+    await vi.waitFor(() => expect(opened).toEqual(["/home/person/notes after notes.list"]));
+
+    expect(bridge.openPathTakes).toEqual([true]);
+    expect(errors).toEqual([]);
+  });
+
+  it("tells the main process no part opens the path when none registered for it", async () => {
+    bridge.openPath = "/home/person/notes";
+
+    start([], []);
+
+    await vi.waitFor(() => expect(bridge.openPathTakes).toEqual([false]));
+    expect(errors).toEqual([]);
+  });
+
   it("registers the shell's Settings and Modules documents before any module's, finds them without a part's context and labels them", async () => {
     const { host, layout, loads } = start([], []);
     await vi.waitFor(() => expect(loads).toEqual([String.empty]));
@@ -227,6 +370,15 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(log).toEqual(["activate notes", "activate clock"]));
 
     await vi.waitFor(() => expect([...host.listSaves()]).toEqual([["notes", [save]]]));
+  });
+
+  it("names the active parts that own any of the tabs it is given, by their views and documents", async () => {
+    const { host } = start([source("notes", notesPart(log)), source("clock", clockPart(log))], [status("notes"), status("clock")]);
+
+    await vi.waitFor(() => expect(log).toEqual(["activate notes", "activate clock"]));
+
+    expect([[new ViewTab("clock.list")], [new DocumentTab("notes.note", "1"), new ViewTab("notes.list")], [new ViewTab("gone.view"), new DocumentTab("clock.list")]]
+      .map(t => [...host.ownersOf(t)])).toEqual([["clock"], ["notes"], []]);
   });
 
   it("reads, sets, resets and follows settings through the settings service", async () => {
@@ -280,7 +432,7 @@ describe("WindowPartHostService", () => {
     const notes = new WindowPartFixture("notes", log, t => {
       t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
       t.registerDocument(new DocumentContribution("notes.note", load));
-      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "Shared", image: "data:image/png;base64,AA==" });
+      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "share", image: "data:image/png;base64,AA==" });
       t.updateDocument("notes.note", "1", { status: { glyph: "error", description: "Gone" }, image: null });
     });
     const { layout } = start([source("notes", notes)], [status("notes")]);
@@ -289,14 +441,14 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1")]));
 
     const look = labels.lookOf(new DocumentTab("notes.note", "1"));
-    expect([look.imageGlyph, look.status?.description, look.image]).toEqual(["Shared", "Gone", null]);
+    expect([look.imageGlyph, look.status?.description, look.image]).toEqual(["share", "Gone", null]);
   });
 
   it("keeps an open document's look when the part opens it again, changing only the look the options give", async () => {
     const parts: IWindowPartContext[] = [];
     const notes = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
-      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "Shared" });
+      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "share" });
       t.updateDocument("notes.note", "1", { status: { glyph: "error", description: "Gone" }, marker: { glyph: "lock", label: "Locked" } });
       parts.push(t);
     });
@@ -309,16 +461,16 @@ describe("WindowPartHostService", () => {
 
     parts.forEach(t => t.openDocument("notes.note", "1", "Note 1"));
     const reopened = read();
-    parts.forEach(t => t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "Draft", breadcrumb: ["Notes"] }));
+    parts.forEach(t => t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "draft", breadcrumb: ["Notes"] }));
 
-    expect([opened, reopened, read()]).toEqual([["Shared", "Gone", "Locked"], ["Shared", "Gone", "Locked"], ["Draft", "Gone", "Locked"]]);
+    expect([opened, reopened, read()]).toEqual([["share", "Gone", "Locked"], ["share", "Gone", "Locked"], ["draft", "Gone", "Locked"]]);
   });
 
   it("keeps the look of a document the part opens again while it first activates", async () => {
     const notes = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
       t.openDocument("notes.note", "1", "Note 1", { marker: { glyph: "link", label: "From a link" } });
-      t.updateDocument("notes.note", "1", { imageGlyph: "Shared" });
+      t.updateDocument("notes.note", "1", { imageGlyph: "share" });
       t.openDocument("notes.note", "1", "Note 1");
     });
     const { layout } = start([source("notes", notes)], [status("notes")]);
@@ -327,14 +479,14 @@ describe("WindowPartHostService", () => {
 
     await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([tab]));
 
-    expect([labels.lookOf(tab).marker?.label ?? null, labels.lookOf(tab).imageGlyph]).toEqual(["From a link", "Shared"]);
+    expect([labels.lookOf(tab).marker?.label ?? null, labels.lookOf(tab).imageGlyph]).toEqual(["From a link", "share"]);
   });
 
   it("opens a document that a newer preview replaced with only the look its options give", async () => {
     const parts: IWindowPartContext[] = [];
     const notes = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
-      t.openDocument("notes.note", "1", "Note 1", { preview: true, imageGlyph: "Shared" });
+      t.openDocument("notes.note", "1", "Note 1", { preview: true, imageGlyph: "share" });
       parts.push(t);
     });
     const { layout } = start([source("notes", notes)], [status("notes")]);
@@ -347,19 +499,19 @@ describe("WindowPartHostService", () => {
     const replaced = layout.layout().documents.tabs;
     parts.forEach(t => t.openDocument("notes.note", "1", "Note 1"));
 
-    expect([opened, replaced, labels.lookOf(first).imageGlyph]).toEqual(["Shared", [new DocumentTab("notes.note", "2")], null]);
+    expect([opened, replaced, labels.lookOf(first).imageGlyph]).toEqual(["share", [new DocumentTab("notes.note", "2")], null]);
   });
 
   it("drops a document's look when the part closes it and the looks of a module that no longer activates", async () => {
     const notes = new WindowPartFixture("notes", log, t => {
       t.registerDocument(new DocumentContribution("notes.note", load));
-      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "Shared" });
+      t.openDocument("notes.note", "1", "Note 1", { imageGlyph: "share" });
       if (log.filter(u => u === "activate notes").length === 1)
-        t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "Draft" });
+        t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "draft" });
     });
     const clock = new WindowPartFixture("clock", log, t => {
       t.registerDocument(new DocumentContribution("clock.note", load));
-      t.openDocument("clock.note", "1", "Alarm", { imageGlyph: "Ringing" });
+      t.openDocument("clock.note", "1", "Alarm", { imageGlyph: "ring_volume" });
     });
     const { host, layout } = start([source("notes", notes), source("clock", clock)], [status("clock"), status("notes")]);
     const labels = TestBed.inject(TabLabelService);
@@ -374,7 +526,7 @@ describe("WindowPartHostService", () => {
     bridge.publishStartup({ kind: "Ready", details: [] });
     await vi.waitFor(() => expect(host.generation()).toBe(2));
 
-    expect([opened, closed, glyphs()]).toEqual([["Shared", "Draft", "Ringing"], ["Shared", null, "Ringing"], ["Shared", null, null]]);
+    expect([opened, closed, glyphs()]).toEqual([["share", "draft", "ring_volume"], ["share", null, "ring_volume"], ["share", null, null]]);
   });
 
   it("pads each contribution as it declares, else as its module chose, else as the shell does, and lays out Settings and Modules edge to edge", async () => {
@@ -925,7 +1077,7 @@ describe("WindowPartHostService", () => {
       t.onViewClosed("terminal.shell", u => heard.push(u));
       t.openView("terminal.shell", "1", "pwsh", { breadcrumb: ["Work"] });
     });
-    const clock = new WindowPartFixture("clock", log, () => TestBed.inject(WindowPartHostService).openView("terminal", "terminal.shell", "2", new DocumentHeading("bash"), null, null));
+    const clock = new WindowPartFixture("clock", log, () => TestBed.inject(WindowPartHostService).openView("terminal", "terminal.shell", "2", new DocumentHeading("bash"), null, null, true));
     const { layout } = start([source("terminal", terminal, [], ["terminal.shell"]), source("clock", clock)], [status("terminal"), status("clock")]);
     vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockResolvedValue(saved.toJson());
 
@@ -934,6 +1086,16 @@ describe("WindowPartHostService", () => {
     expect([layout.layout().documents.active, layout.layout().isOpen(shell("3"))]).toEqual([shell("2"), false]);
     expect(TestBed.inject(TabLabelService).headingOf(shell("1")).text).toBe("Work / pwsh");
     expect([heard, errors]).toEqual([[], []]);
+  });
+
+  it("opens a document that a part asks for after its activation, while a later part still activates at the first start, though the saved layout lacks it", async () => {
+    const notes = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
+    const clock = new WindowPartFixture("clock", log, () => TestBed.inject(WindowPartHostService).openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false));
+    const { layout } = start([source("notes", notes), source("clock", clock)], [status("notes"), status("clock")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockResolvedValue(Layout.createDefault(new ViewRegistry([], [])).toJson());
+
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "2")]));
+    expect([log, errors]).toEqual([["activate notes", "activate clock"], []]);
   });
 
   it("applies the instance changes a part makes while activating once the layout loads, in order, and later ones at once, a front given back among them", async () => {
@@ -950,7 +1112,7 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.layout().isOpen(shell("1"))).toBe(true));
     const started = [layout.layout().isOpen(shell("2")), labels.headingOf(shell("1")).text];
 
-    host.openView("terminal", "terminal.shell", "3", new DocumentHeading("zsh", ["Home"]), "code", null);
+    host.openView("terminal", "terminal.shell", "3", new DocumentHeading("zsh", ["Home"]), "code", null, true);
     const opened = labels.headingOf(shell("3")).text;
     host.returnView("terminal", "terminal.shell", "3");
     const front = layout.layout().groupOf(shell("3"))?.active;
@@ -960,6 +1122,29 @@ describe("WindowPartHostService", () => {
     expect([started, opened, front]).toEqual([[false, "Work / Build"], "Home / zsh", shell("1")]);
     expect([layout.layout().isOpen(shell("1")), layout.layout().isOpen(shell("3")), labels.of(shell("3")), labels.headingOf(shell("3")).text])
       .toEqual([false, true, new TabLabel("fish", "code"), "Projects / fish"]);
+  });
+
+  it("opens a part's instances without expanding a collapsed dock when the part asks not to reveal it, while activating and afterwards", async () => {
+    const shell = (instance: string): ViewTab => new ViewTab("terminal.shell", instance);
+    const registry = new ViewRegistry([new ViewType("terminal.shell", DockSide.Bottom, false, true)], []);
+    const saved = Layout.createDefault(registry).openView(shell("1"), registry).toggleDock(DockSide.Bottom);
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.openView("terminal.shell", "1", "pwsh");
+      t.openView("terminal.shell", "2", "zsh", { revealDock: false });
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.shell"])], [status("terminal")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockResolvedValue(saved.toJson());
+    await vi.waitFor(() => expect(layout.layout().isOpen(shell("2"))).toBe(true));
+    TestBed.tick();
+    const early = [layout.layout().dock(DockSide.Bottom).isCollapsed, layout.layout().groupOf(shell("2"))?.active];
+
+    host.openView("terminal", "terminal.shell", "3", new DocumentHeading("bash"), null, null, false);
+    const later = [layout.layout().dock(DockSide.Bottom).isCollapsed, layout.layout().groupOf(shell("3"))?.active];
+    host.openView("terminal", "terminal.shell", "3", new DocumentHeading("bash"), null, null, true);
+
+    expect([saved.dock(DockSide.Bottom).isCollapsed, early, later]).toEqual([true, [true, shell("2")], [true, shell("3")]]);
+    expect([layout.layout().dock(DockSide.Bottom).isCollapsed, errors]).toEqual([false, []]);
   });
 
   it("shows a part's view without instances asked for while activating once the layout loads, and shows it or hides the dock of its view tabs at once afterwards", async () => {
@@ -980,7 +1165,7 @@ describe("WindowPartHostService", () => {
     const hidden = layout.layout().dock(DockSide.Bottom).isExpanded;
     host.showView("terminal", "terminal.panel");
     const again = layout.layout().dock(DockSide.Bottom).isExpanded;
-    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     host.hideViewDock("terminal", "terminal.shell", "1");
 
     expect([shown, hidden, again]).toEqual([[panel, true], false, true]);
@@ -1003,12 +1188,100 @@ describe("WindowPartHostService", () => {
     const shellDock = host.viewDockOf("terminal.shell", "1");
     const before = [panelDock(), shellDock()];
 
-    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
     const opened = shellDock();
     layout.place(panel, new SideDropTarget(DockSide.Right));
     layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
 
     expect([before, opened, panelDock(), shellDock(), errors]).toEqual([[DockSide.Bottom, null], DockSide.Bottom, DockSide.Right, null, []]);
+  });
+
+  it("reads the group that holds a part's view tab, with its instance or without, as it moves, splits off and closes", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    const panelGroup = host.viewGroupOf("terminal.panel", null);
+    const shellGroup = host.viewGroupOf("terminal.shell", "1");
+    const documents = layout.layout().documents.id;
+    const before = [panelGroup() === layout.layout().groupOf(panel)?.id.toString(), shellGroup()];
+
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    const opened = shellGroup();
+    const shared = opened === panelGroup();
+    const openedGroup = layout.layout().groupOf(shell)?.id ?? expect.unreachable("The shell tab has no group.");
+    layout.place(shell, new SplitDropTarget(openedGroup, PanelEdge.Right));
+    const split = [shellGroup() === layout.layout().groupOf(shell)?.id.toString(), shellGroup() === opened, panelGroup() === opened];
+    layout.place(shell, new TabDropTarget(documents, 0));
+    const moved = shellGroup();
+    host.closeView("terminal", "terminal.shell", "1");
+
+    expect([before, shared, split, moved, shellGroup(), errors]).toEqual([[true, null], true, [true, false, true], documents.toString(), null, []]);
+  });
+
+  it("reads the group that holds each instance of a part's document as it opens, splits off, moves to another group and closes", async () => {
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(firstNote)).toBe(true));
+    const first = host.documentGroupOf("notes.note", "1");
+    const second = host.documentGroupOf("notes.note", "2");
+    const documents = layout.layout().documents.id.toString();
+    const before = [first(), second()];
+
+    host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false);
+    const opened = [first(), second()];
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    const split = second();
+    const splitGroup = layout.layout().groupOf(secondNote)?.id ?? expect.unreachable("The second note has no group.");
+    const apart = [first(), split === splitGroup.toString(), split === documents];
+    layout.place(firstNote, new TabDropTarget(splitGroup, 0));
+    const moved = first() === split;
+    host.closeDocument("notes", "notes.note", "2");
+
+    expect([before, opened, apart, moved, second(), first() === layout.layout().groupOf(firstNote)?.id.toString(), errors])
+      .toEqual([[documents, null], [documents, documents], [documents, true, false], true, null, true, []]);
+  });
+
+  it("asks the accent edge for each instance of a part's document while it is open, and drops the ask when the part ends it or the document moves", async () => {
+    const firstNote = new DocumentTab("notes.note", "1");
+    const secondNote = new DocumentTab("notes.note", "2");
+    const thirdNote = new DocumentTab("notes.note", "3");
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openDocument("notes.note", "2", "Note 2");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(secondNote)).toBe(true));
+
+    const endFirst = host.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    host.showDocumentAccentEdge("notes.note", "2", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    host.showDocumentAccentEdge("notes.note", "3", [AccentEdgeSide.Bottom], AccentEdgeReach.Card);
+    const asked = [accents.readActive(firstNote), accents.readActive(secondNote), accents.readActive(thirdNote)];
+    endFirst();
+    layout.place(secondNote, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+
+    expect([asked, accents.readActive(firstNote), accents.readActive(secondNote), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content), null],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
+    ]);
   });
 
   it("asks the dock growth for a part's view tab, with its instance or without, until the part releases it", () => {
@@ -1022,6 +1295,47 @@ describe("WindowPartHostService", () => {
     releaseShell();
 
     expect([asked, growth.minimumOf(new ViewTab("terminal.panel")), growth.minimumOf(new ViewTab("terminal.shell", "1"))]).toEqual([[12, 20], null, null]);
+  });
+
+  it("keeps the window translucent while any part's request holds, and reads the same answer for every part", () => {
+    const { host } = start([], []);
+
+    const translucency = TestBed.inject(WindowTranslucencyService);
+    const notes = host.requestTranslucentWindow("notes");
+    const clock = host.requestTranslucentWindow("clock");
+    notes();
+    const held = [host.isWindowTranslucent(), translucency.isSeeThrough(new ViewTab("notes.list")), translucency.isSeeThrough(new ViewTab("clock.face"))];
+    clock();
+
+    expect([held, host.isWindowTranslucent(), translucency.isTranslucent()]).toEqual([[true, false, true], false, false]);
+  });
+
+  it("asks the accent edge for a part's view tab, with its instance or without, until the part ends the ask", async () => {
+    const panel = new ViewTab("terminal.panel");
+    const shell = new ViewTab("terminal.shell", "1");
+    const terminal = new WindowPartFixture("terminal", log, t => {
+      t.registerView(new ViewContribution("terminal.panel", "Terminal", "terminal", DockSide.Bottom, false, load));
+      t.registerView(new ViewContribution("terminal.shell", "Terminal", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.showView("terminal.panel");
+    });
+    const { host, layout } = start([source("terminal", terminal, [], ["terminal.panel", "terminal.shell"])], [status("terminal")]);
+    const accents = new AccentEdgeFixture(layout, TestBed.inject(AccentEdgeService));
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.layout().isOpen(panel)).toBe(true));
+    host.openView("terminal", "terminal.shell", "1", new DocumentHeading("pwsh"), null, null, true);
+    layout.place(shell, new TabDropTarget(layout.layout().documents.id, 0));
+
+    const endPanel = host.showViewAccentEdge("terminal.panel", null, [AccentEdgeSide.Top], AccentEdgeReach.Card);
+    const endShell = host.showViewAccentEdge("terminal.shell", "1", [AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content);
+    const asked = [accents.read(panel), accents.read(shell)];
+    endPanel();
+    endShell();
+
+    expect([asked, accents.read(panel), accents.read(shell), errors]).toEqual([
+      [new AccentEdgeReadingFixture([AccentEdgeSide.Top], AccentEdgeReach.Card), new AccentEdgeReadingFixture([AccentEdgeSide.Start, AccentEdgeSide.End], AccentEdgeReach.Content)],
+      new AccentEdgeReadingFixture([], AccentEdgeReach.Card), new AccentEdgeReadingFixture([], AccentEdgeReach.Card), []
+    ]);
   });
 
   it("drops the instance changes of a part whose activation fails", async () => {
@@ -1260,6 +1574,48 @@ describe("WindowPartHostService", () => {
     expect(layout.layout().dock(DockSide.Right).root?.groups.map(t => [t.tabs.map(u => u.name), t.active?.name])).toEqual([[["tasks.list", "git.branches"], "tasks.list"]]);
   });
 
+  it.each(EffectCase.all())("lets a part call $name from an effect without the effect depending on the window's state", async row => {
+    bridge.responses.set("desktop.postNotification", { payload: { id: "n1" } });
+    bridge.responses.set("desktop.dismissNotification", { payload: null });
+    let compose: TopBarAction | null = null;
+    const notes = new WindowPartFixture("notes", log, t => {
+      t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, load));
+      t.registerView(new ViewContribution("notes.shell", "Shell", "terminal", DockSide.Bottom, false, load, undefined, { hasInstances: true }));
+      t.registerDocument(new DocumentContribution("notes.note", load, undefined, { tabRowPlace: "notes.tabRow" }));
+      compose = t.registerTopBarAction(new TopBarActionContribution("notes.compose", new TopBarActionState("note_add", "New note", "notes.newNote")));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openView("notes.shell", "1", "Shell 1");
+    });
+    const { host } = start([source("notes", notes, [], ["notes.list", "notes.shell"], [], [], ["notes.compose"], ["notes.saved"])], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const context = host.findContribution(new ViewTab("notes.list"))?.context;
+    if (Object.isNullOrUndefined(context) || Object.isNull(compose))
+      throw new Error("The notes part has no context or top bar action.");
+    const call = await row.prepareAsync(context, compose);
+    const rerun = signal(0);
+    let runs = 0;
+    const settleAsync = async (): Promise<void> => {
+      for (let tick = 0; tick < 3; tick++) {
+        TestBed.tick();
+        await Promise.resolve();
+      }
+    };
+
+    const watch = effect(() => {
+      runs += 1;
+      rerun();
+      call(context);
+    }, { injector: TestBed.inject(EnvironmentInjector) });
+    await settleAsync();
+    rerun.set(1);
+    await settleAsync();
+    row.change(context, bridge);
+    await settleAsync();
+    watch.destroy();
+
+    expect([runs, errors]).toEqual([2, []]);
+  });
+
   it("marks a part's renamable views and documents in the registry, and tells it each title a person keeps", async () => {
     const heard: string[] = [];
     const part = new WindowPartFixture("notes", log, t => {
@@ -1285,6 +1641,34 @@ describe("WindowPartHostService", () => {
     expect([layout.registry().isRenamableView("notes.list"), layout.registry().isRenamableDocument("notes.note"), layout.registry().isRenamableDocument("notes.page")])
       .toEqual([true, true, false]);
     expect(heard).toEqual(["list 1 Inbox", "note 2 Plans"]);
+  });
+
+  it("asks a part's close check before the person closes its document's tab, and stops asking once the part is withdrawn", async () => {
+    const asked: string[] = [];
+    let withdraw: () => void = () => undefined;
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      withdraw = t.registerCloseCheck("notes.note", u => Promise.resolve(asked.push(u) < 0));
+    });
+    const { layout } = start([source("notes", part, [], [], [], [], [], [], ["notes.note"])], [status("notes")]);
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(120, 60);
+    await vi.waitFor(() => expect(layout.registry().hasDocument("notes.note")).toBe(true));
+    const note = new DocumentTab("notes.note", "2");
+    layout.openDocument(note);
+    const checks = TestBed.inject(CloseCheckService);
+    let closes = 0;
+    const done = (): void => {
+      closes += 1;
+    };
+
+    checks.close([note], done);
+    await vi.waitFor(() => expect(closes).toBe(1));
+    const kept = layout.layout().isOpen(note);
+    withdraw();
+    checks.close([note], done);
+
+    expect([kept, layout.layout().isOpen(note), asked]).toEqual([true, false, ["2"]]);
   });
 
   it("gives the registry the preferred width of each of a part's views and documents that declares one", async () => {
@@ -1454,6 +1838,48 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([note("1"), note("4"), note("2")]));
     expect(layout.layout().documents.active).toEqual(note("4"));
     expect(TestBed.inject(TabLabelService).headingOf(note("1")).text).toBe("Notes / First note");
+  });
+
+  async function openedWhileLoadingAsync(asks: readonly ("settings" | "page")[], saved: Layout): Promise<readonly [readonly Tab[], Tab | null]> {
+    const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
+    let read: (value: JsonValue) => void = () => undefined;
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockReturnValue(new Promise(resolve => read = resolve));
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    for (const ask of asks)
+      if (ask === "settings")
+        layout.openDocument(ShellDocuments.settingsTab);
+      else
+        host.openDocument("notes", "notes.note", "1", new DocumentHeading("Note 1"), false);
+    read(saved.toJson());
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(2));
+    return [layout.layout().documents.tabs, layout.layout().documents.active];
+  }
+
+  it("brings to the front a module's document asked for while the saved layout loads, after the shell opened Settings, both in the layout", async () => {
+    const note = new DocumentTab("notes.note", "1");
+    const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note);
+
+    expect(await openedWhileLoadingAsync(["settings", "page"], saved)).toEqual([[ShellDocuments.settingsTab, note], note]);
+  });
+
+  it("brings Settings to the front when the shell opens it while the saved layout loads, after a module asked for its document, both in the layout", async () => {
+    const note = new DocumentTab("notes.note", "1");
+    const saved = Layout.createDefault(new ViewRegistry([], [])).openDocument(ShellDocuments.settingsTab).openDocument(note);
+
+    expect(await openedWhileLoadingAsync(["page", "settings"], saved)).toEqual([[ShellDocuments.settingsTab, note], ShellDocuments.settingsTab]);
+  });
+
+  it("opens Settings, then a module's document, asked for while the saved layout loads, in that order with the document in front, when the layout holds neither", async () => {
+    const note = new DocumentTab("notes.note", "1");
+
+    expect(await openedWhileLoadingAsync(["settings", "page"], Layout.createDefault(new ViewRegistry([], [])))).toEqual([[ShellDocuments.settingsTab, note], note]);
+  });
+
+  it("opens a module's document, then Settings, asked for while the saved layout loads, in that order with Settings in front, when the layout holds neither", async () => {
+    const note = new DocumentTab("notes.note", "1");
+
+    expect(await openedWhileLoadingAsync(["page", "settings"], Layout.createDefault(new ViewRegistry([], [])))).toEqual([[note, ShellDocuments.settingsTab], ShellDocuments.settingsTab]);
   });
 
   it("keeps the active document when the runtime is ready again, and adds a document the parts open while reactivating that is not open", async () => {
@@ -1740,6 +2166,22 @@ describe("WindowPartHostService", () => {
     expect([opened?.context, opened?.padding.value(), opened?.shown(), opened?.activeDocument(), Object.isNull(pane)]).toEqual([context, null, true, false, false]);
   });
 
+  it("gives a window part's context and its components the window's own time format service, from the package's public entry", async () => {
+    const row = document.body.appendChild(document.createElement("nol-window-row"));
+    const { host } = start([source("notes", notesPart(log))], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const context = host.findContribution(new ViewTab("notes.list"))?.context;
+    if (Object.isNullOrUndefined(context))
+      throw new Error("The notes part has no context.");
+
+    const saved = host.openBelowWindowRow(context, SavedComponent);
+    const times = saved?.componentRef.instance.times;
+    saved?.close();
+    row.remove();
+
+    expect([times === TestBed.inject(TimeFormatService), context.timeFormats === TestBed.inject(TimeFormatService)]).toEqual([true, true]);
+  });
+
   it("returns focus to where it was when the part's withdrawal closes the palette that took it", async () => {
     const { context, row, button } = await startWithPalette();
     button.focus();
@@ -1788,6 +2230,18 @@ describe("WindowPartHostService", () => {
     host.closeDialog("notes.note", "2");
 
     expect(closing.mock.calls).toEqual([["notes.list", null], ["notes.note", "2"]]);
+  });
+
+  it("logs once under its module each icon name the kit doesn't know, from a window part or the runtime, and labels such a view with the view glyph", async () => {
+    const notes = new WindowPartFixture("notes", log, t => t.registerView(new ViewContribution("notes.list", "Notes", "unknown_view", DockSide.Left, true, load)));
+    bridge.responses.set("desktop.commands", { payload: { commands: [{ name: "clock.tick", title: "Tick", icon: "unknown_tick" }, { name: "clock.stop", title: "Stop", icon: "unknown_tick" },
+      { name: "clock.reset", title: "Reset", icon: "restart_alt" }], sequence: 2 } });
+    const { host } = start([source("notes", notes)], [status("clock"), status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    expect([...bridge.logged].sort()).toEqual(["clock: The icon unknown_tick isn't one of the kit's icon names, so it shows as if no icon were given.",
+      "notes: The icon unknown_view isn't one of the kit's icon names, so it shows as if no icon were given."]);
+    expect(TestBed.inject(TabLabelService).of(new ViewTab("notes.list")).icon).toBe("web_asset");
   });
 
   it("writes a window part's log lines through the main process under its module's id", async () => {
@@ -1892,11 +2346,12 @@ describe("WindowPartHostService", () => {
     const { host } = start([], []);
     bridge.folder = "/home/person/project";
 
-    const chosen = await host.chooseFolderAsync();
+    const chosen = await host.chooseFolderAsync({ folder: "/home/person" });
     bridge.folder = null;
-    const cancelled = await host.chooseFolderAsync();
+    const cancelled = await host.chooseFolderAsync({});
 
     expect([chosen, cancelled, bridge.folderChoices]).toEqual(["/home/person/project", null, 2]);
+    expect(bridge.folderOptions).toEqual([{ folder: "/home/person" }, {}]);
   });
 
   it("asks the main process for a window part's file path and passes on the answer", async () => {
@@ -1915,6 +2370,13 @@ describe("WindowPartHostService", () => {
     bridge.platform = "win32";
 
     expect(host.platform).toBe("win32");
+  });
+
+  it("tells a window part's context the key of its window", () => {
+    const { host } = start([], []);
+    bridge.windowKey = "window-5d1f0c2e";
+
+    expect(host.windowKey).toBe("window-5d1f0c2e");
   });
 
   it("asks the main process for a window part's files, discards its grants through the runtime and reports a discard that fails", async () => {
@@ -2531,6 +2993,27 @@ describe("WindowPartHostService", () => {
     expect(followed).toBe("total 8");
   });
 
+  it("gives the window the undo a window part provides, and native Undo back once the part deactivates", async () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    window.dispatchEvent(new FocusEvent("focus"));
+    const notes = new WindowPartFixture("notes", log, t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() }));
+    const { host } = start([source("notes", notes)], [status("notes")]);
+    const undo = TestBed.inject(UndoService);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const provided = undo.takesUndo();
+
+    bridge.responses.set("desktop.modules", { payload: { modules: [status("notes", ModuleState.Failed, "It broke.")] } });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+    button.remove();
+
+    expect(provided).toBe(true);
+    expect(undo.takesUndo()).toBe(false);
+  });
+
   it("passes requests to the runtime, and the runtime's events of the name listened for, until the listener stops", async () => {
     const { host } = start([], []);
     const heard: unknown[] = [];
@@ -2558,6 +3041,20 @@ describe("WindowPartHostService", () => {
     expect(host.provideMenuGroup("notes.recent", provider)).toBe(withdraw);
     expect(declares).toHaveBeenCalledWith("notes", "notes.recent");
     expect(provide).toHaveBeenCalledWith("notes.recent", provider);
+  });
+
+  it("asks the menu service whether a module declares a menu place and passes on the count of a place it supplies", () => {
+    const { host } = start([], []);
+    const menus = TestBed.inject(MenuService);
+    const withdraw = vi.fn();
+    const declares = vi.spyOn(menus, "declaresPlace").mockReturnValue(true);
+    const provide = vi.spyOn(menus, "provideCount").mockReturnValue(withdraw);
+    const provider = (): string | null => null;
+
+    expect(host.declaresMenuPlace("notes", "notes.recentMenu")).toBe(true);
+    expect(host.provideMenuCount("notes.recentMenu", provider)).toBe(withdraw);
+    expect(declares).toHaveBeenCalledWith("notes", "notes.recentMenu");
+    expect(provide).toHaveBeenCalledWith("notes.recentMenu", provider);
   });
 
   it("asks the setting options service whether a setting is a dynamic choice and passes on its options and refreshes", () => {

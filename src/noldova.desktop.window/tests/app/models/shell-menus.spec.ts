@@ -32,11 +32,19 @@ describe("ShellMenus", () => {
     expect([mac.groups[2]?.name, mac.groups[2]?.place, mac.groups[2]?.items.map(t => t.command)])
       .toEqual(["desktop.fieldEditing", "desktop.field", ["desktop.cut", "desktop.copy", "desktop.paste", "desktop.selectAll"]]);
     expect(mac.groups.filter(t => t.place === "desktop.app").map(t => t.name)).toEqual(["desktop.updates", "desktop.settings", "desktop.commandLine"]);
+    expect(mac.groups.filter(t => t.place === "desktop.file").map(t => [t.name, t.items.map(u => u.command)]))
+      .toEqual([["desktop.new", ["desktop.newWindow"]], ["desktop.close", ["desktop.closeTab"]]]);
     expect(other.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)]))
       .toEqual([["desktop.updates", ["desktop.checkForUpdates"]], ["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.help").map(t => [t.name, t.items.map(u => u.command)])).toEqual([["desktop.support", ["desktop.openLogFolder", "desktop.copyDetails"]]]);
     expect(mac.groups.filter(t => t.isDynamic).map(t => t.name)).toContain("desktop.tabToolbars");
     expect(mac.groups.filter(t => t.isDynamic).length).toBe(5);
+  });
+
+  it("puts Maximize or restore the dock in the View menu after the docks it shows or hides, under the command's own title", () => {
+    expect(ShellMenus.of(false).groups.filter(t => t.name === "desktop.docks").map(t => [t.place, t.items.map(u => [u.command, u.label])])).toEqual([["desktop.view", [
+      ["desktop.toggleLeftDock", "Left dock"], ["desktop.toggleRightDock", "Right dock"], ["desktop.toggleBottomDock", "Bottom dock"], ["desktop.maximizeDock", null]
+    ]]]);
   });
 
   it("declares the layout menu outside the menu bar, with the docks, then the views the window lists, then Reset the layout", () => {

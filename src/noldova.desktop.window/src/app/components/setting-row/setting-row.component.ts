@@ -9,16 +9,20 @@
 import { Component, type Signal, type WritableSignal, computed, input, linkedSignal, output, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { ButtonComponent, ButtonVariant, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, SelectComponent, SelectOption, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, SelectComponent, SelectOption, SliderComponent, TextFieldComponent, TooltipDirective }
+  from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
 import { type SettingDefinition, SettingKind, type SettingOption } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../../resources.js";
+import { TextEntry } from "../../models/text-entry.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
+import { SettingListComponent } from "../setting-list/setting-list.component.js";
 
 @Component({
   selector: "nol-setting-row",
-  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, HighlightedTextComponent, SelectComponent, TextFieldComponent, TooltipDirective],
+  imports: [ButtonComponent, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, HighlightedTextComponent, SelectComponent, SettingListComponent, SliderComponent, TextFieldComponent,
+    TooltipDirective],
   templateUrl: "./setting-row.component.html",
   styleUrl: "./setting-row.component.css",
   host: {
@@ -43,19 +47,19 @@ export class SettingRowComponent {
   protected readonly refusal: Signal<string | null> = computed(() => {
     const check = this.check();
     const value = this.current();
-    return Object.isNull(check) ? null : untracked(() => check(this.asString(value)));
+    return Object.isNull(check) || this.definition().type.kind === SettingKind.List ? null : untracked(() => check(this.asString(value)));
   });
-  protected readonly entry: WritableSignal<readonly [text: string, message: string | null] | null> = linkedSignal<JsonValue, readonly [text: string, message: string | null] | null>({
+  protected readonly entry: WritableSignal<TextEntry | null> = linkedSignal<JsonValue, TextEntry | null>({
     source: this.current,
     computation: (_current, previous) => {
       const entry = previous?.value ?? null;
-      return Object.isNull(entry) || Object.isNull(entry[1]) ? null : entry;
+      return Object.isNull(entry) || Object.isNull(entry.message) ? null : entry;
     }
   });
-  protected readonly fieldText: Signal<string> = computed(() => this.entry()?.[0] ?? this.asString(this.current()));
+  protected readonly fieldText: Signal<string> = computed(() => this.entry()?.text ?? this.asString(this.current()));
   protected readonly message: Signal<string | null> = computed(() => {
     const entry = this.entry();
-    return this.error() ?? (Object.isNull(entry) ? this.refusal() : entry[1]);
+    return this.error() ?? (Object.isNull(entry) ? this.refusal() : entry.message);
   });
   protected readonly describedBy: Signal<string> = computed(() =>
     [this.descriptionId, ...Object.isNull(this.note()) ? [] : [this.noteId], ...Object.isNull(this.message()) ? [] : [this.errorId]].join(Resources.idListSeparator));
@@ -77,10 +81,11 @@ export class SettingRowComponent {
     return this.isSet() || (kind !== SettingKind.KeyBindings && (Object.isNull(listed) || listed.length > 0));
   });
   protected readonly isFew: Signal<boolean> = computed(() => this.options().length >= Resources.choicePillMinimum && this.options().length <= Resources.choicePillLimit);
-  protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => {
+  protected readonly items: Signal<readonly string[]> = computed(() => {
     const value = this.current();
-    return new Set(Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : []);
+    return Array.isArray(value) ? value.filter((t): t is string => Object.isString(t)) : [];
   });
+  protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => new Set(this.items()));
 
   public readonly definition = input.required<SettingDefinition>();
   public readonly value = input<JsonValue | undefined>(undefined);
@@ -131,6 +136,19 @@ export class SettingRowComponent {
       this.drafted.emit(event.target.value);
   }
 
+  protected revertText(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement))
+      return;
+    const stored = this.asString(this.current());
+    if (Object.isNull(this.entry()) && Object.isNull(this.error()) && event.target.value === stored)
+      return;
+    event.stopPropagation();
+    event.target.value = stored;
+    this.entry.set(null);
+    this.error.set(null);
+    this.drafted.emit(stored);
+  }
+
   protected commitText(event: Event): void {
     if (!(event.target instanceof HTMLInputElement))
       return;
@@ -142,7 +160,7 @@ export class SettingRowComponent {
       return;
     }
     const refused = this.check()?.(value) ?? null;
-    this.entry.set([value, refused]);
+    this.entry.set(new TextEntry(value, refused));
     if (Object.isNull(refused))
       this.choose(value);
   }
@@ -164,6 +182,10 @@ export class SettingRowComponent {
     else
       chosen.delete(tag);
     this.choose(this.languages().map(t => t.value).filter(t => chosen.has(t)));
+  }
+
+  protected asNumber(value: JsonValue): number {
+    return Object.isNumber(value) ? value : Number(this.definition().type.minimum);
   }
 
   protected asString(value: JsonValue): string {

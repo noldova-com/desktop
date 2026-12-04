@@ -12,7 +12,7 @@ import { ProgramRow } from "../../../../src/app/models/modules/program-row";
 
 describe("ProgramRow", () => {
   const started = new Date("2026-10-06T08:00:00.000Z");
-  const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const time = (at: number): string => `at ${at}`;
   const row = (program: string, minutes: number, hasExited: boolean = false): ProgramRow =>
     ProgramRow.from(new ProgramStatus("git", program, 4210, started, hasExited), started.getTime() + minutes * 60_000, time);
 
@@ -23,11 +23,11 @@ describe("ProgramRow", () => {
     expect([posix.name, posix.path, posix.processId]).toEqual(["git", "/usr/bin/git", 4210]);
     expect([windows.name, windows.path]).toEqual(["git.exe", "C:\\Program Files\\Git\\cmd\\git.exe"]);
     expect([row("git/", 3).name, row("/", 3).name]).toEqual(["git", "/"]);
-    expect(posix.details).toBe(`/usr/bin/git · Process 4210, started ${time.format(started)}`);
+    expect(posix.details).toBe(`/usr/bin/git · Process 4210, started at ${started.getTime()}`);
   });
 
   it("says how long a program has run in whole minutes, never less than none, and that an exited one's processes still run", () => {
     expect([row("git", 0.99).state, row("git", 3.5).state, row("git", -2).state]).toEqual(["Less than a minute", "3 min", "Less than a minute"]);
-    expect([row("git", 90, true).state, row("git", 90, true).details]).toEqual(["Exited, its processes still run", `git · Process 4210, started ${time.format(started)}`]);
+    expect([row("git", 90, true).state, row("git", 90, true).details]).toEqual(["Exited, its processes still run", `git · Process 4210, started at ${started.getTime()}`]);
   });
 });

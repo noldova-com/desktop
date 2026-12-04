@@ -21,7 +21,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { ForegroundProcessGroupReader } from "../../../src/services/process/foreground-process-group.reader.js";
-import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
 class AnsweringCommand extends SystemCommand {
   private readonly answer: () => Promise<string>;
@@ -314,6 +314,23 @@ export class ForegroundProcessGroupReaderTests {
     const foreground = await reader.readProcessAsync(terminal, ForegroundProcessGroupReaderTests.STARTED);
 
     Assert.areEqual(`${group} ${leader} /usr/bin/bash|/bin/bash -i false`, ForegroundProcessGroupReaderTests.describe(foreground));
+  }
+
+  @TestMethod
+  @TestData("linux")
+  @TestData("darwin")
+  public async answersNullForAProgramItsParentLeftAZombieThoughItStillAnswersSignals(platform: string): Promise<void> {
+    const zombie = process.pid;
+    const stat = `${zombie} (bash) Z 1 ${zombie} ${zombie} 34816 4188 4194560 1 0 0 0 0 0 0 0 20 0 1 0 12345 0`;
+    const command: AnsweringCommand = new AnsweringCommand(() => {
+      const call = command.calls.at(-1) ?? String.empty;
+      if (call.includes("lstart="))
+        return Promise.resolve(ForegroundProcessGroupReaderTests.status("4188"));
+      return call.includes("stat=") ? Promise.resolve("Z+\n") : Promise.reject(new CommandFailedException("/bin/ps", new Error("exited with 1")));
+    });
+    const reader = platform === "linux" ? ForegroundProcessGroupReaderTests.linuxWith(stat, {}, []) : new ForegroundProcessGroupReader(platform, command);
+
+    Assert.isNull(await reader.readProcessAsync(zombie, ForegroundProcessGroupReaderTests.STARTED));
   }
 
   @TestMethod

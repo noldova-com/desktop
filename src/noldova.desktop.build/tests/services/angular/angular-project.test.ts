@@ -13,7 +13,7 @@ import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildCommandLine } from "@noldova/desktop.build";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -39,6 +39,7 @@ export class AngularProjectTests {
   private static readonly CLI: string = "node_modules/@angular/cli/bin/ng.js";
   private static readonly RECORD: string = "node_modules/.noldova-install";
   private static readonly LOCKFILE: string = "package-lock.json";
+  private static readonly INSTALLED: string = "node_modules/.package-lock.json";
   private static readonly BUILD_ONLY: string = JSON.stringify({ projects: { app: { architect: { build: {} } } } });
   private static readonly WITH_TEST: string = JSON.stringify({ projects: { app: { architect: { build: {}, test: {} } } } });
   private static readonly CI: string = " ci --ignore-scripts --no-audit --no-fund";
@@ -212,6 +213,66 @@ export class AngularProjectTests {
   }
 
   @TestMethod
+  public async recordsWithoutInstallingAnAppWithoutAnInstallRecordWhoseNodeModulesHoldsItsLockfile(): Promise<void> {
+    const lockfile = AngularProjectTests.lockfile({ "": { name: "app" }, "node_modules/@angular/cli": { version: "22.2.6" } });
+    await using tree = await AngularProjectTests.createTreeAsync({
+      [AngularProjectTests.CLI]: String.empty,
+      [AngularProjectTests.LOCKFILE]: lockfile,
+      [AngularProjectTests.INSTALLED]: AngularProjectTests.lockfile({ "node_modules/@angular/cli": { version: "22.2.6" } })
+    }, false);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t));
+
+    Assert.areEqual(Resources.angularAlreadyInstalled + Resources.angularNoBrowser, output);
+    Assert.areEqual(0, runner.captured.filter(t => t.endsWith(AngularProjectTests.CI)).length);
+    Assert.areEqual(`${process.platform} ${process.arch} ${createHash("sha256").update(lockfile).digest("hex")}\n`, await AngularProjectTests.readRecordAsync(tree));
+  }
+
+  @TestMethod
+  public async installsAgainForAnInstallRecordOfAnotherLockfileThoughNodeModulesHoldsTheLockfile(): Promise<void> {
+    const held = { "node_modules/@angular/cli": { version: "22.2.6" } };
+    await using tree = await AngularProjectTests.createTreeAsync({
+      [AngularProjectTests.CLI]: String.empty,
+      [AngularProjectTests.LOCKFILE]: AngularProjectTests.lockfile(held),
+      [AngularProjectTests.INSTALLED]: AngularProjectTests.lockfile(held),
+      [AngularProjectTests.RECORD]: `${process.platform} ${process.arch} other\n`
+    }, false);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t));
+
+    Assert.areEqual(Resources.angularInstalling + Resources.angularNoBrowser, output);
+    Assert.areEqual(1, runner.captured.filter(t => t.endsWith(AngularProjectTests.CI)).length);
+  }
+
+  @TestMethod
+  public async installsAgainForAnInstallRecordOfAnotherPlatformThoughNodeModulesHoldsTheLockfile(): Promise<void> {
+    await AngularProjectTests.assertInstallsAgainForRecordAsync(t => `${process.platform === "win32" ? "linux" : "win32"} ${process.arch} ${t}\n`);
+  }
+
+  @TestMethod
+  public async installsAgainForAnInstallRecordOfAnotherArchitectureThoughNodeModulesHoldsTheLockfile(): Promise<void> {
+    await AngularProjectTests.assertInstallsAgainForRecordAsync(t => `${process.platform} ${process.arch === "arm64" ? "x64" : "arm64"} ${t}\n`);
+  }
+
+  private static async assertInstallsAgainForRecordAsync(record: (hash: string) => string): Promise<void> {
+    const lockfile = AngularProjectTests.lockfile({ "node_modules/@angular/cli": { version: "22.2.6" } });
+    await using tree = await AngularProjectTests.createTreeAsync({
+      [AngularProjectTests.CLI]: String.empty,
+      [AngularProjectTests.LOCKFILE]: lockfile,
+      [AngularProjectTests.INSTALLED]: lockfile,
+      [AngularProjectTests.RECORD]: record(createHash("sha256").update(lockfile).digest("hex"))
+    }, false);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t));
+
+    Assert.areEqual(Resources.angularInstalling + Resources.angularNoBrowser, output);
+    Assert.areEqual(1, runner.captured.filter(t => t.endsWith(AngularProjectTests.CI)).length);
+  }
+
+  @TestMethod
   public async failsTheInstallWithTheExitCodeAndErrorOutputOfNpm(): Promise<void> {
     await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty }, false);
     const runner = new ScriptedRunnerFixture(AngularProjectTests.answer(new ProcessResult(1, String.empty, "npm ERR! broken\n")));
@@ -236,6 +297,43 @@ export class AngularProjectTests {
 
     Assert.areEqual(Resources.angularInstallingBrowser + Resources.formatDownloadRetry(Resources.angularBrowserSubject, 1), output);
     Assert.areEqual(2, runner.captured.filter(t => t.endsWith(AngularProjectTests.BROWSER)).length);
+  }
+
+  @TestMethod
+  @TestData("1")
+  @TestData(" True ")
+  public async installsNoBrowserWhenPlaywrightIsToldToSkipItsDownload(value: string): Promise<void> {
+    await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty, [AngularProjectTests.WORKSPACE]: AngularProjectTests.WITH_TEST }, true);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t, undefined, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: value }));
+
+    Assert.areEqual("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.\n", output);
+    Assert.areEqual(0, runner.captured.filter(t => t.endsWith(AngularProjectTests.BROWSER)).length);
+  }
+
+  @TestMethod
+  @TestData("")
+  @TestData("0")
+  @TestData("False")
+  public async installsTheBrowserWhenPlaywrightsSkipIsOff(value: string): Promise<void> {
+    await using tree = await AngularProjectTests.createTreeAsync({ [AngularProjectTests.CLI]: String.empty, [AngularProjectTests.WORKSPACE]: AngularProjectTests.WITH_TEST }, true);
+    const runner = new ScriptedRunnerFixture(AngularProjectTests.answer());
+
+    const output = await AngularProjectTests.collectAsync(t => AngularProjectTests.create(tree, runner).installAsync(t, undefined, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: value }));
+
+    Assert.areEqual(Resources.angularInstallingBrowser, output);
+    Assert.areEqual(1, runner.captured.filter(t => t.endsWith(AngularProjectTests.BROWSER)).length);
+  }
+
+  @TestMethod
+  public async installsNoBrowserThroughTheCommandLineWhenPlaywrightIsToldToSkipItsDownload(): Promise<void> {
+    await using app = await AppFolderFixture.createAsync(true, [], []);
+
+    const output = await AngularProjectTests.runInAsync(app, { ...app.environment, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }, "install");
+
+    Assert.isFalse(app.hasInstalledBrowser, output);
+    Assert.isTrue(output.includes("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set, so no browser for the Angular tests.\n"), output);
   }
 
   @TestMethod
@@ -379,6 +477,10 @@ export class AngularProjectTests {
     };
   }
 
+  private static lockfile(packages: Readonly<Record<string, unknown>>): string {
+    return JSON.stringify({ name: "app", lockfileVersion: 3, packages });
+  }
+
   private static async readRecordAsync(tree: SourceTreeFixture): Promise<string> {
     return await readFile(path.join(tree.path, ...AngularProjectTests.RECORD.split("/")), "utf8");
   }
@@ -396,10 +498,14 @@ export class AngularProjectTests {
   }
 
   private static async runAsync(app: AppFolderFixture, ...commandArguments: readonly string[]): Promise<string> {
+    return await AngularProjectTests.runInAsync(app, app.environment, ...commandArguments);
+  }
+
+  private static async runInAsync(app: AppFolderFixture, environment: NodeJS.ProcessEnv, ...commandArguments: readonly string[]): Promise<string> {
     const output = new PassThrough();
     const chunks: string[] = [];
     output.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
-    await new BuildCommandLine(app.path, app.environment, process.platform, process.arch, output, new PassThrough()).runAsync(commandArguments);
+    await new BuildCommandLine(app.path, environment, process.platform, process.arch, output, new PassThrough()).runAsync(commandArguments);
     return chunks.join(String.empty);
   }
 }

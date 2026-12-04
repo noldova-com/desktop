@@ -13,6 +13,8 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
+import type { AccentEdgeSide } from "../../src/app/enums/accent-edge-side";
 import type { DockSide } from "../../src/app/enums/dock-side";
 import { FileSaveOutcome } from "../../src/app/enums/file-save-outcome";
 import type { ISelectionSource } from "../../src/app/interfaces/i-selection-source";
@@ -20,9 +22,11 @@ import type { ICommandKey } from "../../src/app/interfaces/i-command-key";
 import type { IDocumentUpdate } from "../../src/app/interfaces/i-document-update";
 import type { IFileChoiceOptions } from "../../src/app/interfaces/i-file-choice-options";
 import type { IFilePathChoiceOptions } from "../../src/app/interfaces/i-file-path-choice-options";
+import type { IFolderChoiceOptions } from "../../src/app/interfaces/i-folder-choice-options";
 import type { IFileGrantOptions } from "../../src/app/interfaces/i-file-grant-options";
 import type { IInAppBrowser } from "../../src/app/interfaces/i-in-app-browser";
 import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-options";
+import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
 import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
@@ -35,32 +39,48 @@ import type { MenuItem } from "../../src/app/models/menu-item";
 import type { ViewBadge } from "../../src/app/models/view-badge";
 import type { ViewPlace } from "../../src/app/models/view-place";
 import { WindowPalette } from "../../src/app/models/window-palette";
+import type { TimeFormatService } from "../../src/app/services/time-format.service";
+import { FakeNamedListener } from "../../src/testing/models/fake-named-listener";
+import { FakeTimeFormats } from "../../src/testing/models/fake-time-formats";
+import { DocumentLookFixture } from "./document-look.fixture";
+import { InAppBrowserEntryFixture } from "./in-app-browser-entry.fixture";
 import { WebViewHandleFixture } from "./web-view-handle.fixture";
 
 export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly calls: string[] = [];
+  public readonly icons: string[] = [];
   public readonly keys: WritableSignal<ICommandKey | null> = signal(null);
   public readonly docks: WritableSignal<DockSide | null> = signal(null);
-  public readonly looks: (readonly [string, IDocumentUpdate])[] = [];
+  public readonly groups: WritableSignal<string | null> = signal(null);
+  public readonly looks: DocumentLookFixture[] = [];
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
+  public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
+  public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
+  public windowKey: string = "main";
+  public readonly isWindowTranslucent: WritableSignal<boolean> = signal(false);
   public fileAnswer: Promise<IssuedFileGrants> | null = null;
-  public readonly listeners: Set<readonly [string, (payload: JsonValue) => void]> = new Set();
+  public readonly listeners: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set();
   public readonly registered: Set<string> = new Set(["notes.taken"]);
   public readonly settingListeners: Set<(change: SettingChange) => void> = new Set();
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
   public readonly selectionSources: Map<HTMLElement, ISelectionSource> = new Map();
-  public readonly inAppBrowsers: [IInAppBrowser, (message: string) => void][] = [];
+  public readonly closeChecks: Map<string, (instance: string) => Promise<boolean>> = new Map();
+  public readonly undoProviders: IUndoProvider[] = [];
+  public readonly pathOpeners: ((path: string) => void)[] = [];
+  public readonly inAppBrowsers: InAppBrowserEntryFixture[] = [];
   public readonly providers: Map<string, (context: JsonObject) => readonly MenuItem[]> = new Map();
+  public readonly menuPlaces: Set<string> = new Set(["notes.recentMenu"]);
+  public readonly countProviders: Map<string, (context: JsonObject) => string | null> = new Map();
   public readonly webViews: WebViewHandleFixture[] = [];
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
-  public readonly viewListeners: Set<readonly [string, (instance: string) => void]> = new Set();
-  public readonly placeListeners: Set<readonly [string, (place: string, instance: string | null) => void]> = new Set();
-  public readonly documentListeners: Set<readonly [string, (instance: string) => void]> = new Set();
-  public readonly renameListeners: Set<readonly [string, (instance: string, title: string) => void]> = new Set();
+  public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set();
+  public readonly documentListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
+  public readonly renameListeners: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set();
   public openDocuments: readonly string[] = [];
   public readonly paletteContexts: IWindowPartContext[] = [];
   public isPaletteRefused: boolean = false;
@@ -72,7 +92,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.listeners.add(entry);
     return () => this.listeners.delete(entry);
   }
@@ -93,14 +113,19 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`forget ${moduleId} ${name} ${instance}`);
   }
 
+  public registerCloseCheck(name: string, check: (instance: string) => Promise<boolean>): () => void {
+    this.closeChecks.set(name, check);
+    return () => this.closeChecks.delete(name);
+  }
+
   public onDocumentClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.documentListeners.add(entry);
     return () => this.documentListeners.delete(entry);
   }
 
   public onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.renameListeners.add(entry);
     return () => this.renameListeners.delete(entry);
   }
@@ -115,15 +140,15 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public openDocumentLook(moduleId: string, name: string, instance: string, change: IDocumentUpdate): void {
-    this.looks.push([`open ${moduleId} ${name} ${instance}`, change]);
+    this.looks.push(new DocumentLookFixture(`open ${moduleId} ${name} ${instance}`, change));
   }
 
   public updateDocumentLook(name: string, instance: string, change: IDocumentUpdate): void {
-    this.looks.push([`update ${name} ${instance}`, change]);
+    this.looks.push(new DocumentLookFixture(`update ${name} ${instance}`, change));
   }
 
-  public openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null): void {
-    this.calls.push(`openView ${moduleId} ${name} ${instance} ${heading.text}${Object.isNull(heading.icon) ? String.empty : ` ${heading.icon}`} ${icon ?? "-"} ${tabGroup ?? "-"}`);
+  public openView(moduleId: string, name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null, revealDock: boolean): void {
+    this.calls.push(`openView ${moduleId} ${name} ${instance} ${heading.text}${Object.isNull(heading.icon) ? String.empty : ` ${heading.icon}`} ${icon ?? "-"} ${tabGroup ?? "-"}${revealDock ? String.empty : " quiet"}`);
   }
 
   public updateView(moduleId: string, name: string, instance: string, title: string | null, icon: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {
@@ -155,9 +180,34 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.calls.push(`releaseViewDock ${name} ${instance ?? "-"}`);
   }
 
+  public requestTranslucentWindow(moduleId: string): () => void {
+    this.calls.push(`requestTranslucentWindow ${moduleId}`);
+    return () => this.calls.push(`releaseTranslucentWindow ${moduleId}`);
+  }
+
+  public showViewAccentEdge(name: string, instance: string | null, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showViewAccentEdge ${name} ${instance ?? "-"} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseViewAccentEdge ${name} ${instance ?? "-"}`);
+  }
+
+  public showDocumentAccentEdge(name: string, instance: string, sides: readonly AccentEdgeSide[], reach: AccentEdgeReach): () => void {
+    this.calls.push(`showDocumentAccentEdge ${name} ${instance} ${sides.join(",")} ${reach}`);
+    return () => this.calls.push(`releaseDocumentAccentEdge ${name} ${instance}`);
+  }
+
   public viewDockOf(name: string, instance: string | null): Signal<DockSide | null> {
     this.calls.push(`viewDockOf ${name} ${instance ?? "-"}`);
     return this.docks;
+  }
+
+  public viewGroupOf(name: string, instance: string | null): Signal<string | null> {
+    this.calls.push(`viewGroupOf ${name} ${instance ?? "-"}`);
+    return this.groups;
+  }
+
+  public documentGroupOf(name: string, instance: string): Signal<string | null> {
+    this.calls.push(`documentGroupOf ${name} ${instance}`);
+    return this.groups;
   }
 
   public recordPlace(place: ViewPlace): void {
@@ -169,19 +219,23 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    const entry = [view, listener] as const;
+    const entry = new FakeNamedListener(view, listener);
     this.placeListeners.add(entry);
     return () => this.placeListeners.delete(entry);
   }
 
   public onViewClosed(name: string, listener: (instance: string) => void): () => void {
-    const entry = [name, listener] as const;
+    const entry = new FakeNamedListener(name, listener);
     this.viewListeners.add(entry);
     return () => this.viewListeners.delete(entry);
   }
 
   public log(moduleId: string, message: string): void {
     this.calls.push(`log ${moduleId} ${message}`);
+  }
+
+  public noteIcon(moduleId: string, name: string | null): void {
+    this.icons.push(`${moduleId} ${name ?? "-"}`);
   }
 
   public openLinkAsync(url: string, options: ILinkOpenOptions): Promise<void> {
@@ -194,7 +248,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   }
 
   public registerInAppBrowser(browser: IInAppBrowser, log: (message: string) => void): () => void {
-    this.inAppBrowsers.push([browser, log]);
+    this.inAppBrowsers.push(new InAppBrowserEntryFixture(browser, log));
     return () => this.calls.push("unregisterInAppBrowser");
   }
 
@@ -220,8 +274,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve(FileSaveOutcome.Saved);
   }
 
-  public chooseFolderAsync(): Promise<string | null> {
-    this.calls.push("chooseFolder");
+  public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {
+    this.calls.push(`chooseFolder ${JSON.stringify(options)}`);
     return Promise.resolve("/home/person/notes");
   }
 
@@ -280,6 +334,15 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuItem[]): () => void {
     this.providers.set(group, provider);
     return () => this.providers.delete(group);
+  }
+
+  public declaresMenuPlace(moduleId: string, place: string): boolean {
+    return moduleId === "notes" && this.menuPlaces.has(place);
+  }
+
+  public provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void {
+    this.countProviders.set(place, provider);
+    return () => this.countProviders.delete(place);
   }
 
   public declaresDynamicSetting(setting: string): boolean {
@@ -374,13 +437,23 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.selectionSources.delete(element);
   }
 
+  public provideUndo(provider: IUndoProvider): () => void {
+    this.undoProviders.push(provider);
+    return () => this.calls.push("withdrawUndo");
+  }
+
+  public registerPathOpener(moduleId: string, open: (path: string) => void): () => void {
+    this.pathOpeners.push(open);
+    return () => this.calls.push(`withdrawPathOpener ${moduleId}`);
+  }
+
   public refresh(): void {
     this.calls.push("refresh");
   }
 
   public publish(name: string, payload: JsonValue): void {
-    for (const [event, listener] of this.listeners)
-      if (event === name)
-        listener(payload);
+    for (const entry of this.listeners)
+      if (entry.name === name)
+        entry.listener(payload);
   }
 }

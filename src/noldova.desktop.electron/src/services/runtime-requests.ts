@@ -37,7 +37,8 @@ export class RuntimeRequests {
   }
 
   public async requestAsync(event: IIpcEvent, method: unknown, payload: unknown, page: unknown): Promise<JsonObject> {
-    if (Object.isNull(this.windows.findTrusted(event)))
+    const open = this.windows.findTrusted(event);
+    if (Object.isNull(open))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest);
     const name = RuntimeRequests.readMethod(method);
     if (Object.isNull(name))
@@ -52,7 +53,8 @@ export class RuntimeRequests {
     if (Resources.deviceMethods.includes(name.text))
       return await this.requestForDeviceAsync(name, value);
     const current = this.windows.pageOf(event.sender.id, page);
-    return (await this.runtime.callAsync(name, value, event.sender.id, current?.signal ?? AbortSignal.abort(), current?.serial)).toJson();
+    return (await this.runtime.callAsync(name, value, event.sender.id, current?.signal ?? AbortSignal.abort(), current?.serial, undefined,
+      open.key)).toJson();
   }
 
   private async requestForDeviceAsync(name: QualifiedName, value: JsonValue): Promise<JsonObject> {

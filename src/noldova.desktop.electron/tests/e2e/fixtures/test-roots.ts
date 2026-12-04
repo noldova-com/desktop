@@ -7,13 +7,15 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { DataDirectory, RuntimeServer } from "@noldova/desktop.runtime";
+import { DataDirectory, FolderCreation, RuntimeServer } from "@noldova/desktop.runtime";
 
+import { FolderNotDeletedException } from "../exceptions/folder-not-deleted.exception.ts";
+import { SocketPathTooLongException } from "../exceptions/socket-path-too-long.exception.ts";
 import { CleanupSteps } from "./cleanup-steps.ts";
 import { ErrorCodeFixture } from "./error-code.fixture.ts";
 import { UiRun } from "./ui-run.ts";
@@ -91,12 +93,12 @@ export class TestRoots {
     const longest = TestRoots.longestSocketPath(TestRoots.runFolderIn(TestRoots.baseFor(given, platform)), workers);
     const length = Buffer.byteLength(longest);
     if (length > RuntimeServer.maximumSocketPathLength)
-      throw new Error(`A test of this run would start the runtime with the socket path ${longest}, which is ${length} bytes, over the ${RuntimeServer.maximumSocketPathLength} the runtime accepts, so the run stops before its tests; run it from a shorter temporary folder.`);
+      throw new SocketPathTooLongException(longest, length, RuntimeServer.maximumSocketPathLength);
   }
 
   public static async useRunFolderAsync(run: UiRun): Promise<string> {
     const base = TestRoots.runBase;
-    const folder = await mkdtemp(path.join(base, TestRoots.RUN_FOLDER_PREFIX));
+    const folder = await FolderCreation.createTemporaryAsync(TestRoots.RUN_FOLDER_PREFIX, base);
     await WholeFile.writeAsync(path.join(folder, TestRoots.MARKER), run.id);
     process.env[TestRoots.BASE_VARIABLE] = base;
     process.env[TestRoots.RUN_FOLDER_VARIABLE] = folder;
@@ -120,12 +122,12 @@ export class TestRoots {
     if (Object.isNull(names) || names.some(t => TestRoots.ROOT_NAME.test(t) || TestRoots.STAGING_NAME.test(t)))
       return;
     await rm(folder, { recursive: true, force: true, maxRetries: TestRoots.RUN_FOLDER_RETRIES }).catch((error: unknown) => {
-      throw new Error(`Deleting the run's temporary folder ${folder} failed, so the next UI run's set-up tries again: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new FolderNotDeletedException(folder, `the run's temporary folder ${folder}`, error);
     });
   }
 
   public static async createAsync(run: UiRun, parallelIndex: number): Promise<string> {
-    const staging = await mkdtemp(path.join(os.tmpdir(), TestRoots.STAGING_PREFIX));
+    const staging = await FolderCreation.createTemporaryAsync(TestRoots.STAGING_PREFIX);
     await WholeFile.writeAsync(path.join(staging, TestRoots.MARKER), run.id);
     const root = path.join(os.tmpdir(), `${TestRoots.ROOT_PREFIX}${parallelIndex}-${path.basename(staging).slice(TestRoots.STAGING_PREFIX.length)}`);
     await WholeFile.renameAsync(staging, root);
@@ -195,7 +197,7 @@ export class TestRoots {
 
   private static async deleteAsync(removed: string, maxRetries: number): Promise<void> {
     await rm(removed, { recursive: true, force: true, maxRetries }).catch((error: unknown) => {
-      throw new Error(`Deleting ${removed} failed, so the next UI run's set-up tries again: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new FolderNotDeletedException(removed, removed, error);
     });
   }
 }

@@ -19,10 +19,13 @@ import { CommandNotEnabledException } from "../../../src/app/exceptions/command-
 import { CommandNotFoundException } from "../../../src/app/exceptions/command-not-found.exception";
 import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtime-disconnected.exception";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
+import { CommandKey } from "../../../src/app/models/command-key";
 import { CommandService } from "../../../src/app/services/command.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
+import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
 import { StartupService } from "../../../src/app/services/startup.service";
+import { UndoService } from "../../../src/app/services/undo.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -44,8 +47,9 @@ describe("CommandService", () => {
   let bridge: PreloadBridgeFixture;
   let added: Element[];
 
-  function start(platform: string, isDialogOpen: boolean = false, viewModule: string | null = null): CommandService {
+  function start(platform: string, isDialogOpen: boolean = false, viewModule: string | null = null, isManyWindows: boolean = false): CommandService {
     bridge = PreloadBridgeFixture.install(platform);
+    bridge.isManyWindows = isManyWindows;
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
@@ -100,6 +104,42 @@ describe("CommandService", () => {
     const shell = TestBed.inject(ShellCommandsService).commands;
     expect(service.commands().slice(0, shell.length)).toEqual(shell);
     expect(service.commands().slice(shell.length).map(t => t.name)).toEqual(["notes.newNote"]);
+  });
+
+  it("runs the window's undo provider for Ctrl+Z while it takes Undo, but not inside an element that keeps Ctrl keys, nor without a provider", async () => {
+    const service = start("win32");
+    service.setCommands([]);
+    let reach: () => void = () => undefined;
+    const reached = new Promise<void>(resolve => {
+      reach = resolve;
+    });
+    const outsideKeeper = document.createElement("div");
+    outsideKeeper.setAttribute("data-nol-keeps-ctrl-keys", String.empty);
+    document.body.append(outsideKeeper);
+    added.push(outsideKeeper);
+    window.dispatchEvent(new FocusEvent("focus"));
+    const undoKey: KeyboardEventInit = { key: "z", code: "KeyZ", ctrlKey: true };
+
+    const withoutProvider = press(undoKey).defaultPrevented;
+    TestBed.inject(UndoService).provide({ canUndo: () => true, undoAsync: () => Promise.resolve(reach()) });
+    const inKeeper = pressIn(outsideKeeper, undoKey).defaultPrevented;
+    const redo = press({ key: "y", code: "KeyY", ctrlKey: true }).defaultPrevented;
+    const taken = press(undoKey).defaultPrevented;
+    await reached;
+
+    expect([withoutProvider, inKeeper, redo, taken]).toEqual([false, false, false, true]);
+  });
+
+  it("leaves Cmd+Z to the menu bar's Undo on macOS while the window's undo provider takes Undo", () => {
+    const service = start("darwin");
+    service.setCommands([]);
+    window.dispatchEvent(new FocusEvent("focus"));
+    let undone = false;
+    TestBed.inject(UndoService).provide({ canUndo: () => true, undoAsync: () => Promise.resolve(void (undone = true)) });
+
+    const pressed = press({ key: "z", code: "KeyZ", metaKey: true });
+
+    expect([pressed.defaultPrevented, undone]).toEqual([false, false]);
   });
 
   it("runs the command a key press is bound to and keeps the browser from handling it", async () => {
@@ -332,6 +372,18 @@ describe("CommandService", () => {
     expect(errors.map(t => FailureFixture.of(t, Error).message)).toEqual(["The arguments name no note.", "The arguments name no note."]);
   });
 
+  it("gives a command with a check its checked state as its button's pressed state, and none to a command without a check or one that isn't registered", () => {
+    const service = start("win32");
+    service.setCommands([
+      new CommandContribution("notes.wrapLines", "Wrap lines", null, null, () => Promise.resolve(null), () => true, t => !Object.isNull(t)),
+      new CommandContribution("notes.newNote", "New note", null, null, () => Promise.resolve(null))
+    ]);
+
+    expect([service.pressedOf("notes.wrapLines"), service.pressedOf("notes.wrapLines", { on: true }), service.pressedOf("notes.newNote"), service.pressedOf("notes.gone")])
+      .toEqual([false, true, undefined, undefined]);
+    expect(errors).toEqual([]);
+  });
+
   it("asks a command whether it is checked, counts one with no check or whose check throws as unchecked and reports the failure", () => {
     const service = start("win32");
     service.setCommands([
@@ -354,9 +406,21 @@ describe("CommandService", () => {
     service.setCommands([command("notes.newNote", "Mod+Alt+N"), command("notes.sync", null)]);
 
     expect([service.keyLabel("notes.newNote"), service.keyLabel("notes.sync")]).toEqual(["⌥⌘N", null]);
-    expect([service.keyOf("notes.newNote"), service.keyOf("notes.sync"), service.keyOf("notes.gone")]).toEqual([{ label: "⌥⌘N", ariaKeyShortcuts: "Alt+Meta+N" }, null, null]);
+    expect([service.keyOf("notes.newNote"), service.keyOf("notes.sync"), service.keyOf("notes.gone")]).toStrictEqual([new CommandKey("⌥⌘N", "Alt+Meta+N"), null, null]);
     expect(service.titleOf("notes.sync")).toBe("notes.sync");
     expect(() => service.titleOf("notes.gone")).toThrowError(CommandNotFoundException);
+  });
+
+  it("leaves Mod+Shift+N to a module's command in an app that keeps one window, and gives it to New window in an app that allows many", () => {
+    const oneWindow = start("linux");
+    oneWindow.setCommands([command("notes.newBranch", "Mod+Shift+N")]);
+    const kept = [oneWindow.keyLabel("notes.newBranch"), oneWindow.keyLabel("desktop.newWindow"), oneWindow.shortcuts().collisions.length];
+    TestBed.resetTestingModule();
+    const manyWindows = start("linux", false, null, true);
+    manyWindows.setCommands([command("notes.newBranch", "Mod+Shift+N")]);
+
+    expect(kept).toEqual(["Ctrl+Shift+N", null, 0]);
+    expect([manyWindows.keyLabel("desktop.newWindow"), manyWindows.keyLabel("notes.newBranch")]).toEqual(["Ctrl+Shift+N", null]);
   });
 
   it("lists a command's default keys on the platform, the shell's own and a module's", () => {
@@ -502,6 +566,44 @@ describe("CommandService", () => {
 
     expect(answers).toEqual(["notes.find", null, "notes.toggle", "tasks.add", "tasks.add", "desktop.toggleLeftDock", null, null, null]);
     await vi.waitFor(() => expect(runs).toEqual(["notes.find null", "notes.toggle null", "tasks.add null"]));
+  });
+
+  it("runs a module's own F6 and Shift+F6 while its part has the focus, moves through the regions with them elsewhere, Shift+F6 among them in a part that binds only F6, and with Ctrl+F6 and Ctrl+Shift+F6 from anywhere on Windows", async () => {
+    const moves: number[] = [];
+    TestBed.overrideProvider(RegionFocusService, { useValue: { hasStops: () => true, move: (step: number) => moves.push(step) } });
+    const service = start("win32");
+    service.setCommands([command("files.move", "F6"), command("files.copy", "Shift+F6"), command("viewer.open", "F6")]);
+    const part = (owner: string): HTMLInputElement => {
+      const element = document.createElement("div");
+      element.setAttribute("data-part-owner", owner);
+      const input = document.createElement("input");
+      element.append(input);
+      document.body.append(element);
+      added.push(element);
+      return input;
+    };
+    const filesPart = part("files");
+    const notes = part("notes");
+    const viewer = part("viewer");
+    const f6 = { key: "F6", code: "F6" };
+
+    const own = [pressIn(filesPart, f6), pressIn(filesPart, { ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(runs).toEqual(["files.move null", "files.copy null"]));
+    const regions = [pressIn(filesPart, { ...f6, ctrlKey: true }), pressIn(filesPart, { ...f6, ctrlKey: true, shiftKey: true }), pressIn(notes, f6), press({ ...f6, shiftKey: true }), pressIn(viewer, { ...f6, shiftKey: true })];
+    await vi.waitFor(() => expect(moves).toEqual([1, -1, 1, -1, -1]));
+
+    expect([...own, ...regions].map(t => t.defaultPrevented)).toEqual([true, true, true, true, true, true, true]);
+    expect(runs).toEqual(["files.move null", "files.copy null"]);
+    const names: (string | null)[] = [];
+    const ask = (event: KeyboardEvent): void => {
+      names.push(service.findWindowCommand(event));
+      event.preventDefault();
+    };
+    filesPart.addEventListener("keydown", ask);
+    pressIn(filesPart, f6);
+    pressIn(filesPart, { ...f6, ctrlKey: true });
+    filesPart.removeEventListener("keydown", ask);
+    expect([names, runs.length, moves.length]).toEqual([["files.move", "desktop.focusNextRegion"], 2, 5]);
   });
 
   it("stops listening when the window closes", () => {

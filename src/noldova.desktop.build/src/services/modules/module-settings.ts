@@ -7,7 +7,6 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -17,6 +16,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { IModuleSettingsFile } from "../../interfaces/i-module-settings-file.ts";
 import type { ISettingsPageJson } from "../../interfaces/i-settings-page-json.ts";
+import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 
 export class ModuleSettings {
@@ -32,11 +32,11 @@ export class ModuleSettings {
     if (!existsSync(path.join(root, file))) {
       if (declared.length > 0 || declaredPages.length > 0)
         throw new BuildException(Resources.formatSettingsMissing(folder, file));
-      return { settings: [], pages: [] };
+      return { settings: [], pages: [], checks: new Map() };
     }
     let value: JsonObject;
     try {
-      value = JsonReader.parse(await readFile(path.join(root, file), Resources.textEncoding)).toJson();
+      value = JsonReader.parse(await TextFile.readAsync(path.join(root, file))).toJson();
     }
     catch (error) {
       throw new BuildException(Resources.formatJsonFileUnreadable(file), new ExceptionOptions(error));
@@ -47,15 +47,16 @@ export class ModuleSettings {
       throw new BuildException(Resources.formatSettingsFileInvalid(file));
     const scopes = contributions.get(Resources.settingScopesKind) ?? [];
     const commands = contributions.get(Resources.commandsKind) ?? [];
+    const checks = new Map<string, (candidate: unknown) => boolean>();
     const definitions = settings.map((t, index) =>
       ModuleSettings.readDefinition(
-        t, (problem: string) => new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem))), dependencies, scopes, commands));
+        t, (problem: string) => new BuildException(Resources.formatModuleFileProblem(file, Resources.formatIndexedProblem(Resources.settingsKind, index, problem))), dependencies, scopes, commands, checks));
     const names = definitions.map(t => String(t[Resources.nameField]));
     const undefinedNames = declared.filter(t => !names.includes(t));
     if (new Set(names).size !== names.length || undefinedNames.length > 0 || names.some(t => !declared.includes(t)))
       throw new BuildException(Resources.formatSettingsMismatch(file));
     const pages = ModuleSettings.readPages(top.get(Resources.pagesField) ?? [], file, declaredPages);
-    return { settings: definitions, pages };
+    return { settings: definitions, pages, checks };
   }
 
   private static readPages(value: unknown, file: string, declared: readonly string[]): readonly ISettingsPageJson[] {
@@ -77,7 +78,8 @@ export class ModuleSettings {
     fail: (problem: string) => BuildException,
     dependencies: readonly string[],
     ownScopes: readonly string[],
-    commands: readonly string[]
+    commands: readonly string[],
+    checks: Map<string, (candidate: unknown) => boolean>
   ): Readonly<Record<string, unknown>> {
     const record = ModuleSettings.record(value);
     if (Object.isNull(record) || record.size !== Resources.settingFields.length || !Resources.settingFields.every(t => record.has(t)))
@@ -95,6 +97,7 @@ export class ModuleSettings {
       (ownScopes.includes(scope) || dependencies.some(t => scope.startsWith(Resources.formatQualifiedPrefix(t))));
     if (!Array.isArray(scopes) || !scopes.every(isScope) || new Set(scopes).size !== scopes.length || (locality === Resources.deviceLocality && scopes.length > 0))
       throw fail(Resources.settingScopesInvalid);
+    checks.set(String(record.get(Resources.nameField)), accepts);
     return Object.fromEntries(record);
   }
 
@@ -103,7 +106,9 @@ export class ModuleSettings {
     const kind = record?.get(Resources.kindField);
     const fields = kind === Resources.choiceType && record?.has(Resources.dynamicField) === true ? Resources.settingDynamicChoiceFields
       : kind === Resources.textType && record?.has(Resources.checkedField) === true ? Resources.settingCheckedTextFields
-        : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
+        : kind === Resources.numberType && record?.has(Resources.displayField) === true ? Resources.settingSliderNumberFields
+          : kind === Resources.listType ? [Resources.maxLengthField, ...Resources.settingListOptionalFields.filter(t => record?.has(t) === true)]
+            : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
     if (Object.isNull(record) || Object.isUndefined(fields) || record.size !== fields.length + 1 || !fields.every(t => record.has(t)))
       throw fail(Resources.settingTypeInvalid);
     switch (kind) {
@@ -115,6 +120,8 @@ export class ModuleSettings {
         }
         return ModuleSettings.readChoice(record.get(Resources.optionsField), fail);
       case Resources.numberType:
+        if (record.has(Resources.displayField) && record.get(Resources.displayField) !== Resources.sliderDisplay)
+          throw fail(Resources.settingNumberDisplayInvalid);
         return ModuleSettings.readNumber(record.get(Resources.minimumField), record.get(Resources.maximumField), record.get(Resources.stepField), fail);
       case Resources.textType: {
         const maxLength = record.get(Resources.maxLengthField);
@@ -126,6 +133,9 @@ export class ModuleSettings {
       }
       case Resources.modulesType:
         return t => Array.isArray(t) && t.every(ModuleSettings.isText) && new Set(t).size === t.length;
+      case Resources.listType:
+        return ModuleSettings.readList(record.get(Resources.maxLengthField), record.has(Resources.checkedField) ? record.get(Resources.checkedField) : true,
+          record.has(Resources.settingSplitField) ? record.get(Resources.settingSplitField) : [], fail);
       case Resources.actionType:
         if (!commands.includes(String(record.get(Resources.commandField))) || !ModuleSettings.isText(record.get(Resources.labelField)))
           throw fail(Resources.settingActionInvalid);
@@ -158,6 +168,13 @@ export class ModuleSettings {
 
   private static record(value: unknown): Map<string, unknown> | null {
     return Object.isPlainObject(value) ? new Map<string, unknown>(Object.entries(value)) : null;
+  }
+
+  private static readList(maxLength: unknown, checked: unknown, split: unknown, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
+    const isSplit = Array.isArray(split) && split.every(t => Object.isString(t) && t.length > 0) && new Set(split).size === split.length;
+    if (!Number.isInteger(maxLength) || Number(maxLength) <= 0 || checked !== true || !isSplit)
+      throw fail(Resources.settingListInvalid);
+    return t => Array.isArray(t) && t.every(u => ModuleSettings.isText(u) && String(u).length <= Number(maxLength));
   }
 
   private static isText(value: unknown): boolean {

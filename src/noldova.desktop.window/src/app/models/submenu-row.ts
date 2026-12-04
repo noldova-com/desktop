@@ -15,8 +15,8 @@ export class SubmenuRow extends MenuRow {
   public readonly place: string;
   public readonly context: JsonObject;
 
-  public constructor(place: string, title: string, icon: string | null = null, context: JsonObject = {}) {
-    super(title, icon);
+  public constructor(place: string, title: string, icon: string | null = null, context: JsonObject = {}, count: string | null = null) {
+    super(title, icon, count);
 
     this.place = place;
     this.context = context;

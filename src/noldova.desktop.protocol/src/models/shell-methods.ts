@@ -30,6 +30,7 @@ export class ShellMethods {
   public static readonly writeWindowBounds: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.writeWindowBoundsMember);
   public static readonly readWindowLayout: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.readWindowLayoutMember);
   public static readonly writeWindowLayout: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.writeWindowLayoutMember);
+  public static readonly forgetWindowState: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.forgetWindowStateMember);
   public static readonly settings: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.settingsMember);
   public static readonly readSetting: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.readSettingMember);
   public static readonly setSetting: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.setSettingMember);
@@ -37,6 +38,7 @@ export class ShellMethods {
   public static readonly recentCommands: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.recentCommandsMember);
   public static readonly recordCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.recordCommandMember);
   public static readonly windowClosed: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.windowClosedMember);
+  public static readonly windowKeys: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.windowKeysMember);
   public static readonly grantFile: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.grantFileMember);
   public static readonly discardFileGrants: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.discardFileGrantsMember);
   public static readonly endFileGrants: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.endFileGrantsMember);

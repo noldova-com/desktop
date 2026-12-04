@@ -33,6 +33,7 @@ export class SettingsPageHostComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly component: ResourceRef<Type<unknown> | undefined> = resource({
@@ -44,7 +45,7 @@ export class SettingsPageHostComponent {
   });
   protected readonly loaded: Signal<Type<unknown> | null> = computed(() => this.component.hasValue() ? this.component.value() : null);
   protected readonly pageInjector: Signal<Injector> = computed(() => Injector.create({
-    providers: [{ provide: WindowPartTokens.context, useValue: this.entry().context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+    providers: [{ provide: WindowPartTokens.context, useValue: this.entry().context }, { provide: WindowPartTokens.shown, useValue: this.shown },
       { provide: WindowPartTokens.activeDocument, useValue: signal(false).asReadonly() }],
     parent: this.injector
   }));

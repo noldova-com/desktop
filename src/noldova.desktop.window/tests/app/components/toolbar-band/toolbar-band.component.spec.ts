@@ -30,7 +30,7 @@ import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 
 describe("ToolbarBandComponent", () => {
-  const section = new MenuSection("notes.create", [new CommandRow("notes.newNote", {}, "New note", "note", null, true, MenuCheck.None, false)]);
+  const section = new MenuSection("notes.create", [new CommandRow("notes.newNote", {}, "New note", "sticky_note_2", null, true, MenuCheck.None, false)]);
   const rows: WritableSignal<readonly (readonly Toolbar[])[]> = signal([]);
   const target: WritableSignal<ToolbarDropTarget | null> = signal(null);
   const dragBand: WritableSignal<HTMLElement | null> = signal(null);
@@ -85,6 +85,14 @@ describe("ToolbarBandComponent", () => {
         for (const space of between)
           AppearanceFixture.expectPixels(space, gap);
         AppearanceFixture.expectPixels(band.bottom - (shown.at(-1)?.bottom ?? Number.NaN), gap);
+      });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`paints the window's band with the window's background in the ${theme.id} theme in ${mode} mode`, () => {
+        AppearanceFixture.apply(theme, mode);
+
+        expect(getComputedStyle(element).backgroundColor).toBe(AppearanceFixture.readColor(theme, mode, "window"));
       });
 
   it("shows nothing while no toolbar has anything to show", () => {

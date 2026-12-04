@@ -8,12 +8,26 @@
 
 import "@noldova/context.core";
 import { EditAction } from "@noldova/desktop.protocol";
+import { Component, signal, untracked } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import type { ISelectionSource } from "../../../src/app/interfaces/i-selection-source";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { EditTargetFixture } from "../../fixtures/edit-target.fixture";
+
+@Component({
+  selector: "nol-test-update-step",
+  template: "{{ run() }}"
+})
+class UpdateStepComponent {
+  public readonly step = signal<(() => void) | null>(null);
+
+  public run(): string {
+    this.step()?.();
+    return "";
+  }
+}
 
 describe("EditTargetService", () => {
   let page: EditTargetFixture;
@@ -201,6 +215,60 @@ describe("EditTargetService", () => {
     expect([edits.canRun(EditAction.Copy), edits.readSelection()]).toEqual([true, "total 8"]);
   });
 
+  it("knows whether a field, editable text or an element inside a source has the focus, past a menu that takes it, until the focus leaves", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+    const terminal = page.find(".terminal", HTMLElement);
+
+    field.focus();
+    overlay.focus();
+    const pastMenu = edits.isEditFocused();
+    elsewhere.focus();
+    const onButton = edits.isEditFocused();
+    page.find(".rich", HTMLElement).focus();
+    const onRich = edits.isEditFocused();
+    field.focus();
+    field.blur();
+    const left = edits.isEditFocused();
+    terminal.focus();
+    const beforeSource = edits.isEditFocused();
+    const remove = edits.registerSource(terminal, { hasSelection: () => false, readSelection: () => String.empty });
+    const inSource = edits.isEditFocused();
+    remove();
+
+    expect([pastMenu, onButton, onRich, left, beforeSource, inSource]).toEqual([true, false, true, false, false, true]);
+    expect(edits.isEditFocused()).toBe(false);
+  });
+
+  it("counts a field in a dialog over the page and a web view as edit focus, and a field that left the page without a focusout as none", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const field = page.find(".field", HTMLInputElement);
+
+    page.find(".dialog-field", HTMLInputElement).focus();
+    const inDialog = edits.isEditFocused();
+    elsewhere.focus();
+    const onButton = edits.isEditFocused();
+    page.find(".guest", HTMLElement).focus();
+    const inWebView = edits.isEditFocused();
+    field.focus();
+    const onField = edits.isEditFocused();
+    window.addEventListener("focusout", event => event.stopImmediatePropagation(), { capture: true, once: true });
+    field.remove();
+
+    expect([inDialog, onButton, inWebView, onField]).toEqual([true, false, true, true]);
+    expect(edits.isEditFocused()).toBe(false);
+  });
+
+  it("knows whether the window's own page has the focus, as the window's focus and blur say", () => {
+    const edits = TestBed.inject(EditTargetService);
+
+    window.dispatchEvent(new FocusEvent("focus"));
+    const focused = edits.hasFocus();
+    window.dispatchEvent(new FocusEvent("blur"));
+
+    expect([focused, edits.hasFocus()]).toEqual([true, false]);
+  });
+
   it("stops following a source once it is removed, replaced or off the page, and a removal after a replacement keeps the new one", () => {
     const edits = TestBed.inject(EditTargetService);
     const terminal = page.find(".terminal", HTMLElement);
@@ -222,5 +290,63 @@ describe("EditTargetService", () => {
     expect(removed).toEqual([false, null]);
     expect(replaced).toBe("second");
     expect(offPage).toEqual([false, null]);
+  });
+
+  function errorsDuring(step: () => void): unknown[] {
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent): void => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    const fixture = TestBed.createComponent(UpdateStepComponent);
+    fixture.detectChanges();
+    window.addEventListener("error", record);
+    try {
+      fixture.componentInstance.step.set(step);
+      fixture.detectChanges();
+    }
+    finally {
+      window.removeEventListener("error", record);
+      fixture.destroy();
+    }
+    return errors;
+  }
+
+  it("follows a focus change made inside a template update without writing a signal inside it", () => {
+    const edits = TestBed.inject(EditTargetService);
+    page.find(".field", HTMLInputElement).focus();
+
+    const errors = errorsDuring(() => elsewhere.focus());
+
+    expect(errors).toEqual([]);
+    expect(document.activeElement).toBe(elsewhere);
+    expect([edits.isEditFocused(), actions(edits)]).toEqual([false, []]);
+  });
+
+  it("follows the window's blur and focus fired inside a template update without writing a signal inside it", () => {
+    const edits = TestBed.inject(EditTargetService);
+    const seen: boolean[] = [];
+
+    const errors = errorsDuring(() => {
+      window.dispatchEvent(new Event("blur"));
+      seen.push(untracked(edits.hasFocus));
+      window.dispatchEvent(new Event("focus"));
+      seen.push(untracked(edits.hasFocus));
+    });
+
+    expect(errors).toEqual([]);
+    expect(seen).toEqual([false, true]);
+  });
+
+  it("stops following the focus and the window's focus once it is destroyed", () => {
+    const edits = TestBed.inject(EditTargetService);
+    page.find(".field", HTMLInputElement).focus();
+    const hasFocus = edits.hasFocus();
+
+    TestBed.resetTestingModule();
+    elsewhere.focus();
+    window.dispatchEvent(new Event(hasFocus ? "blur" : "focus"));
+
+    expect([edits.isEditFocused(), edits.hasFocus()]).toEqual([true, hasFocus]);
   });
 });

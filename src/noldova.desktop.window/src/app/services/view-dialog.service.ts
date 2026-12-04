@@ -83,7 +83,7 @@ export class ViewDialogService {
       const focused = this.focusedAfter;
       this.focusedAfter = null;
       if (Object.isNull(focused))
-        this.tabFocus.focusIfLost(tab);
+        this.tabFocus.focusTabIfLost(tab);
       else
         this.tabFocus.focus(focused);
       resolve();
