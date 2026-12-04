@@ -150,6 +150,18 @@ export class Resources {
   public static readonly creatingSynchronousStatement: string = "PRAGMA synchronous = OFF";
   public static readonly migratingSynchronousStatement: string = "PRAGMA synchronous = NORMAL";
   public static readonly openSynchronousStatement: string = "PRAGMA synchronous = FULL";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly readAutoVacuumStatement: string = "PRAGMA auto_vacuum";
+  public static readonly autoVacuumColumn: string = "auto_vacuum";
+  public static readonly incrementalAutoVacuum: number = 2;
+  public static readonly incrementalAutoVacuumStatement: string = "PRAGMA auto_vacuum = INCREMENTAL";
+  public static readonly vacuumStatement: string = "VACUUM";
+  public static readonly readFreePagesStatement: string = "PRAGMA freelist_count";
+  public static readonly freePagesColumn: string = "freelist_count";
+  public static readonly reclaimPagesPerStep: number = 1_024;
+  public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
+  public static readonly busyColumn: string = "busy";
+  public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
@@ -554,6 +566,10 @@ export class Resources {
 
   public static formatReportedStartupPhase(source: string, phase: string, at: number): string {
     return `Debug: ${source} reached ${phase} at ${at.toFixed(1)} ms of its own.`;
+  }
+
+  public static formatIncrementalVacuum(pages: number): string {
+    return `PRAGMA incremental_vacuum(${pages})`;
   }
 
   public static formatPipeLink(inode: number): string {
@@ -1655,6 +1671,10 @@ export class Resources {
     return `database of the module ${moduleId}`;
   }
 
+  public static formatDatabaseBusy(file: string): string {
+    return `The database ${file} was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.`;
+  }
+
   public static formatNoModuleDatabase(moduleId: string): string {
     return `The module ${moduleId} has no database, because its runtime part declares no migrations.`;
   }
@@ -2118,6 +2138,10 @@ export class Resources {
 
   public static formatUnreadableDatabaseMoved(file: string, folder: string): string {
     return `The database ${file} had no first page SQLite could read, so the runtime moved it, with its log if it had one, to ${folder} and created it anew.\n`;
+  }
+
+  public static formatAutoVacuumNotConverted(file: string, reason: string): string {
+    return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
