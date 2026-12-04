@@ -15,7 +15,7 @@ export class DatabaseBusyExceptionTests {
   public namesTheFileWhoseLogStayedUnwritten(): void {
     const exception = new DatabaseBusyException("notes.sqlite");
 
-    Assert.areEqual("The database notes.sqlite was busy with another connection until its wait ran out, so its log wasn't written back into the file and the space freed stays in the log; try again once that connection ends.", exception.message);
+    Assert.areEqual("The database notes.sqlite was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.", exception.message);
     Assert.areEqual("notes.sqlite", exception.file);
     Assert.areEqual("DatabaseBusyException", exception.name);
   }

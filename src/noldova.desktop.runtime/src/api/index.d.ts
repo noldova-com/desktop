@@ -122,10 +122,10 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 
 /**
  * The exception a database's `reclaimSpaceAsync` rejects with when another
- * connection kept reading or writing the database until the connection's
- * wait ran out, so the write-ahead log couldn't be written back into the file:
- * the freed space, and a deleted row's zeroed pages, stay in the log until a
- * later call succeeds.
+ * connection kept the database until the connection's wait ran out: a writer,
+ * so a step couldn't free pages, or a reader or writer, so the write-ahead log
+ * couldn't be written back into the file. The freed space, and a deleted
+ * row's zeroed pages, stay until a later call succeeds.
  */
 export declare class DatabaseBusyException extends RuntimeException {
   /**
@@ -1718,7 +1718,8 @@ export declare class MigratedDatabase implements Disposable {
    * Gives the pages that deletes freed back to the file system. The database
    * opens with `secure_delete` on, so a deleted row's bytes are zeroed, and
    * with incremental `auto_vacuum`; a file an earlier version created in
-   * another mode is converted once, with `VACUUM`, as it opens. This runs
+   * another mode is converted once, with `VACUUM`, as it opens, or opens in
+   * its old mode, which this call can't shrink, when that fails. This runs
    * `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its
    * end, as many steps as the free pages need, yielding to the event loop
    * between steps, then checkpoints the write-ahead log with `TRUNCATE`,
@@ -1728,7 +1729,7 @@ export declare class MigratedDatabase implements Disposable {
    *
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.
-   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept reading or writing the database until the wait ran out, so the log stays unwritten; a later call writes it back.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
    * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts
@@ -7832,7 +7833,7 @@ export interface IModuleDatabase {
    *
    * @returns A promise that resolves once no page is free and the log is
    * written back into the file.
-   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept reading or writing the database until the wait ran out, so the log stays unwritten; a later call writes it back.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
    * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
    * @example
    * ```ts

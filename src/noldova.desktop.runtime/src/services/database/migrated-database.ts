@@ -87,11 +87,18 @@ export class MigratedDatabase implements Disposable {
   }
 
   public async reclaimSpaceAsync(): Promise<void> {
-    for (let steps = Math.ceil(this.countFreePages() / Resources.reclaimPagesPerStep); steps > 0; steps--) {
-      this.readAll(Resources.formatIncrementalVacuum(Resources.reclaimPagesPerStep));
-      await new Promise<void>(resolve => {
-        setImmediate(resolve);
-      });
+    try {
+      for (let steps = Math.ceil(this.countFreePages() / Resources.reclaimPagesPerStep); steps > 0; steps--) {
+        this.readAll(Resources.formatIncrementalVacuum(Resources.reclaimPagesPerStep));
+        await new Promise<void>(resolve => {
+          setImmediate(resolve);
+        });
+      }
+    }
+    catch (error) {
+      if (MigratedDatabase.isBusy(error))
+        throw new DatabaseBusyException(this.file);
+      throw error;
     }
     if (this.read(Resources.truncateLogStatement)?.[Resources.busyColumn] === Resources.checkpointBusy)
       throw new DatabaseBusyException(this.file);
@@ -135,7 +142,7 @@ export class MigratedDatabase implements Disposable {
           diagnostics);
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
-      MigratedDatabase.useIncrementalVacuum(connection);
+      MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
       connection.exec(Resources.openSynchronousStatement);
       if (isNew) {
         const flush = new NewFileFlush(file);
@@ -150,11 +157,22 @@ export class MigratedDatabase implements Disposable {
     }
   }
 
-  private static useIncrementalVacuum(connection: DatabaseSync): void {
+  private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable): void {
     if (connection.prepare(Resources.readAutoVacuumStatement).get()?.[Resources.autoVacuumColumn] === Resources.incrementalAutoVacuum)
       return;
-    connection.exec(Resources.incrementalAutoVacuumStatement);
-    connection.exec(Resources.vacuumStatement);
+    try {
+      connection.exec(Resources.incrementalAutoVacuumStatement);
+      connection.exec(Resources.vacuumStatement);
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatAutoVacuumNotConverted(file, String(error)));
+      return;
+    }
+    connection.prepare(Resources.truncateLogStatement).get();
+  }
+
+  private static isBusy(error: unknown): boolean {
+    return Object.isObject(error) && Resources.errorCodeField in error && Number(error[Resources.errorCodeField]) % Resources.sqlitePrimaryCodeModulus === Resources.busyErrorCode;
   }
 
   private static async prepareFileAsync(file: string, moment: Date, diagnostics: Writable): Promise<boolean> {

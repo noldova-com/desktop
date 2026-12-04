@@ -1666,7 +1666,7 @@ export class Resources {
   }
 
   public static formatDatabaseBusy(file: string): string {
-    return `The database ${file} was busy with another connection until its wait ran out, so its log wasn't written back into the file and the space freed stays in the log; try again once that connection ends.`;
+    return `The database ${file} was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.`;
   }
 
   public static formatNoModuleDatabase(moduleId: string): string {
@@ -2132,6 +2132,10 @@ export class Resources {
 
   public static formatUnreadableDatabaseMoved(file: string, folder: string): string {
     return `The database ${file} had no first page SQLite could read, so the runtime moved it, with its log if it had one, to ${folder} and created it anew.\n`;
+  }
+
+  public static formatAutoVacuumNotConverted(file: string, reason: string): string {
+    return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {

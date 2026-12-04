@@ -25,6 +25,7 @@ import { HeldRenameFixture } from "../../fixtures/held-rename.fixture.js";
 import { MemoryDatabaseFixture } from "../../fixtures/memory-database.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
+import { SqliteStatementFailureFixture } from "../../fixtures/sqlite-statement-failure.fixture.js";
 import { SyncFlushFixture } from "../../fixtures/sync-flush.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -59,6 +60,16 @@ export class MigratedDatabaseTests {
     "database.exec('BEGIN');",
     "database.prepare('SELECT count(*) FROM notes').get();",
     "parentPort.postMessage('reading');",
+    "Atomics.wait(new Int32Array(workerData.release), 0, 0);",
+    "database.exec('COMMIT');",
+    "database.close();"
+  ].join("\n");
+  private static readonly WRITER: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file);",
+    "database.exec('BEGIN IMMEDIATE');",
+    "parentPort.postMessage('writing');",
     "Atomics.wait(new Int32Array(workerData.release), 0, 0);",
     "database.exec('COMMIT');",
     "database.close();"
@@ -483,6 +494,51 @@ export class MigratedDatabaseTests {
   }
 
   @TestMethod
+  public async rejectsAReclaimThatAWriterHoldsOffAndFreesThePagesOnTheNext(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    database.run("PRAGMA busy_timeout = 0");
+    database.run("INSERT INTO notes (title) VALUES (?)", MigratedDatabaseTests.LARGE_TITLE);
+    database.run("DELETE FROM notes");
+    const release = new SharedArrayBuffer(4);
+    const writer = new Worker(MigratedDatabaseTests.WRITER, { eval: true, workerData: { file, release } });
+    const ended = once(writer, "exit");
+    await once(writer, "message");
+
+    let failure: DatabaseBusyException;
+    let held: number;
+    try {
+      failure = await Assert.throwsAsync(() => database.reclaimSpaceAsync(), DatabaseBusyException);
+      held = Number(database.read("PRAGMA freelist_count")?.["freelist_count"]);
+    }
+    finally {
+      Atomics.store(new Int32Array(release), 0, 1);
+      Atomics.notify(new Int32Array(release), 0);
+      await ended;
+    }
+    await database.reclaimSpaceAsync();
+
+    Assert.areEqual(path.basename(file), path.basename(failure.file));
+    Assert.isTrue(held > 0);
+    Assert.areEqual("0", String(database.read("PRAGMA freelist_count")?.["freelist_count"]));
+  }
+
+  @TestMethod
+  public async rejectsAReclaimThatSqliteFailsToReadWithTheFilesIoFailure(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    using _failure = new SqliteIoFailureFixture(path.basename(file));
+
+    const failure = await Assert.throwsAsync(() => database.reclaimSpaceAsync(), DatabaseIoException);
+
+    Assert.areEqual(path.basename(file), path.basename(failure.file));
+  }
+
+  @TestMethod
   public async convertsAFileInAnotherAutoVacuumModeOnceKeepingItsRows(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
@@ -496,6 +552,7 @@ export class MigratedDatabaseTests {
     older.close();
 
     const converted = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    const logged = statSync(`${file}-wal`).size;
     const mode = String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]);
     converted.run("INSERT INTO notes (title) VALUES (?)", MigratedDatabaseTests.LARGE_TITLE);
     converted.run("DELETE FROM notes WHERE title = ?", MigratedDatabaseTests.LARGE_TITLE);
@@ -504,9 +561,41 @@ export class MigratedDatabaseTests {
     using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
 
     Assert.areEqual("2", mode);
+    Assert.areEqual(0, logged);
     Assert.areEqual("Older row", reopened.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
     Assert.isTrue(freed > 0);
     Assert.areEqual(freed, Number(reopened.read("PRAGMA freelist_count")?.["freelist_count"]));
+  }
+
+  @TestMethod
+  public async opensAFileInItsOldModeWhenItsConversionFailsAndConvertsItOnTheNextOpen(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const older = new DatabaseSync(file);
+    older.exec("PRAGMA auto_vacuum = NONE");
+    older.exec("VACUUM");
+    older.prepare("INSERT INTO notes (title) VALUES (?)").run("Older row");
+    older.close();
+    const diagnostics = new TextOutputFixture();
+
+    const kept = await MigratedDatabaseTests.openWithFailingVacuumAsync(directory, diagnostics);
+    const oldMode = String(kept.read("PRAGMA auto_vacuum")?.["auto_vacuum"]);
+    const oldRows = kept.readAll("SELECT title FROM notes").map(t => t["title"]).join(",");
+    kept.close();
+    using converted = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+
+    Assert.areEqual("0", oldMode);
+    Assert.areEqual("Older row", oldRows);
+    Assert.areEqual(`The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: Error: database or disk is full\n`, diagnostics.text);
+    Assert.areEqual("2", String(converted.read("PRAGMA auto_vacuum")?.["auto_vacuum"]));
+    Assert.areEqual("Older row", converted.readAll("SELECT title FROM notes").map(t => t["title"]).join(","));
+  }
+
+  private static async openWithFailingVacuumAsync(directory: DataDirectory, diagnostics: TextOutputFixture): Promise<ModuleDatabase> {
+    using _full = new SqliteStatementFailureFixture("VACUUM", 13, "database or disk is full");
+    return await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES], MigratedDatabaseTests.MOMENT, diagnostics);
   }
 
   private static async writeLoggedDatabaseAsync(): Promise<[Buffer, Buffer]> {
