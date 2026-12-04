@@ -16,6 +16,8 @@ No module or app must act: every change to the packages' API is additive.
 - The runtime writes windows' bounds and layouts on a worker thread with its own connection to the shell database, in order and flushed to disk as before, so a slow disk no longer holds the runtime's answers to the window (#428).
 - Escape on a control of a view's toolbar band gives the focus back in one press, even while the control's tooltip shows: to where it was in the view before it entered the band, else to the view's first control outside the band, else to the view's tab; a control whose menu is open keeps Escape to close the menu (#495).
 - Closing a tab with Ctrl+W, Close or Close all puts the focus in the page of the tab that becomes active, where it last was, or on the page's first control when the focus was in the closed tab's page; when the last tab closes, the focus moves to the placeholder's first focusable element, or, with no placeholder, to the region that now stands where the closed tab's region stood (#494).
+- A Number setting in a module's `settings.json` may say `"display": "slider"`, and Settings then draws it as the kit's slider over the type's minimum and maximum, moved by its step and saving each new value; without the field a number stays a typed field (#524).
+  `SettingType.number` takes an optional `isSlider`, which `SettingType.isSlider` gives back; the build and the protocol refuse any other display value, and a display on any other kind of setting.
 
 ## 0.0.32
 
