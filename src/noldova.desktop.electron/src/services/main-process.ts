@@ -759,8 +759,12 @@ export class MainProcess {
   }
 
   private quitOnSignal(signal: string): void {
+    this.phase.isExiting = true;
     this.options.log.write(Resources.formatQuitOnSignal(signal));
-    this.exitNow();
+    this.startup.close();
+    this.release();
+    this.options.log.flush();
+    this.options.electron.app.exit(Resources.quitExitCode);
   }
 
   private exitNow(): void {
