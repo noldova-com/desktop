@@ -13,7 +13,7 @@ export class NpmStall {
   private static readonly NOT_FOUND_PATTERN: RegExp = /^\d+ error code ENOTFOUND\r?$/m;
   private static readonly LOOKUP_PATTERN: RegExp = /^\d+ error syscall getaddrinfo\r?$/m;
 
-  public static isPassing(log: string): boolean {
+  public static isRetriable(log: string): boolean {
     return NpmStall.IDLE_PATTERN.test(log) || (NpmStall.ERROR_CODE_PATTERN.test(log) && NpmStall.READ_PATTERN.test(log))
       || (NpmStall.NOT_FOUND_PATTERN.test(log) && NpmStall.LOOKUP_PATTERN.test(log));
   }

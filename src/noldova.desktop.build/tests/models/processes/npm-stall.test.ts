@@ -26,7 +26,7 @@ export class NpmStallTests {
   @TestData("13 error syscall getaddrinfo", false)
   @TestData("12 error code E404", false)
   @TestData("", false)
-  public tellsANetworkFailureNpmDoesNotRetryFromAnyOtherFailure(log: string, isStalled: boolean): void {
-    Assert.areEqual(isStalled, NpmStall.isPassing(log));
+  public tellsANetworkFailureNpmDoesNotRetryFromAnyOtherFailure(log: string, isRetriable: boolean): void {
+    Assert.areEqual(isRetriable, NpmStall.isRetriable(log));
   }
 }
