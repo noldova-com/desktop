@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.35
+
+Apps and modules must act on one point:
+- `IWindowContents` gains `executeJavaScript(code)`, as Electron's `WebContents` has it, so a class of an app's or module's own that implements it, such as a test fake, adds it, or it no longer compiles (#560).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- An app whose product turns on `windowOpacity` offers Window opacity, `desktop.windowOpacity`, on the Appearance page's Theme group: a device setting from 0 to 100 in steps of 5, drawn as a slider, 100 by default; other apps offer none (#541).
+  Below 100, where the system can draw it, every window of the app is translucent and Desktop draws its own surfaces at that opacity over the system's material, one layer each, from the first frame; text keeps its full color, the cover over a hidden view an agent controls stays opaque, and under forced colors the window stays opaque whatever the setting or a part asks.
+  The page's root carries `nol-window-faded`, `--nol-window-opacity` and `--nol-window-faded`, and the title bar color reported for the system's caption buttons carries the row's alpha.
+- On the first start after the window's page moved from `file://` to `desktop-window://app` in 0.0.28, each window's page gets back, once and before any of its scripts reads it, every `localStorage` key it kept under `file://` and lacks now, so an app's saved data, such as its lists of recent folders, returns; a key the page already has keeps its value (#560).
+
 ## 0.0.34
 
 Apps and modules must act on three points:
