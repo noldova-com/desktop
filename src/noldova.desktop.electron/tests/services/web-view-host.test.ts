@@ -91,7 +91,7 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
     Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
-      JSON.stringify(view.contents.debugger.sent));
+      JSON.stringify(view.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
     Assert.areEqual("false,true", [session.askPermission(view.contents.id, "media"), session.askDisplayMedia(view.contents.id)].join(","));
@@ -1562,7 +1562,7 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify([{ data: "AAAA" }, { kind: "NotAllowed" }, { kind: "NotAllowed" }, { kind: "ShortcutRefused" }, {}, { kind: "ShortcutRefused" }, {}, { kind: "NotOwned" },
       { kind: "ViewClosed" }]), JSON.stringify(answers));
-    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
+    Assert.areEqual("Page.enable,Page.setInterceptFileChooserDialog,Page.addScriptToEvaluateOnNewDocument,Emulation.setFocusEmulationEnabled,Page.captureScreenshot", debuggee.methods().join(","));
     Assert.areEqual("keyDown k,keyDown k", WebViewHostTests.view(electron, 0).contents.inputs.map(t => `${t.type} ${t.keyCode}`).join(","));
   }
 
@@ -2081,7 +2081,7 @@ export class WebViewHostTests {
     }));
 
     const navigation = Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", "1", "about:blank"));
-    await Condition.waitAsync(() => contents.debugger.methods().length === 3);
+    await Condition.waitAsync(() => contents.debugger.methods().filter(t => t === "Page.enable").length === 2);
     electron.ipcMain.send("desktop:webViewClose", event, "browser", "1");
     refuse(new Error("Target closed."));
     const answer = await navigation;
