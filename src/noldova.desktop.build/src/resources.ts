@@ -1473,6 +1473,7 @@ export class Resources {
   public static readonly aptGetUpdateArguments: readonly string[] = ["update"];
   public static readonly aptGetAttempts: number = 3;
   public static readonly aptGetRetryPause: number = 15_000;
+  public static readonly aptGetRetryLimit: number = 360_000;
   public static readonly aptGetFetchFailure: RegExp = /^[EW]: (?:Failed to fetch|Unable to fetch|Some index files failed to download)/m;
   public static readonly aptGetInstalledPrefix: string = "Inst ";
   public static readonly aptGetInstalledDetails: RegExp = /\s.*$/;
@@ -4783,7 +4784,21 @@ export class Resources {
 
   public static formatAptGetGaveUp(commandArguments: readonly string[], failures: readonly string[]): string {
     return `${Resources.sudoCommand} ${commandArguments.join(" ")} timed out or could not fetch from the package archive in all ${failures.length} attempts:`
-      + `${failures.map((t, i) => `${Resources.lineSeparator}Attempt ${i + 1}: ${t.trim()}`).join(String.empty)}`;
+      + Resources.formatAptGetAttempts(failures);
+  }
+
+  public static formatAptGetOutOfTime(commandArguments: readonly string[], failures: readonly string[]): string {
+    return `${Resources.sudoCommand} ${commandArguments.join(" ")} timed out or could not fetch from the package archive in ${failures.length} of ${Resources.aptGetAttempts} attempts, `
+      + `and the ${Resources.aptGetRetryLimit / Resources.millisecondsPerMinute} minutes its update and install share hold no room for another:${Resources.formatAptGetAttempts(failures)}`;
+  }
+
+  public static formatAptGetFailedAfterRetries(commandArguments: readonly string[], failures: readonly string[], last: string): string {
+    return `${Resources.sudoCommand} ${commandArguments.join(" ")} timed out or could not fetch from the package archive, then failed otherwise:`
+      + Resources.formatAptGetAttempts([...failures, last]);
+  }
+
+  public static formatAptGetAttempts(failures: readonly string[]): string {
+    return failures.map((t, i) => `${Resources.lineSeparator}Attempt ${i + 1}: ${t.trim()}`).join(String.empty);
   }
 
   public static formatDebianCommandNotCommandLine(command: string, target: string): string {

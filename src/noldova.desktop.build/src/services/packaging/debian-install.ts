@@ -14,6 +14,7 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { ProcessTimeoutException } from "../../exceptions/process-timeout.exception.ts";
+import type { IRetryClock } from "../../interfaces/i-retry-clock.ts";
 import type { ISystemInstall } from "../../interfaces/i-system-install.ts";
 import { InstalledPackage } from "../../models/packaging/installed-package.ts";
 import type { ProcessResult } from "../../models/processes/process-result.ts";
@@ -21,6 +22,8 @@ import type { ProcessRunner } from "../processes/process-runner.ts";
 import { Resources } from "../../resources.ts";
 
 export class DebianInstall implements ISystemInstall {
+  private static readonly systemClock: IRetryClock = { now: () => Date.now(), pauseAsync: t => timers.setTimeout(t) };
+
   private readonly runner: ProcessRunner;
   private readonly folder: string;
   private readonly slug: string;
@@ -49,7 +52,7 @@ export class DebianInstall implements ISystemInstall {
   }
 
   public static async installAsync(runner: ProcessRunner, file: string, slug: string, installFolder: string | null, folder: string, applicationId: string,
-    isManyWindows: boolean, pause: number = Resources.aptGetRetryPause): Promise<DebianInstall> {
+    isManyWindows: boolean, clock: IRetryClock = DebianInstall.systemClock): Promise<DebianInstall> {
     const field = await runner.captureAsync(Resources.dpkgDebCommand, [Resources.dpkgDebFieldOption, file, Resources.debianPackageField], folder, Resources.smokeCommandLimit);
     const packageName = field.output.trim();
     if (!field.isSuccessful || packageName.length === 0)
@@ -57,10 +60,11 @@ export class DebianInstall implements ISystemInstall {
     const status = (await runner.captureAsync(Resources.dpkgQueryCommand, [...Resources.dpkgQueryStatusArguments, packageName], folder, Resources.smokeCommandLimit)).output.trim();
     if (status.length > 0 && status !== Resources.debianNotInstalledStatus)
       throw new BuildException(Resources.formatDebianAlreadyInstalled(packageName, status));
-    await DebianInstall.prepareDependenciesAsync(runner, file, packageName, folder, pause);
+    const deadline = clock.now() + Resources.aptGetRetryLimit;
+    await DebianInstall.prepareDependenciesAsync(runner, file, packageName, folder, clock, deadline);
     try {
       const commandArguments = [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetInstallArguments, file];
-      const install = await DebianInstall.runAptGetAsync(runner, commandArguments, folder, pause);
+      const install = await DebianInstall.runAptGetAsync(runner, commandArguments, folder, clock, deadline);
       if (!install.isSuccessful)
         throw new BuildException(Resources.formatProcessFailed(Resources.sudoCommand, commandArguments, install.exitCode, install.text));
     }
@@ -82,49 +86,6 @@ export class DebianInstall implements ISystemInstall {
     return new DebianInstall(runner, folder, slug, applicationId, isManyWindows, packageName, program);
   }
 
-  private static async removeAfterAsync(runner: ProcessRunner, packageName: string, folder: string, failure: unknown): Promise<unknown> {
-    try {
-      await runner.captureAsync(Resources.sudoCommand, [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetRemoveArguments, packageName], folder,
-        Resources.installerTimeout);
-      return failure;
-    }
-    catch (error) {
-      return new BuildException(Resources.formatSystemInstallNotUndone(failure instanceof Error ? failure.message : String(failure), error instanceof Error ? error.message : String(error)),
-        new ExceptionOptions(failure));
-    }
-  }
-
-  private static async prepareDependenciesAsync(runner: ProcessRunner, file: string, packageName: string, folder: string, pause: number): Promise<void> {
-    const simulation = await runner.captureAsync(Resources.aptGetCommand, [...Resources.aptGetSimulateArguments, file], folder, Resources.smokeCommandLimit);
-    const missing = simulation.output.split(Resources.lineSeparator).filter(t => t.startsWith(Resources.aptGetInstalledPrefix))
-      .map(t => t.slice(Resources.aptGetInstalledPrefix.length).replace(Resources.aptGetInstalledDetails, String.empty)).filter(t => t !== packageName);
-    if (simulation.isSuccessful && missing.length === 0)
-      return;
-    const update = await DebianInstall.runAptGetAsync(runner, [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetUpdateArguments], folder, pause);
-    if (!update.isSuccessful)
-      throw new BuildException(Resources.formatDebianDependenciesMissing(file, missing, simulation.text, update.exitCode, update.text));
-  }
-
-  private static async runAptGetAsync(runner: ProcessRunner, commandArguments: readonly string[], folder: string, pause: number): Promise<ProcessResult> {
-    const failures: string[] = [];
-    while (failures.length < Resources.aptGetAttempts) {
-      if (failures.length > 0)
-        await timers.setTimeout(pause);
-      try {
-        const result = await runner.captureAsync(Resources.sudoCommand, commandArguments, folder, Resources.installerTimeout);
-        if (result.isSuccessful || !Resources.aptGetFetchFailure.test(result.text))
-          return result;
-        failures.push(Resources.formatExitCodeProblem(result.exitCode, result.text));
-      }
-      catch (error) {
-        if (!(error instanceof ProcessTimeoutException))
-          throw error;
-        failures.push(error.message);
-      }
-    }
-    throw new BuildException(Resources.formatAptGetGaveUp(commandArguments, failures));
-  }
-
   public async verifyAsync(): Promise<string> {
     return [await this.verifySandboxHelperAsync(), await this.verifyUpdateInstallerAsync(), await this.verifyUpdatePolicyAsync(), await this.verifyProfileAsync(),
       await this.verifyPackageTypeAsync(), await this.verifyDesktopEntryAsync()]
@@ -141,6 +102,62 @@ export class DebianInstall implements ISystemInstall {
     if (left.length > 0)
       throw new BuildException(Resources.formatDebianRemovalLeft(this.packageName, left));
     return Resources.formatDebianRemoved(this.packageName, this.installFolder, this.profile);
+  }
+
+  private static async removeAfterAsync(runner: ProcessRunner, packageName: string, folder: string, failure: unknown): Promise<unknown> {
+    try {
+      await runner.captureAsync(Resources.sudoCommand, [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetRemoveArguments, packageName], folder,
+        Resources.installerTimeout);
+      return failure;
+    }
+    catch (error) {
+      return new BuildException(Resources.formatSystemInstallNotUndone(failure instanceof Error ? failure.message : String(failure), error instanceof Error ? error.message : String(error)),
+        new ExceptionOptions(failure));
+    }
+  }
+
+  private static async prepareDependenciesAsync(runner: ProcessRunner, file: string, packageName: string, folder: string, clock: IRetryClock, deadline: number): Promise<void> {
+    const simulation = await runner.captureAsync(Resources.aptGetCommand, [...Resources.aptGetSimulateArguments, file], folder, Resources.smokeCommandLimit);
+    const missing = simulation.output.split(Resources.lineSeparator).filter(t => t.startsWith(Resources.aptGetInstalledPrefix))
+      .map(t => t.slice(Resources.aptGetInstalledPrefix.length).replace(Resources.aptGetInstalledDetails, String.empty)).filter(t => t !== packageName);
+    if (simulation.isSuccessful && missing.length === 0)
+      return;
+    const update = await DebianInstall.runAptGetAsync(runner, [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetUpdateArguments], folder, clock,
+      deadline);
+    if (!update.isSuccessful)
+      throw new BuildException(Resources.formatDebianDependenciesMissing(file, missing, simulation.text, update.exitCode, update.text));
+  }
+
+  private static async runAptGetAsync(runner: ProcessRunner, commandArguments: readonly string[], folder: string, clock: IRetryClock, deadline: number): Promise<ProcessResult> {
+    const failures: string[] = [];
+    for (;;) {
+      let result: ProcessResult | ProcessTimeoutException;
+      try {
+        result = await runner.captureAsync(Resources.sudoCommand, commandArguments, folder, Resources.installerTimeout);
+      }
+      catch (error) {
+        if (error instanceof ProcessTimeoutException)
+          result = error;
+        else if (failures.length === 0)
+          throw error;
+        else
+          throw new BuildException(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, error instanceof Error ? error.message : String(error)),
+            new ExceptionOptions(error));
+      }
+      if (result instanceof ProcessTimeoutException)
+        failures.push(result.message);
+      else if (result.isSuccessful || (failures.length === 0 && !Resources.aptGetFetchFailure.test(result.text)))
+        return result;
+      else if (Resources.aptGetFetchFailure.test(result.text))
+        failures.push(Resources.formatExitCodeProblem(result.exitCode, result.text));
+      else
+        throw new BuildException(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, Resources.formatExitCodeProblem(result.exitCode, result.text)));
+      if (failures.length === Resources.aptGetAttempts)
+        throw new BuildException(Resources.formatAptGetGaveUp(commandArguments, failures));
+      if (deadline - clock.now() < Resources.aptGetRetryPause + Resources.installerTimeout + Resources.processTreeGrace)
+        throw new BuildException(Resources.formatAptGetOutOfTime(commandArguments, failures));
+      await clock.pauseAsync(Resources.aptGetRetryPause);
+    }
   }
 
   private async verifySandboxHelperAsync(): Promise<string> {
