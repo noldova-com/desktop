@@ -440,7 +440,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - In the device folder it keeps its own window list and window states, named `elevated-window-list.json` and `elevated-window-state*.json`, so it never rewrites the person's; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
 - Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
   A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
-- The elevated instance still shows its own tray icon and checks for updates as the person's does.
+- The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them. It still shows its own tray icon.
 
 ## The main process
 

@@ -1597,6 +1597,8 @@ export class Resources {
     return `The main process runs on the folders of the version it updated: ${launchArguments.join(" ")}`;
   }
 
+  public static readonly updaterOffElevated: string = "Updates are off in this instance, which runs as administrator; the person's own instance checks for them.";
+
   public static formatElevationUnread(error: string): string {
     return `Whether this process runs as administrator could not be read, so it starts as the person's own instance: ${error}`;
   }

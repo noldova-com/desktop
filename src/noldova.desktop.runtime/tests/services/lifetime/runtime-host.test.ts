@@ -18,7 +18,8 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings
+  AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings,
+  ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -57,6 +58,25 @@ export class RuntimeHostTests {
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
       Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "desktop.sqlite")));
+    });
+  }
+
+  @TestMethod
+  public startsANewDataDirectoryWithTheSettingsOfAnotherAndNeverCopiesThemAgain(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using person = await TemporaryFolderFixture.createAsync();
+      const source = new DataDirectory(person.path);
+      await RuntimeHostTests.writeThemeAsync(source, "\"dark\"");
+      const first = await fixture.startAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source);
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      await RuntimeHostTests.writeThemeAsync(source, "\"light\"");
+
+      const second = await fixture.startAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source);
+      second.requestStop("test");
+      await second.waitForStopAsync();
+
+      Assert.areEqual("\"dark\"", await RuntimeHostTests.readThemeAsync(fixture.dataDirectory));
     });
   }
 
@@ -596,6 +616,29 @@ export class RuntimeHostTests {
       "}",
       String.empty
     ].join("\n");
+  }
+
+  private static async writeThemeAsync(directory: DataDirectory, value: string): Promise<void> {
+    const lock = OwnershipLock.acquire(directory);
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.theme', '', '', '', ?) "
+        + "ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value", value);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  private static async readThemeAsync(directory: DataDirectory): Promise<string> {
+    const lock = OwnershipLock.acquire(directory);
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      return String(database.read("SELECT value FROM setting_values WHERE name = 'desktop.theme'")?.["value"]);
+    }
+    finally {
+      lock.release();
+    }
   }
 
   private static locateCopyRecord(fixture: RuntimeHostFixture): string {

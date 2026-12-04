@@ -278,16 +278,13 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
-  public async startsARuntimeOnANewDataDirectoryWithTheSettingsOfAnotherOnlyWhileItIsNew(): Promise<void> {
+  public async startsTheRuntimeWithTheDataDirectoryToTakeTheSettingsFrom(): Promise<void> {
     await using launch = await RuntimeLaunchFixture.createAsync();
     await using person = await TemporaryFolderFixture.createAsync();
     const source = new DataDirectory(person.path);
     await RuntimeLauncherTests.writeThemeAsync(source, "\"dark\"");
-    const settings = launch.createSettings().withSettingsFrom(source);
 
-    await RuntimeLauncherTests.startAndStopAsync(launch, settings);
-    await RuntimeLauncherTests.writeThemeAsync(source, "\"light\"");
-    await RuntimeLauncherTests.startAndStopAsync(launch, settings);
+    await RuntimeLauncherTests.startAndStopAsync(launch, launch.createSettings().withSettingsFrom(source));
 
     const launchArguments = launch.starter.launches.at(0) ?? [];
     Assert.areEqual(source.root, launchArguments.at(launchArguments.indexOf("--settings-from") + 1));

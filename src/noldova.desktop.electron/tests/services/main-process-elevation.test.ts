@@ -38,6 +38,23 @@ export class MainProcessElevationTests {
   }
 
   @TestMethod
+  @TestData(true, 0)
+  @TestData(false, 1)
+  public async createsNoUpdaterAsAdministrator(isElevated: boolean, created: number): Promise<void> {
+    const process = new FakeMainProcessEnvironment("win32", ["electron", "main.js"]);
+    process.elevation = isElevated;
+    const feeds: string[] = [];
+
+    await MainProcessStartFixture.startAsync(new FakeElectron(), process, undefined, undefined, undefined, undefined, undefined, undefined, (_, feed) => {
+      feeds.push(feed);
+      return null;
+    });
+
+    Assert.areEqual(created, feeds.length);
+    Assert.areEqual(1 - created, MainProcessStartFixture.readErrors(process, "Updates are off in this instance, which runs as administrator; the person's own instance checks for them.").length);
+  }
+
+  @TestMethod
   @TestData("win32", 1)
   @TestData("darwin", 0)
   @TestData("linux", 0)

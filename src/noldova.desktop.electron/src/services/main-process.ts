@@ -343,7 +343,7 @@ export class MainProcess {
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
     const spelling = new SpellChecker(
       () => electron.session.defaultSession, languages, SpellingDictionaries.addressOf(profileFolder), process.platform, () => electron.app.getPreferredSystemLanguages(), t => log.write(t));
-    const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log);
+    const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log, isElevated);
     timeline.mark(Resources.startupServicesCreated);
     const application = new MainProcess({
       electron,
@@ -822,7 +822,12 @@ export class MainProcess {
     installation: Installation,
     isPackaged: boolean,
     dataDirectory: DataDirectory,
-    log: MainProcessLog): ICreatedUpdater {
+    log: MainProcessLog,
+    isElevated: boolean): ICreatedUpdater {
+    if (isElevated) {
+      log.write(Resources.updaterOffElevated);
+      return { setup: null, status: UpdateStatus.off };
+    }
     try {
       const address = readFeed();
       if (Object.isNull(address))
