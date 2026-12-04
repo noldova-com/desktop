@@ -270,6 +270,6 @@ export class MigratedDatabase implements Disposable {
   }
 
   private countFreePages(): number {
-    return Number(this.read(Resources.readFreePagesStatement)?.[Resources.freePagesColumn] ?? 0);
+    return Number(this.read(Resources.readFreePagesStatement)?.[Resources.freePagesColumn]);
   }
 }

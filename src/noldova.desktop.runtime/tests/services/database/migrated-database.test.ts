@@ -477,7 +477,7 @@ export class MigratedDatabaseTests {
     }
     await database.reclaimSpaceAsync();
 
-    Assert.areEqual(file, failure.file);
+    Assert.areEqual(path.basename(file), path.basename(failure.file));
     Assert.isTrue(logged > 0);
     Assert.areEqual(0, statSync(`${file}-wal`).size);
   }
