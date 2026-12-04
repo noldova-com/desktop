@@ -430,7 +430,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## Run as administrator
 
-- On Windows, the main process reads whether its process runs elevated, from its token's `TokenElevation` through the runtime's Windows addon, before it takes its single-instance lock; on macOS and Linux it never asks.
+- On Windows, the main process reads whether its process runs elevated, from its token's `TokenElevationType` through the runtime's Windows addon, before it takes its single-instance lock; on macOS and Linux it never asks.
+  Only the full token of a pair that User Account Control split counts: with User Account Control off, or as the built-in Administrator, every process gets the same token, there is no limited instance to run beside, and the app runs as the person's own instance, as on a hosted CI runner.
   A token it can't read is logged, and the process starts as the person's own instance.
 - An elevated instance, one started with "Run as administrator", runs beside the person's own instance rather than handing its launch over to it.
   It keeps its own data directory, the person's with `-elevated` added, its Electron profile in that directory, or the given `--user-data-dir` with `-elevated` added, and so its own single-instance lock, since Electron keys the lock by the profile.
@@ -440,7 +441,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - In the device folder it keeps its own window list and window states, named `elevated-window-list.json` and `elevated-window-state*.json`, so it never rewrites the person's; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
 - Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
   A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
-- The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them. It still shows its own tray icon.
+- The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them.
+  It still shows its own tray icon.
 
 ## The main process
 

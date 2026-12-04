@@ -7350,10 +7350,10 @@ export declare class PosixResponsibilityApi {
 }
 
 /**
- * Reads whether this process runs elevated, as administrator, through the
- * runtime's Windows addon, `native/<platform>-<arch>/windows-process.node`,
- * loaded on the first call. The addon reads the process token's
- * `TokenElevation`.
+ * Reads whether this process runs elevated, as administrator, beside a
+ * limited token of the same person, through the runtime's Windows addon,
+ * `native/<platform>-<arch>/windows-process.node`, loaded on the first call.
+ * The addon reads the process token's `TokenElevationType`.
  */
 export declare class WindowsElevation {
   /**
@@ -7390,10 +7390,14 @@ export declare class WindowsElevation {
   public static create(platform?: string): WindowsElevation | null;
 
   /**
-   * Reads whether this process's token is elevated.
+   * Reads whether this process's token is the elevated one of a pair User
+   * Account Control split.
    *
-   * @returns `true` when the process runs as administrator, such as one
-   * started with "Run as administrator".
+   * @returns `true` when the process runs as administrator while the person
+   * also has a limited token, such as one started with "Run as administrator";
+   * `false` for a limited token, and for an account that has only one token,
+   * as with User Account Control off or the built-in Administrator, where
+   * every process runs the same.
    * @throws {AddonLoadException} When the addon cannot be loaded, lacks the
    * function, or returns anything but a boolean.
    * @throws {Error} When Windows refuses to read the token; the message names

@@ -218,19 +218,19 @@ static napi_value is_same_user(napi_env env, napi_callback_info info) {
 
 static napi_value is_elevated(napi_env env, napi_callback_info info) {
   HANDLE token;
-  TOKEN_ELEVATION elevation;
+  TOKEN_ELEVATION_TYPE elevation;
   DWORD length = 0;
   DWORD error;
   BOOL is_read;
   (void)info;
   if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
     return fail_windows(env, "OpenProcessToken", GetLastError());
-  is_read = GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &length);
+  is_read = GetTokenInformation(token, TokenElevationType, &elevation, sizeof(elevation), &length);
   error = GetLastError();
   CloseHandle(token);
   if (!is_read)
     return fail_windows(env, "GetTokenInformation", error);
-  return to_boolean(env, elevation.TokenIsElevated != 0);
+  return to_boolean(env, elevation == TokenElevationTypeFull);
 }
 
 static napi_value read_image_path(napi_env env, napi_callback_info info) {
