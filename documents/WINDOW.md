@@ -510,6 +510,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The icon shows one state, in this order: running work, then a ready update, then unread notifications, then idle; so a ready update takes the icon over unread notifications, which the tooltip and the menu still list.
   The tray says so only through its icon and menu, never a system notification.
 - While the icon shows on Windows or Linux, closing the last window leaves the app running behind it, and the first time on a device a notification says so.
+- On macOS, the device setting `desktop.hideDockWithoutWindows`, Hide from the Dock while no window is open, is off by default, and Settings offers it only while `desktop.trayIcon` is on.
+  While both are on, closing the last window takes the app out of the Dock and the app switcher, and opening a window, from the menu bar icon, Finder or a notification, brings it back.
+  When the menu bar icon or the setting turns off while the app is out of the Dock, the Dock icon returns, and with the menu bar icon gone the main process opens a window too.
 - When the app quits, it takes back that notification and the refused stop key's, so neither stays on screen or in the system's notification list once the app is gone.
   Windows shutdown, restart and sign-out end the app without a quit event, and Electron tells only an open window of them, so these notifications can stay in the notification list then.
   When the icon goes away while no window is open, the main process opens one, so the app never runs without a way back to it.

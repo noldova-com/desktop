@@ -1234,6 +1234,23 @@ describe("SettingsComponent", () => {
     expect(element().querySelector("[data-setting='desktop.trayIcon'] .nol-setting-row-note")).toBeNull();
   });
 
+  it("offers hiding from the Dock only while the tray icon is on, right below it", async () => {
+    settings.definitions.set([...SettingsFixture.all, SettingsFixture.trayIcon, SettingsFixture.hideDock]);
+    settings.values.set(new Map([["desktop.trayIcon", false]]));
+    render();
+    await fixture.whenStable();
+    await searchAsync("the");
+    const selector = "[data-setting='desktop.trayIcon'], [data-setting='desktop.hideDockWithoutWindows']";
+
+    const off = [...element().querySelectorAll(selector)].map(t => t.getAttribute("data-setting"));
+    settings.values.set(new Map([["desktop.trayIcon", true]]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(off).toEqual(["desktop.trayIcon"]);
+    expect([...element().querySelectorAll(selector)].map(t => t.getAttribute("data-setting"))).toEqual(["desktop.trayIcon", "desktop.hideDockWithoutWindows"]);
+  });
+
   it("runs an action's command from its row, stores nothing, and finds the row by its label", async () => {
     const runs: string[] = [];
     settings.definitions.set([...SettingsFixture.all, SettingsFixture.alarms]);

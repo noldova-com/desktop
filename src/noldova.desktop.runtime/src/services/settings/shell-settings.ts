@@ -26,6 +26,7 @@ export class ShellSettings {
   public static readonly doNotDisturb: QualifiedName = ShellSettings.named(Resources.doNotDisturbSetting);
   public static readonly mutedModules: QualifiedName = ShellSettings.named(Resources.mutedModulesSetting);
   public static readonly trayIcon: QualifiedName = ShellSettings.named(Resources.trayIconSetting);
+  public static readonly hideDock: QualifiedName = ShellSettings.named(Resources.hideDockSetting);
   public static readonly keepTerminalsOnQuit: QualifiedName = ShellSettings.named(Resources.keepTerminalsOnQuitSetting);
   public static readonly keyBindings: QualifiedName = ShellSettings.named(Resources.keyBindingsSetting);
   public static readonly recentCommandCount: QualifiedName = ShellSettings.named(Resources.recentCommandCountSetting);
@@ -84,6 +85,8 @@ export class ShellSettings {
       ...ShellSettings.common,
       new SettingDefinition(ShellSettings.trayIcon, Resources.formatTrayIconTitle(product, platform), Resources.formatTrayIconDescription(product),
         SettingType.boolean(), platform !== Resources.macPlatform, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
+      ...platform === Resources.macPlatform ? [new SettingDefinition(ShellSettings.hideDock, Resources.hideDockTitle, Resources.formatHideDockDescription(product),
+        SettingType.boolean(), false, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup)] : [],
       new SettingDefinition(ShellSettings.keepTerminalsOnQuit, Resources.keepTerminalsOnQuitTitle, Resources.keepTerminalsOnQuitDescription,
         SettingType.boolean(), false, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
       new SettingDefinition(ShellSettings.keyBindings, Resources.keyBindingsTitle, Resources.keyBindingsDescription,

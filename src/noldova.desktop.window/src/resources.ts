@@ -327,6 +327,7 @@ export class Resources {
   public static readonly spellCheckSetting: string = "desktop.spellCheck";
   public static readonly spellCheckLanguagesSetting: string = "desktop.spellCheckLanguages";
   public static readonly trayIconSetting: string = "desktop.trayIcon";
+  public static readonly hideDockSetting: string = "desktop.hideDockWithoutWindows";
   public static readonly languagesField: string = "languages";
   public static readonly fallbackField: string = "fallback";
   public static readonly xField: string = "x";
