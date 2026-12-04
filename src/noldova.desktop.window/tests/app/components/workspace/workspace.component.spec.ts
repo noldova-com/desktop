@@ -37,6 +37,9 @@ import { ViewDialogService } from "../../../../src/app/services/view-dialog.serv
 import { ViewInstancesService } from "../../../../src/app/services/view-instances.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
+import { SettingsService } from "../../../../src/app/services/settings.service";
+import { SettingsFixture } from "../../../fixtures/settings.fixture";
+import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -952,6 +955,44 @@ describe("WorkspaceComponent", () => {
     expect(hole.isConnected).toBe(false);
     expect(DomFixture.host(fixture).querySelector(".nol-workspace-ground")).toBeNull();
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`cuts the ground behind every card of a faded window and draws the ground and each card at the window opacity, with the tab bars clear on their card, in the ${theme.id} theme in ${mode} mode`, async () => {
+        const page = document.documentElement;
+        bridge.responses.set("desktop.settings", {
+          payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, 60, true)]).toJson()
+        });
+        await TestBed.inject(SettingsService).loadAsync();
+        const registry = LayoutFixture.createRegistry();
+        const fixture = await renderAsync(registry, Layout.createDefault(registry).openView(LayoutFixture.terminal, registry).openDocument(LayoutFixture.plan));
+        AppearanceFixture.apply(theme, mode);
+        page.classList.add("nol-window-faded");
+        page.style.setProperty("--nol-window-opacity", "60%");
+        page.style.setProperty("--nol-window-faded", "color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent)");
+        try {
+          await settleAsync(fixture);
+          const host = DomFixture.host(fixture);
+          const layout = TestBed.inject(LayoutService);
+          const cards = groupsOf(fixture);
+          const grounds = layout.layout().groups.flatMap(t => Object.isNull(t.active) ? [] : [new GroundHoleFixture(host, layout, t.active)]);
+          const alphas = [getComputedStyle(DomFixture.oneOf(host, ".nol-workspace-ground-paint", SVGElement)).fill, ...cards.map(t => getComputedStyle(t).backgroundColor)].map(t => DomFixture.alphaOf(t));
+          const clear = DomFixture.all(host, ".nol-tab-group-bar, .nol-tab-group-actions").map(t => DomFixture.alphaOf(getComputedStyle(t).backgroundColor));
+          const holes = DomFixture.allOf(host, ".nol-workspace-hole", SVGElement).length;
+
+          expect(cards.length).toBeGreaterThan(1);
+          expect([holes, grounds.length, new Set(grounds.map(t => t.card)).size]).toEqual([cards.length, cards.length, cards.length]);
+          expect(grounds.map(t => [t.offset < 0.01, t.isRoundedLikeTheCard])).toEqual(grounds.map(() => [true, true]));
+          expect(alphas).toEqual(Array.from({ length: cards.length + 1 }, () => 0.6));
+          expect(clear.length).toBeGreaterThan(0);
+          expect(clear.every(t => t === 0)).toBe(true);
+        }
+        finally {
+          page.classList.remove("nol-window-faded");
+          page.style.removeProperty("--nol-window-opacity");
+          page.style.removeProperty("--nol-window-faded");
+        }
+      });
 
   it("shows docked groups on the shell surface and leaves the documents without the empty-window card", async () => {
     const fixture = await renderAsync(LayoutFixture.createRegistry());

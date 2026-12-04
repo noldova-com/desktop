@@ -45,6 +45,7 @@ export class BuildProduct {
       ...Object.isNull(product.permissionsModule) ? {} : { permissionsModule: product.permissionsModule },
       ...Object.isNull(product.installFolder) ? {} : { installFolder: product.installFolder },
       ...product.isManyWindows ? { [Resources.productManyWindowsField]: true } : {},
+      ...product.hasWindowOpacity ? { [Resources.productWindowOpacityField]: true } : {},
       ...Object.isNull(product.about.website) ? {} : { website: product.about.website },
       ...settingDefaults.size === 0 ? {} : { [Resources.settingDefaultsField]: Object.fromEntries(settingDefaults) },
       ...Object.isNull(product.tray) ? {} : { tray: await Promise.all(product.tray.map((t, index) => this.formatTrayItemAsync(t, index))) },

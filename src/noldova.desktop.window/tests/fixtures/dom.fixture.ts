@@ -66,6 +66,11 @@ export class DomFixture {
     return value;
   }
 
+  public static alphaOf(paint: string): number {
+    const alpha = /\/\s*([\d.]+)\s*\)|rgba\([^)]*,\s*([\d.]+)\s*\)/u.exec(paint);
+    return Object.isNull(alpha) ? Number(paint !== "transparent" && paint !== "none") : Math.round(Number(alpha[1] ?? alpha[2]) * 100) / 100;
+  }
+
   private static checked<T extends Element>(element: Element, selector: string, type: abstract new () => T): T {
     if (!(element instanceof type))
       throw new ElementTypeMismatchException(selector, element.localName, type.name);

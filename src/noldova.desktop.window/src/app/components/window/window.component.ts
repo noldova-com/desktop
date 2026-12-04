@@ -42,7 +42,8 @@ import { Resources } from "../../../resources.js";
   templateUrl: "./window.component.html",
   styleUrl: "./window.component.css",
   host: {
-    "[class.nol-window-see-through]": "translucency.isTranslucent()"
+    "[class.nol-window-see-through]": "translucency.isTranslucent()",
+    "[class.nol-window-faded]": "translucency.isFaded()"
   }
 })
 export class WindowComponent {

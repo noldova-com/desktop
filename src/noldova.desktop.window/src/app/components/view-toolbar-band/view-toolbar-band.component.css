@@ -9,3 +9,7 @@
 nol-toolbar-band {
   background-color: transparent;
 }
+
+:host-context(.nol-window-faded) nol-toolbar-band {
+  background-color: transparent;
+}

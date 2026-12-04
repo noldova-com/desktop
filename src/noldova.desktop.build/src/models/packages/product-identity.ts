@@ -51,6 +51,7 @@ export class ProductIdentity {
   public readonly tray: readonly ProductTrayItem[] | null;
   public readonly isManyWindows: boolean;
   public readonly iconsPackage: ProductIconsPackage | null;
+  public readonly hasWindowOpacity: boolean;
 
   public constructor(
     name: string,
@@ -72,7 +73,8 @@ export class ProductIdentity {
     titleBar: ProductTitleBar = ProductTitleBar.NONE,
     tray: readonly ProductTrayItem[] | null = null,
     isManyWindows: boolean = false,
-    iconsPackage: ProductIconsPackage | null = null) {
+    iconsPackage: ProductIconsPackage | null = null,
+    hasWindowOpacity: boolean = false) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -134,6 +136,7 @@ export class ProductIdentity {
     this.tray = tray;
     this.isManyWindows = isManyWindows;
     this.iconsPackage = iconsPackage;
+    this.hasWindowOpacity = hasWindowOpacity;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -186,7 +189,8 @@ export class ProductIdentity {
         ProductIdentity.readFlag(product, Resources.productTitleBarDocumentTabsField, Resources.productTitleBarDocumentTabsExpected)),
       tray,
       isManyWindows,
-      iconsPackage);
+      iconsPackage,
+      ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected));
   }
 
   public get updateFeed(): string {

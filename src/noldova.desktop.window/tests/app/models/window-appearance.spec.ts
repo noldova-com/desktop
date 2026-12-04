@@ -42,6 +42,19 @@ describe("WindowAppearance", () => {
     expect(Object.keys(json)).toEqual(["background", "titleBar", "titleBarText", "titleBarHeight", "translucent"]);
   });
 
+  it("reads a faded window's title bar as the row draws it over nothing, with the row's alpha, while a translucent window that isn't faded shows it over the window's color", () => {
+    const row = document.createElement("div");
+    document.body.style.cssText = "--nol-window: #181818; background-color: transparent";
+    row.style.cssText = "background-color: rgb(248 248 248 / 60%); color: #1e1e1e";
+    document.body.append(row);
+
+    const faded = WindowAppearance.read(row, [], true, true);
+    const over = WindowAppearance.read(row, [], true);
+
+    expect([faded.background, faded.titleBar, faded.titleBarText, faded.isTranslucent]).toEqual(["rgb(24, 24, 24)", "rgba(248, 248, 248, 0.6)", "rgb(30, 30, 30)", true]);
+    expect(over.titleBar).toBe("rgb(158, 158, 158)");
+  });
+
   it("reads the window row's colors as they show under each cover in turn, and leaves the page's background as it is", () => {
     const row = document.createElement("div");
     const covers = ["rgb(0 0 0 / 50%)", "rgb(255 255 255 / 25%)", "transparent"].map(t => {

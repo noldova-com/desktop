@@ -12,6 +12,10 @@
   color: var(--nol-text);
 }
 
+:host-context(.nol-window-faded) {
+  background-color: var(--nol-window-faded);
+}
+
 .nol-toolbar-band {
   display: flex;
   flex-direction: column;

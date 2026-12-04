@@ -344,6 +344,7 @@ export class Resources {
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
+  public static readonly windowOpacityField: string = "windowOpacity";
   public static readonly websiteField: string = "website";
   public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly trayField: string = "tray";
@@ -474,6 +475,7 @@ export class Resources {
   public static readonly updateChecksSetting: string = "updateChecks";
   public static readonly timeFormatSetting: string = "timeFormat";
   public static readonly dateTimeFormatSetting: string = "dateTimeFormat";
+  public static readonly windowOpacitySetting: string = "windowOpacity";
   public static readonly generalPage: string = "General";
   public static readonly appearancePage: string = "Appearance";
   public static readonly notificationsPage: string = "Notifications";
@@ -660,6 +662,10 @@ export class Resources {
   public static readonly minimumTextSize: number = 12;
   public static readonly maximumTextSize: number = 18;
   public static readonly textSizeStep: number = 1;
+  public static readonly windowOpacityTitle: string = "Window opacity";
+  public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent; below 100, the desktop shows through it, and text stays opaque.";
+  public static readonly maximumWindowOpacity: number = 100;
+  public static readonly windowOpacityStep: number = 5;
   public static readonly defaultPanelSize: number = 13;
   public static readonly defaultMessageSize: number = 13;
   public static readonly defaultCodeSize: number = 12;

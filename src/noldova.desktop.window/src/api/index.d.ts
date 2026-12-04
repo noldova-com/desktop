@@ -1991,11 +1991,14 @@ export interface IWindowPartContext {
 
   /**
    * Whether the window is translucent now: true while any part's
-   * {@link requestTranslucentWindow} holds and the system can draw it, which
-   * is Windows 11 with acrylic, macOS with its window material, and a Linux
-   * desktop that composes windows (a Wayland session). It stays false where
-   * the system can't, though a part asks, so a view keeps its opaque
-   * background there.
+   * {@link requestTranslucentWindow} holds, or the app's Window opacity is
+   * below 100, and the system can draw it, which is Windows 11 with acrylic,
+   * macOS with its window material, and a Linux desktop that composes windows
+   * (a Wayland session). It stays false where the system can't, and under
+   * forced colors, though a part asks, so a view keeps its opaque background
+   * there. Below 100, Desktop paints each group's card, and the
+   * `--nol-view-surface` token, at that opacity, so a view that paints
+   * nothing behind itself shows one faded layer.
    *
    * @example
    * ```ts

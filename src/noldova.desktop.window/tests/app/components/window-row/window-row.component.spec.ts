@@ -746,7 +746,7 @@ describe("WindowRowComponent", () => {
       });
 
   function useMenuBarStyle(style: string): void {
-    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { values: signal(new Map([["desktop.menuBar", style]])) } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { definitions: signal([]), values: signal(new Map([["desktop.menuBar", style]])) } }] });
   }
 
   async function settle(fixture: { whenStable(): Promise<unknown> }): Promise<void> {
@@ -1519,7 +1519,7 @@ describe("WindowRowComponent", () => {
 
   it("names only the action in a button's tooltip once the person has taken its key away", () => {
     PreloadBridgeFixture.install("win32");
-    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { values: signal(new Map([["desktop.keyBindings", { "desktop.goBack": null }]])) } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { definitions: signal([]), values: signal(new Map([["desktop.keyBindings", { "desktop.goBack": null }]])) } }] });
     apply();
     vi.spyOn(TestBed.inject(CommandService), "isAvailable").mockReturnValue(true);
     const fixture = TestBed.createComponent(WindowRowComponent);

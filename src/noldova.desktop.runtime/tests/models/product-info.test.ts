@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
-import { ProductFileException, ProductInfo } from "@noldova/desktop.runtime";
+import { ProductFileException, ProductInfo, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 
@@ -52,6 +52,7 @@ export class ProductInfoTests {
       { text: "Fetch", command: "git.fetch", icon: "data:image/png;base64,CCCC", isTemplate: true }
     ],
     manyWindows: true,
+    windowOpacity: true,
     version: "1.2.3",
     build: "abc123"
   };
@@ -71,6 +72,7 @@ export class ProductInfoTests {
           product.permissionsModule, product.installFolder, product.website, product.version, product.build].join("|"));
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
       Assert.isTrue(product.isManyWindows);
+      Assert.isTrue(product.hasWindowOpacity);
       Assert.areEqual(
         JSON.stringify([
           { item: "open", isSeparator: false, text: "Open Studio", toggledText: null, command: null, icon: "data:image/png;base64,AAAA", iconDark: "data:image/png;base64,BBBB", isTemplate: false },
@@ -85,12 +87,29 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
       Assert.isNull(ProductInfo.read(file).website);
       Assert.isFalse(ProductInfo.read(file).isManyWindows);
+      Assert.isFalse(ProductInfo.read(file).hasWindowOpacity);
+    });
+  }
+
+  @TestMethod
+  public offersWindowOpacityAsASliderInTheThemeGroupOnlyForAnAppThatTurnsItOn(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const offering = ShellSettings.definitionsFor("linux", ProductInfo.read(file));
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, windowOpacity: false }));
+      const plain = ShellSettings.definitionsFor("linux", ProductInfo.read(file));
+      const opacity = offering.find(t => t.name.text === "desktop.windowOpacity");
+
+      Assert.areEqual("Number 0 100 5 true 100 Device Appearance Theme",
+        [opacity?.type.kind, opacity?.type.minimum, opacity?.type.maximum, opacity?.type.step, opacity?.type.isSlider, opacity?.defaultValue, opacity?.locality, opacity?.page, opacity?.group].join(" "));
+      Assert.areEqual(offering.length - 1, plain.length);
+      Assert.isFalse(plain.some(t => t.name.text === "desktop.windowOpacity"));
     });
   }
 

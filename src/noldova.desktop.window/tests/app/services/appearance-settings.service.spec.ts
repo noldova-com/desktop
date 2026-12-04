@@ -23,66 +23,76 @@ class FakeSettingsService {
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
 }
 
-describe("AppearanceSettingsService", () => {
-  let bridge: PreloadBridgeFixture;
-  let settings: FakeSettingsService;
+class AppearanceSettingsFixture {
+  public readonly bridge: PreloadBridgeFixture = PreloadBridgeFixture.install();
+  public readonly settings: FakeSettingsService = new FakeSettingsService();
 
-  const kept = {
-    "desktop.theme": "desktop.default", "desktop.mode": "Dark", "desktop.interfaceFont": "System", "desktop.codeFont": "Noldova",
-    "desktop.panelSize": 15, "desktop.messageSize": 14, "desktop.codeSize": 14
-  };
-
-  function start(): AppearanceService {
-    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: settings }] });
+  public start(): AppearanceService {
+    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: this.settings }] });
     TestBed.inject(AppearanceSettingsService);
     TestBed.tick();
     return TestBed.inject(AppearanceService);
   }
 
-  function load(values: Record<string, JsonValue>): void {
-    settings.definitions.set(SettingsFixture.all);
-    settings.values.set(new Map(Object.entries(values)));
+  public load(values: Record<string, JsonValue>): void {
+    this.settings.definitions.set(SettingsFixture.all);
+    this.settings.values.set(new Map(Object.entries(values)));
     TestBed.tick();
   }
+}
 
-  beforeEach(() => {
-    bridge = PreloadBridgeFixture.install();
-    settings = new FakeSettingsService();
-  });
+describe("AppearanceSettingsService", () => {
+  const kept = {
+    "desktop.theme": "desktop.default", "desktop.mode": "Dark", "desktop.interfaceFont": "System", "desktop.codeFont": "Noldova",
+    "desktop.panelSize": 15, "desktop.messageSize": 14, "desktop.codeSize": 14
+  };
 
   afterEach(() => PreloadBridgeFixture.remove());
 
   it("starts from the device's last appearance before settings load, and keeps nothing while they match", () => {
-    bridge.appearance = kept;
+    const fixture = new AppearanceSettingsFixture();
+    fixture.bridge.appearance = kept;
 
-    const appearance = start();
+    const appearance = fixture.start();
     const before = [appearance.modePreference(), appearance.typography().panelSize, appearance.typography().interfaceFont];
-    load(kept);
+    fixture.load(kept);
 
     expect(before).toEqual([ModePreference.Dark, 15, FontChoice.System]);
-    expect(bridge.keptAppearances).toEqual([]);
+    expect(fixture.bridge.keptAppearances).toEqual([]);
   });
 
   it("applies each change of the appearance settings and keeps it for the next start", () => {
-    const appearance = start();
+    const fixture = new AppearanceSettingsFixture();
+    const appearance = fixture.start();
     const initial = appearance.modePreference();
 
-    load({ ...kept, "desktop.mode": "Light" });
-    load({ ...kept, "desktop.mode": "Light", "desktop.codeSize": 18 });
-    load({ ...kept, "desktop.mode": "Light", "desktop.codeSize": 18 });
+    fixture.load({ ...kept, "desktop.mode": "Light" });
+    fixture.load({ ...kept, "desktop.mode": "Light", "desktop.codeSize": 18 });
+    fixture.load({ ...kept, "desktop.mode": "Light", "desktop.codeSize": 18 });
 
     expect(initial).toBe(ModePreference.System);
     expect([appearance.modePreference(), appearance.typography().codeSize]).toEqual([ModePreference.Light, 18]);
-    expect(bridge.keptAppearances.map(t => [t["desktop.mode"], t["desktop.codeSize"]])).toEqual([["Light", 14], ["Light", 18]]);
+    expect(fixture.bridge.keptAppearances.map(t => [t["desktop.mode"], t["desktop.codeSize"]])).toEqual([["Light", 14], ["Light", 18]]);
+  });
+
+  it("keeps a change of the window opacity alone for the next start", () => {
+    const fixture = new AppearanceSettingsFixture();
+    fixture.bridge.appearance = kept;
+    fixture.start();
+
+    fixture.load({ ...kept, "desktop.windowOpacity": 60 });
+
+    expect(fixture.bridge.keptAppearances.map(t => t["desktop.windowOpacity"])).toEqual([60]);
   });
 
   it("ignores a last appearance it cannot read, and values that do not form one", () => {
-    bridge.appearance = { "desktop.mode": "Sepia" };
+    const fixture = new AppearanceSettingsFixture();
+    fixture.bridge.appearance = { "desktop.mode": "Sepia" };
 
-    const appearance = start();
-    load({ ...kept, "desktop.panelSize": "large" });
+    const appearance = fixture.start();
+    fixture.load({ ...kept, "desktop.panelSize": "large" });
 
     expect(appearance.modePreference()).toBe(ModePreference.System);
-    expect(bridge.keptAppearances).toEqual([]);
+    expect(fixture.bridge.keptAppearances).toEqual([]);
   });
 });

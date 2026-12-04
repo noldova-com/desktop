@@ -12,10 +12,12 @@ import { Component, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { AppearanceService, DefaultTheme, DialogService, ThemeMode, Typography } from "@noldova/ui.components.angular";
+import { SettingEntry, SettingsSnapshot } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
+import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { Toolbar } from "../../../../src/app/models/toolbar";
@@ -25,13 +27,17 @@ import { LayoutStoreService } from "../../../../src/app/services/layout-store.se
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowErrorHandler } from "../../../../src/app/services/window-error-handler";
+import { SettingsService } from "../../../../src/app/services/settings.service";
 import { WindowTranslucencyService } from "../../../../src/app/services/window-translucency.service";
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
+import { ColorScheme } from "../../../fixtures/color-scheme";
+import { CoveringFixture } from "../../../fixtures/covering.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { MediaFeature } from "../../../fixtures/media-feature";
 import { MediaFixture } from "../../../fixtures/media.fixture";
+import { SettingsFixture } from "../../../fixtures/settings.fixture";
 
 @Component({
   selector: "nol-test-dialog",
@@ -45,29 +51,6 @@ class TestDialogComponent {
   template: "<p>A note</p>"
 })
 class TestNoteDialogComponent {
-}
-
-interface ICovering {
-  readonly cover: HTMLElement | null;
-  readonly isLast: boolean;
-  readonly isInert: boolean;
-  readonly isHit: boolean;
-}
-
-function find<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
-  const element = root.querySelector<T>(selector);
-  if (Object.isNull(element))
-    throw new Error(`Nothing matches ${selector}.`);
-  return element;
-}
-
-function readCovering(dialog: HTMLElement): ICovering {
-  const container = TestBed.inject(OverlayContainer).getContainerElement();
-  const cover = container.querySelector<HTMLElement>(".nol-window-covering");
-  const host = [...container.children].find(t => t.contains(dialog));
-  const box = dialog.getBoundingClientRect();
-  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  return { cover, isLast: !Object.isNull(cover) && container.lastElementChild?.contains(cover) === true, isInert: host?.hasAttribute("inert") === true, isHit: !Object.isNull(cover) && cover.contains(hit) };
 }
 
 describe("WindowComponent", () => {
@@ -111,9 +94,53 @@ describe("WindowComponent", () => {
     expect(getComputedStyle(root).backgroundColor).toBe(painted);
   });
 
-  for (const [scheme, mode] of [["light", ThemeMode.Light], ["dark", ThemeMode.Dark]] as const)
-    it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme}`, async () => {
-      await MediaFixture.emulateAsync([new MediaFeature("prefers-color-scheme", scheme)]);
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`draws the window row, the toolbar band and the status bar at the window opacity once each, the row's tab actions and the page at none, and reports the title bar at that opacity, in the ${theme.id} theme in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name: null, icon: null, documentTabs: true } }] });
+        const bridge = PreloadBridgeFixture.install();
+        bridge.responses.set("desktop.settings", {
+          payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, 60, true)]).toJson()
+        });
+        await TestBed.inject(SettingsService).loadAsync();
+        const fixture = TestBed.createComponent(WindowComponent);
+        await fixture.whenStable();
+        const root: HTMLElement = DomFixture.host(fixture);
+        const page = document.documentElement;
+        const windowRow = DomFixture.one(root, "nol-window-row");
+        const surfaces = [windowRow, ...DomFixture.all(root, ":scope > nol-toolbar-band, :scope > nol-status-bar")].map(t => DomFixture.alphaOf(getComputedStyle(t).backgroundColor));
+        const actions = DomFixture.all(windowRow, ".nol-tab-group-actions").map(t => DomFixture.alphaOf(getComputedStyle(t).backgroundColor));
+        const style = getComputedStyle(root);
+        const reported = bridge.appearances.at(-1);
+
+        expect(surfaces).toEqual([0.6, 0.6, 0.6]);
+        expect([actions.length > 0, actions.every(t => t === 0)]).toEqual([true, true]);
+        expect([style.backgroundColor, style.backgroundImage, getComputedStyle(document.body).backgroundColor]).toEqual(["rgba(0, 0, 0, 0)", "none", "rgba(0, 0, 0, 0)"]);
+        expect([DomFixture.alphaOf(String(reported?.["titleBar"])), DomFixture.alphaOf(String(reported?.["titleBarText"])), reported?.["translucent"]]).toEqual([0.6, 1, true]);
+        expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity"), page.style.getPropertyValue("--nol-window-faded") !== ""]).toEqual([true, "60%", true]);
+        fixture.destroy();
+        expect([page.classList.contains("nol-window-faded"), page.style.getPropertyValue("--nol-window-opacity"), page.style.getPropertyValue("--nol-window-faded")]).toEqual([false, "", ""]);
+      });
+
+  it("draws its first frame faded, and reports it so, at the window opacity the device kept with its appearance, before the settings load", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    bridge.appearance = {
+      "desktop.theme": "desktop.default", "desktop.mode": "Dark", "desktop.interfaceFont": "System", "desktop.codeFont": "Noldova",
+      "desktop.panelSize": 13, "desktop.messageSize": 14, "desktop.codeSize": 13, "desktop.windowOpacity": 60
+    };
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+    const row = DomFixture.one(DomFixture.host(fixture), "nol-window-row");
+
+    expect(TestBed.inject(SettingsService).definitions()).toEqual([]);
+    expect(bridge.appearances.map(t => [t["translucent"], DomFixture.alphaOf(String(t["titleBar"]))])).toEqual([[true, 0.6]]);
+    expect([document.documentElement.classList.contains("nol-window-faded"), DomFixture.alphaOf(getComputedStyle(row).backgroundColor)]).toEqual([true, 0.6]);
+  });
+
+  for (const scheme of ColorScheme.all)
+    it(`applies the default theme and reports the painted appearance once after the first render, when the system prefers ${scheme.name}`, async () => {
+      await MediaFixture.emulateAsync([new MediaFeature("prefers-color-scheme", scheme.name)]);
       try {
         const bridge = PreloadBridgeFixture.install();
         const fixture = TestBed.createComponent(WindowComponent);
@@ -122,9 +149,9 @@ describe("WindowComponent", () => {
         const theme = DefaultTheme.theme;
 
         expect(bridge.appearances).toEqual([{
-          background: AppearanceFixture.readColor(theme, mode, "window"),
-          titleBar: AppearanceFixture.readColor(theme, mode, "title-bar"),
-          titleBarText: AppearanceFixture.readColor(theme, mode, "title-bar-text"),
+          background: AppearanceFixture.readColor(theme, scheme.mode, "window"),
+          titleBar: AppearanceFixture.readColor(theme, scheme.mode, "title-bar"),
+          titleBarText: AppearanceFixture.readColor(theme, scheme.mode, "title-bar-text"),
           titleBarHeight: AppearanceFixture.toPixels(2),
           translucent: false
         }]);
@@ -204,30 +231,30 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
     TestBed.inject(DialogService).open(TestDialogComponent);
     await fixture.whenStable();
-    const name = find<HTMLInputElement>(".nol-test-name");
+    const name = DomFixture.oneOf(document, ".nol-test-name", HTMLInputElement);
     name.value = "A name not saved yet";
     name.focus();
 
     bridge.publishStartup({ kind: "Connecting", details: [] });
     await fixture.whenStable();
-    const workspace = find("nol-workspace", root).getBoundingClientRect().toJSON();
-    await vi.waitFor(() => expect(readCovering(name).cover?.getBoundingClientRect().toJSON()).toEqual(workspace));
-    const covered = readCovering(name);
+    const workspace = DomFixture.one(root, "nol-workspace").getBoundingClientRect().toJSON();
+    await vi.waitFor(() => expect(CoveringFixture.read(name).cover?.getBoundingClientRect().toJSON()).toEqual(workspace));
+    const covered = CoveringFixture.read(name);
     const tags = [...root.children].map(t => t.tagName.toLowerCase());
     const announced = covered.cover?.querySelector("[role=status]")?.textContent?.trim();
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
     await fixture.whenStable();
-    const isKept = readCovering(name).cover === covered.cover;
+    const isKept = CoveringFixture.read(name).cover === covered.cover;
     Object.assign(root.style, { boxSizing: "border-box", paddingTop: "2rem" });
-    const moved = find("nol-workspace", root).getBoundingClientRect().toJSON();
-    await vi.waitFor(() => expect(readCovering(name).cover?.getBoundingClientRect().toJSON()).toEqual(moved));
+    const moved = DomFixture.one(root, "nol-workspace").getBoundingClientRect().toJSON();
+    await vi.waitFor(() => expect(CoveringFixture.read(name).cover?.getBoundingClientRect().toJSON()).toEqual(moved));
     bridge.publishStartup({ kind: "Ready", details: [] });
     await fixture.whenStable();
 
     expect([covered.isLast, covered.isInert, covered.isHit, announced, isKept]).toEqual([true, true, true, "Starting Noldova Desktop Sample…", true]);
     expect(moved.top).toBeGreaterThan(workspace.top);
     expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-field-menu", "nol-link-menu"]);
-    expect([readCovering(name).cover, readCovering(name).isInert]).toEqual([null, false]);
+    expect([CoveringFixture.read(name).cover, CoveringFixture.read(name).isInert]).toEqual([null, false]);
     expect(document.activeElement).toBe(name);
     expect(name.value).toBe("A name not saved yet");
     expect(root.querySelector("nol-startup")).toBeNull();
@@ -242,16 +269,16 @@ describe("WindowComponent", () => {
 
     TestBed.inject(DialogService).open(TestDialogComponent);
     await fixture.whenStable();
-    const name = find(".nol-test-name");
-    const opened = readCovering(name);
-    const workspace = find("nol-workspace").getBoundingClientRect().toJSON();
-    await vi.waitFor(() => expect(readCovering(name).cover?.getBoundingClientRect().toJSON()).toEqual(workspace));
-    const isHit = readCovering(name).isHit;
+    const name = DomFixture.one(document, ".nol-test-name");
+    const opened = CoveringFixture.read(name);
+    const workspace = DomFixture.one(document, "nol-workspace").getBoundingClientRect().toJSON();
+    await vi.waitFor(() => expect(CoveringFixture.read(name).cover?.getBoundingClientRect().toJSON()).toEqual(workspace));
+    const isHit = CoveringFixture.read(name).isHit;
     bridge.publishStartup({ kind: "Ready", details: [] });
     await fixture.whenStable();
 
     expect([opened.isLast, opened.isInert, isHit]).toEqual([true, true, true]);
-    expect([readCovering(name).cover, readCovering(name).isInert]).toEqual([null, false]);
+    expect([CoveringFixture.read(name).cover, CoveringFixture.read(name).isInert]).toEqual([null, false]);
     expect(document.activeElement).toBe(name);
   });
 
@@ -282,8 +309,8 @@ describe("WindowComponent", () => {
 
     const dialog = TestBed.inject(Dialog).open(TestDialogComponent);
     await fixture.whenStable();
-    find(".cdk-dialog-container", dialog.overlayRef.overlayElement).classList.remove("cdk-dialog-container");
-    const name = find(".nol-test-name");
+    DomFixture.one(dialog.overlayRef.overlayElement, ".cdk-dialog-container").classList.remove("cdk-dialog-container");
+    const name = DomFixture.one(document, ".nol-test-name");
     const covered = dialog.disableClose;
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
     await fixture.whenStable();
@@ -293,7 +320,7 @@ describe("WindowComponent", () => {
 
     expect([covered, isOpen]).toEqual([true, true]);
     expect(dialog.disableClose).toBe(false);
-    expect(readCovering(name).isInert).toBe(false);
+    expect(CoveringFixture.read(name).isInert).toBe(false);
     expect(document.activeElement).toBe(name);
   });
 
@@ -304,7 +331,7 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
     bridge.publishStartup({ kind: "Failed", details: ["The runtime ended."] });
     await fixture.whenStable();
-    find(".nol-startup-actions button", root).focus();
+    DomFixture.one(root, ".nol-startup-actions button").focus();
 
     const dialog = TestBed.inject(DialogService).open(TestDialogComponent);
     await fixture.whenStable();
@@ -314,7 +341,7 @@ describe("WindowComponent", () => {
     await fixture.whenStable();
 
     expect([Object.isNull(covering), coveringText]).toEqual([false, "Try again"]);
-    expect(document.activeElement).toBe(find(".nol-startup-actions button", root));
+    expect(document.activeElement).toBe(DomFixture.one(root, ".nol-startup-actions button"));
   });
 
   it("keeps focus on the startup card's Try again when focus leaves it, inert under an opening dialog, before the card moves", async () => {
@@ -324,7 +351,7 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
     bridge.publishStartup({ kind: "Failed", details: ["The runtime ended."] });
     await fixture.whenStable();
-    const tryAgain = find(".nol-startup-actions button", root);
+    const tryAgain = DomFixture.one(root, ".nol-startup-actions button");
     tryAgain.focus();
 
     TestBed.inject(DialogService).open(TestDialogComponent);
@@ -346,8 +373,8 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
     bridge.publishStartup({ kind: "Connecting", details: [] });
     await fixture.whenStable();
-    const name = find(".nol-test-name");
-    const wasCovering = !Object.isNull(readCovering(name).cover);
+    const name = DomFixture.one(document, ".nol-test-name");
+    const wasCovering = !Object.isNull(CoveringFixture.read(name).cover);
 
     dialog.close();
     await fixture.whenStable();
