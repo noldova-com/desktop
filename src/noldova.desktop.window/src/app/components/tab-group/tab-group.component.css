@@ -245,11 +245,7 @@
 
 .nol-tab-group-in-window-row .nol-tab-group-actions {
   padding-inline-end: calc(var(--nol-tab-inset) * 2);
-  background-color: var(--nol-title-bar);
-}
-
-:host-context(.nol-window-faded) .nol-tab-group-in-window-row .nol-tab-group-actions {
-  background-color: transparent;
+  background-color: var(--nol-window-row-actions);
 }
 
 .nol-tab-group-in-window-row :is(nol-tab, button, .nol-tab-group-thumb) {

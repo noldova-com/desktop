@@ -24,10 +24,12 @@
   --nol-window-row-search-minimum: 12rem;
   --nol-window-row-tabs-minimum: 10rem;
   --nol-window-row-traffic-lights: 78px;
+  --nol-window-row-actions: var(--nol-title-bar);
 }
 
 :host-context(.nol-window-faded) {
   background-color: color-mix(in srgb, var(--nol-title-bar) var(--nol-window-opacity), transparent);
+  --nol-window-row-actions: transparent;
 }
 
 :host(.nol-window-row-mac) {

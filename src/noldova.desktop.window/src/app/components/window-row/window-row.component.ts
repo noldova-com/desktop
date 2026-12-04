@@ -151,22 +151,16 @@ export class WindowRowComponent {
     let isReported = false;
     afterNextRender(() => {
       this.leaving.observe(this.overlays.getContainerElement(), Resources.overlayHostMutations);
+      this.markPage();
       this.bridge.notifyReady(WindowAppearance.read(host, this.backdrops(), this.translucency.isTranslucent(), this.translucency.isFaded()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
       const shown = this.backdrops();
-      const isTranslucent = this.translucency.isTranslucent();
-      const isFaded = this.translucency.isFaded();
-      const root = host.ownerDocument.documentElement;
-      root.classList.toggle(Resources.translucentWindowClass, isTranslucent);
-      root.classList.toggle(Resources.fadedWindowClass, isFaded);
-      root.style.setProperty(Resources.windowOpacityProperty, Resources.formatWindowOpacity(this.translucency.opacity()));
-      root.style.setProperty(Resources.fadedWindowColorProperty, Resources.fadedWindowColor);
-      host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
+      this.markPage();
       if (isReported)
-        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, isTranslucent, isFaded));
+        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, this.translucency.isTranslucent(), this.translucency.isFaded()));
       isReported = true;
     });
     effect(() => {
@@ -242,6 +236,16 @@ export class WindowRowComponent {
   protected runAvailable(command: string, commandArguments: JsonValue): void {
     if (this.isAvailable(command, commandArguments))
       this.run(command, commandArguments);
+  }
+
+  private markPage(): void {
+    const isTranslucent = this.translucency.isTranslucent();
+    const root = this.host.ownerDocument.documentElement;
+    root.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+    root.classList.toggle(Resources.fadedWindowClass, this.translucency.isFaded());
+    root.style.setProperty(Resources.windowOpacityProperty, Resources.formatWindowOpacity(this.translucency.opacity()));
+    root.style.setProperty(Resources.fadedWindowColorProperty, Resources.fadedWindowColor);
+    this.host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
   }
 
   private backdrops(): HTMLElement[] {
