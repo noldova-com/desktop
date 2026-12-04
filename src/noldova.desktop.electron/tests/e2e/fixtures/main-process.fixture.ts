@@ -36,8 +36,9 @@ import { RuntimeOwnerUnknownException } from "../exceptions/runtime-owner-unknow
 import { CleanupSteps } from "./cleanup-steps.ts";
 import { ErrorCodeFixture } from "./error-code.fixture.ts";
 import { ErrorOutputClassifier, type IClassifiedLine } from "./error-output.classifier.ts";
-import type { IFrameQuery, IFrameRead } from "./frame-read.ts";
 import { HeldLock } from "./held-lock.ts";
+import type { IFrameQuery } from "./i-frame-query.ts";
+import type { IFrameRead } from "./i-frame-read.ts";
 import { MainProcessAnswer, type IMainProcessAnswerRecord } from "./main-process-answer.ts";
 import { MainProcessLogFixture } from "./main-process-log.fixture.ts";
 import { OffCursorPlacement } from "./off-cursor-placement.ts";

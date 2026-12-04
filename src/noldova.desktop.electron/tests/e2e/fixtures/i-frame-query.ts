@@ -10,8 +10,3 @@ export interface IFrameQuery {
   readonly viewAddress: string;
   readonly script: string;
 }
-
-export interface IFrameRead {
-  readonly address: string;
-  readonly value: unknown;
-}
