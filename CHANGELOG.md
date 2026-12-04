@@ -6,9 +6,10 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.34
 
-Apps and modules must act on two points:
+Apps and modules must act on three points:
 - An app moves `@noldova/ui.components.angular` to 0.0.58 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.58 and peers on it at `>=0.0.58 <0.1.0` (#538).
 - A module's own class that implements `IModuleDatabase`, such as a test fake, adds `reclaimSpaceAsync()`, or it no longer compiles; `FakeModuleDatabase` has it (#539).
+- An app moves its `@noldova/context.*` packages to 0.0.19 or later, below 0.1.0, with this version: every package peers on the ones it uses at `>=0.0.19 <0.1.0`, `@noldova/desktop.build` on collections, core, exceptions, json and text, the others on core, exceptions and json, and the electron and runtime packages on text too (#548).
 
 Nothing else needs a module or app to act: every other change to the packages' API is additive.
 
@@ -22,6 +23,7 @@ Nothing else needs a module or app to act: every other change to the packages' A
   The packaging workflow's install retries a failed registry lookup too.
 - On Windows, an app's uninstaller tries 15 times over 30 seconds, rather than 3, for its program to be let go when only a sharing violation holds it and no process it can read runs from the install folder, as right after an install while the antivirus scans the new file (#503).
   `@noldova/desktop.build`'s package smoke fails an in-place uninstall that refuses with its output, the times it ran, what holds the program and each process that runs from the install folder, and `--passes <n>` repeats the other-user pass of `--running-app --other-user`, which creates its own local account only on GitHub's hosted runners.
+- `@noldova/desktop.build`'s Debian package smoke runs `apt-get update` and `apt-get install` up to 3 times each, 15 seconds apart, when an attempt stalls past its two-minute limit or names a download it couldn't fetch, within 6 minutes for both from the start of the dependency check; any other failure ends at the first attempt, and a failure names the missing packages after each attempt's output (#551).
 
 ## 0.0.33
 
