@@ -1474,6 +1474,7 @@ export class Resources {
   public static readonly aptGetAttempts: number = 3;
   public static readonly aptGetRetryPause: number = 15_000;
   public static readonly aptGetRetryLimit: number = 360_000;
+  public static readonly debianSmokeNeedsRoot: string = "The Debian package's smoke needs the runner's user to run apt-get as root without a password, as it installs and removes the package with sudo.";
   public static readonly aptGetFetchFailure: RegExp = /^[EW]: (?:Failed to fetch|Unable to fetch|Some index files failed to download)/m;
   public static readonly aptGetInstalledPrefix: string = "Inst ";
   public static readonly aptGetInstalledDetails: RegExp = /\s.*$/;
@@ -4777,9 +4778,17 @@ export class Resources {
   }
 
   public static formatDebianDependenciesMissing(file: string, missing: readonly string[], simulation: string, exitCode: number | null, text: string): string {
-    const lacking = missing.length > 0 ? `needs ${missing.join(Resources.listSeparator)}, which this runner lacks` : `has dependencies apt-get could not resolve here: ${simulation.trim()}`;
-    return `${file} ${lacking}, and sudo --non-interactive apt-get update could not run to find them, ${Resources.formatExitCodeProblem(exitCode, text)}. `
-      + "The Debian package's smoke needs the runner's user to run apt-get as root without a password, as it installs and removes the package with sudo.";
+    return `${Resources.formatDebianDependenciesLacking(file, missing, simulation)}, and sudo --non-interactive apt-get update could not run to find them, `
+      + `${Resources.formatExitCodeProblem(exitCode, text)}. ${Resources.debianSmokeNeedsRoot}`;
+  }
+
+  public static formatDebianDependenciesNotUpdated(file: string, missing: readonly string[], simulation: string, attempts: string): string {
+    return `${Resources.formatDebianDependenciesLacking(file, missing, simulation)}, and sudo --non-interactive apt-get update could not run to find them. `
+      + `${Resources.debianSmokeNeedsRoot}${Resources.lineSeparator}${attempts}`;
+  }
+
+  public static formatDebianDependenciesLacking(file: string, missing: readonly string[], simulation: string): string {
+    return `${file} ${missing.length > 0 ? `needs ${missing.join(Resources.listSeparator)}, which this runner lacks` : `has dependencies apt-get could not resolve here: ${simulation.trim()}`}`;
   }
 
   public static formatAptGetGaveUp(commandArguments: readonly string[], failures: readonly string[]): string {

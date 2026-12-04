@@ -281,8 +281,8 @@ export class DebianInstallTests {
 
     const timedOut = DebianInstallTests.createTimeout().message;
     const unfetched = Resources.formatExitCodeProblem(100, DebianInstallTests.UNFETCHED.text);
-    Assert.areEqual(`sudo --non-interactive apt-get update timed out or could not fetch from the package archive in all 3 attempts:\nAttempt 1: ${timedOut}\n`
-      + `Attempt 2: ${unfetched}\nAttempt 3: ${timedOut}`, updateError.message);
+    Assert.areEqual(Resources.formatDebianDependenciesNotUpdated(DebianInstallTests.FILE, [], "refused", `sudo --non-interactive apt-get update timed out or could not fetch from the package archive in all 3 attempts:`
+      + `\nAttempt 1: ${timedOut}\nAttempt 2: ${unfetched}\nAttempt 3: ${timedOut}`), updateError.message);
     Assert.isTrue(updateError.message.includes(DebianInstallTests.STALLED), updateError.message);
     Assert.areEqual([DebianInstallTests.FIELD, DebianInstallTests.QUERY, DebianInstallTests.SIMULATE, DebianInstallTests.UPDATE, DebianInstallTests.UPDATE, DebianInstallTests.UPDATE].join("\n"),
       update.captured.join("\n"));
@@ -298,7 +298,7 @@ export class DebianInstallTests {
   public async keepsTheEarlierAttemptsWhenALaterOneFailsForAnotherReasonAsync(): Promise<void> {
     const interrupted = new ProcessResult(100, String.empty, "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.\n");
     const unstarted = new BuildException("sudo could not start");
-    const update = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, DebianInstallTests.FAILURE]]),
+    const update = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, new ProcessResult(0, DebianInstallTests.SIMULATED, String.empty)]]),
       new Map([[DebianInstallTests.UPDATE, [DebianInstallTests.createTimeout(), DebianInstallTests.FAILURE]]]));
     const install = DebianInstallTests.createRunner(new Map(), new Map([[DebianInstallTests.INSTALL, [DebianInstallTests.createTimeout(), interrupted]]]));
     const thrown = DebianInstallTests.createRunner(new Map([[DebianInstallTests.SIMULATE, DebianInstallTests.FAILURE]]),
@@ -309,14 +309,16 @@ export class DebianInstallTests {
     const thrownError = await Assert.throwsAsync(() => DebianInstallTests.installAsync(thrown), BuildException);
 
     const timedOut = DebianInstallTests.createTimeout().message;
-    Assert.areEqual(`sudo --non-interactive apt-get update timed out or could not fetch from the package archive, then failed otherwise:\nAttempt 1: ${timedOut}\n`
+    Assert.areEqual(`${DebianInstallTests.FILE} needs libnotify4, libxss1, which this runner lacks, and sudo --non-interactive apt-get update could not run to find them. `
+      + "The Debian package's smoke needs the runner's user to run apt-get as root without a password, as it installs and removes the package with sudo.\n"
+      + `sudo --non-interactive apt-get update timed out or could not fetch from the package archive, then failed otherwise:\nAttempt 1: ${timedOut}\n`
       + "Attempt 2: exit code 1: refused", updateError.message);
     Assert.areEqual(`sudo --non-interactive apt-get -o DPkg::Lock::Timeout=60 install --yes ${DebianInstallTests.FILE} timed out or could not fetch from the package archive, `
       + `then failed otherwise:\nAttempt 1: ${timedOut}\nAttempt 2: exit code 100: E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem.`,
       installError.message);
     Assert.areEqual(DebianInstallTests.REMOVE, install.captured.at(-1));
-    Assert.areEqual(`sudo --non-interactive apt-get update timed out or could not fetch from the package archive, then failed otherwise:\n`
-      + `Attempt 1: ${Resources.formatExitCodeProblem(100, DebianInstallTests.UNFETCHED.text)}\nAttempt 2: sudo could not start`, thrownError.message);
+    Assert.areEqual(Resources.formatDebianDependenciesNotUpdated(DebianInstallTests.FILE, [], "refused", `sudo --non-interactive apt-get update timed out or could not fetch from the package archive, then failed otherwise:`
+      + `\nAttempt 1: ${Resources.formatExitCodeProblem(100, DebianInstallTests.UNFETCHED.text)}\nAttempt 2: sudo could not start`), thrownError.message);
     Assert.areEqual<unknown>(unstarted, thrownError.cause);
   }
 
@@ -353,8 +355,8 @@ export class DebianInstallTests {
     const installError = await Assert.throwsAsync(() => DebianInstallTests.installAsync(install, true, installClock), BuildException);
 
     const timedOut = DebianInstallTests.createTimeout().message;
-    Assert.areEqual(`sudo --non-interactive apt-get update timed out or could not fetch from the package archive in 2 of 3 attempts, and the 6 minutes its update and install share `
-      + `hold no room for another:\nAttempt 1: ${timedOut}\nAttempt 2: ${timedOut}`, updateError.message);
+    Assert.areEqual(Resources.formatDebianDependenciesNotUpdated(DebianInstallTests.FILE, [], "refused", `sudo --non-interactive apt-get update timed out or could not fetch from the package archive in 2 of 3 attempts, `
+      + `and the 6 minutes its update and install share hold no room for another:\nAttempt 1: ${timedOut}\nAttempt 2: ${timedOut}`), updateError.message);
     Assert.areEqual("15000", updateClock.pauses.join(" "));
     Assert.areEqual(Resources.formatAptGetOutOfTime([Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetInstallArguments, DebianInstallTests.FILE],
       [timedOut]), installError.message);

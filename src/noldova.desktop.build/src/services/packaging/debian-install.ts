@@ -123,12 +123,13 @@ export class DebianInstall implements ISystemInstall {
     if (simulation.isSuccessful && missing.length === 0)
       return;
     const update = await DebianInstall.runAptGetAsync(runner, [Resources.sudoNonInteractiveOption, Resources.aptGetCommand, ...Resources.aptGetUpdateArguments], folder, clock,
-      deadline);
+      deadline, t => Resources.formatDebianDependenciesNotUpdated(file, missing, simulation.text, t));
     if (!update.isSuccessful)
       throw new BuildException(Resources.formatDebianDependenciesMissing(file, missing, simulation.text, update.exitCode, update.text));
   }
 
-  private static async runAptGetAsync(runner: ProcessRunner, commandArguments: readonly string[], folder: string, clock: IRetryClock, deadline: number): Promise<ProcessResult> {
+  private static async runAptGetAsync(runner: ProcessRunner, commandArguments: readonly string[], folder: string, clock: IRetryClock, deadline: number,
+    describe: (attempts: string) => string = t => t): Promise<ProcessResult> {
     const failures: string[] = [];
     for (;;) {
       let result: ProcessResult | ProcessTimeoutException;
@@ -141,7 +142,7 @@ export class DebianInstall implements ISystemInstall {
         else if (failures.length === 0)
           throw error;
         else
-          throw new BuildException(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, error instanceof Error ? error.message : String(error)),
+          throw new BuildException(describe(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, error instanceof Error ? error.message : String(error))),
             new ExceptionOptions(error));
       }
       if (result instanceof ProcessTimeoutException)
@@ -151,11 +152,11 @@ export class DebianInstall implements ISystemInstall {
       else if (Resources.aptGetFetchFailure.test(result.text))
         failures.push(Resources.formatExitCodeProblem(result.exitCode, result.text));
       else
-        throw new BuildException(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, Resources.formatExitCodeProblem(result.exitCode, result.text)));
+        throw new BuildException(describe(Resources.formatAptGetFailedAfterRetries(commandArguments, failures, Resources.formatExitCodeProblem(result.exitCode, result.text))));
       if (failures.length === Resources.aptGetAttempts)
-        throw new BuildException(Resources.formatAptGetGaveUp(commandArguments, failures));
+        throw new BuildException(describe(Resources.formatAptGetGaveUp(commandArguments, failures)));
       if (deadline - clock.now() < Resources.aptGetRetryPause + Resources.installerTimeout + Resources.processTreeGrace)
-        throw new BuildException(Resources.formatAptGetOutOfTime(commandArguments, failures));
+        throw new BuildException(describe(Resources.formatAptGetOutOfTime(commandArguments, failures)));
       await clock.pauseAsync(Resources.aptGetRetryPause);
     }
   }
