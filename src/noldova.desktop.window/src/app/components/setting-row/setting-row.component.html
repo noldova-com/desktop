@@ -37,7 +37,7 @@ LICENSE file in the root directory of this source tree.
     }
     @case (kinds.Number) {
       @if (definition().type.isSlider) {
-        <nol-slider class="nol-setting-row-slider" [label]="definition().title" [min]="definition().type.minimum ?? undefined"
+        <nol-slider class="nol-setting-row-slider" [label]="definition().title" [describedBy]="describedBy()" [min]="definition().type.minimum ?? undefined"
           [max]="definition().type.maximum ?? undefined" [step]="definition().type.step ?? 1" [value]="asNumber(current())" (valueChange)="choose($event)" />
       } @else {
         <input nol-text-field type="number" class="nol-setting-row-number" [attr.aria-label]="definition().title" [min]="definition().type.minimum" [max]="definition().type.maximum"
