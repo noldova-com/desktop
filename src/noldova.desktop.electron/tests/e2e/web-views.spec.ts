@@ -15,6 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import { FramedPage } from "./fixtures/framed-page.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
@@ -294,22 +295,6 @@ function readFirstFrameAsync(mainProcess: MainProcessFixture, script: string): P
   }, script);
 }
 
-function readFrameInViewAtAsync(mainProcess: MainProcessFixture, url: string, script: string): Promise<{ address: string; value: unknown } | null> {
-  return mainProcess.application.evaluate(async ({ webContents }, [address, code]) => {
-    const frame = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address)?.mainFrame.frames[0];
-    return frame === undefined ? null : { address: frame.url, value: await frame.executeJavaScript(code).catch(() => null) };
-  }, [url, script] as const);
-}
-
-function readFrameAddressInViewAtAsync(mainProcess: MainProcessFixture, url: string): Promise<string | null> {
-  return mainProcess.application.evaluate(({ webContents }, address) =>
-    webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address)?.mainFrame.frames[0]?.url ?? null, url);
-}
-
-function framedPage(frame: string): string {
-  return `<!doctype html><title>Loading</title><body style="margin:0"><p style="margin:0;height:40px">Framed</p><iframe src="${frame}" style="border:0;display:block;width:400px;height:200px"></iframe><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName("first-contentful-paint").length > 0) { observer.disconnect(); document.title = "Framed"; } }).observe({ type: "paint", buffered: true });</script></body>`;
-}
-
 function readFirstViewAddressAsync(mainProcess: MainProcessFixture): Promise<{ address: string; isLoading: boolean } | null> {
   return mainProcess.application.evaluate(({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -415,7 +400,7 @@ async function startServerAsync(): Promise<Server> {
       return;
     }
     if (request.url?.startsWith("/framed?") === true) {
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(framedPage(decodeURIComponent(request.url.slice("/framed?".length))));
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(FramedPage.html(decodeURIComponent(request.url.slice("/framed?".length))));
       return;
     }
     if (request.url === "/opener") {
@@ -1803,18 +1788,18 @@ test.describe("web views", () => {
       await expect(view(window, 1)).toHaveAttribute("data-view", /./);
       await requestAsync(window, "pages.allow", [origin, frameOrigin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
-      await expect.poll(() => readFrameInViewAtAsync(mainProcess, page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
+      await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
       await expect(view(window, 0)).toHaveText("Framed");
       let moves = 0;
       await expect(async () => {
         moves += 1;
         await requestAsync(window, "pages.move", { view: 0, x: 30 + moves % 2, y: 70 });
-        expect((await readFrameInViewAtAsync(mainProcess, page, "globalThis.isPointed === true"))?.value).toBe(true);
-      }).toPass();
+        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
 
       await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
 
-      await expect.poll(() => readFrameAddressInViewAtAsync(mainProcess, page)).toBe(`${frameOrigin}/first`);
+      await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
     }
     finally {
       await stopServerAsync(server);
