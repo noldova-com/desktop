@@ -76,6 +76,7 @@ export class RuntimeEvents {
       const change = SettingChange.fromJson(event.payload);
       const known = this.device.current ?? null;
       this.owners.trayIcon.receive(change, known);
+      this.owners.hideDock.receive(change, known);
       this.owners.keyBindings.receive(change, null);
       this.owners.updateChecks.receive(change, known);
       if (Object.isNull(change.key.device))

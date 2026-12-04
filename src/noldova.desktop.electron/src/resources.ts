@@ -274,9 +274,61 @@ export class Resources {
   public static readonly enableCommand: string = "enable";
   public static readonly disableCommand: string = "disable";
   public static readonly getFrameTreeMethod: string = "Page.getFrameTree";
+  public static readonly createIsolatedWorldMethod: string = "Page.createIsolatedWorld";
+  public static readonly evaluateMethod: string = "Runtime.evaluate";
+  public static readonly childFramesField: string = "childFrames";
+  public static readonly executionContextIdField: string = "executionContextId";
+  public static readonly contextIdField: string = "contextId";
+  public static readonly expressionField: string = "expression";
+  public static readonly awaitPromiseField: string = "awaitPromise";
+  public static readonly returnByValueField: string = "returnByValue";
+  public static readonly resultField: string = "result";
+  public static readonly valueField: string = "value";
+  public static readonly takeAccessKeyExpression: string = "globalThis.noldovaTakeAccessKey?.() ?? null";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
   public static readonly navigationStartEvents: readonly string[] = ["Page.frameRequestedNavigation", "Page.frameStartedNavigating"];
   public static readonly interceptFileChooserMethod: string = "Page.setInterceptFileChooserDialog";
+  public static readonly addScriptMethod: string = "Page.addScriptToEvaluateOnNewDocument";
+  public static readonly sourceField: string = "source";
+  public static readonly worldNameField: string = "worldName";
+  public static readonly runImmediatelyField: string = "runImmediately";
+  public static readonly accessKeyWorld: string = "noldova.accessKeys";
+  public static readonly accessKeyCodePattern: RegExp = /^(?:Key[A-Z]|Digit[0-9])$/;
+  public static readonly accessKeyScript: string = `(() => {
+  let decided = null;
+  let waiting = null;
+  addEventListener("keydown", event => {
+    if (!event.isTrusted)
+      return;
+    decided = null;
+    if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || event.repeat || event.isComposing || !/^(?:Key[A-Z]|Digit[0-9])$/.test(event.code))
+      return;
+    const decision = new Promise(resolve => setTimeout(() => resolve(event.defaultPrevented ? null : JSON.stringify({ key: event.key, code: event.code }))));
+    if (waiting === null)
+      decided = decision;
+    else {
+      waiting(decision);
+      waiting = null;
+    }
+  });
+  globalThis.noldovaTakeAccessKey = () => {
+    if (waiting !== null) {
+      waiting(null);
+      waiting = null;
+    }
+    const taken = decided ?? new Promise(resolve => {
+      waiting = resolve;
+      setTimeout(() => {
+        if (waiting === resolve) {
+          waiting = null;
+          resolve(null);
+        }
+      }, 500);
+    });
+    decided = null;
+    return taken;
+  };
+})();`;
   public static readonly fileChooserOpenedEvent: string = "Page.fileChooserOpened";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";
   public static readonly dispatchTouchEventMethod: string = "Input.dispatchTouchEvent";

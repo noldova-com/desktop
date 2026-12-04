@@ -22,7 +22,7 @@ import type { TrayController } from "./tray-controller.js";
 
 export class TrayRefresher {
   private readonly tray: TrayController;
-  private readonly trayIcon: DeviceSettingFollower;
+  private readonly settings: readonly DeviceSettingFollower[];
   private readonly deviceState: DeviceState;
   private readonly windows: WindowRegistry;
   private readonly runtime: RuntimeCaller;
@@ -30,10 +30,10 @@ export class TrayRefresher {
   private readonly notifier: SystemNotifier;
   private readonly log: (text: string) => void;
 
-  public constructor(tray: TrayController, trayIcon: DeviceSettingFollower, deviceState: DeviceState, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, notifier: SystemNotifier,
+  public constructor(tray: TrayController, settings: readonly DeviceSettingFollower[], deviceState: DeviceState, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, notifier: SystemNotifier,
     log: (text: string) => void) {
     this.tray = tray;
-    this.trayIcon = trayIcon;
+    this.settings = settings;
     this.deviceState = deviceState;
     this.windows = windows;
     this.runtime = runtime;
@@ -50,7 +50,7 @@ export class TrayRefresher {
     const [work, notifications] = await Promise.all([
       this.runtime.callAsync(ShellMethods.work, null),
       this.runtime.callAsync(ShellMethods.notifications, new NotificationsQuery(device).toJson()),
-      this.trayIcon.refreshAsync(device)
+      ...this.settings.map(t => t.refreshAsync(device))
     ]);
     if (epoch !== this.notifier.epoch)
       return;

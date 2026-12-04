@@ -16,7 +16,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 test.use({ mainProcessVariant: BuildVariantFixture.noModules });
 
 test.describe("window state", () => {
-  const moved: Rectangle = { x: 40, y: 60, width: 900, height: 640 };
+  const moved: Rectangle = { x: 40, y: 60, width: 900, height: 600 };
   const layout = { version: 1, probe: "window-state" };
   const readBounds = (mainProcess: MainProcessFixture): Promise<Rectangle | undefined> =>
     mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getNormalBounds());

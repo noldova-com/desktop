@@ -84,7 +84,9 @@ export class SettingsComponent {
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly offeredDefinitions: Signal<readonly SettingDefinition[]> = computed(() => {
-    const definitions = this.settings.definitions().flatMap(t => t.name.text === Resources.timeFormatSetting ? [this.clock.definition, t] : [t]);
+    const isTrayIconOn = this.settings.values().get(Resources.trayIconSetting) === true;
+    const definitions = this.settings.definitions().flatMap(t => t.name.text === Resources.timeFormatSetting ? [this.clock.definition, t]
+      : t.name.text === Resources.hideDockSetting && !isTrayIconOn ? [] : [t]);
     return this.updates.state().kind === UpdateStateKind.Off ? definitions.filter(t => t.page !== Resources.aboutPage) : definitions;
   });
   private readonly currentTitle: Signal<string> = computed(() =>

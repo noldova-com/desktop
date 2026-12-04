@@ -268,9 +268,9 @@ export class Resources {
   public static readonly electronVersionFile: string = "version";
   public static readonly windowsPowershellCommand: string = "powershell.exe";
   public static readonly fileHoldersFilesVariable: string = "NOLDOVA_DESKTOP_LEFT_FILES";
+  public static readonly fileHoldersFolderVariable: string = "NOLDOVA_DESKTOP_HELD_FOLDER";
   public static readonly fileHoldersTimeout: number = 120_000;
-  public static readonly fileHoldersScript: string = [
-    Resources.powershellStopLine,
+  public static readonly fileHoldersType: string = [
     "Microsoft.PowerShell.Utility\\Add-Type -TypeDefinition @'",
     "using System;",
     "using System.Collections.Generic;",
@@ -329,17 +329,35 @@ export class Resources {
     "    }",
     "  }",
     "}",
-    "'@",
+    "'@"
+  ].join(Resources.lineSeparator);
+  public static readonly fileHoldersScript: string = [
+    Resources.powershellStopLine,
+    Resources.fileHoldersType,
     `foreach ($file in $env:${Resources.fileHoldersFilesVariable}.Split([char]10)) {`,
     "  $holders = @([ShellFileHolders]::Describe($file))",
     "  if ($holders.Count -eq 0) { \"${file}: no process holds it now.\" }",
     "  foreach ($holder in $holders) { \"${file}: $holder.\" }",
+    "}",
+    `$folder = $env:${Resources.fileHoldersFolderVariable}`,
+    "if ($folder) {",
+    "  $prefix = $folder.TrimEnd([char]92) + [char]92",
+    "  $running = @(CimCmdlets\\Get-CimInstance -ClassName Win32_Process | Microsoft.PowerShell.Core\\Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })",
+    "  if ($running.Count -eq 0) { \"No process runs from ${folder}.\" }",
+    "  foreach ($process in $running) {",
+    "    $owner = CimCmdlets\\Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue",
+    "    $user = if ($owner -and $owner.ReturnValue -eq 0) { \"$($owner.Domain)\\$($owner.User)\" } else { 'an unknown user' }",
+    "    $started = if ($process.CreationDate) { $process.CreationDate.ToString('o') } else { 'at an unknown time' }",
+    "    \"Process $($process.ProcessId) runs $($process.ExecutablePath) as $user, started $started by process $($process.ParentProcessId).\"",
+    "  }",
     "}",
     "$since = (Microsoft.PowerShell.Utility\\Get-Date).AddMinutes(-5)",
     "$records = @(Microsoft.PowerShell.Diagnostics\\Get-WinEvent -MaxEvents 20 -ErrorAction SilentlyContinue -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = $since })",
     "if ($records.Count -eq 0) { 'Defender logged no event in the last 5 minutes.' }",
     "foreach ($record in $records) { \"Defender event $($record.Id) at $($record.TimeCreated.ToString('o')): $(\"$($record.Message)\".Split([char]10)[0].Trim())\" }"
   ].join(Resources.lineSeparator);
+  public static readonly clockTimeStart: number = 11;
+  public static readonly clockTimeEnd: number = 23;
   public static readonly addonPrebuildsFolder: string = "prebuilds";
   public static readonly addonBuildFolders: readonly string[] = [Resources.addonOutputFolder, Resources.addonPrebuildsFolder];
   public static readonly conptyFolderSegments: readonly string[] = ["third_party", "conpty"];
@@ -515,6 +533,22 @@ export class Resources {
     `$uninstall = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.uninstallerVariable} -ArgumentList @('/S', "_?=$env:${Resources.uninstallFolderVariable}") -Wait -PassThru`,
     "exit $uninstall.ExitCode"
   ].join(Resources.lineSeparator);
+  public static readonly heldProgramVariable: string = "NOLDOVA_DESKTOP_HELD_PROGRAM";
+  public static readonly heldUninstallScript: string = [
+    Resources.powershellStopLine,
+    `$handle = [System.IO.File]::Open($env:${Resources.heldProgramVariable}, 'Open', 'Read', 'None')`,
+    "try {",
+    "  $watch = [System.Diagnostics.Stopwatch]::StartNew()",
+    `  $uninstall = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.uninstallerVariable} -ArgumentList @('/S', "_?=$env:${Resources.uninstallFolderVariable}") -Wait -PassThru`,
+    '  "$($uninstall.ExitCode) $($watch.ElapsedMilliseconds)"',
+    "}",
+    "finally {",
+    "  $handle.Dispose()",
+    "}"
+  ].join(Resources.lineSeparator);
+  public static readonly heldUninstallSeparator: string = " ";
+  public static readonly heldUninstallExitCode: number = 2;
+  public static readonly heldUninstallWait: number = 28_000;
   public static readonly shortcutScript: string = [
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
@@ -1109,6 +1143,12 @@ export class Resources {
   public static readonly npmExecPathVariable: string = "npm_execpath";
   public static readonly npmUnavailable: string = `${Resources.npmExecPathVariable} is not set; run this through npm, such as npm run build or npm test.`;
   public static readonly npmCommandTimeout: number = 600_000;
+  public static readonly npmInstallAttemptTimeout: number = 240_000;
+  public static readonly npmInstallAttempts: number = 2;
+  public static readonly npmInstallRetryPause: number = 5_000;
+  public static readonly npmInstallFetchArguments: readonly string[] = ["--fetch-timeout=60000", "--fetch-retries=1"];
+  public static readonly npmLogsVariable: string = "npm_config_logs_dir";
+  public static readonly npmLogsPrefix: string = "desktop-npm-logs-";
   public static readonly nodeGypScriptSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "bin", "node-gyp.js"];
   public static readonly nodeGypTimeout: number = 600_000;
   public static readonly typeScriptManifestPath: string = "typescript/package.json";
@@ -1420,10 +1460,21 @@ export class Resources {
   public static readonly smokeRunningAppOption: string = "--running-app";
   public static readonly smokeSandboxOptions: readonly string[] = [Resources.smokeRequireSandboxOption, Resources.smokeRequireFallbackOption, Resources.chromiumNoSandboxOption];
   public static readonly smokeOptions: readonly string[] = [Resources.smokeRemoveLeftoverOption, Resources.smokeRunningAppOption, ...Resources.smokeSandboxOptions];
+  public static readonly smokeOtherUserOption: string = "--other-user";
+  public static readonly smokePassesOption: string = "--passes";
+  public static readonly smokePassesLimit: number = 20;
+  public static readonly smokePassesPattern: RegExp = /^[1-9]\d?$/;
+  public static readonly runnerEnvironmentVariable: string = "RUNNER_ENVIRONMENT";
+  public static readonly githubHostedRunner: string = "github-hosted";
+  public static readonly smokeOtherUserName: string = "noldova-smoke";
+  public static readonly smokeOtherPasswordBytes: number = 24;
+  public static readonly smokeOtherPasswordSuffix: string = "aA1!";
+  public static readonly smokeOtherAccountLimit: number = 60_000;
   public static readonly smokeUsage: string = `Usage: ${Resources.commandName} ${Resources.packageSmokeCommand} [${Resources.smokeDebianOption}] [${Resources.smokeSandboxOptions.join(" | ")}]\n`
     + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeMacInstallerOption}\n`
-    + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRunningAppOption}\n`
+    + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRunningAppOption} [${Resources.smokeOtherUserOption}] [${Resources.smokePassesOption} <1-${String(Resources.smokePassesLimit)}>]\n`
     + `       ${Resources.commandName} ${Resources.packageSmokeCommand} ${Resources.smokeRemoveLeftoverOption}\n`;
+  public static readonly smokeOtherAccountNotHosted: string = `${Resources.smokeOtherUserOption} creates a local account only on a GitHub-hosted runner, where ${Resources.runnerEnvironmentVariable} is ${Resources.githubHostedRunner}, and this runner is not one.\n`;
   public static readonly smokeRunningAppNotWindows: string = `${Resources.smokeRunningAppOption} installs over the running app, which only a Windows package's installer does, so it runs on Windows alone.`;
   public static readonly smokeHeldFolder: string = "smoke-held";
   public static readonly smokeHeldScript: string = "setTimeout(() => undefined, 600000)";
@@ -1441,6 +1492,18 @@ export class Resources {
   public static readonly smokeOtherOutputFile: string = "other-user-output.log";
   public static readonly smokeOtherErrorFile: string = "other-user-errors.log";
   public static readonly smokeOtherUserSkipped: string = `No other user's app was started, since ${Resources.smokeOtherUserVariable} names no account.\n`;
+  public static readonly smokeOtherAccountCreateScript: string = [
+    Resources.powershellStopLine,
+    `$account = ([ADSI]"WinNT://$env:COMPUTERNAME").Create('User', $env:${Resources.smokeOtherUserVariable})`,
+    `$account.SetPassword($env:${Resources.smokeOtherPasswordVariable})`,
+    "$account.SetInfo()"
+  ].join(Resources.lineSeparator);
+  public static readonly smokeOtherAccountRemoveScript: string = [
+    Resources.powershellStopLine,
+    `if ([ADSI]::Exists("WinNT://$env:COMPUTERNAME/$($env:${Resources.smokeOtherUserVariable}),user")) {`,
+    `  ([ADSI]"WinNT://$env:COMPUTERNAME").Delete('User', $env:${Resources.smokeOtherUserVariable})`,
+    "}"
+  ].join(Resources.lineSeparator);
   public static readonly smokeMomentBeforeReinstall: string = "before the installer ran";
   public static readonly smokeMomentAfterReinstall: string = "after the installer refused";
   public static readonly smokeMacInstallerNotFoldered: string = `Only an app that names an install folder makes a macOS installer package, so ${Resources.smokeMacInstallerOption} `
@@ -1608,7 +1671,11 @@ export class Resources {
     "for (;;) {",
     "  $held = @(Microsoft.PowerShell.Management\\Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id })",
     "  if ($held.Count -gt 0) { break }",
-    `  if ($shell.HasExited) { throw "${Resources.windowsCommandShell} exited with $($shell.ExitCode) before the app started." }`,
+    "  if ($shell.HasExited) {",
+    `    $output = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath ${Resources.smokeOtherOutputFile} -ErrorAction SilentlyContinue`,
+    `    $errors = Microsoft.PowerShell.Management\\Get-Content -Raw -LiteralPath ${Resources.smokeOtherErrorFile} -ErrorAction SilentlyContinue`,
+    `    throw "${Resources.windowsCommandShell} exited with $($shell.ExitCode) before the app started. Its output: [$output] Its errors: [$errors]"`,
+    "  }",
     `  if ((Microsoft.PowerShell.Utility\\Get-Date) -gt $deadline) { throw "The app did not start within ${String(Resources.smokeOtherUserStartLimit)} ms." }`,
     `  Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds ${String(Resources.smokePollInterval)}`,
     "}",
@@ -2228,6 +2295,23 @@ export class Resources {
 
   public static formatPackageAssetMissing(segments: readonly string[], role: string): string {
     return `The app has no ${segments.join(Resources.pathSegmentSeparator)}, ${role}; Noldova Desktop brings no default for it, so the package cannot be built.`;
+  }
+
+  public static formatUninstallerRefused(failure: string, started: Date, ended: Date, holders: string): string {
+    return `${failure.trimEnd()}\nThe uninstaller ran from ${Resources.formatClockTime(started)} to ${Resources.formatClockTime(ended)} UTC.\n${holders}`;
+  }
+
+  public static formatHeldUninstallUnread(exitCode: number | null, output: string): string {
+    return `The uninstall while the program was held could not be read: ${Resources.windowsPowershellCommand} exited with ${String(exitCode)}:\n${output}`;
+  }
+
+  public static formatHeldUninstallNotRefused(exitCode: number, elapsed: number): string {
+    return `While a process outside the install folder held the program, the uninstaller exited with ${String(exitCode)} after ${(elapsed / Resources.millisecondsPerSecond).toFixed(1)} s; `
+      + `it should refuse with ${String(Resources.heldUninstallExitCode)} no sooner than ${String(Resources.heldUninstallWait / Resources.millisecondsPerSecond)} s.`;
+  }
+
+  public static formatClockTime(time: Date): string {
+    return time.toISOString().slice(Resources.clockTimeStart, Resources.clockTimeEnd);
   }
 
   public static formatUninstallerLeft(names: readonly string[], folder: string, holders: string | null): string {
@@ -4164,6 +4248,10 @@ export class Resources {
     return `${folder}/`;
   }
 
+  public static formatSmokeHeldUninstallRefused(elapsed: number): string {
+    return `While a process outside the install folder held the program, the uninstaller waited ${(elapsed / Resources.millisecondsPerSecond).toFixed(1)} s and refused with exit code ${String(Resources.heldUninstallExitCode)}.\n`;
+  }
+
   public static formatSmokeInstalled(seconds: number, mainProcess: string): string {
     return `Installed in ${seconds.toFixed(1)} s: ${mainProcess}\n`;
   }
@@ -4194,6 +4282,26 @@ export class Resources {
 
   public static formatSmokeOtherUserReinstalled(user: string): string {
     return `The installer installed over ${user}'s app while it still ran, rather than ending it or refusing.`;
+  }
+
+  public static formatSmokeOtherAccountCreated(user: string): string {
+    return `Created the local account ${user} for the other user's app, with a password the smoke generated and never writes.\n`;
+  }
+
+  public static formatSmokeOtherAccountNotCreated(user: string, exitCode: number | null, text: string): string {
+    return `The local account ${user} could not be created: powershell.exe exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeOtherAccountRemoved(user: string): string {
+    return `Removed the local account ${user}.\n`;
+  }
+
+  public static formatSmokeOtherAccountNotRemoved(user: string, exitCode: number | null, text: string): string {
+    return `The local account ${user} could not be removed: powershell.exe exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeOtherUserPass(pass: number, passes: number): string {
+    return `Pass ${String(pass)} of ${String(passes)} over the other user's running app:\n`;
   }
 
   public static formatSmokeOtherUserClosed(user: string): string {
@@ -4921,6 +5029,25 @@ export class Resources {
 
   public static formatInstallingOperation(subject: string): string {
     return `Installing ${subject}`;
+  }
+
+  public static formatBuildingOperation(name: string): string {
+    return `Building ${name}`;
+  }
+
+  public static formatStepStarted(operation: string): string {
+    return `${operation}...\n`;
+  }
+
+  public static formatNpmInstallRetried(operation: string, isTimedOut: boolean, pause: number): string {
+    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stopped on a network failure npm doesn't retry"}, so it starts again in ${pause / 1000} seconds.\n`;
+  }
+
+  public static formatNpmInstallTimedOut(operation: string, timeouts: number): string {
+    const limit = Resources.npmInstallAttemptTimeout / 1000;
+    return timeouts === Resources.npmInstallAttempts
+      ? `${operation} didn't finish within ${limit} seconds, ${timeouts} times.`
+      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stopped on a network failure npm doesn't retry.`;
   }
 
   public static formatTypeCheckOperation(directory: string): string {

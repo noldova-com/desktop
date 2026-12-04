@@ -17,4 +17,6 @@ export interface IModuleDatabase {
   run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
 
   transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  reclaimSpaceAsync(): Promise<void>;
 }

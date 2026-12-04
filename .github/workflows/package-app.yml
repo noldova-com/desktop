@@ -107,7 +107,7 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@0f046c1b14132da46ce7cca2414e5f4c8257f35d # v2.63.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@b5203d8e403366f1fb31a9423c4c5363802f0370 # v2.63.1
     permissions: {}
 
   package:
@@ -242,16 +242,19 @@ jobs:
               exit "$status"
             fi
             if ! grep -qsE $'^[0-9]+ error code EIDLETIMEOUT\r?$' "$logs"/*.log; then
-              if ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
-                || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
-                exit "$status"
+              if ! grep -qsE $'^[0-9]+ error code ENOTFOUND\r?$' "$logs"/*.log \
+                || ! grep -qsE $'^[0-9]+ error syscall getaddrinfo\r?$' "$logs"/*.log; then
+                if ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
+                  || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
+                  exit "$status"
+                fi
               fi
             fi
             if [ $((SECONDS - start + pause)) -gt 600 ]; then
-              echo "npm ci stopped on a read that stalled, and another run would start more than 10 minutes after the first, so the install fails."
+              echo "npm ci stopped on a network failure npm doesn't retry, and another run would start more than 10 minutes after the first, so the install fails."
               exit "$status"
             fi
-            echo "npm ci stopped on a read that stalled or a connection that was reset or went idle, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
+            echo "npm ci stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
             grep -hsE '^[0-9]+ http fetch ' "$logs"/*.log | tail -n 5 || true
             sleep "$pause"
           done
@@ -549,34 +552,11 @@ jobs:
         if: steps.smoke.outcome == 'success' && runner.os == 'Windows'
         timeout-minutes: 15
         working-directory: ${{ inputs.app-folder }}
-        shell: pwsh
-        env:
-          NOLDOVA_SMOKE_OTHER_USER: ${{ runner.environment == 'github-hosted' && 'noldova-smoke' || '' }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:NOLDOVA_SMOKE_OTHER_USER) {
-            $bytes = [byte[]]::new(24)
-            [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-            $env:NOLDOVA_SMOKE_OTHER_PASSWORD = "$([Convert]::ToBase64String($bytes))aA1!"
-            $account = ([ADSI]"WinNT://$env:COMPUTERNAME").Create('User', $env:NOLDOVA_SMOKE_OTHER_USER)
-            $account.SetPassword($env:NOLDOVA_SMOKE_OTHER_PASSWORD)
-            $account.SetInfo()
-          }
-          else {
-            Write-Output "::notice::Skipped starting the app as another user, which needs a local account this self-hosted runner should not keep; CI's run on a GitHub-hosted runner covers it."
-          }
-          npm run package:smoke -- --running-app
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Remove the smoke's other account
-        if: always() && steps.running-app.outcome != 'skipped' && runner.environment == 'github-hosted'
-        timeout-minutes: 2
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ([ADSI]::Exists("WinNT://$env:COMPUTERNAME/noldova-smoke,user")) {
-            ([ADSI]"WinNT://$env:COMPUTERNAME").Delete('User', 'noldova-smoke')
-          }
+          if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then
+            echo "::notice::Skipped starting the app as another user, which needs a local account this self-hosted runner should not keep; CI's run on a GitHub-hosted runner covers it."
+          fi
+          npm run package:smoke -- --running-app --other-user
 
       - name: Keep the virtual display's log
         if: always() && runner.os == 'Linux' && (steps.smoke.outcome == 'failure' || steps.smoke.outcome == 'cancelled')

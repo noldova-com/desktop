@@ -249,6 +249,7 @@ The runtime decides which modules are active, and the window and the command lin
 - A part's method handler gets the request's connection, the window it came from and that window's key, and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
   A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
+- A part that deletes much, such as all of one record's rows, then calls its database's `reclaimSpaceAsync`, outside any transaction, so the file gives the freed space back to the disk; a deleted row's bytes are already zeroed, as [RUNTIME.md](RUNTIME.md#state) says.
 
 ## Optional dependencies
 
@@ -421,6 +422,7 @@ Noldova Desktop registers its own entries, such as the default theme, through th
 - A menu is a named place: Noldova Desktop's `desktop.file`, `desktop.edit`, `desktop.view`, `desktop.window` and `desktop.help` in the main menu, its tab menu `desktop.tab`, its text field menu `desktop.field`, its web link menu `desktop.link` and the window row's layout menu `desktop.layoutMenu`, and the places a module declares.
 - A module describes its places and groups in `menus.json`, which the build checks:
   - `places`: each place the module declares, with its `title` and what it `shows`: `menu`, the default, for a submenu or a tab row; `menuBar` for a menu of its own in the main menu; or `toolbar`.
+    A `menuBar` place's title may mark its access letter with `&`, such as `&Notes`, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
     A place may name its `icon`, one of the kit's icon names, which its submenu shows in a tab row and a menu in place of the chevron; a name the kit doesn't have is logged against the module, as a row's is, and the submenu keeps the chevron.
     A toolbar may say whether it is `shown`, which toolbar it stands `after` or `before`, whether it starts a `newRow`, and the `band` it stands in: one of the module's own views or documents, `<module id>.<name>`, which the build checks.
     A toolbar without a band stands in the window's band and View > Toolbars; one with a band stands only in that view's or document's band, which its page shows with `<nol-view-toolbar-band />` on the page's own background, and only that band's Toolbars menu and the context menu of its view's or document's tabs list it, so a band whose toolbars are all hidden can show them again.

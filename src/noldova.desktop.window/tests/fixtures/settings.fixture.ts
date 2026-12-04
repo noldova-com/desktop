@@ -32,6 +32,8 @@ export class SettingsFixture {
     "About", "Updates");
   public static readonly trayIcon: SettingDefinition = SettingsFixture.define("desktop.trayIcon", "Show Noldova Desktop Sample in the tray",
     "An icon that shows when work is running or notifications are unread.", SettingType.boolean(), true, "Notifications", "In the background");
+  public static readonly hideDock: SettingDefinition = SettingsFixture.define("desktop.hideDockWithoutWindows", "Hide from the Dock while no window is open",
+    "Takes Noldova Desktop Sample out of the Dock once its last window closes.", SettingType.boolean(), false, "Notifications", "In the background");
   public static readonly greeting: SettingDefinition = SettingsFixture.define("clock.greeting", "Greeting", "What the clock says at noon.",
     SettingType.text(20), "Noon", "Clock", "Words");
   public static readonly tickStep: SettingDefinition = SettingsFixture.define("clock.tickStep", "Tick step", "How far each tick moves the clock.",
