@@ -363,6 +363,7 @@ export class PackageSmoke {
       if (!heldProcess.hasExited)
         heldProcess.signal(Resources.killSignal);
     }
+    this.output.write(Resources.formatSmokeHeldUninstallRefused(await installer.uninstallWhileHeldAsync(product, folder)));
     await this.checkOtherUserAndUninstallAsync(installer, installed, target, product, manifest.productVersion, folder, environment);
     for (let pass = 2; pass <= passes; pass++) {
       this.output.write(Resources.formatSmokeOtherUserPass(pass, passes));

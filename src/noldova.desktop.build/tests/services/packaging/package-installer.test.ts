@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -266,6 +266,51 @@ export class PackageInstallerTests {
       Assert.isNull(removed);
       Assert.areEqual(JSON.stringify(["reg.exe query HKCU\\Environment /v Path"]), JSON.stringify(runner.calls));
       Assert.areEqual(JSON.stringify({ type: "REG_EXPAND_SZ", value: "C:\\other" }), JSON.stringify(runner.registry));
+    });
+  }
+
+  @TestMethod
+  public async holdsTheProgramFromOutsideTheFolderWhileTheUninstallerRunsInPlace(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, installFolder, installer) => {
+      const runner = new ScriptedRunner(() => Promise.resolve(new ProcessResult(0, "2 28015\r\n", String.empty)));
+
+      const elapsed = await installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder);
+
+      Assert.areEqual(28015, elapsed);
+      Assert.areEqual(1, runner.calls.length);
+      Assert.areEqual(Resources.heldUninstallScript, Buffer.from(runner.calls[0]?.split(" ").at(-1) ?? String.empty, "base64").toString("utf16le"));
+      Assert.areEqual(path.join(installFolder, "Sample App.exe"), runner.environment?.["NOLDOVA_DESKTOP_HELD_PROGRAM"]);
+      Assert.areEqual(path.join(installFolder, "Uninstall Sample App.exe"), runner.environment?.["NOLDOVA_DESKTOP_UNINSTALLER"]);
+      Assert.areEqual(installFolder, runner.environment?.["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"]);
+    });
+  }
+
+  @TestMethod
+  @TestData(2, 27999)
+  @TestData(2, 4100)
+  @TestData(0, 30000)
+  public async refusesAnUninstallerThatDoesNotWaitForTheHeldProgramAndRefuse(exitCode: number, elapsed: number): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
+      const runner = new ScriptedRunner(() => Promise.resolve(new ProcessResult(0, `${String(exitCode)} ${String(elapsed)}\r\n`, String.empty)));
+
+      const error = await Assert.throwsAsync(() => installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder), BuildException);
+
+      Assert.areEqual(`While a process outside the install folder held the program, the uninstaller exited with ${String(exitCode)} after ${(elapsed / 1000).toFixed(1)} s; `
+        + "it should refuse with 2 no sooner than 28 s.", error.message);
+    });
+  }
+
+  @TestMethod
+  @TestData(1, String.empty, "Access to the path is denied.")
+  @TestData(0, "2\r\n", String.empty)
+  @TestData(0, "2 soon\r\n", String.empty)
+  public async saysWhenTheHeldUninstallCannotBeRead(exitCode: number, output: string, errorOutput: string): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
+      const runner = new ScriptedRunner(() => Promise.resolve(new ProcessResult(exitCode, output, errorOutput)));
+
+      const error = await Assert.throwsAsync(() => installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder), BuildException);
+
+      Assert.areEqual(`The uninstall while the program was held could not be read: powershell.exe exited with ${String(exitCode)}:\n${`${output}${errorOutput}`.trim()}`, error.message);
     });
   }
 

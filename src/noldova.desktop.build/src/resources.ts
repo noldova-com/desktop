@@ -533,6 +533,22 @@ export class Resources {
     `$uninstall = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.uninstallerVariable} -ArgumentList @('/S', "_?=$env:${Resources.uninstallFolderVariable}") -Wait -PassThru`,
     "exit $uninstall.ExitCode"
   ].join(Resources.lineSeparator);
+  public static readonly heldProgramVariable: string = "NOLDOVA_DESKTOP_HELD_PROGRAM";
+  public static readonly heldUninstallScript: string = [
+    Resources.powershellStopLine,
+    `$handle = [System.IO.File]::Open($env:${Resources.heldProgramVariable}, 'Open', 'Read', 'None')`,
+    "try {",
+    "  $watch = [System.Diagnostics.Stopwatch]::StartNew()",
+    `  $uninstall = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.uninstallerVariable} -ArgumentList @('/S', "_?=$env:${Resources.uninstallFolderVariable}") -Wait -PassThru`,
+    '  "$($uninstall.ExitCode) $($watch.ElapsedMilliseconds)"',
+    "}",
+    "finally {",
+    "  $handle.Dispose()",
+    "}"
+  ].join(Resources.lineSeparator);
+  public static readonly heldUninstallSeparator: string = " ";
+  public static readonly heldUninstallExitCode: number = 2;
+  public static readonly heldUninstallWait: number = 28_000;
   public static readonly shortcutScript: string = [
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
@@ -2253,6 +2269,15 @@ export class Resources {
 
   public static formatUninstallerRefused(failure: string, started: Date, ended: Date, holders: string): string {
     return `${failure.trimEnd()}\nThe uninstaller ran from ${Resources.formatClockTime(started)} to ${Resources.formatClockTime(ended)} UTC.\n${holders}`;
+  }
+
+  public static formatHeldUninstallUnread(exitCode: number | null, output: string): string {
+    return `The uninstall while the program was held could not be read: ${Resources.windowsPowershellCommand} exited with ${String(exitCode)}:\n${output}`;
+  }
+
+  public static formatHeldUninstallNotRefused(exitCode: number, elapsed: number): string {
+    return `While a process outside the install folder held the program, the uninstaller exited with ${String(exitCode)} after ${(elapsed / Resources.millisecondsPerSecond).toFixed(1)} s; `
+      + `it should refuse with ${String(Resources.heldUninstallExitCode)} no sooner than ${String(Resources.heldUninstallWait / Resources.millisecondsPerSecond)} s.`;
   }
 
   public static formatClockTime(time: Date): string {
@@ -4191,6 +4216,10 @@ export class Resources {
 
   public static formatFolderPrefix(folder: string): string {
     return `${folder}/`;
+  }
+
+  public static formatSmokeHeldUninstallRefused(elapsed: number): string {
+    return `While a process outside the install folder held the program, the uninstaller waited ${(elapsed / Resources.millisecondsPerSecond).toFixed(1)} s and refused with exit code ${String(Resources.heldUninstallExitCode)}.\n`;
   }
 
   public static formatSmokeInstalled(seconds: number, mainProcess: string): string {

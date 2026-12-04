@@ -67,6 +67,22 @@ export class PackageInstaller {
     return this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.smokeOtherUserCommandLimit, environment);
   }
 
+  public async uninstallWhileHeldAsync(product: ProductIdentity, folder: string): Promise<number> {
+    const installFolder = this.locateWindowsFolder(product);
+    const environment = this.createInstallerEnvironment();
+    environment[Resources.heldProgramVariable] = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
+    environment[Resources.uninstallerVariable] = PackageInstaller.locateUninstaller(installFolder, product);
+    environment[Resources.uninstallFolderVariable] = installFolder;
+    const command = Buffer.from(Resources.heldUninstallScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
+    const held = await this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.installerTimeout, environment);
+    const [exitCode = Number.NaN, elapsed = Number.NaN] = held.output.trim().split(Resources.heldUninstallSeparator).map(Number);
+    if (!held.isSuccessful || !Number.isSafeInteger(exitCode) || !Number.isSafeInteger(elapsed))
+      throw new BuildException(Resources.formatHeldUninstallUnread(held.exitCode, held.text));
+    if (exitCode !== Resources.heldUninstallExitCode || elapsed < Resources.heldUninstallWait)
+      throw new BuildException(Resources.formatHeldUninstallNotRefused(exitCode, elapsed));
+    return elapsed;
+  }
+
   public async uninstallWindowsAsync(target: PackageTarget, product: ProductIdentity, version: string, folder: string): Promise<void> {
     const installFolder = this.locateWindowsFolder(product);
     await this.uninstallInPlaceAsync(installFolder, product, folder);

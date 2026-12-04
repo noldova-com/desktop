@@ -111,6 +111,7 @@ export class PackageSmokeTests {
   private static readonly ACCOUNT: string = "noldova-smoke 36";
   private static readonly DEBUG_ENABLED: string = "Enabled";
   private static readonly DEBUG_DISABLED: string = "Disabled";
+  private static readonly HELD_REFUSED: string = Resources.formatSmokeHeldUninstallRefused(29_000);
   private static readonly RESTRICTION: string = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 
   @TestMethod
@@ -312,13 +313,30 @@ export class PackageSmokeTests {
     const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app"], PackageSmokeTests.windowsEnvironment(parent.path));
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
     Assert.areEqual(2, runner.captured.filter(t => t === `${SmokeRunnerFixture.PRODUCT_NAME}-1.2.3-windows-x64.exe /S`).length, runner.captured.join("\n"));
     Assert.areEqual(`${path.basename(process.execPath)} -e setTimeout(() => undefined, 600000)`, runner.started[1]);
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
     Assert.areEqual("SIGKILL", runner.held?.signals.join("|"));
     Assert.isFalse(runner.running.has(SmokeRunnerFixture.RUNTIME));
     Assert.isFalse(existsSync(installed));
+  }
+
+  @TestMethod
+  public async reportsAnUninstallerThatRefusesTheHeldProgramTooSoonAndKeepsTheInstallAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const installed = path.join(parent.path, "local", "Programs", SmokeRunnerFixture.SLUG);
+    const runner = new SmokeRunnerFixture();
+    runner.heldUninstall = "2 4100";
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--running-app"], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.endsWith(Resources.smokeRunningAppEnded + Resources.formatOutputLine(Resources.formatHeldUninstallNotRefused(2, 4100))), result.output);
+    Assert.areEqual(0, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("
+"));
+    Assert.isTrue(existsSync(path.join(installed, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`)));
   }
 
   @TestMethod
@@ -401,7 +419,7 @@ export class PackageSmokeTests {
       PackageSmokeTests.otherUserEnvironment(parent.path)), Resources.smokePollInterval);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.formatSmokeOtherUserRefused(PackageSmokeTests.OTHER_USER, 2),
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.formatSmokeOtherUserRefused(PackageSmokeTests.OTHER_USER, 2),
       Resources.smokeUninstalled].join(String.empty)), result.output);
     const environment = runner.environments.find(t => !Object.isUndefined(t[Resources.smokeOtherProgramVariable]));
     Assert.areEqual(program, environment?.[Resources.smokeOtherProgramVariable]);
@@ -421,7 +439,7 @@ export class PackageSmokeTests {
       PackageSmokeTests.otherUserEnvironment(parent.path)), Resources.smokePollInterval);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER),
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER),
       Resources.smokeUninstalled].join(String.empty)), result.output);
     Assert.isFalse(runner.running.has(PackageSmokeTests.OTHER_APP));
   }
@@ -439,7 +457,7 @@ export class PackageSmokeTests {
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual(JSON.stringify([`created ${PackageSmokeTests.ACCOUNT}`, `removed ${PackageSmokeTests.ACCOUNT}`]), JSON.stringify(accounts));
     Assert.isTrue(result.output.includes(Resources.formatSmokeOtherAccountCreated(PackageSmokeTests.OTHER_USER)), result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER), Resources.smokeUninstalled,
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.formatSmokeOtherUserClosed(PackageSmokeTests.OTHER_USER), Resources.smokeUninstalled,
       Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
     const started = runner.environments.find(t => !Object.isUndefined(t[Resources.smokeOtherProgramVariable]));
     Assert.areEqual(PackageSmokeTests.OTHER_USER, started?.[Resources.smokeOtherUserVariable]);
@@ -459,7 +477,7 @@ export class PackageSmokeTests {
       ["--running-app", "--other-user", "--passes", "3"], PackageSmokeTests.hostedEnvironment(parent.path)), Resources.smokePollInterval);
 
     Assert.areEqual(0, result.exitCode, result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, pass, Resources.formatSmokeOtherUserPass(2, 3), pass, Resources.formatSmokeOtherUserPass(3, 3), pass,
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, pass, Resources.formatSmokeOtherUserPass(2, 3), pass, Resources.formatSmokeOtherUserPass(3, 3), pass,
       Resources.formatSmokeOtherAccountRemoved(PackageSmokeTests.OTHER_USER)].join(String.empty)), result.output);
     Assert.areEqual(3, runner.captured.filter(t => t.startsWith(`Uninstall ${SmokeRunnerFixture.PRODUCT_NAME}.exe`)).length, runner.captured.join("\n"));
     Assert.areEqual(2, accounts.length);
@@ -551,7 +569,7 @@ export class PackageSmokeTests {
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual(0, accounts.length);
     Assert.isTrue(result.output.includes(Resources.smokeOtherAccountNotHosted), result.output);
-    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
+    Assert.isTrue(result.output.endsWith([Resources.smokeRunningAppEnded, PackageSmokeTests.HELD_REFUSED, Resources.smokeOtherUserSkipped, Resources.smokeUninstalled].join(String.empty)), result.output);
   }
 
   @TestMethod
@@ -1654,12 +1672,12 @@ export class PackageSmokeTests {
   private static createOtherUserRunner(isStarted: boolean, isRunning: boolean, refuses: boolean, endsOnRefusal: boolean, endsOnInstall: boolean = false,
     debugState: string | null = PackageSmokeTests.DEBUG_DISABLED): SmokeRunnerFixture {
     const runner = new SmokeRunnerFixture();
-    runner.answer = (name, commandArguments) => {
+    runner.answer = (name, commandArguments, environment) => {
       if (name === path.basename("C:\\Windows\\System32\\whoami.exe") && commandArguments.join(" ") === "/priv /fo csv /nh")
         return Object.isNull(debugState)
           ? new ProcessResult(1, String.empty, "Access is denied.")
           : new ProcessResult(0, `"SeChangeNotifyPrivilege","Bypass traverse checking","Enabled"\r\n"SeDebugPrivilege","Debug programs","${debugState}"\r\n`, String.empty);
-      if (name === "powershell.exe" && commandArguments.includes("-EncodedCommand")) {
+      if (name === "powershell.exe" && commandArguments.includes("-EncodedCommand") && Object.isUndefined(environment?.[Resources.heldProgramVariable])) {
         if (!isStarted)
           return new ProcessResult(1, String.empty, "Access is denied.");
         if (isRunning)
