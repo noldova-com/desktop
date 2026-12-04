@@ -13154,6 +13154,12 @@ export declare class ShellSettings {
   public static readonly dateTimeFormat: QualifiedName;
 
   /**
+   * How opaque every window of the app is, a device setting, `desktop.windowOpacity`, from 0 to 100 and 100 by default,
+   * declared only for an app whose product turns on `windowOpacity`.
+   */
+  public static readonly windowOpacity: QualifiedName;
+
+  /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
    * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
