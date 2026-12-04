@@ -24,6 +24,9 @@ class Preload {
   private static readonly HEX_WIDTH: number = 2;
   private static readonly HEX_PAD: string = "0";
   private static readonly NO_SEPARATOR: string = "";
+  private static readonly STORAGE_MOVED_KEY: string = "desktop.fileOriginStorageMoved";
+  private static readonly STORAGE_MOVED: string = "true";
+  private static readonly STORAGE_NOT_MOVED: string = "The window's localStorage under file:// couldn't be copied: ";
 
   private readonly bridge: string;
   private readonly pastedByteLimit: number;
@@ -47,6 +50,28 @@ class Preload {
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
+  }
+
+  public takeFileOriginStorage(): void {
+    try {
+      const storage = globalThis.localStorage;
+      if (storage.getItem(Preload.STORAGE_MOVED_KEY) !== null)
+        return;
+      const entries: unknown = this.sendSync("fileOriginStorage");
+      if (!Array.isArray(entries))
+        return;
+      for (const entry of entries) {
+        if (typeof entry !== "object" || entry === null || !("key" in entry) || !("value" in entry))
+          continue;
+        const { key, value } = entry;
+        if (typeof key === "string" && typeof value === "string" && storage.getItem(key) === null)
+          storage.setItem(key, value);
+      }
+      storage.setItem(Preload.STORAGE_MOVED_KEY, Preload.STORAGE_MOVED);
+    }
+    catch (error: unknown) {
+      this.send("windowError", null, `${Preload.STORAGE_NOT_MOVED}${String(error)}`);
+    }
   }
 
   public expose(): void {
@@ -229,4 +254,6 @@ class Preload {
   }
 }
 
-new Preload(process.argv).expose();
+const preload = new Preload(process.argv);
+preload.takeFileOriginStorage();
+preload.expose();

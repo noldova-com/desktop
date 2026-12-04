@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { StoredItem } from "./fixtures/stored-item.ts";
 
 test.describe("window pages", () => {
   test("a window's page loads from the desktop-window scheme with its own origin, not from file://; a data: page in the windows' session can load its files but not fetch them, and a web view's partition can't load them", async ({ mainProcess }) => {
@@ -27,5 +28,22 @@ test.describe("window pages", () => {
     expect(await mainProcess.readFromDataPageAsync(style)).toEqual(["loaded", "refused"]);
     expect(await mainProcess.readFromDataPageAsync(style, "persist:pages.main")).toEqual(["refused", "refused"]);
     mainProcess.acceptFailures(/Fetch API cannot load desktop-window:|blocked by CORS policy|Not allowed to load local resource|ERR_UNKNOWN_URL_SCHEME/);
+  });
+
+  test("a window's page takes back, before its scripts run, each localStorage key it kept under file:// that its own origin lacks, keeps the ones it has, and asks no more once marked", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    expect(await window.evaluate(() => localStorage.getItem("desktop.fileOriginStorageMoved"))).toBe("true");
+
+    await mainProcess.writeFileOriginStorageAsync([new StoredItem("fixture.fromFile", "kept"), new StoredItem("length", "named like a member"), new StoredItem("fixture.both", "old")]);
+    await window.evaluate(() => {
+      localStorage.removeItem("desktop.fileOriginStorageMoved");
+      localStorage.setItem("fixture.both", "new");
+    });
+    await window.reload();
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+
+    expect(await window.evaluate(() => ["fixture.fromFile", "length", "fixture.both", "desktop.fileOriginStorageMoved"].map(t => localStorage.getItem(t))))
+      .toEqual(["kept", "named like a member", "new", "true"]);
   });
 });

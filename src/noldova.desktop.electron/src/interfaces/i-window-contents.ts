@@ -39,4 +39,5 @@ export interface IWindowContents {
   selectAll(): void;
   replaceMisspelling(text: string): void;
   getOSProcessId(): number;
+  executeJavaScript(code: string): Promise<unknown>;
 }

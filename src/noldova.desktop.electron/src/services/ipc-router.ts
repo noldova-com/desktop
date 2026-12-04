@@ -13,8 +13,10 @@ import { RuntimeBuild } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
 import type { IIpcHost } from "../interfaces/i-ipc-host.js";
 import type { IIpcOwners } from "../interfaces/i-ipc-owners.js";
+import type { StorageEntry } from "../models/storage-entry.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
+import type { FileOriginStorage } from "./file-origin-storage.js";
 import type { OpenWindow } from "./open-window.js";
 
 export class IpcRouter {
@@ -55,6 +57,7 @@ export class IpcRouter {
     ipc.handle(Resources.readStartupChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.startup.current.toJson());
     ipc.handle(Resources.startupActionChannel, (event, action) => Object.isNull(this.findTrusted(event)) ? false : owners.startup.actAsync(action));
     ipc.handle(Resources.readLayoutChannel, event => owners.layout.readAsync(event));
+    ipc.on(Resources.fileOriginStorageChannel, event => void this.answerFileOriginStorageAsync(event, owners.fileOriginStorage));
     ipc.on(Resources.pageChannel, (event, page) => this.startPage(event, page));
     ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
@@ -130,6 +133,17 @@ export class IpcRouter {
   private answerQuit(event: IIpcEvent, choice: unknown): boolean {
     const open = this.findTrusted(event);
     return !Object.isNull(open) && this.owners.answerQuit(open, choice);
+  }
+
+  private async answerFileOriginStorageAsync(event: IIpcEvent, storage: FileOriginStorage): Promise<void> {
+    let entries: readonly StorageEntry[] | null = null;
+    try {
+      if (!Object.isNull(this.findTrusted(event)))
+        entries = await storage.readAsync();
+    }
+    finally {
+      event.returnValue = entries;
+    }
   }
 
   private startPage(event: IIpcEvent, page: unknown): void {
