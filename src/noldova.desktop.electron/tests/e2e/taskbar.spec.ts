@@ -17,7 +17,7 @@ test.describe("the Windows taskbar", () => {
   test.skip(process.platform !== "win32", "The taskbar's relaunch command is Windows only.");
   test.use({ mainProcessArguments: ["--user-data-dir=profile"], mainProcessVariant: BuildVariantFixture.noModules });
 
-  test("the taskbar's relaunch command, started elsewhere, reaches the running Noldova Desktop Sample with a relative profile and opens no second window", async ({ mainProcess }) => {
+  test("the taskbar's relaunch command, started elsewhere, reaches the running Noldova Desktop Sample with a relative profile, which opens a second window", async ({ mainProcess }) => {
     await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
     const launch = await mainProcess.application.evaluate(({ app }) => {
       globalThis.desktopSecondInstance = false;
@@ -34,13 +34,15 @@ test.describe("the Windows taskbar", () => {
       launch.argv,
       launch.workingDirectory)).relaunchCommand;
 
+    const first = await mainProcess.readWindowIdsAsync();
     const second = spawn(command, { cwd: os.tmpdir(), shell: true, stdio: "ignore", windowsHide: true });
     const exitCode = await new Promise<number | null>(resolve => second.once("exit", resolve));
 
     expect(launch.profile).toBe(path.join(mainProcess.root, "profile"));
     expect(exitCode).toBe(0);
     await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopSecondInstance)).toBe(true);
-    expect(await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    await expect.poll(async () => (await mainProcess.readWindowIdsAsync()).length).toBe(2);
+    await mainProcess.closeWindowsBesideAsync(first);
     await mainProcess.checkpointAsync("taskbar-relaunch");
   });
 

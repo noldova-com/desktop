@@ -127,7 +127,7 @@ test.describe("closing and quitting beside the tray icon", () => {
       await expect.poll(() => countToastsAsync(appId), { message: "The hint that Noldova Desktop Sample is still running stayed in Windows' notifications after it quit.", timeout: 5_000 }).toBe(toasts);
   });
 
-  test("a second start while Noldova Desktop Sample runs without a window opens one window and exits", async ({ mainProcess }) => {
+  test("a second start while Noldova Desktop Sample runs without a window opens one window and exits, and a start beside that window opens a second", async ({ mainProcess }) => {
     test.skip(!await keepsRunningAsync(mainProcess), NO_TRAY_HOST);
     await closeIntoTheTrayAsync(mainProcess);
     const reopened = mainProcess.application.waitForEvent("window");
@@ -135,9 +135,12 @@ test.describe("closing and quitting beside the tray icon", () => {
     await startAgainAsync(mainProcess);
     await expect((await reopened).locator("nol-window")).toBeVisible();
     await moveOffCursorAsync(mainProcess);
+    const first = await mainProcess.readWindowIdsAsync();
+    expect(first.length).toBe(1);
     await startAgainAsync(mainProcess);
 
-    expect(await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+    await expect.poll(async () => (await mainProcess.readWindowIdsAsync()).length).toBe(2);
+    await mainProcess.closeWindowsBesideAsync(first);
   });
 
   test("a quit with work running and no window asks in a new window and quits once the person stops the work", async ({ mainProcess }) => {
