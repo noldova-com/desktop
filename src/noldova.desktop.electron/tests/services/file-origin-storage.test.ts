@@ -34,14 +34,15 @@ export class FileOriginStorageTests {
   }
 
   @TestMethod
-  public async readsOncePerStartHoweverManyWindowsAsk(): Promise<void> {
+  public async readsOnceForTheWindowsThatAskTogetherAndAgainForALaterAsk(): Promise<void> {
     const electron = new FakeElectron();
     const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[]"), FileOriginStorageTests.ADDRESS, () => undefined);
 
     const [first, second] = await Promise.all([storage.readAsync(), storage.readAsync()]);
+    const together = electron.windows.length;
     const third = await storage.readAsync();
 
-    Assert.areEqual(JSON.stringify([[], [], [], 1]), JSON.stringify([first, second, third, electron.windows.length]));
+    Assert.areEqual(JSON.stringify([[], [], [], 1, 2]), JSON.stringify([first, second, third, together, electron.windows.length]));
   }
 
   @TestMethod

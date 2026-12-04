@@ -16,7 +16,7 @@ import { Resources } from "../resources.js";
 
 // Reads the localStorage the window's page kept under file://, where it loaded before it had a scheme of its own, so the
 // page can take back each key its own origin lacks; a file:// page in the window's session, this file shown as text with
-// no script of its own, reads it once per start.
+// no script of its own, reads it once for the windows that ask together.
 export class FileOriginStorage {
   private static readonly READ: string = "JSON.stringify(Object.entries(localStorage))";
   private static readonly PAIR: number = 2;
@@ -33,7 +33,9 @@ export class FileOriginStorage {
   }
 
   public readAsync(): Promise<readonly StorageEntry[] | null> {
-    this.reading ??= this.readOnceAsync();
+    this.reading ??= this.readOnceAsync().finally(() => {
+      this.reading = null;
+    });
     return this.reading;
   }
 

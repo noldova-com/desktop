@@ -9,8 +9,10 @@
 import { type ChildProcess, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { type ElectronApplication, type Page, type TestInfo, _electron, expect } from "@playwright/test";
@@ -420,6 +422,20 @@ export class MainProcessFixture {
         view.webContents.close();
       }
     }, [address, partition] as const);
+  }
+
+  public writeFileOriginStorageAsync(items: readonly (readonly [string, string])[]): Promise<void> {
+    const page = pathToFileURL(path.join(path.dirname(createRequire(import.meta.url).resolve("@noldova/desktop.electron/package.json")), "services", "file-origin-storage.js")).href;
+    return this.application.evaluate(async ({ WebContentsView, session }, [address, written]) => {
+      const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
+      try {
+        await view.webContents.loadURL(address);
+        await view.webContents.executeJavaScript(`for (const [key, value] of ${JSON.stringify(written)}) localStorage.setItem(key, value);`);
+      }
+      finally {
+        view.webContents.close();
+      }
+    }, [page, items] as const);
   }
 
   public breakRuntimeConnectionAsync(): Promise<void> {
