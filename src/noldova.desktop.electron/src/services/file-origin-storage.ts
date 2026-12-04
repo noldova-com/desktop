@@ -15,7 +15,8 @@ import { StorageEntry } from "../models/storage-entry.js";
 import { Resources } from "../resources.js";
 
 export class FileOriginStorage {
-  private static readonly READ: string = "JSON.stringify(Object.entries(localStorage))";
+  private static readonly READ: string =
+    "JSON.stringify(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).map(t => [t, localStorage.getItem(t)]))";
   private static readonly PAIR: number = 2;
 
   private readonly createWindow: (options: BrowserWindowConstructorOptions) => IMainProcessWindow;
@@ -52,8 +53,9 @@ export class FileOriginStorage {
   }
 
   private async readOnceAsync(): Promise<readonly StorageEntry[] | null> {
-    const window = this.createWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
+    let window: IMainProcessWindow | null = null;
     try {
+      window = this.createWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
       await window.loadURL(this.address);
       return FileOriginStorage.toEntries(await window.webContents.executeJavaScript(FileOriginStorage.READ));
     }
@@ -62,7 +64,8 @@ export class FileOriginStorage {
       return null;
     }
     finally {
-      window.close();
+      if (!Object.isNull(window) && !window.isDestroyed())
+        window.close();
     }
   }
 }

@@ -84,6 +84,22 @@ export class IpcRouterTests {
   }
 
   @TestMethod
+  public async answersItsWindowWhenItsHiddenPageCannotBeOpenedSoItsPageNeverWaits(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    electron.createWindow = () => {
+      throw new Error("No window");
+    };
+
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    await Condition.waitAsync(() => !Object.isUndefined(trusted.returnValue));
+
+    Assert.areEqual(JSON.stringify([null, 1]), JSON.stringify([trusted.returnValue,
+      MainProcessStartFixture.readErrors(process, "The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: Error: No window").length]));
+  }
+
+  @TestMethod
   public async readsWhetherItsTrustedWindowIsInFullScreen(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"));
     const trusted = MainProcessStartFixture.trustedEvent("darwin");

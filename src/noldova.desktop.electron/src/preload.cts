@@ -61,10 +61,9 @@ class Preload {
       if (!Array.isArray(entries))
         return;
       for (const entry of entries) {
-        if (typeof entry !== "object" || entry === null)
+        if (typeof entry !== "object" || entry === null || !("key" in entry) || !("value" in entry))
           continue;
-        const key: unknown = Reflect.get(entry, "key");
-        const value: unknown = Reflect.get(entry, "value");
+        const { key, value } = entry;
         if (typeof key === "string" && typeof value === "string" && storage.getItem(key) === null)
           storage.setItem(key, value);
       }

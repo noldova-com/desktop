@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { StoredItem } from "./fixtures/stored-item.ts";
 
 test.describe("window pages", () => {
   test("a window's page loads from the desktop-window scheme with its own origin, not from file://; a data: page in the windows' session can load its files but not fetch them, and a web view's partition can't load them", async ({ mainProcess }) => {
@@ -34,7 +35,7 @@ test.describe("window pages", () => {
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     expect(await window.evaluate(() => localStorage.getItem("desktop.fileOriginStorageMoved"))).toBe("true");
 
-    await mainProcess.writeFileOriginStorageAsync([["fixture.fromFile", "kept"], ["fixture.both", "old"]]);
+    await mainProcess.writeFileOriginStorageAsync([new StoredItem("fixture.fromFile", "kept"), new StoredItem("length", "named like a member"), new StoredItem("fixture.both", "old")]);
     await window.evaluate(() => {
       localStorage.removeItem("desktop.fileOriginStorageMoved");
       localStorage.setItem("fixture.both", "new");
@@ -42,6 +43,7 @@ test.describe("window pages", () => {
     await window.reload();
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
 
-    expect(await window.evaluate(() => ["fixture.fromFile", "fixture.both", "desktop.fileOriginStorageMoved"].map(t => localStorage.getItem(t)))).toEqual(["kept", "new", "true"]);
+    expect(await window.evaluate(() => ["fixture.fromFile", "length", "fixture.both", "desktop.fileOriginStorageMoved"].map(t => localStorage.getItem(t))))
+      .toEqual(["kept", "named like a member", "new", "true"]);
   });
 });

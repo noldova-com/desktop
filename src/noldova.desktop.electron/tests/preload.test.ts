@@ -61,7 +61,7 @@ export class PreloadTests {
   @TestMethod
   public leavesOutWhatIsNotAKeyAndItsText(): void {
     const storage = new FakeStorage();
-    const electron = FakePreloadElectron.prepare(() => [null, "text", { key: "number", value: 2 }, { key: 3, value: "key" }, { value: "no key" }, { key: "kept", value: "1" }]);
+    const electron = FakePreloadElectron.prepare(() => [null, "text", { key: "number", value: 2 }, { key: 3, value: "key" }, { value: "no key" }, { key: "no value" }, { key: "kept", value: "1" }]);
 
     electron.loadWith(storage);
 

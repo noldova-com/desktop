@@ -29,7 +29,9 @@ export class FileOriginStorageTests {
     Assert.areEqual(JSON.stringify([{ key: "git.recentRepositories", value: "[\"/a\"]" }, { key: "theme", value: "dark" }]), JSON.stringify(entries));
     Assert.areEqual(JSON.stringify({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } }), JSON.stringify(window.options));
     Assert.areEqual(FileOriginStorageTests.ADDRESS, window.loadedUrl);
-    Assert.areEqual(JSON.stringify(["JSON.stringify(Object.entries(localStorage))"]), JSON.stringify(window.webContents.ran));
+    Assert.areEqual(JSON.stringify([
+      "JSON.stringify(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).map(t => [t, localStorage.getItem(t)]))"
+    ]), JSON.stringify(window.webContents.ran));
     Assert.isTrue(window.calls.includes("close"));
   }
 
@@ -88,6 +90,34 @@ export class FileOriginStorageTests {
 
     Assert.isNull(await storage.readAsync());
     Assert.areEqual(1, logged.length);
+  }
+
+  @TestMethod
+  public async answersNothingAndLogsWhyWhenItsHiddenPageCannotBeOpened(): Promise<void> {
+    const logged: string[] = [];
+    const storage = new FileOriginStorage(() => {
+      throw new Error("No window");
+    }, FileOriginStorageTests.ADDRESS, t => logged.push(t));
+
+    Assert.isNull(await storage.readAsync());
+    Assert.areEqual(JSON.stringify(["The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: Error: No window"]), JSON.stringify(logged));
+  }
+
+  @TestMethod
+  public async answersTheKeysWithoutClosingAgainAHiddenPageAlreadyGone(): Promise<void> {
+    const electron = new FakeElectron();
+    const storage = new FileOriginStorage(t => {
+      const window = FileOriginStorageTests.created(electron, t, "[[\"kept\",\"1\"]]");
+      window.webContents.script = () => {
+        window.destroy();
+        return Promise.resolve("[[\"kept\",\"1\"]]");
+      };
+      return window;
+    }, FileOriginStorageTests.ADDRESS, () => undefined);
+
+    const entries = await storage.readAsync();
+
+    Assert.areEqual(JSON.stringify([[{ key: "kept", value: "1" }], false]), JSON.stringify([entries, electron.windows[0]?.calls.includes("close")]));
   }
 
   private static created(electron: FakeElectron, options: Parameters<FakeElectron["createWindow"]>[0], answer: unknown): ReturnType<FakeElectron["createWindow"]> {

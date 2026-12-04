@@ -50,6 +50,7 @@ import { ProcessTree } from "./process-tree.ts";
 import { ProcessorLoadFixture } from "./processor-load.fixture.ts";
 import { RunRecords } from "./run-records.ts";
 import { type ISignalExit, SignalExitReport } from "./signal-exit-report.ts";
+import type { StoredItem } from "./stored-item.ts";
 import { TestRoots } from "./test-roots.ts";
 import { UiRun } from "./ui-run.ts";
 import { WaitFixture } from "./wait.fixture.ts";
@@ -424,13 +425,13 @@ export class MainProcessFixture {
     }, [address, partition] as const);
   }
 
-  public writeFileOriginStorageAsync(items: readonly (readonly [string, string])[]): Promise<void> {
+  public writeFileOriginStorageAsync(items: readonly StoredItem[]): Promise<void> {
     const page = pathToFileURL(createRequire(import.meta.url).resolve("@noldova/desktop.electron/package.json")).href;
     return this.application.evaluate(async ({ WebContentsView, session }, [address, written]) => {
       const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
       try {
         await view.webContents.loadURL(address);
-        await view.webContents.executeJavaScript(`for (const [key, value] of ${JSON.stringify(written)}) localStorage.setItem(key, value);`);
+        await view.webContents.executeJavaScript(`for (const { key, value } of ${JSON.stringify(written)}) localStorage.setItem(key, value);`);
       }
       finally {
         view.webContents.close();
