@@ -141,6 +141,44 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("SIGTERM")
+  @TestData("SIGHUP")
+  public async quitsAtOnceWithoutAskingItsWindowsOnTheSignalsASessionEndSendsOnLinux(signal: string): Promise<void> {
+    await MainProcessTests.withDataAsync(async (data, _launcher, electron, process) => {
+      let asked = false;
+      electron.app.on("before-quit", () => {
+        asked = true;
+      });
+
+      Assert.areEqual(1, process.quitSignalListeners.length);
+      for (const listener of process.quitSignalListeners)
+        listener(signal);
+      await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
+
+      Assert.isFalse(asked, "a signal quits without the before-quit flow, which waits on windows the signal already ended");
+      Assert.isTrue(readFileSync(join(data, "logs", "main.log"), "utf8").includes(
+        ` The main process received ${signal}, so Noldova Desktop Sample quits at once, before its child processes, which received it too, are started again.`));
+    });
+  }
+
+  @TestMethod
+  @TestData("win32")
+  @TestData("darwin")
+  public async leavesTheQuitSignalsToElectronOnWindowsAndMacOS(platform: string): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const process = new FakeMainProcessEnvironment(platform, [`--data-dir=${data}`]);
+      const electron = await MainProcessStartFixture.startReadyAsync(platform, new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+
+      Assert.areEqual(0, process.quitSignalListeners.length);
+      await MainProcessTests.exitAsync(electron, process);
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async recordsItsQuitAtTheEndOfTheLogOfTheMainProcessThatOwnsTheDataDirectory(): Promise<void> {
     const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {

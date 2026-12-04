@@ -984,6 +984,7 @@ export class Resources {
   public static readonly uncaughtExceptionEvent: "uncaughtException" = "uncaughtException";
   public static readonly unhandledRejectionEvent: "unhandledRejection" = "unhandledRejection";
   public static readonly quitExitCode: number = 0;
+  public static readonly quitSignals: readonly NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
   public static readonly appBundleExtension: string = ".app";
   public static readonly bundleFromProgramSegments: readonly string[] = ["..", "..", ".."];
   public static readonly macApplicationsFolder: string = "/Applications";
@@ -1855,6 +1856,10 @@ export class Resources {
 
   public static formatWorkNotRead(reason: string): string {
     return `The runtime's work could not be read before quitting, so ${Resources.applicationName} quits without asking: ${reason}`;
+  }
+
+  public static formatQuitOnSignal(signal: string): string {
+    return `The main process received ${signal}, so ${Resources.applicationName} quits at once, before its child processes, which received it too, are started again.`;
   }
 
   public static formatRuntimeNotStopped(reason: string): string {

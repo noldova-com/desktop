@@ -39,6 +39,7 @@ export interface IMainProcessEnvironment {
   probeProcess(processId: number): void;
   onUncaughtException(listener: (error: unknown) => void): void;
   onUnhandledRejection(listener: (reason: unknown) => void): void;
+  onQuitSignal(listener: (signal: string) => void): void;
   readAccountHomeFolder(): string;
   readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>>;
 }

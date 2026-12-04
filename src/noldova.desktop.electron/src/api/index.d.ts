@@ -2059,6 +2059,22 @@ export interface IMainProcessEnvironment {
   onUnhandledRejection(listener: (reason: unknown) => void): void;
 
   /**
+   * Hears SIGTERM and SIGHUP, which a session's end, a logout or `systemctl --user stop` sends to every process of the
+   * app at once. The main process uses it on Linux to quit at once, before Chromium starts its child processes again.
+   *
+   * @param listener Receives the signal's name.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function listen(process: IMainProcessEnvironment, signals: string[]): void {
+   *   process.onQuitSignal(signal => signals.push(signal));
+   * }
+   * ```
+   */
+  onQuitSignal(listener: (signal: string) => void): void;
+
+  /**
    * Reads the account's home folder as the operating system records it, ignoring the environment. An update restart
    * of a packaged build on Windows or macOS leaves the stopping main process's `--data-dir=`, `--user-data-dir=` and
    * `--device-dir=` in the default device folder under it, for the new version, which starts without arguments and

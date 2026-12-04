@@ -53,6 +53,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public readonly presence: ProcessPresence = ProcessPresence.create(process.platform);
   public readonly exceptionListeners: ((error: unknown) => void)[] = [];
   public readonly rejectionListeners: ((reason: unknown) => void)[] = [];
+  public readonly quitSignalListeners: ((signal: string) => void)[] = [];
   public endFailure: Error | null = null;
   public startFailure: Error | null = null;
   public relaunchFailure: Error | null = null;
@@ -100,6 +101,10 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
 
   public onUnhandledRejection(listener: (reason: unknown) => void): void {
     this.rejectionListeners.push(listener);
+  }
+
+  public onQuitSignal(listener: (signal: string) => void): void {
+    this.quitSignalListeners.push(listener);
   }
 
   public readAccountHomeFolder(): string {

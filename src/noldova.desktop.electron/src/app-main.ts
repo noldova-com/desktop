@@ -161,6 +161,10 @@ await MainProcess.startAsync(
     probeProcess: t => process.kill(t, Resources.probeSignal),
     onUncaughtException: t => process.on(Resources.uncaughtExceptionEvent, t),
     onUnhandledRejection: t => process.on(Resources.unhandledRejectionEvent, t),
+    onQuitSignal: t => {
+      for (const signal of Resources.quitSignals)
+        process.on(signal, () => t(signal));
+    },
     readAccountHomeFolder: () => userInfo().homedir,
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))

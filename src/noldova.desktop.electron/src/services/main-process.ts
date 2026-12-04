@@ -425,6 +425,8 @@ export class MainProcess {
         this.openPath(path);
       });
     app.on(Resources.beforeQuitEvent, (event: IPreventableEvent) => this.beforeQuit(event));
+    if (this.options.settings.platform === Resources.linuxPlatform)
+      this.options.process.onQuitSignal(t => this.quitOnSignal(t));
     app.on(Resources.windowAllClosedEvent, () => {
       if (!this.keepsRunningWithoutWindows())
         app.quit();
@@ -754,6 +756,11 @@ export class MainProcess {
 
   private openNotification(id: string): void {
     this.focus()?.window.webContents.send(Resources.notificationOpenedChannel, id);
+  }
+
+  private quitOnSignal(signal: string): void {
+    this.options.log.write(Resources.formatQuitOnSignal(signal));
+    this.exitNow();
   }
 
   private exitNow(): void {
