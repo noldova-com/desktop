@@ -67,6 +67,23 @@ export class IpcRouterTests {
   }
 
   @TestMethod
+  public async logsThatItCouldNotReadTheKeysItsPageKeptUnderFileAndGivesItsWindowNone(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+    const windows = electron.windows.length;
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    const hidden = electron.windows[windows];
+    Assert.isDefined(hidden);
+    hidden.webContents.script = () => Promise.resolve("{}");
+    await Condition.waitAsync(() => !Object.isUndefined(trusted.returnValue));
+
+    Assert.areEqual(JSON.stringify([null, 1, true]), JSON.stringify([trusted.returnValue,
+      MainProcessStartFixture.readErrors(process, "The window's localStorage under file:// couldn't be read").length, hidden.isDestroyed()]));
+  }
+
+  @TestMethod
   public async readsWhetherItsTrustedWindowIsInFullScreen(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), new FakeMainProcessEnvironment("darwin"));
     const trusted = MainProcessStartFixture.trustedEvent("darwin");
