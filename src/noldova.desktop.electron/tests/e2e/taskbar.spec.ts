@@ -35,13 +35,15 @@ test.describe("the Windows taskbar", () => {
       launch.workingDirectory)).relaunchCommand;
 
     const first = await mainProcess.readWindowIdsAsync();
+    const opened = mainProcess.application.waitForEvent("window");
     const second = spawn(command, { cwd: os.tmpdir(), shell: true, stdio: "ignore", windowsHide: true });
     const exitCode = await new Promise<number | null>(resolve => second.once("exit", resolve));
 
     expect(launch.profile).toBe(path.join(mainProcess.root, "profile"));
     expect(exitCode).toBe(0);
     await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopSecondInstance)).toBe(true);
-    await expect.poll(async () => (await mainProcess.readWindowIdsAsync()).length).toBe(2);
+    await expect((await opened).locator("nol-empty-window")).toBeVisible();
+    expect((await mainProcess.readWindowIdsAsync()).length).toBe(2);
     await mainProcess.closeWindowsBesideAsync(first);
     await mainProcess.checkpointAsync("taskbar-relaunch");
   });
