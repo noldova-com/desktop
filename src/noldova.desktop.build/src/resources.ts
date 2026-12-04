@@ -1109,6 +1109,12 @@ export class Resources {
   public static readonly npmExecPathVariable: string = "npm_execpath";
   public static readonly npmUnavailable: string = `${Resources.npmExecPathVariable} is not set; run this through npm, such as npm run build or npm test.`;
   public static readonly npmCommandTimeout: number = 600_000;
+  public static readonly npmInstallAttemptTimeout: number = 240_000;
+  public static readonly npmInstallAttempts: number = 2;
+  public static readonly npmInstallRetryPause: number = 5_000;
+  public static readonly npmInstallFetchArguments: readonly string[] = ["--fetch-timeout=60000", "--fetch-retries=1"];
+  public static readonly npmLogsVariable: string = "npm_config_logs_dir";
+  public static readonly npmLogsPrefix: string = "desktop-npm-logs-";
   public static readonly nodeGypScriptSegments: readonly string[] = ["..", Resources.nodeModulesFolder, "node-gyp", "bin", "node-gyp.js"];
   public static readonly nodeGypTimeout: number = 600_000;
   public static readonly typeScriptManifestPath: string = "typescript/package.json";
@@ -4919,6 +4925,25 @@ export class Resources {
 
   public static formatInstallingOperation(subject: string): string {
     return `Installing ${subject}`;
+  }
+
+  public static formatBuildingOperation(name: string): string {
+    return `Building ${name}`;
+  }
+
+  public static formatStepStarted(operation: string): string {
+    return `${operation}...\n`;
+  }
+
+  public static formatNpmInstallRetried(operation: string, isTimedOut: boolean, pause: number): string {
+    return `${operation} ${isTimedOut ? `didn't finish within ${Resources.npmInstallAttemptTimeout / 1000} seconds` : "stalled on a network read"}, so it starts again in ${pause / 1000} seconds.\n`;
+  }
+
+  public static formatNpmInstallTimedOut(operation: string, timeouts: number): string {
+    const limit = Resources.npmInstallAttemptTimeout / 1000;
+    return timeouts === Resources.npmInstallAttempts
+      ? `${operation} didn't finish within ${limit} seconds, ${timeouts} times.`
+      : `${operation} didn't finish within ${limit} seconds after an earlier attempt stalled on a network read.`;
   }
 
   public static formatTypeCheckOperation(directory: string): string {
