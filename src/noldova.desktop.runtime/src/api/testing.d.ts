@@ -729,6 +729,27 @@ export declare class FakeModuleDatabase extends Fake<IModuleDatabase> implements
   public readonly run: IModuleDatabase["run"];
 
   /**
+   * Stands in for {@link IModuleDatabase.reclaimSpaceAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleDatabase } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReclaimSpaceAsync(fake: FakeModuleDatabase): void {
+   *   fake.answer("reclaimSpaceAsync", () => Promise.resolve());
+   * }
+   * ```
+   */
+  public readonly reclaimSpaceAsync: IModuleDatabase["reclaimSpaceAsync"];
+
+  /**
    * Stands in for {@link IModuleDatabase.transaction}. Records each call, which
    * {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

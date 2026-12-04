@@ -166,6 +166,7 @@ describe("SettingRowComponent", () => {
       [SettingsFixture.mode, "Dark", "[role=radiogroup]"],
       [SettingsFixture.accent, "Blue", ".nol-select-button"],
       [SettingsFixture.panelSize, 14, "input"],
+      [opacity, 0.5, "[role=slider]"],
       [SettingsFixture.greeting, "Noon", "input"],
       [SettingsFixture.alarms, null, "button"],
       [SettingsFixture.mutedModules, [], "[role=group]"]

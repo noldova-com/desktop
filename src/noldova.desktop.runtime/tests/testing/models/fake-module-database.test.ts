@@ -18,7 +18,8 @@ export class FakeModuleDatabaseTests {
     read: ["answered", t => t.read("SELECT title FROM notes WHERE id = ?", 1)],
     readAll: ["answered", t => t.readAll("SELECT title FROM notes")],
     run: ["answered", t => t.run("DELETE FROM notes WHERE id = ?", 1)],
-    transaction: ["answered", t => t.transaction<number>(() => 3)]
+    transaction: ["answered", t => t.transaction<number>(() => 3)],
+    reclaimSpaceAsync: ["answered", t => t.reclaimSpaceAsync()]
   };
 
   @TestMethod

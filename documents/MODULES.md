@@ -249,6 +249,7 @@ The runtime decides which modules are active, and the window and the command lin
 - A part's method handler gets the request's connection, the window it came from and that window's key, and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
   A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
+- A part that deletes much, such as all of one record's rows, then calls its database's `reclaimSpaceAsync`, outside any transaction, so the file gives the freed space back to the disk; a deleted row's bytes are already zeroed, as [RUNTIME.md](RUNTIME.md#state) says.
 
 ## Optional dependencies
 

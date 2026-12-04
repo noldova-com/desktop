@@ -101,7 +101,7 @@ export class NpmCommandTests {
     const error = await Assert.throwsAsync(() => NpmCommandTests.create(runner).installAsync(["install", "a.tgz"], "/app", "Installing @app/notes", new PassThrough(), 0),
       BuildException);
 
-    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds after an earlier attempt stalled on a network read.", error.message);
+    Assert.areEqual("Installing @app/notes didn't finish within 240 seconds after an earlier attempt stopped on a network failure npm doesn't retry.", error.message);
     Assert.areEqual(2, runner.calls.length);
   }
 
@@ -111,7 +111,16 @@ export class NpmCommandTests {
 
     Assert.areEqual(0, result.exitCode);
     Assert.areEqual(2, runner.calls.length);
-    Assert.areEqual("Installing @app/notes stalled on a network read, so it starts again in 0 seconds.\n", output);
+    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 0 seconds.\n", output);
+  }
+
+  @TestMethod
+  public async installsAgainAfterARegistryLookupThatFailedAndSaysSo(): Promise<void> {
+    const { runner, output, result } = await NpmCommandTests.installAsync([NpmAnswer.Unresolved, NpmAnswer.Done]);
+
+    Assert.areEqual(0, result.exitCode);
+    Assert.areEqual(2, runner.calls.length);
+    Assert.areEqual("Installing @app/notes stopped on a network failure npm doesn't retry, so it starts again in 0 seconds.\n", output);
   }
 
   @TestMethod

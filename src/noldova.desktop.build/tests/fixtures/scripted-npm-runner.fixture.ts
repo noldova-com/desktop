@@ -39,6 +39,10 @@ export class ScriptedNpmRunnerFixture extends ProcessRunner {
       await writeFile(path.join(logs, "debug-0.log"), "11 http fetch GET https://registry.npmjs.org/left-pad\r\n12 error code EIDLETIMEOUT\r\n");
       return new ProcessResult(1, "", "npm error code EIDLETIMEOUT");
     }
+    if (answer === NpmAnswer.Unresolved) {
+      await writeFile(path.join(logs, "debug-0.log"), "11 http fetch GET https://registry.npmjs.org/left-pad\r\n12 error code ENOTFOUND\r\n13 error syscall getaddrinfo\r\n14 error errno ENOTFOUND\r\n");
+      return new ProcessResult(1, "", "npm error code ENOTFOUND");
+    }
     if (answer === NpmAnswer.Failed)
       return new ProcessResult(1, "", "npm error code E404");
     return new ProcessResult(0, "added 1 package", "");

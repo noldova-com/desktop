@@ -22,7 +22,7 @@ export class NpmCi {
     const start = now();
     let last = NpmCi.attempt(npm, commandArguments, root);
     for (const pause of Resources.npmCiRetryPauses) {
-      if (last.status === Resources.successExitCode || !NpmStall.isStalledRead(last.log))
+      if (last.status === Resources.successExitCode || !NpmStall.isRetriable(last.log))
         return last.status;
       if (now() - start + pause > Resources.npmCiRetryLimit) {
         report(Resources.npmCiOutOfTime());

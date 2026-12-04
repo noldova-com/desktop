@@ -235,6 +235,18 @@ export class MainProcessFixture {
     return this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id).map(t => t.getNormalBounds()));
   }
 
+  public readWindowIdsAsync(): Promise<number[]> {
+    return this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(t => t.id).toSorted((t, u) => t - u));
+  }
+
+  public async closeWindowsBesideAsync(kept: readonly number[]): Promise<void> {
+    await this.application.evaluate(({ BrowserWindow }, ids) => {
+      for (const window of BrowserWindow.getAllWindows().filter(t => !ids.includes(t.id)))
+        window.close();
+    }, kept);
+    await expect.poll(() => this.readWindowIdsAsync()).toEqual([...kept]);
+  }
+
   public async stopTracingAsync(): Promise<void> {
     this.isTraced = false;
     await this.application.context().tracing.stop();
