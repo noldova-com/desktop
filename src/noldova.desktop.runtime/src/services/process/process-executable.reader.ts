@@ -71,7 +71,7 @@ export class ProcessExecutableReader {
   private async readLinuxAsync(processId: number): Promise<string | null> {
     const folder = path.posix.join(this.processFolder, String(processId));
     try {
-      const executable = await readlink(path.posix.join(folder, Resources.executableLink));
+      const executable = (await readlink(path.posix.join(folder, Resources.executableLink))).replace(Resources.deletedExecutablePattern, String.empty);
       const variables = (await readFile(path.posix.join(folder, Resources.environmentFile), Resources.utf8Encoding)).split(Resources.environmentSeparator);
       return AppImageSource.locateProgram(ProcessExecutableReader.toEnvironment(variables), executable);
     }

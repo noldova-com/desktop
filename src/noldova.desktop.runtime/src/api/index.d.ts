@@ -11996,8 +11996,9 @@ export declare class RuntimeLauncher {
 
   /**
    * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
-   * started when it still holds the directory. It is ended only while it is still the process the discovery names: one that started no later than the discovery
-   * was written and runs the discovery's executable. Nothing is ended when the discovery is missing or unreadable, or names this process.
+   * started when it still holds the directory. The runtime is the process the discovery names before the wait: one that started no later than the discovery was
+   * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
+   * ended when the discovery is missing or unreadable, or names this process.
    *
    * @returns A promise of whether a runtime was ended.
    * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,

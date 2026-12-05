@@ -30,18 +30,29 @@ export class HungRuntimeEnder {
   }
 
   public async endAsync(): Promise<boolean> {
+    return await this.endFoundAsync(await this.findAsync());
+  }
+
+  public async findAsync(): Promise<ProcessIdentity | null> {
     const written = await stat(this.dataDirectory.discoveryFile).then(t => t.mtimeMs, () => null);
     const discovery = Object.isNull(written) ? null : await DiscoveryReader.readAsync(this.dataDirectory, this.platform).catch(() => null);
     if (Object.isNull(written) || Object.isNull(discovery) || discovery.processId === process.pid)
-      return false;
+      return null;
     const identity = await ProcessIdentity.readAsync(discovery.processId);
     if (Object.isUndefined(identity) || identity.startTime > written + Resources.hungRuntimeStartMargin)
-      return false;
+      return null;
     const executable = await this.executables.readAsync(discovery.processId);
-    if (Object.isNull(executable) || !this.executables.isSame(executable, discovery.executablePath))
+    return Object.isNull(executable) || !this.executables.isSame(executable, discovery.executablePath) ? null : identity;
+  }
+
+  public async endFoundAsync(found: ProcessIdentity | null): Promise<boolean> {
+    if (Object.isNull(found))
       return false;
-    await ProcessTree.endAsync(identity);
-    this.log(Resources.formatHungRuntimeEnded(discovery.processId));
+    const current = await ProcessIdentity.readAsync(found.processId);
+    if (Object.isUndefined(current) || current.startTime !== found.startTime)
+      return false;
+    await ProcessTree.endAsync(found);
+    this.log(Resources.formatHungRuntimeEnded(found.processId));
     return true;
   }
 }

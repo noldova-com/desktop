@@ -1239,6 +1239,7 @@ export class Resources {
   public static readonly socketDescriptorField: "fd" = "fd";
   public static readonly environmentFile: string = "environ";
   public static readonly executableLink: string = "exe";
+  public static readonly deletedExecutablePattern: RegExp = / \(deleted\)$/u;
   public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
   public static readonly hungRuntimeStartMargin: number = 2_000;
   public static readonly environmentSeparator: string = "\0";

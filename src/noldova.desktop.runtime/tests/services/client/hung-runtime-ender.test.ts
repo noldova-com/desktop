@@ -18,9 +18,9 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { HungRuntimeEnder } from "../../../src/services/client/hung-runtime-ender.js";
+import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
-import { OwnerProcessFixture } from "../../fixtures/owner-process.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -87,7 +87,7 @@ export class HungRuntimeEnderTests {
     const logs: string[] = [];
 
     const exception = await Assert.throwsAsync(
-      () => UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 300, 600), RuntimeServerFixture.IDENTITY, starter, t => logs.push(t))
+      () => UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, 6_000), RuntimeServerFixture.IDENTITY, starter, t => logs.push(t))
         .attachAsync("main", new ClientListenerFixture()),
       RuntimeExitedException);
 
@@ -98,25 +98,67 @@ export class HungRuntimeEnderTests {
   }
 
   @TestMethod
-  public async endsARuntimeThatStillHoldsTheDirectoryAtTheStopTimeoutButNotOneThatGivesItUpOrNone(): Promise<void> {
+  public async endsARuntimeThatStillHoldsTheDirectoryAtTheStopTimeoutButNotWhenNoneRuns(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const hungDirectory = new DataDirectory(path.join(folder.path, "hung"));
-    const ownedDirectory = new DataDirectory(path.join(folder.path, "owned"));
     await using hung = await HungRuntimeFixture.startAsync(hungDirectory.root);
-    await using owner = await OwnerProcessFixture.startAsync(ownedDirectory.root);
-    const create = (directory: DataDirectory): RuntimeLauncher =>
-      UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, 5_000, 300), RuntimeServerFixture.IDENTITY);
 
-    const isHungEnded = await create(hungDirectory).endUnstoppedAsync();
-    const givingUp = create(ownedDirectory).endUnstoppedAsync();
-    await owner.stopAsync();
-    const isGivenUpEnded = await givingUp;
-    const isNoneEnded = await create(new DataDirectory(path.join(folder.path, "none"))).endUnstoppedAsync();
+    const isHungEnded = await HungRuntimeEnderTests.launcher(hungDirectory, 300).endUnstoppedAsync();
+    const isNoneEnded = await HungRuntimeEnderTests.launcher(new DataDirectory(path.join(folder.path, "none")), 300).endUnstoppedAsync();
 
     Assert.isTrue(isHungEnded);
     Assert.isTrue(await WaitFixture.untilAsync(() => hung.isGone, 10_000));
-    Assert.isFalse(isGivenUpEnded);
     Assert.isFalse(isNoneEnded);
+  }
+
+  @TestMethod
+  public async waitsForARuntimeThatGivesUpTheDirectoryWithinTheStopTimeoutAndEndsNothing(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using stopping = await HungRuntimeFixture.startAsync(directory.root);
+
+    const isEnded = await HungRuntimeEnderTests.whileWaitingAsync(directory, () => stopping.giveUpAsync());
+
+    Assert.isFalse(isEnded);
+    Assert.areEqual(0, stopping.exitCode);
+  }
+
+  @TestMethod
+  public async leavesARuntimeThatTookTheDirectoryOverDuringTheStopTimeoutRunning(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using stopping = await HungRuntimeFixture.startAsync(directory.root);
+    await using next = await HungRuntimeFixture.loadAsync(directory.root);
+
+    const isEnded = await HungRuntimeEnderTests.whileWaitingAsync(directory, async () => {
+      await stopping.giveUpAsync();
+      await next.publishAsync();
+    });
+
+    Assert.isFalse(isEnded);
+    Assert.areEqual(0, stopping.exitCode);
+    Assert.isTrue(next.isRunning);
+    Assert.areEqual(next.processId, (await DiscoveryReader.readAsync(directory))?.processId);
+  }
+
+  private static launcher(directory: DataDirectory, stopTimeout: number): RuntimeLauncher {
+    return UpdateBarrierFixture.createLauncher(HungRuntimeEnderTests.settings(directory, 5_000, 5_000, stopTimeout), RuntimeServerFixture.IDENTITY);
+  }
+
+  private static async whileWaitingAsync(directory: DataDirectory, act: () => Promise<void>): Promise<boolean> {
+    const wait = FolderWatch.prototype.waitAsync;
+    let acting: Promise<void> | null = null;
+    FolderWatch.prototype.waitAsync = async function (this: FolderWatch, timeout: number, isDone: () => boolean): Promise<boolean> {
+      acting ??= act();
+      await acting;
+      return await wait.call(this, timeout, isDone);
+    };
+    try {
+      return await HungRuntimeEnderTests.launcher(directory, 5_000).endUnstoppedAsync();
+    }
+    finally {
+      FolderWatch.prototype.waitAsync = wait;
+    }
   }
 
   private static settings(directory: DataDirectory, launchTimeout: number, launchLimit: number, stopTimeout: number = launchTimeout): LaunchSettings {

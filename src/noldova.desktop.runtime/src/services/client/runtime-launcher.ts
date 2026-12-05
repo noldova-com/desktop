@@ -100,6 +100,7 @@ export class RuntimeLauncher {
     const directory = this.settings.dataDirectory;
     if (!OwnershipLock.isOwned(directory))
       return false;
+    const stopping = await this.ender.findAsync();
     const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     try {
       const deadline = Date.now() + this.settings.stopTimeout;
@@ -109,7 +110,7 @@ export class RuntimeLauncher {
     finally {
       watch[Symbol.dispose]();
     }
-    return OwnershipLock.isOwned(directory) && await this.ender.endAsync();
+    return OwnershipLock.isOwned(directory) && await this.ender.endFoundAsync(stopping);
   }
 
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {

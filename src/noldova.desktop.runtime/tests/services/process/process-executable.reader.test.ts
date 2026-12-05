@@ -65,6 +65,21 @@ export class ProcessExecutableReaderTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
+  public async readsALinuxProcesssExecutableReplacedSinceItStartedAsTheProgramItWas(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = path.join(folder.path, "program");
+    const processFolder = path.join(folder.path, "proc", "4100");
+    await mkdir(processFolder, { recursive: true });
+    await symlink(`${program} (deleted)`, path.join(processFolder, "exe"));
+    await writeFile(path.join(processFolder, "environ"), "HOME=/home/sample\0");
+
+    const executable = await new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), path.join(folder.path, "proc")).readAsync(4100);
+
+    Assert.areEqual(program, executable);
+  }
+
+  @TestMethod
   public async throwsWhenALinuxProcesssExecutableIsNoLink(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const processFolder = path.join(folder.path, "proc", "4100");
