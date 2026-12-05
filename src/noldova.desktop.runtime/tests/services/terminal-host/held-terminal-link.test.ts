@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 
+import { ConnectionClosedException } from "../../../src/exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../../src/exceptions/pseudo-terminal-not-found.exception.js";
@@ -263,6 +264,25 @@ export class HeldTerminalLinkTests {
     Assert.isNotNull(failed);
     Assert.isFalse(isOpen);
     Assert.isTrue(again.pid > 0);
+  }
+
+  @TestMethod
+  public async rejectsAForgetStillWaitingWhenTheConnectionDropsOutsideAnEnd(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const connector = new CapturingConnector(fixture.connector);
+    const link = new HeldTerminalLink(connector, new PassThrough());
+    const other = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    await link.startAsync(fixture.createStart(name));
+    const forgetting = link.forgetAsync(name);
+    connector.latest?.close();
+    const failed = await Assert.throwsAsync(() => forgetting, ConnectionClosedException);
+    await other.forgetAsync(name);
+    await link.closeAsync();
+    await other.closeAsync();
+
+    Assert.isNotNull(failed);
   }
 
   @TestMethod

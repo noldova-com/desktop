@@ -47,13 +47,13 @@ export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostCo
     this.libraryUrl = libraryUrl;
   }
 
-  public static async createAsync(): Promise<HeldTerminalLinkFixture> {
+  public static async createAsync(endGraceMilliseconds?: number): Promise<HeldTerminalLinkFixture> {
     const folder = await SocketFolderFixture.createAsync("nol-tl-");
     const dataDirectory = new DataDirectory(path.join(folder.path, "data"));
     await mkdir(dataDirectory.discoveryFolder, { recursive: true });
     await mkdir(dataDirectory.logsFolder, { recursive: true });
     const libraryUrl = await HeldTerminalLinkFixture.writeLibraryAsync(folder.path);
-    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture());
+    const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000, undefined, endGraceMilliseconds), process.platform, HeldTerminalLinkFixture.ANY_RUNTIME, new TextOutputFixture());
     return new HeldTerminalLinkFixture(folder, host, dataDirectory, libraryUrl);
   }
 

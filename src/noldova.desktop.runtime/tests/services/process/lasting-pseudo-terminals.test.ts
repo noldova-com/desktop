@@ -242,7 +242,7 @@ export class LastingPseudoTerminalsTests {
   @TestMethod
   public async endsAStopStillWaitingWhenItStopsToEndTheTerminalHostQuietly(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
-    await using host = await HeldTerminalLinkFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync(1);
     const processes = LastingPseudoTerminalsTests.create(settings, host);
     const lingering = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "lingering-pty");
 
