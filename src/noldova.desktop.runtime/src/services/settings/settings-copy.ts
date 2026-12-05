@@ -6,26 +6,29 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFileSync, existsSync, rmSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { Writable } from "node:stream";
+import { setTimeout } from "node:timers/promises";
 
 import "@noldova/context.core";
 
+import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 
 export class SettingsCopy {
-  public static copy(database: ShellDatabase, source: DataDirectory, target: DataDirectory, diagnostics: Writable): number {
+  public static async copyAsync(database: ShellDatabase, source: DataDirectory, target: DataDirectory, diagnostics: Writable): Promise<number> {
     if (!existsSync(source.shellDatabase)) {
       diagnostics.write(Resources.formatSettingsSourceMissing(source.root));
       return 0;
     }
     let snapshot: [Record<string, SQLOutputValue>[], Record<string, SQLOutputValue>[]] | null;
     try {
-      snapshot = SettingsCopy.readSnapshot(source.shellDatabase, path.join(target.root, Resources.settingsSourceCopyFileName));
+      snapshot = await SettingsCopy.readSnapshotAsync(source.shellDatabase, path.join(target.root, Resources.settingsSourceCopyFileName));
     }
     catch (error) {
       diagnostics.write(Resources.formatSettingsNotCopied(source.root, String(error)));
@@ -46,10 +49,12 @@ export class SettingsCopy {
     return values.length;
   }
 
-  private static readSnapshot(source: string, copy: string): [Record<string, SQLOutputValue>[], Record<string, SQLOutputValue>[]] | null {
+  private static async readSnapshotAsync(source: string, copy: string): Promise<[Record<string, SQLOutputValue>[], Record<string, SQLOutputValue>[]] | null> {
     for (let attempt = 0; attempt < Resources.settingsCopyAttempts; attempt++) {
+      if (attempt > 0)
+        await setTimeout(Resources.settingsCopyRetryDelay);
       try {
-        if (SettingsCopy.copyUnchanged(source, copy))
+        if (await SettingsCopy.copyUnchangedAsync(source, copy))
           return SettingsCopy.read(copy);
       }
       finally {
@@ -59,19 +64,22 @@ export class SettingsCopy {
     return null;
   }
 
-  private static copyUnchanged(source: string, copy: string): boolean {
+  private static async copyUnchangedAsync(source: string, copy: string): Promise<boolean> {
     const log = `${source}${Resources.writeAheadLogSuffix}`;
     SettingsCopy.removeFiles(copy);
     const before = SettingsCopy.stamp(source, log);
-    try {
-      copyFileSync(source, copy);
-      if (existsSync(log))
-        copyFileSync(log, `${copy}${Resources.writeAheadLogSuffix}`);
-    }
-    catch {
-      return false;
-    }
+    await SettingsCopy.copyPresentAsync(source, copy);
+    await SettingsCopy.copyPresentAsync(log, `${copy}${Resources.writeAheadLogSuffix}`);
     return SettingsCopy.stamp(source, log) === before;
+  }
+
+  private static async copyPresentAsync(from: string, to: string): Promise<void> {
+    try {
+      await copyFile(from, to);
+    }
+    catch (error) {
+      SystemErrorCode.expect(error, Resources.missingFileErrorCode);
+    }
   }
 
   private static stamp(...files: string[]): string {

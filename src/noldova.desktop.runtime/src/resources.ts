@@ -96,6 +96,7 @@ export class Resources {
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
   public static readonly settingsSourceCopyFileName: string = "settings-source.sqlite";
   public static readonly settingsCopyAttempts: number = 5;
+  public static readonly settingsCopyRetryDelay: number = 200;
   public static readonly stampSeparator: string = ";";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";

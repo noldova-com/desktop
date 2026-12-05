@@ -304,7 +304,7 @@ export class RuntimeHost implements IIdleParticipant {
         database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics);
         timeline.mark(Resources.startupDatabaseOpened);
         if (inspection.state === DataDirectoryState.Empty && !Object.isNull(options.settingsSource))
-          SettingsCopy.copy(database, options.settingsSource, lock.dataDirectory, log.diagnostics);
+          await SettingsCopy.copyAsync(database, options.settingsSource, lock.dataDirectory, log.diagnostics);
       }
     }
     catch (error) {

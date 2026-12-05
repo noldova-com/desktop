@@ -43,7 +43,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      const count = SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics);
+      const count = await SettingsCopy.copyAsync(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics);
 
       Assert.areEqual(3, count);
       Assert.areEqual(JSON.stringify([
@@ -70,7 +70,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(0, SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics));
+      Assert.areEqual(0, await SettingsCopy.copyAsync(database, new DataDirectory(person.path), new DataDirectory(own.path), diagnostics));
 
       Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
       Assert.areEqual(`The runtime started a new data directory with default settings, since ${person.path} holds no settings to copy.\n`, diagnostics.text);
@@ -90,7 +90,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(3, SettingsCopy.copy(database, new DataDirectory(person.path), new DataDirectory(own.path), new TextOutputFixture()));
+      Assert.areEqual(3, await SettingsCopy.copyAsync(database, new DataDirectory(person.path), new DataDirectory(own.path), new TextOutputFixture()));
 
       Assert.areEqual(before, SettingsCopyTests.describe(person.path));
       Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
@@ -114,7 +114,7 @@ export class SettingsCopyTests {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
       const names = readdirSync(person.path).sort();
 
-      Assert.areEqual(4, SettingsCopy.copy(database, source, new DataDirectory(own.path), new TextOutputFixture()));
+      Assert.areEqual(4, await SettingsCopy.copyAsync(database, source, new DataDirectory(own.path), new TextOutputFixture()));
 
       Assert.areEqual(JSON.stringify([{ value: "false" }]), JSON.stringify(database.readAll("SELECT value FROM setting_values WHERE name = 'terminal.cursorBlink'")));
       Assert.areEqual(JSON.stringify(names), JSON.stringify(readdirSync(person.path).sort()));
@@ -144,7 +144,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(4, SettingsCopy.copy(database, source, new DataDirectory(own.path), new TextOutputFixture()));
+      Assert.areEqual(4, await SettingsCopy.copyAsync(database, source, new DataDirectory(own.path), new TextOutputFixture()));
 
       Assert.areEqual(before, SettingsCopyTests.describe(person.path));
       Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
@@ -155,7 +155,7 @@ export class SettingsCopyTests {
   }
 
   @TestMethod
-  public async copiesNothingAndSaysSoWhenTheSourceFilesCannotBeCopiedUnchangedAfterEveryAttempt(): Promise<void> {
+  public async copiesNothingAndLogsTheRealErrorAtOnceWhenASourceFileCannotBeCopied(): Promise<void> {
     await using person = await TemporaryFolderFixture.createAsync();
     await using own = await TemporaryFolderFixture.createAsync();
     const source = new DataDirectory(person.path);
@@ -167,15 +167,56 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(0, SettingsCopy.copy(database, source, new DataDirectory(own.path), diagnostics));
+      Assert.areEqual(0, await SettingsCopy.copyAsync(database, source, new DataDirectory(own.path), diagnostics));
 
       Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
-      Assert.areEqual(`The runtime started a new data directory with default settings, since the settings in ${person.path} changed during each of 5 copies.\n`, diagnostics.text);
+      Assert.isTrue(diagnostics.text.startsWith(`The runtime started a new data directory with default settings, since it could not read the settings in ${person.path}: Error: E`), diagnostics.text);
+      Assert.isFalse(diagnostics.text.includes("ENOENT") || diagnostics.text.includes("changed during"), diagnostics.text);
       Assert.areEqual(before, SettingsCopyTests.describe(person.path));
       Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
     }
     finally {
       lock.release();
+    }
+  }
+
+  @TestMethod
+  public async copiesNothingAndSaysSoWhenTheRunningInstanceWritesDuringEveryCopy(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    await SettingsCopyTests.seedAsync(source, SettingsCopyTests.PERSON);
+    const running = new DatabaseSync(source.shellDatabase);
+    running.exec("PRAGMA wal_autocheckpoint = 0");
+    const copied = path.join(own.path, "settings-source.sqlite");
+    let writes = 0;
+    let isWriting = true;
+    const write = (): void => {
+      if (!isWriting)
+        return;
+      if (existsSync(copied)) {
+        running.exec(`UPDATE setting_values SET value = '${writes}' WHERE name = 'terminal.fontSize'`);
+        writes++;
+      }
+      setImmediate(write);
+    };
+    const diagnostics = new TextOutputFixture();
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      setImmediate(write);
+
+      Assert.areEqual(0, await SettingsCopy.copyAsync(database, source, new DataDirectory(own.path), diagnostics));
+
+      Assert.areEqual(`The runtime started a new data directory with default settings, since the settings in ${person.path} changed during each of 5 copies.\n`, diagnostics.text);
+      Assert.isTrue(writes >= 5, String(writes));
+      Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
+      Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
+    }
+    finally {
+      isWriting = false;
+      lock.release();
+      running.close();
     }
   }
 
@@ -190,7 +231,7 @@ export class SettingsCopyTests {
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
 
-      Assert.areEqual(0, SettingsCopy.copy(database, source, new DataDirectory(own.path), diagnostics));
+      Assert.areEqual(0, await SettingsCopy.copyAsync(database, source, new DataDirectory(own.path), diagnostics));
 
       Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
       Assert.isTrue(diagnostics.text.startsWith(`The runtime started a new data directory with default settings, since it could not read the settings in ${person.path}: Error: `), diagnostics.text);
