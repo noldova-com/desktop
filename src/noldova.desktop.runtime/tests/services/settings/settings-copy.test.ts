@@ -112,10 +112,13 @@ export class SettingsCopyTests {
       running.exec("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('terminal.cursorBlink', '', '', '', 'false')");
       Assert.isTrue(existsSync(`${source.shellDatabase}-wal`), "the running instance's last write is still in its write-ahead log");
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      const names = readdirSync(person.path).sort();
 
       Assert.areEqual(4, SettingsCopy.copy(database, source, new DataDirectory(own.path), new TextOutputFixture()));
 
       Assert.areEqual(JSON.stringify([{ value: "false" }]), JSON.stringify(database.readAll("SELECT value FROM setting_values WHERE name = 'terminal.cursorBlink'")));
+      Assert.areEqual(JSON.stringify(names), JSON.stringify(readdirSync(person.path).sort()));
+      Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
     }
     finally {
       lock.release();

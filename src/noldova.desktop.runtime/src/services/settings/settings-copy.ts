@@ -25,26 +25,12 @@ export class SettingsCopy {
     }
     let scopes: Record<string, SQLOutputValue>[];
     let values: Record<string, SQLOutputValue>[];
-    const copy = path.join(target.root, Resources.settingsSourceCopyFileName);
     try {
-      SettingsCopy.copyFiles(source.shellDatabase, copy);
-      const reader = new DatabaseSync(copy, { timeout: Resources.databaseBusyTimeout });
-      try {
-        reader.exec(Resources.beginStatement);
-        scopes = reader.prepare(Resources.readAllScopeParentsStatement).all();
-        values = reader.prepare(Resources.readAllSettingValuesStatement).all();
-        reader.exec(Resources.commitStatement);
-      }
-      finally {
-        reader.close();
-      }
+      [scopes, values] = SettingsCopy.readSnapshot(source.shellDatabase, path.join(target.root, Resources.settingsSourceCopyFileName));
     }
     catch (error) {
       diagnostics.write(Resources.formatSettingsNotCopied(source.root, String(error)));
       return 0;
-    }
-    finally {
-      SettingsCopy.removeFiles(copy);
     }
     database.transaction(() => {
       for (const scope of scopes)
@@ -56,12 +42,33 @@ export class SettingsCopy {
     return values.length;
   }
 
-  private static copyFiles(source: string, copy: string): void {
-    SettingsCopy.removeFiles(copy);
-    copyFileSync(source, copy);
+  private static readSnapshot(source: string, copy: string): [Record<string, SQLOutputValue>[], Record<string, SQLOutputValue>[]] {
     const log = `${source}${Resources.writeAheadLogSuffix}`;
-    if (existsSync(log))
-      copyFileSync(log, `${copy}${Resources.writeAheadLogSuffix}`);
+    if (!existsSync(log)) {
+      try {
+        copyFileSync(source, copy);
+        if (!existsSync(log))
+          return SettingsCopy.read(copy, false);
+      }
+      finally {
+        SettingsCopy.removeFiles(copy);
+      }
+    }
+    return SettingsCopy.read(source, true);
+  }
+
+  private static read(file: string, readOnly: boolean): [Record<string, SQLOutputValue>[], Record<string, SQLOutputValue>[]] {
+    const reader = new DatabaseSync(file, { readOnly, timeout: Resources.databaseBusyTimeout });
+    try {
+      reader.exec(Resources.beginStatement);
+      const scopes = reader.prepare(Resources.readAllScopeParentsStatement).all();
+      const values = reader.prepare(Resources.readAllSettingValuesStatement).all();
+      reader.exec(Resources.commitStatement);
+      return [scopes, values];
+    }
+    finally {
+      reader.close();
+    }
   }
 
   private static removeFiles(copy: string): void {
