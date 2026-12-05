@@ -20,11 +20,15 @@ export class UiWorkflowsResources {
   public static readonly declarationsSegments: readonly string[] = ["_build", "modules", "declarations.json"];
   public static readonly productSegments: readonly string[] = ["_build", "product.json"];
   public static readonly documentTabsSpec: string = "title-bar-document-tabs.spec.ts";
+  public static readonly withoutClockSpec: string = "docking.spec.ts";
+  public static readonly updateFeedSpec: string = "updates.spec.ts";
   public static readonly builds: readonly UiWorkflowBuild[] = [
     new UiWorkflowBuild(["--test", "--without", "notes", "--without", "alarm", "--without", "clock", "--without", "reminder", "--without", "beacon", "--without", "pages", "--output", "_build/variants/no-modules"],
       ["_build", "variants", "no-modules"]),
-    new UiWorkflowBuild(["--test", "--without", "alarm", "--without", "clock", "--output", "_build/variants/without-clock"], ["_build", "variants", "without-clock"]),
-    new UiWorkflowBuild(["--test", "--update-feed", "http://127.0.0.1:47324/", "--output", "_build/variants/update-feed"], ["_build", "variants", "update-feed"]),
+    new UiWorkflowBuild(["--test", "--without", "alarm", "--without", "clock", "--output", "_build/variants/without-clock"], ["_build", "variants", "without-clock"],
+      UiWorkflowsResources.withoutClockSpec),
+    new UiWorkflowBuild(["--test", "--update-feed", "http://127.0.0.1:47324/", "--output", "_build/variants/update-feed"], ["_build", "variants", "update-feed"],
+      UiWorkflowsResources.updateFeedSpec),
     new UiWorkflowBuild(["--test", "--document-tabs", "--output", "_build/variants/document-tabs"], ["_build", "variants", "document-tabs"], UiWorkflowsResources.documentTabsSpec),
     new UiWorkflowBuild(["--test"], ["_build", "window"])
   ];

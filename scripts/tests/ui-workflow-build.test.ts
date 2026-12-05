@@ -48,10 +48,14 @@ describe("the UI workflows' builds", () => {
     assert.deepEqual(choose(String.empty), [VARIANT, WINDOW]);
   });
 
-  it("names the document-tabs variant's spec and ends with the test build, which writes the window's product file back for the app as it is", () => {
-    const documentTabs = UiWorkflowsResources.builds.filter(t => t.buildArguments.includes("--document-tabs"));
-
-    assert.deepEqual(documentTabs.map(t => [t.spec, t.output.join("/")]), [[UiWorkflowsResources.documentTabsSpec, "_build/variants/document-tabs"]]);
+  it("names the one spec each variant but no-modules serves and ends with the test build, which writes the window's product file back for the app as it is", () => {
+    assert.deepEqual(UiWorkflowsResources.builds.map(t => [t.spec, t.output.join("/")]), [
+      [null, "_build/variants/no-modules"],
+      ["docking.spec.ts", "_build/variants/without-clock"],
+      ["updates.spec.ts", "_build/variants/update-feed"],
+      ["title-bar-document-tabs.spec.ts", "_build/variants/document-tabs"],
+      [null, "_build/window"]
+    ]);
     assert.deepEqual(UiWorkflowsResources.builds.at(-1)?.buildArguments, ["--test"]);
   });
 });

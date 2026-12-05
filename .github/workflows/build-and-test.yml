@@ -119,6 +119,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.paths.outputs.code }}
+      windows: ${{ steps.paths.outputs.windows }}
     steps:
       - name: Check out the revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +132,16 @@ jobs:
         run: |
           has_code() {
             grep -qvE '^documents/|\.md$|^\.github/workflows/(require-linked-issue|flake-proof|release-npm)\.yml$' <<< "$1"
+          }
+          has_windows() {
+            grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|terminal-relaunch)|src/models/(window|taskbar)[^/]*|src/enums/tray[^/]*|src/interfaces/i-(tray|window)[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
+          }
+          expect_windows() {
+            if has_windows "$2"; then got=true; else got=false; fi
+            if [ "$got" != "$1" ]; then
+              echo "::error::The check gives windows=$got, not windows=$1, for: ${2//$'\n'/, }"
+              exit 1
+            fi
           }
           expect_code() {
             if has_code "$2"; then got=true; else got=false; fi
@@ -146,6 +157,27 @@ jobs:
           expect_code true '.github/workflows/flake-proof.yml.orig'
           expect_code true 'src/documents/notes.ts'
           expect_code true 'src/.github/workflows/release-npm.yml'
+          expect_windows true 'src/noldova.desktop.electron/src/services/main-process.ts'
+          expect_windows true $'README.md\nsrc/noldova.desktop.electron/src/services/tray-notices.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/window-placement.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/launch-path.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/terminal-relaunch.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/services/taskbar-jump-list.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/models/window-state.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/models/taskbar-identity.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/enums/tray-icon-state.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/interfaces/i-tray-host.ts'
+          expect_windows true 'src/noldova.desktop.electron/src/interfaces/i-window-state-store.ts'
+          expect_windows true 'src/noldova.desktop.electron/tests/e2e/fixtures/main-process.fixture.ts'
+          expect_windows true 'src/noldova.desktop.electron/tests/e2e/taskbar.spec.ts'
+          expect_windows true '.github/workflows/end-to-end-specs.yml'
+          expect_windows false 'src/noldova.desktop.electron/src/services/web-view-host.ts'
+          expect_windows false 'src/noldova.desktop.electron/src/interfaces/i-web-view-host.ts'
+          expect_windows false 'src/noldova.desktop.electron/src/enums/web-view-state.ts'
+          expect_windows false 'src/noldova.desktop.electron/tests/services/main-process.test.ts'
+          expect_windows false 'src/noldova.desktop.electron/tests/e2e/web-views.spec.ts'
+          expect_windows false 'src/noldova.desktop.window/src/services/window-part-context.ts'
+          expect_windows false 'documents/WINDOW.md'
           changes() {
             git -c core.quotepath=off diff --no-renames --name-only HEAD^1 HEAD
           }
@@ -165,6 +197,11 @@ jobs:
           else
             echo code=false >> "$GITHUB_OUTPUT"
           fi
+          if has_windows "$changed"; then
+            echo windows=true >> "$GITHUB_OUTPUT"
+          else
+            echo windows=false >> "$GITHUB_OUTPUT"
+          fi
 
   end-to-end:
     name: End-to-end specs
@@ -174,9 +211,19 @@ jobs:
     with:
       targets: ${{ format('[{0}"target":"Linux x64","system":"linux","runner":{1}{2}]', '{', toJSON(needs.versions.outputs.runs-on-linux-x64), '}') }}
 
+  end-to-end-windows:
+    name: End-to-end specs on Windows
+    needs: [versions, code-changes]
+    if: needs.code-changes.outputs.windows == 'true'
+    uses: ./.github/workflows/end-to-end-specs.yml
+    with:
+      targets: ${{ format('[{0}"target":"Windows x64","system":"windows","runner":{1}{2}]', '{', toJSON(needs.versions.outputs.runs-on-windows-x64), '}') }}
+      shards: 1
+      specs: taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts
+
   all-targets:
     name: ${{ github.event_name == 'workflow_dispatch' && 'All targets (by hand)' || 'All targets' }}
-    needs: [versions, build-and-test, package, package-without-folder, code-changes, end-to-end]
+    needs: [versions, build-and-test, package, package-without-folder, code-changes, end-to-end, end-to-end-windows]
     if: always()
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 5
@@ -190,6 +237,8 @@ jobs:
           CHANGES_RESULT: ${{ needs.code-changes.result }}
           CODE: ${{ needs.code-changes.outputs.code }}
           END_TO_END_RESULT: ${{ needs.end-to-end.result }}
+          WINDOWS: ${{ needs.code-changes.outputs.windows }}
+          WINDOWS_RESULT: ${{ needs.end-to-end-windows.result }}
         run: |
           echo "The targets' result: $RESULT; the package's result: $PACKAGE_RESULT; the package without an install folder's result: $NO_FOLDER_RESULT"
           test "$RESULT" = success
@@ -202,5 +251,11 @@ jobs:
               test "$END_TO_END_RESULT" = success
             else
               test "$END_TO_END_RESULT" = skipped
+            fi
+            echo "Window, tray or taskbar code changed: $WINDOWS; the Windows end-to-end specs' result: $WINDOWS_RESULT"
+            if [ "$WINDOWS" = true ]; then
+              test "$WINDOWS_RESULT" = success
+            else
+              test "$WINDOWS_RESULT" = skipped
             fi
           fi

@@ -17,6 +17,10 @@ on:
         description: How many jobs split the specs on each target, 3, or 1 for a runner kept to one job at a time; any other number leaves the matrix empty, which fails the run
         type: number
         default: 3
+      specs:
+        description: The spec files to run, separated by spaces, such as tray-quit.spec.ts; empty runs every spec
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -153,7 +157,10 @@ jobs:
         timeout-minutes: 90
         env:
           SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
-        run: npm run test:ui:ci -- "--shard=$SHARD"
+          SPECS: ${{ inputs.specs }}
+        run: |
+          read -r -a specs <<< "$SPECS"
+          npm run test:ui:ci -- "--shard=$SHARD" ${specs[@]+"${specs[@]}"}
 
       - name: List the failed specs
         if: failure()
