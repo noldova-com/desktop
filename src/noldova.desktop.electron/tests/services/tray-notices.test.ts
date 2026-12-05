@@ -104,6 +104,22 @@ export class TrayNoticesTests {
   }
 
   @TestMethod
+  public replacesAnEarlierStopKeyNoticeSoTheQuitLeavesNeitherFiled(): void {
+    const host = new FakeNotificationHost();
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined);
+    notices.showStopKeyNotice(KeyChord.parse("Mod+Shift+Period"));
+    const [first] = host.created;
+    first?.dismiss();
+    notices.showStopKeyNotice(KeyChord.parse("F12"));
+    const [, second] = host.created;
+    const states = [first?.isClosed, second?.isShown, second?.isClosed];
+
+    notices.close();
+
+    Assert.areEqual(JSON.stringify([true, true, false, true]), JSON.stringify([...states, second?.isClosed]));
+  }
+
+  @TestMethod
   public async closesIntoTheTrayWithoutRecordingTheHintWhereNotificationsCannotShow(): Promise<void> {
     const fixture = new TrayFixture("win32");
     fixture.electron.notifications.isSupportedNow = false;

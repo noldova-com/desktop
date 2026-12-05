@@ -73,6 +73,7 @@ export class TrayNotices {
       release();
       this.log(Resources.formatStopKeyNoticeFailed(error));
     });
+    this.stopKeyNotice?.close();
     this.stopKeyNotice = notice;
     notice.show();
   }
