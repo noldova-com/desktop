@@ -1,6 +1,6 @@
 # Window
 
-**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, several windows, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
+**Scope:** The app's window and its main process: the boundary between them, the workspace, keys and menus, several windows, running as administrator on Windows, Settings and the Modules document, what the window does while the runtime is away, notifications on screen, the tray, and closing.
 The window's look follows the organization's UI standard, `https://github.com/noldova-com/.github/blob/main/standards/UI.md`, and its parts come from `@noldova/ui.components.angular`.
 The window's own layout and look, such as the window row, the docks and the cards it shows, arrive here with the Window package.
 The Window package keeps its strings and numbers in its `src/resources.ts`, as every package does.
@@ -108,6 +108,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A view takes that background from the `--nol-view-surface` token, the opaque color Desktop would have painted behind it: the panel color in the middle and the window color in a dock.
   Desktop clears a group's card behind its content only while the group's shown tab belongs to a module that asks, and keeps painting the group's tab row in that color, so another module's tabs keep their opaque card.
   The window's ground stays painted everywhere else: the workspace draws it with a hole the size and rounded corners of each such card, bound to the same layout frame as the card, so the hole moves with it in the same render through a window resize, a split drag or a dock resize; the window row's strip, the toolbar band and the status bar keep the window color, and the page's body is cleared.
+- An app whose product turns on `windowOpacity`, as [BUILD.md](BUILD.md) says, offers Window opacity, `desktop.windowOpacity`, on the Appearance page's Theme group: a device setting from 0 to 100 in steps of 5, drawn as a slider, 100 by default; other apps offer none.
+  Below 100, where the system can draw it, every window of the app is translucent and Desktop draws its own surfaces at that opacity over the system's material, one layer each: the window row, from its title bar color, the toolbar band, the status bar, the workspace's ground, now cut behind every card, and each group's card, whose `--nol-view-surface` then carries the opacity; the tab rows, their actions, the actions of the tab row in the window row and a view's toolbar band are cleared over what they sit on, and text keeps its full color.
+  The cover a group's shown tab draws over a hidden view that an agent controls stays opaque, so the hidden page never shows through.
+  The title bar color the window reports for the system's caption buttons is the row's faded color, with its alpha, and the window draws its first frame at the opacity the device kept with its appearance, before the settings load.
+  The page's root then carries `nol-window-faded`, the opacity as `--nol-window-opacity`, such as `60%`, and the faded window color as `--nol-window-faded`, so a part sees the slider move as a change of the root's style; `isWindowTranslucent` is true, and a part reads the faded colors, not the number.
+  A part's own request keeps clearing its module's cards as above, and a view that paints nothing behind itself shows the card's single faded layer; under forced colors the window stays opaque, at 100, and `isWindowTranslucent` stays false, whatever the setting or a part asks.
 - Closing a group's active tab makes active the tab of that group that was active most recently and is still open, as the usual editors do, so closing a page opened from another page returns to that page; only when no tab of the group was active before, it makes the next tab active, or the last.
   Each group keeps the order its tabs were active in through a saved layout, and a layout saved without it starts that order again from its active tabs.
 - A group's tabs keep their width, and its tab row scrolls sideways when they don't all fit, as an editor's does, its buttons staying at its end; "Show all tabs" lists every tab of the group.
@@ -428,6 +434,22 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The main process gives each path once, so a window whose page loads again doesn't open it a second time.
   An app that keeps one window takes no path, and macOS's paths go unheard.
 
+## Run as administrator
+
+- On Windows, the main process reads whether its process runs elevated, from its token's `TokenElevationType` through the runtime's Windows addon, before it takes its single-instance lock; on macOS and Linux it never asks.
+  Only the full token of a pair that User Account Control split counts: with User Account Control off, or as the built-in Administrator, every process gets the same token, there is no limited instance to run beside, and the app runs as the person's own instance, as on a hosted CI runner.
+  A token it can't read is logged, and the process starts as the person's own instance.
+- An elevated instance, one started with "Run as administrator", runs beside the person's own instance rather than handing its launch over to it.
+  It keeps its own data directory, the person's with `-elevated` added, its Electron profile in that directory, or the given `--user-data-dir` with `-elevated` added, and so its own single-instance lock, since Electron keys the lock by the profile.
+  Two Chromium processes can't share one profile, and files an elevated process wrote in the person's directory would belong to Administrators.
+  A later elevated launch goes to the elevated instance, as a later launch goes to the person's.
+- Its runtime starts with `--settings-from` and the person's data directory, so a new elevated data directory starts with the person's settings, as [RUNTIME.md](RUNTIME.md#ownership) says, and nothing else of theirs.
+- In the device folder it keeps its own window list, window states and device state, named `elevated-window-list.json`, `elevated-window-state*.json` and `elevated-device-state.json`, so it never rewrites the person's, such as their tray icon or update check choices; it shares the device's appearance with the person's instance, so its first paint looks like theirs.
+- Its windows end the window row with "Administrator", in the title bar's text at the small size and the emphasis weight, past the actions and before the system's controls, and their title starts with `Administrator: `, as Windows' own consoles do.
+  A window part reads the same as its context's `isElevated`, as [MODULES.md](MODULES.md#several-windows) says.
+- The elevated instance never checks for updates; it logs that updates are off, and the person's instance checks for them.
+  It still shows its own tray icon.
+
 ## The main process
 
 - The main process opens the windows; the runtime never does.
@@ -467,6 +489,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Each file is served with its media type by its extension, `application/octet-stream` for any other, `X-Content-Type-Options: nosniff` and `Cache-Control: no-cache`; the page's content security policy stays in its HTML.
   Electron gives the handler no `Origin`, referrer or initiator, so it can't tell which page asks, and any page in the window's session, a `data:` page or a sandboxed frame included, loads the window app's files as images, styles, scripts, fonts or frames.
   None of them can read a file with `fetch`, since the scheme isn't CORS-enabled and so refuses every cross-origin read, and those files are the app's own published bundle, which holds nothing of the person's.
+- Before 0.0.28 the page loaded from `file://`, and `localStorage` is kept per origin, so the keys the page kept there stay under `file://` in the window's session.
+  Before any of the page's scripts runs, the preload asks the main process for them once, unless the page's own `localStorage` already holds `desktop.fileOriginStorageMoved`.
+  The main process reads them once for the windows that ask together, from a hidden, sandboxed page in the window's session that loads its own `file-origin-storage.js` from `file://` and shows it as text, with no script of its own, then closes it; it answers only a trusted window's page.
+  The preload copies each key the page's origin lacks and keeps each key it already has, then sets `desktop.fileOriginStorageMoved`, so a later start asks nothing.
+  When the keys can't be read, the main process logs why; when one can't be written, the preload sends the window error; either way the marker isn't set, so the next start tries again.
 - The main process serves the files runtime parts share on its own scheme, `desktop-file`, which it registers as standard and secure, with the Fetch API and CORS, which the window page's `fetch` of another origin's address needs, and never past the content security policy.
   Electron applies no CORS check to the scheme and sends the handler no `Origin`, so the main process screens each request before it is sent, in the session's `webRequest`: it cancels one that no frame of the window's page, `desktop-window://app`, sent, before the runtime is asked, and one sent by a window other than the one the share was granted to.
   This guard owns the windows' session's `webRequest.onBeforeRequest`: Electron keeps one listener for each event, whatever its filter, so a later listener there, the main process's or an app's, would silently replace it, and nothing else may attach one.

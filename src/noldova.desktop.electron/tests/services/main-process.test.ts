@@ -364,6 +364,38 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  public async endsARuntimeThatDoesNotStopAsItQuitsUnlessItIsKeptOrGoneAndLogsOneThatCannotBeEnded(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const start = async (stop: Response, onEnd: () => Promise<boolean>): Promise<readonly [FakeElectron, FakeRuntimeLauncher]> => {
+      const connection = new FakeRuntimeConnection();
+      connection.answers.set("desktop.stop", stop);
+      const launcher = new FakeRuntimeLauncher(connection);
+      launcher.onEndUnstopped = onEnd;
+      return [await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process), launcher];
+    };
+    const apps = [
+      await start(Response.failure("r", new Failure(FailureCode.DeadlineExceeded, "The runtime did not answer.")), () => Promise.resolve(true)),
+      await start(Response.success("r", null), () => Promise.reject(new Error("It is still running."))),
+      await start(Response.success("r", { keptFor: 1 }), () => Promise.resolve(true)),
+      await start(Response.failure("r", new Failure(FailureCode.Disconnected, "The runtime is gone.")), () => Promise.resolve(true))
+    ];
+
+    const windows = apps.map(([t]) => [t, MainProcessStartFixture.firstWindow(t)] as const);
+
+    for (const [electron, window] of windows) {
+      window.close();
+      await MainProcessStartFixture.answerSaveAsync(electron, "linux", window, 1);
+    }
+    await Condition.waitAsync(() => windows.every(([, t]) => t.isGone));
+
+    Assert.areEqual("1,1,0,0", apps.map(([, t]) => t.calls.filter(u => u === "endUnstopped").length).join(","));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The runtime could not be stopped as Noldova Desktop Sample quits: The runtime did not answer.").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process,
+      "The runtime held the data directory after Noldova Desktop Sample asked it to stop, but could not be ended: Error: It is still running.").length);
+    Assert.isTrue(apps.every(([t]) => t.app.calls.includes("quit")));
+  }
+
+  @TestMethod
   public async quitsWithoutAskingWhenTheWorkCannotBeReadInTimeOrTheRuntimeLeavesWhileItAsks(): Promise<void> {
     const slow = new FakeRuntimeConnection();
     slow.deferred.set("desktop.work", () => Promise.reject(new CallUnansweredException("desktop.work")));

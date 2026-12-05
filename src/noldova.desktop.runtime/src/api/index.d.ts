@@ -121,6 +121,33 @@ export declare class DataDirectoryOwnedException extends RuntimeException {
 }
 
 /**
+ * The exception a database's `reclaimSpaceAsync` rejects with when another
+ * connection kept the database until the connection's wait ran out: a writer,
+ * so a step couldn't free pages, or a reader or writer, so the write-ahead log
+ * couldn't be written back into the file. The freed space, and a deleted
+ * row's zeroed pages, stay until a later call succeeds.
+ */
+export declare class DatabaseBusyException extends RuntimeException {
+  /**
+   * The database file whose log stayed unwritten.
+   */
+  public readonly file: string;
+
+  /**
+   * Creates the exception, with its message from the package's own text.
+   *
+   * @param file The database file.
+   * @example
+   * ```ts
+   * import { DatabaseBusyException } from "@noldova/desktop.runtime";
+   *
+   * export const failure: DatabaseBusyException = new DatabaseBusyException("notes.sqlite");
+   * ```
+   */
+  public constructor(file: string);
+}
+
+/**
  * The exception thrown when SQLite fails to read or write a database's files,
  * its "disk I/O error", so the failure names the file and SQLite's extended
  * code, such as 266 for a failed read. It keeps the SQLite error as its cause,
@@ -1686,6 +1713,34 @@ export declare class MigratedDatabase implements Disposable {
    * ```
    */
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  /**
+   * Gives the pages that deletes freed back to the file system. The database
+   * opens with `secure_delete` on, so a deleted row's bytes are zeroed, and
+   * with incremental `auto_vacuum`; a file an earlier version created in
+   * another mode is converted once, with `VACUUM`, as it opens, or opens in
+   * its old mode, which this call can't shrink, when that fails. This runs
+   * `PRAGMA incremental_vacuum` 1,024 pages at a time, each step read to its
+   * end, as many steps as the free pages need, yielding to the event loop
+   * between steps, then checkpoints the write-ahead log with `TRUNCATE`,
+   * since in WAL mode the freed and zeroed pages are only in the log until
+   * then, so the file and its log shrink. Never call it inside a
+   * transaction's action.
+   *
+   * @returns A promise that resolves once no page is free and the log is
+   * written back into the file.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ShellDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function reclaimAsync(database: ShellDatabase): Promise<void> {
+   *   return database.reclaimSpaceAsync();
+   * }
+   * ```
+   */
+  public reclaimSpaceAsync(): Promise<void>;
 
   /**
    * Closes the database; closing again does nothing.
@@ -7264,6 +7319,26 @@ export declare class PosixProcessApi implements IPosixProcessApi, IPosixProcessT
    * ```
    */
   public listProcessesAsync(): Promise<readonly (readonly [number, number, number, number, number, number?])[]>;
+
+  /**
+   * Reads the path of the program a process runs, through the addon's
+   * `proc_pidpath` on macOS.
+   *
+   * @param processId The process's id.
+   * @returns The program's path, or `null` when the process is gone or its
+   * path can't be read.
+   * @throws {AddonLoadException} When the addon cannot be loaded, lacks the
+   * function, or returns anything but text or `null`.
+   * @example
+   * ```ts
+   * import { PosixProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readOwnProgram(): string | null {
+   *   return PosixProcessApi.create("darwin").readProcessPath(process.pid);
+   * }
+   * ```
+   */
+  public readProcessPath(processId: number): string | null;
 }
 
 /**
@@ -7347,6 +7422,71 @@ export declare class PosixResponsibilityApi {
    * ```
    */
   public describe(processId: number): string | null;
+}
+
+/**
+ * Reads whether this process runs elevated, as administrator, beside a
+ * limited token of the same person, through the runtime's Windows addon,
+ * `native/<platform>-<arch>/windows-process.node`, loaded on the first call.
+ * The addon reads the process token's `TokenElevationType`.
+ */
+export declare class WindowsElevation {
+  /**
+   * Creates the reader for a Windows addon file, without loading it.
+   *
+   * @param file The addon's absolute path; it must export `isElevated`.
+   * @example
+   * ```ts
+   * import { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function createReader(file: string): WindowsElevation {
+   *   return new WindowsElevation(file);
+   * }
+   * ```
+   */
+  public constructor(file: string);
+
+  /**
+   * Creates the reader for the package's own addon on Windows, without loading
+   * it.
+   *
+   * @param platform The platform, as `process.platform` names it; this
+   * process's own by default.
+   * @returns The reader on Windows, and `null` elsewhere.
+   * @example
+   * ```ts
+   * import { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function isAdministrator(): boolean {
+   *   return WindowsElevation.create()?.isElevated() ?? false;
+   * }
+   * ```
+   */
+  public static create(platform?: string): WindowsElevation | null;
+
+  /**
+   * Reads whether this process's token is the elevated one of a pair User
+   * Account Control split.
+   *
+   * @returns `true` when the process runs as administrator while the person
+   * also has a limited token, such as one started with "Run as administrator";
+   * `false` for a limited token, and for an account that has only one token,
+   * as with User Account Control off or the built-in Administrator, where
+   * every process runs the same.
+   * @throws {AddonLoadException} When the addon cannot be loaded, lacks the
+   * function, or returns anything but a boolean.
+   * @throws {Error} When Windows refuses to read the token; the message names
+   * the call and the Windows error.
+   * @example
+   * ```ts
+   * import type { WindowsElevation } from "@noldova/desktop.runtime";
+   *
+   * export function titleOf(reader: WindowsElevation, name: string): string {
+   *   return reader.isElevated() ? `Administrator: ${name}` : name;
+   * }
+   * ```
+   */
+  public isElevated(): boolean;
 }
 
 /**
@@ -7767,6 +7907,30 @@ export interface IModuleDatabase {
    * ```
    */
   transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T;
+
+  /**
+   * Gives the pages that deletes freed back to the file system, as
+   * {@link MigratedDatabase.reclaimSpaceAsync} does: the database opens with
+   * `secure_delete` on, so a deleted row's bytes are zeroed, and with
+   * incremental `auto_vacuum`, so this call can shrink the file. Call it
+   * after a delete that frees much, such as a whole chat's, never inside a
+   * transaction.
+   *
+   * @returns A promise that resolves once no page is free and the log is
+   * written back into the file.
+   * @throws {DatabaseBusyException} As the rejection of the promise, when another connection kept writing the database until the wait ran out, so a step couldn't run, or kept reading or writing it, so the log stays unwritten; a later call gives the rest back.
+   * @throws {DatabaseIoException} As the rejection of the promise, when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { IModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export async function deleteChatAsync(database: IModuleDatabase, id: string): Promise<void> {
+   *   database.run("DELETE FROM chats WHERE id = ?", id);
+   *   await database.reclaimSpaceAsync();
+   * }
+   * ```
+   */
+  reclaimSpaceAsync(): Promise<void>;
 }
 
 /**
@@ -9485,6 +9649,12 @@ export declare class LaunchSettings {
   public readonly stopTimeout: number;
 
   /**
+   * The data directory whose settings the started runtime copies when its own data directory is new, or `null`; it
+   * starts the runtime with `--settings-from`, as {@link RuntimeOptions.settingsSource} says.
+   */
+  public readonly settingsSource: DataDirectory | null;
+
+  /**
    * Creates the settings.
    *
    * @param dataDirectory The data directory.
@@ -9499,6 +9669,7 @@ export declare class LaunchSettings {
    * Defaults to 60 seconds, or the launch timeout when that is longer.
    * @param stopTimeout How long a takeover waits for the other build's runtime to stop, in milliseconds.
    * Defaults to {@link ProcessSettings.stopLimit} plus 10 seconds for the rest of the runtime's stop.
+   * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @throws {ArgumentException} When a path is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When a duration is not a positive integer, or the
    * launch limit is shorter than the launch timeout.
@@ -9524,7 +9695,24 @@ export declare class LaunchSettings {
     launchTimeout?: number,
     clientSettings?: ClientSettings,
     launchLimit?: number,
-    stopTimeout?: number);
+    stopTimeout?: number,
+    settingsSource?: DataDirectory | null);
+
+  /**
+   * Copies the settings with a data directory whose settings the started runtime copies when its own is new.
+   *
+   * @param source The data directory to copy the settings from, such as the person's own for an elevated instance.
+   * @returns The same settings with {@link LaunchSettings.settingsSource} set.
+   * @example
+   * ```ts
+   * import { DataDirectory, type LaunchSettings } from "@noldova/desktop.runtime";
+   *
+   * export function elevated(settings: LaunchSettings, person: string): LaunchSettings {
+   *   return settings.withSettingsFrom(new DataDirectory(person));
+   * }
+   * ```
+   */
+  public withSettingsFrom(source: DataDirectory): LaunchSettings;
 }
 
 /**
@@ -10084,6 +10272,14 @@ export declare class RuntimeOptions {
   public readonly launchTimeoutMilliseconds: number;
 
   /**
+   * The data directory whose settings a new data directory starts with, or `null`: when the runtime opens its data
+   * directory empty, it copies every setting value and scope parent from that directory's shell database, opened
+   * read-only, and nothing else; a source it can't read is written to the log and the directory starts with defaults.
+   * An elevated instance on Windows passes the person's own data directory.
+   */
+  public readonly settingsSource: DataDirectory | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -10094,6 +10290,7 @@ export declare class RuntimeOptions {
    * @param takeoverMilliseconds How long to keep trying to take over from an owner without a discovery file, in milliseconds. Defaults to 5 seconds.
    * @param installationFolder The folder of the installation the runtime belongs to, whose record it joins and whose launch barrier it checks once it owns the data directory, or `null`. Defaults to `null`.
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
+   * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -10102,12 +10299,13 @@ export declare class RuntimeOptions {
    * export const options = new RuntimeOptions(new DataDirectory("/home/person/.noldova/desktop"), 60_000, new ServerSettings());
    * ```
    */
-  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number);
+  public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
+    settingsSource?: DataDirectory | null);
 
   /**
    * Reads the options from entry arguments.
    *
-   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--launch-timeout <milliseconds>`, `--start-log <start log name>` and `--installation-dir <folder>`.
+   * @param entryArguments `--data-dir <absolute path>`, and optionally `--idle-grace <milliseconds>`, `--launch-timeout <milliseconds>`, `--start-log <start log name>`, `--installation-dir <folder>` and `--settings-from <data directory>`.
    * @returns The options.
    * @throws {ArgumentException} When the data directory is missing or not absolute, or an argument is unknown, lacks its value or is not valid.
    * @example
@@ -10504,6 +10702,12 @@ export declare class ProductInfo {
    * and the app then keeps one window, which launching it again brings forward.
    */
   public readonly isManyWindows: boolean;
+
+  /**
+   * Whether the app offers Window opacity, from `desktop.product.windowOpacity`; false when the app says nothing,
+   * and Settings then shows no Window opacity and every window stays opaque.
+   */
+  public readonly hasWindowOpacity: boolean;
 
   /**
    * The app's defaults for its modules' settings, by setting name, from `desktop.settingDefaults`;
@@ -11828,7 +12032,9 @@ export declare class RuntimeLauncher {
 
   /**
    * Returns a connection to the data directory's runtime of this build, starting one when none runs. An older build's runtime is asked to stop and replaced, and so,
-   * once, is a runtime of this build that refuses this client as the main process, such as one run from another copy of the program.
+   * once, is a runtime of this build that refuses this client as the main process, such as one run from another copy of the program. A runtime that holds the
+   * directory without becoming reachable within the launch limit is ended with the processes it started, as {@link endUnstoppedAsync} ends one, and the launcher
+   * then starts one as when none runs.
    *
    * @param clientName The client's name.
    * @param listener Receives events and the disconnection.
@@ -11842,7 +12048,7 @@ export declare class RuntimeLauncher {
    * @throws {PreShellDataFoundException} Rejected when the runtime refuses until data from before the shell is moved aside.
    * @throws {WorkInProgressException} Rejected when an older runtime has work in progress and the policy is to stop only if idle.
    * @throws {UpdateInProgressException} Rejected when an update holds the installation's launch barrier before a runtime starts, or once a runtime it started exits.
-   * @throws {LaunchException} Rejected when the runtime cannot start, exits before it is reachable, does not start in time, holds the directory without becoming reachable within the launch limit, an older runtime refuses to stop or does not stop in time, or the runtime
+   * @throws {LaunchException} Rejected when the runtime cannot start, exits before it is reachable, does not start in time, holds the directory without becoming reachable within the launch limit and can't be ended, an older runtime refuses to stop or does not stop in time, or the runtime
    * refuses this client as the main process again after the launcher replaced it.
    * @throws {ConnectionException} Rejected when the runtime refuses the connection.
    * @example
@@ -11886,6 +12092,27 @@ export declare class RuntimeLauncher {
    * ```
    */
   public moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<RuntimeClient>;
+
+  /**
+   * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
+   * started when it still holds the directory. The runtime is the process the discovery names before the wait: one that started no later than the discovery was
+   * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
+   * ended when the discovery is missing or unreadable, or names this process.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
+   * from `@noldova/context.processes`.
+   * @example
+   * ```ts
+   * import type { RuntimeLauncher } from "@noldova/desktop.runtime";
+   *
+   * export async function quitAsync(launcher: RuntimeLauncher, stopAsync: () => Promise<void>): Promise<void> {
+   *   await stopAsync();
+   *   await launcher.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  public endUnstoppedAsync(): Promise<boolean>;
 }
 
 /**
@@ -13154,11 +13381,20 @@ export declare class ShellSettings {
   public static readonly dateTimeFormat: QualifiedName;
 
   /**
+   * How opaque every window of the app is, a device setting, `desktop.windowOpacity`, from 0 to 100 and 100 by default,
+   * declared only for an app whose product turns on `windowOpacity`.
+   */
+  public static readonly windowOpacity: QualifiedName;
+
+  /**
    * The shell's setting definitions, in the order Settings shows them. The tray icon's title names the place the
    * platform shows it, the notification area on Windows, the menu bar on macOS and the tray elsewhere, and it is on
-   * by default except on macOS.
+   * by default except on macOS. Window opacity, a device setting from 0 to 100 in steps of 5 that Settings draws as
+   * a slider, defaulting to 100, follows the Theme group's other settings only for an app whose product turns on
+   * `windowOpacity`.
    *
    * @param platform The runtime's platform, as `process.platform` names it.
+   * @param info The app's product, {@link ProductInfo.current} by default.
    * @returns The definitions.
    * @example
    * ```ts
@@ -13168,7 +13404,7 @@ export declare class ShellSettings {
    * export const definitions: readonly SettingDefinition[] = ShellSettings.definitionsFor(process.platform);
    * ```
    */
-  public static definitionsFor(platform: string): readonly SettingDefinition[];
+  public static definitionsFor(platform: string, info?: ProductInfo): readonly SettingDefinition[];
 }
 
 /**

@@ -19,6 +19,8 @@ export class SettingsFixture {
     SettingType.choice([new SettingOption("Default", "Default")]), "Default", "Appearance", "Theme");
   public static readonly panelSize: SettingDefinition = SettingsFixture.define("desktop.panelSize", "Interface text size", "The size of interface text, in pixels.",
     SettingType.number(12, 18, 1), 13, "Appearance", "Text");
+  public static readonly windowOpacity: SettingDefinition = SettingsFixture.define("desktop.windowOpacity", "Window opacity", "How opaque the background of every window is, in percent.",
+    SettingType.number(0, 100, 5, true), 100, "Appearance", "Theme");
   public static readonly doNotDisturb: SettingDefinition = SettingsFixture.define("desktop.doNotDisturb", "Do not disturb", "Holds back notifications on this device.",
     SettingType.boolean(), false, "Notifications", "Notifications");
   public static readonly mutedModules: SettingDefinition = SettingsFixture.define("desktop.mutedModules", "Notifications from modules", "Modules whose notifications are not shown.",

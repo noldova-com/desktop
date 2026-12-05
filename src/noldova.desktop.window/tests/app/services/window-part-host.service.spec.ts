@@ -2379,6 +2379,14 @@ describe("WindowPartHostService", () => {
     expect(host.windowKey).toBe("window-5d1f0c2e");
   });
 
+  it("tells a window part's context whether the app runs as administrator", () => {
+    const { host } = start([], []);
+    const person = host.isElevated;
+    bridge.isElevated = true;
+
+    expect([person, host.isElevated]).toEqual([false, true]);
+  });
+
   it("asks the main process for a window part's files, discards its grants through the runtime and reports a discard that fails", async () => {
     const { host } = start([], []);
     bridge.fileGrants = { granted: [{ grant: "a".repeat(32), name: "report.pdf", mediaType: "application/pdf", size: 1204 }], refused: [] };

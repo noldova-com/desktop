@@ -211,6 +211,14 @@ describe("WindowPartContext", () => {
       .toBe("window-5d1f0c2e");
   });
 
+  it("says whether its window's app runs as administrator, as its host does", () => {
+    const source = new WindowPartSource("notes", [], [], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused")));
+    const person = new WindowPartContext(source, host).isElevated;
+    host.isElevated = true;
+
+    expect([person, new WindowPartContext(source, host).isElevated]).toEqual([false, true]);
+  });
+
   it("names the app by the name it started the window with", () => {
     const started = ProductName.current;
     ProductName.use("Example Product");

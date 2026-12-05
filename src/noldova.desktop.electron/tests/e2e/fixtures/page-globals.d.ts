@@ -54,6 +54,7 @@ declare global {
   var titlesReconnecting: IInertRecord | undefined;
   var desktopFailureCalls: string[] | undefined;
   var desktopSecondInstance: boolean | undefined;
+  var desktopClosedLoading: boolean | undefined;
   var openedLinks: string[] | undefined;
   var desktopOverlays: unknown[] | undefined;
   var desktopWindowCalls: string[] | undefined;

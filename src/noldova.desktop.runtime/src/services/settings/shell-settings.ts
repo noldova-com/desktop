@@ -35,6 +35,7 @@ export class ShellSettings {
   public static readonly updateChecks: QualifiedName = ShellSettings.named(Resources.updateChecksSetting);
   public static readonly timeFormat: QualifiedName = ShellSettings.named(Resources.timeFormatSetting);
   public static readonly dateTimeFormat: QualifiedName = ShellSettings.named(Resources.dateTimeFormatSetting);
+  public static readonly windowOpacity: QualifiedName = ShellSettings.named(Resources.windowOpacitySetting);
 
   private static readonly general: readonly SettingDefinition[] = [
     new SettingDefinition(ShellSettings.timeFormat, Resources.timeFormatTitle, Resources.timeFormatDescription,
@@ -76,13 +77,15 @@ export class ShellSettings {
       SettingType.modules(), [], SettingLocality.Shared, [], Resources.notificationsPage, Resources.notificationsGroup)
   ];
 
-  public static definitionsFor(platform: string): readonly SettingDefinition[] {
-    const product = ProductInfo.current.name;
+  public static definitionsFor(platform: string, info: ProductInfo = ProductInfo.current): readonly SettingDefinition[] {
+    const product = info.name;
     return [
       ...ShellSettings.general,
       ShellSettings.appearance(ShellSettings.theme, Resources.themeTitle, Resources.formatThemeDescription(product),
         SettingType.choice([new SettingOption(Resources.defaultThemeId, Resources.defaultThemeTitle)]), Resources.defaultThemeId, SettingLocality.Shared, Resources.themeGroup),
       ...ShellSettings.common,
+      ...info.hasWindowOpacity ? [ShellSettings.appearance(ShellSettings.windowOpacity, Resources.windowOpacityTitle, Resources.windowOpacityDescription,
+        SettingType.number(0, Resources.maximumWindowOpacity, Resources.windowOpacityStep, true), Resources.maximumWindowOpacity, SettingLocality.Device, Resources.themeGroup)] : [],
       new SettingDefinition(ShellSettings.trayIcon, Resources.formatTrayIconTitle(product, platform), Resources.formatTrayIconDescription(product),
         SettingType.boolean(), platform !== Resources.macPlatform, SettingLocality.Device, [], Resources.notificationsPage, Resources.backgroundGroup),
       ...platform === Resources.macPlatform ? [new SettingDefinition(ShellSettings.hideDock, Resources.hideDockTitle, Resources.formatHideDockDescription(product),

@@ -38,7 +38,7 @@ export class FakeDeviceFiles {
   }
 
   private createWindowState(fileName: string): FakeDeviceFileStore {
-    if (!fileName.startsWith("window-state-"))
+    if (!fileName.startsWith("window-state-") && !fileName.startsWith("elevated-"))
       throw new FakeDeviceFileMissingException(fileName);
     const store = this.windowStates.get(fileName) ?? new FakeDeviceFileStore();
     this.windowStates.set(fileName, store);

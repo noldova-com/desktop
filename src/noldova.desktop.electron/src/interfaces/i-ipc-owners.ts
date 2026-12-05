@@ -12,6 +12,7 @@ import type { AppearanceKeeper } from "../services/appearance-keeper.js";
 import type { ClipboardCopier } from "../services/clipboard-copier.js";
 import type { CommandInstaller } from "../services/command-installer.js";
 import type { FileDialogs } from "../services/file-dialogs.js";
+import type { FileOriginStorage } from "../services/file-origin-storage.js";
 import type { LayoutKeeper } from "../services/layout-keeper.js";
 import type { OpenWindow } from "../services/open-window.js";
 import type { RuntimeCaller } from "../services/runtime-caller.js";
@@ -37,6 +38,7 @@ export interface IIpcOwners {
   readonly clipboard: ClipboardCopier;
   readonly shellOpener: ShellOpener;
   readonly fileDialogs: FileDialogs;
+  readonly fileOriginStorage: FileOriginStorage;
   readonly commandInstaller: CommandInstaller;
   readonly surface: AppSurfaceFeed;
   readonly webViews: WebViewHost;

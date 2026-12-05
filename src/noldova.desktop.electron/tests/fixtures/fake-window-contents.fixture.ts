@@ -24,9 +24,12 @@ export class FakeWindowContents implements IWindowContents {
   public readonly sent: unknown[][] = [];
   public loading: boolean = false;
   public crashed: boolean = false;
+  public destroyed: boolean = false;
   public osProcessId: number = 4242;
   public readonly calls: string[] = [];
   public onSent: ((channel: string, values: readonly unknown[]) => void) | null = null;
+  public readonly ran: string[] = [];
+  public script: (code: string) => Promise<unknown> = () => Promise.resolve("[]");
 
   public constructor(id: number, session: FakeWindowSession = new FakeWindowSession()) {
     this.id = id;
@@ -53,6 +56,10 @@ export class FakeWindowContents implements IWindowContents {
 
   public isCrashed(): boolean {
     return this.crashed;
+  }
+
+  public isDestroyed(): boolean {
+    return this.destroyed;
   }
 
   public reload(): void {
@@ -93,6 +100,11 @@ export class FakeWindowContents implements IWindowContents {
 
   public getOSProcessId(): number {
     return this.osProcessId;
+  }
+
+  public executeJavaScript(code: string): Promise<unknown> {
+    this.ran.push(code);
+    return this.script(code);
   }
 
   public askForMenu(params: IContextMenuParams): void {

@@ -60,6 +60,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public uninstallKeepsPath: boolean = false;
   public discoveryIsFolder: boolean = false;
   public debianFolder: string = String.empty;
+  public heldUninstall: string = "2 29000";
 
   public static createArchive(product: string): Buffer {
     const content = Buffer.from(product);
@@ -89,6 +90,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
       return this.quit();
     if (name === "reg.exe")
       return this.answerRegistry(commandArguments);
+    if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_HELD_PROGRAM"]))
+      return SmokeRunnerFixture.succeed(this.heldUninstall);
     if (name === "dpkg-deb")
       return SmokeRunnerFixture.succeed(`${SmokeRunnerFixture.SLUG}\n`);
     if (name === "readlink")

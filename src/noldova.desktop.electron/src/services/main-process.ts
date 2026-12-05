@@ -15,7 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
-  type DataDirectory,
+  DataDirectory,
   DataDirectoryLocator,
   DeviceFolder,
   DiagnosticRedactor,
@@ -66,6 +66,7 @@ import { AppearanceKeeper } from "./appearance-keeper.js";
 import { ApplicationMenu } from "./application-menu.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
+import { FileOriginStorage } from "./file-origin-storage.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { LaunchPath } from "./launch-path.js";
@@ -163,9 +164,11 @@ export class MainProcess {
     };
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
-    this.placement = new WindowPlacement(t => new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.formatWindowStateFile(t)), u => log.write(u)),
+    this.placement = new WindowPlacement(
+      t => new LocalWindowStateStore(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.formatWindowStateFile(t), settings.isElevated)), u => log.write(u)),
       this.startup, this.device, t => log.write(t));
-    this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.windowListFile), t => log.write(t), settings.isManyWindows);
+    this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.windowListFile, settings.isElevated)), t => log.write(t),
+      settings.isManyWindows);
     this.quits = new QuitControl({
       startup: this.startup,
       runtime: this.runtime,
@@ -177,7 +180,7 @@ export class MainProcess {
       exit: () => this.exit(),
       whenRestartedAsync: () => this.updates.restart.whenRestartedAsync()
     }, t => log.write(t));
-    this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.deviceStateFile), t => log.write(t));
+    this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.deviceStateFile, settings.isElevated)), t => log.write(t));
     this.trays = new MainProcessTray(options, {
       deviceState: this.deviceState,
       windows: this.windows,
@@ -230,6 +233,7 @@ export class MainProcess {
       clipboard: this.services.clipboard,
       shellOpener: this.services.shellOpener,
       fileDialogs: this.services.fileDialogs,
+      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,
@@ -283,23 +287,32 @@ export class MainProcess {
     const kept = isPackaged ? restartArguments.read(RuntimeBuild.identity.productVersion, Date.now(), t => unread.push(t)) : [];
     const handedOver = process.argv.some(t => Resources.handoverArguments.some(u => t.startsWith(u))) ? [] : kept;
     const argv = [...process.argv, ...handedOver];
-    const dataDirectory = DataDirectoryLocator.locate(
+    const elevationFailures: string[] = [];
+    const isElevated = MainProcess.readElevation(process, elevationFailures);
+    const personal = DataDirectoryLocator.locate(
       isPackaged,
       process.env,
       process.homeFolder,
       join(moduleDirectory, ...Resources.repositoryRootSegments),
       MainProcess.readFolderArgument(process, argv, Resources.dataDirectoryArgument));
+    const dataDirectory = isElevated ? new DataDirectory(Resources.formatElevatedFolder(personal.root)) : personal;
     const userData = MainProcess.readFolderArgument(process, argv, Resources.userDataArgument);
-    const keptProfile = MainProcess.readFolderArgument(process, handedOver, Resources.userDataArgument);
+    const profile = isElevated && !Object.isUndefined(userData)
+      ? Resources.formatElevatedFolder(userData)
+      : MainProcess.readFolderArgument(process, handedOver, Resources.userDataArgument);
     if (Object.isUndefined(userData))
       MainProcess.keepProfileIn(electron, dataDirectory.root, dataDirectory.profileFolder);
-    else if (!Object.isUndefined(keptProfile))
-      MainProcess.keepProfileIn(electron, keptProfile, keptProfile);
+    else if (!Object.isUndefined(profile))
+      MainProcess.keepProfileIn(electron, profile, profile);
     const log = new MainProcessLog(dataDirectory, process.errorOutput, new DiagnosticRedactor(process.homeFolder, [Resources.applicationName]));
     timeline.attach(t => log.writeKept(t));
     timeline.mark(Resources.startupLogOpened);
     for (const failure of unread)
       log.write(Resources.formatRestartArgumentsUnread(String(failure)));
+    for (const failure of elevationFailures)
+      log.write(failure);
+    if (isElevated)
+      log.write(Resources.formatRunningElevated(dataDirectory.root));
     if (!MainProcess.prepareBeforeReady(electron, process, log))
       return;
     timeline.mark(Resources.startupInstanceLockHeld);
@@ -308,12 +321,13 @@ export class MainProcess {
     timeline.mark(Resources.startupInstallFolderChecked);
     if (isPackaged)
       await restartArguments.removeAsync().catch((failure: unknown) => log.write(Resources.formatRestartArgumentsNotForgotten(String(failure))));
-    const launchSettings = new LaunchSettings(
+    const ownLaunchSettings = new LaunchSettings(
       dataDirectory,
       process.execPath,
       RuntimeEntry.entryPath,
       timeline.pass({ ...process.env, [Resources.runAsNodeVariable]: Resources.runAsNodeValue }),
       process.platform);
+    const launchSettings = isElevated ? ownLaunchSettings.withSettingsFrom(personal) : ownLaunchSettings;
     const presence = process.presence;
     const deviceFolder = MainProcess.locateDeviceFolder(process, argv);
     const installation = new Installation(Installation.locate(deviceFolder, program, process.platform), t => presence.isRunningAsync(t));
@@ -325,20 +339,21 @@ export class MainProcess {
       root => createLauncher(new LaunchSettings(root, launchSettings.executablePath, launchSettings.entryPath, launchSettings.environment, process.platform), installation, t => log.write(t)),
       presence,
       Date.now, delay);
-    const profileFolder = userData ?? dataDirectory.profileFolder;
+    const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
     const languages = process.platform === Resources.macPlatform
       ? []
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
     const spelling = new SpellChecker(
       () => electron.session.defaultSession, languages, SpellingDictionaries.addressOf(profileFolder), process.platform, () => electron.app.getPreferredSystemLanguages(), t => log.write(t));
-    const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log);
+    const updater = MainProcess.createUpdater(readUpdateFeed, createUpdater, installation, isPackaged, dataDirectory, log, isElevated);
     timeline.mark(Resources.startupServicesCreated);
     const application = new MainProcess({
       electron,
       process,
       argv,
       restartArguments,
-      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows, TranslucencySupport.isAvailable(process.platform, process.systemVersion, process.env)),
+      settings: MainProcessSettings.fromModule(moduleDirectory, process.platform, isManyWindows, TranslucencySupport.isAvailable(process.platform, process.systemVersion, process.env),
+        isElevated),
       taskbar,
       dataDirectory,
       deviceFolder,
@@ -809,7 +824,12 @@ export class MainProcess {
     installation: Installation,
     isPackaged: boolean,
     dataDirectory: DataDirectory,
-    log: MainProcessLog): ICreatedUpdater {
+    log: MainProcessLog,
+    isElevated: boolean): ICreatedUpdater {
+    if (isElevated) {
+      log.write(Resources.updaterOffElevated);
+      return { setup: null, status: UpdateStatus.off };
+    }
     try {
       const address = readFeed();
       if (Object.isNull(address))
@@ -835,6 +855,18 @@ export class MainProcess {
       event.preventDefault();
       choose(String.empty);
     }));
+  }
+
+  private static readElevation(process: IMainProcessEnvironment, failures: string[]): boolean {
+    if (process.platform !== Resources.windowsPlatform)
+      return false;
+    try {
+      return process.isElevated();
+    }
+    catch (error) {
+      failures.push(Resources.formatElevationUnread(String(error)));
+      return false;
+    }
   }
 
   private static isPackagedBuild(electron: IElectron, process: IMainProcessEnvironment): boolean {

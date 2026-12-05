@@ -18,15 +18,18 @@ export class AppearancePreferences {
   public readonly theme: string;
   public readonly mode: ModePreference;
   public readonly typography: Typography;
+  public readonly windowOpacity: number;
 
-  public constructor(theme: string, mode: ModePreference, typography: Typography) {
+  public constructor(theme: string, mode: ModePreference, typography: Typography, windowOpacity: number) {
     this.theme = theme;
     this.mode = mode;
     this.typography = typography;
+    this.windowOpacity = windowOpacity;
   }
 
   public static fromSettings(read: (name: string) => JsonValue | undefined): AppearancePreferences | null {
-    return AppearancePreferences.fromJson(Object.fromEntries(AppearancePreferences.SETTINGS.map(t => [t, read(t)])));
+    const opacity = read(Resources.windowOpacitySetting);
+    return AppearancePreferences.fromJson({ ...Object.fromEntries(AppearancePreferences.SETTINGS.map(t => [t, read(t)])), ...Object.isNumber(opacity) ? { [Resources.windowOpacitySetting]: opacity } : {} });
   }
 
   public static fromJson(value: unknown): AppearancePreferences | null {
@@ -50,7 +53,8 @@ export class AppearancePreferences {
       [Resources.codeFontSetting]: this.typography.codeFont,
       [Resources.panelSizeSetting]: this.typography.panelSize,
       [Resources.messageSizeSetting]: this.typography.messageSize,
-      [Resources.codeSizeSetting]: this.typography.codeSize
+      [Resources.codeSizeSetting]: this.typography.codeSize,
+      [Resources.windowOpacitySetting]: this.windowOpacity
     };
   }
 
@@ -63,6 +67,7 @@ export class AppearancePreferences {
         json.readNumber(Resources.messageSizeSetting),
         json.readNumber(Resources.codeSizeSetting),
         json.readOneOf(Resources.interfaceFontSetting, Object.values(FontChoice)),
-        json.readOneOf(Resources.codeFontSetting, Object.values(FontChoice))));
+        json.readOneOf(Resources.codeFontSetting, Object.values(FontChoice))),
+      json.hasField(Resources.windowOpacitySetting) ? json.readNumber(Resources.windowOpacitySetting) : Resources.opaqueWindowOpacity);
   }
 }

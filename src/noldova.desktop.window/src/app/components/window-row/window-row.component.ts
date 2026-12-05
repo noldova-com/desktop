@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { DialogRef } from "@angular/cdk/dialog";
 import { OverlayContainer } from "@angular/cdk/overlay";
 import { NgTemplateOutlet } from "@angular/common";
 import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild, viewChildren } from "@angular/core";
@@ -88,6 +89,15 @@ export class WindowRowComponent {
   private readonly field: Signal<ElementRef<HTMLElement>> = viewChild.required("field", { read: ElementRef });
   private readonly identity: Signal<ElementRef<HTMLElement> | undefined> = viewChild("identity", { read: ElementRef });
   private readonly identityIcon: Signal<ElementRef<HTMLElement> | undefined> = viewChild("identityIcon", { read: ElementRef });
+  private readonly covers: Signal<ReadonlySet<DialogRef<unknown, unknown>>> = inject(DialogCoverService).openDialogs;
+  private readonly overlays: OverlayContainer = inject(OverlayContainer);
+  private readonly coverChanges: WritableSignal<number> = signal(0);
+  private readonly showing: MutationObserver = new MutationObserver(() => this.coverChanges.update(t => t + 1));
+  private readonly leaving: MutationObserver = new MutationObserver(() => this.closingLeft());
+  private readonly transitionEnded: (event: TransitionEvent) => void = event => this.coverTransitionEnded(event);
+  private readonly fontsLoaded: () => void = () => this.fontLoads.update(t => t + 1);
+  private opened: readonly HTMLElement[] = [];
+  private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
 
@@ -102,6 +112,7 @@ export class WindowRowComponent {
     return Object.isNull(room) ? null : Resources.formatPixels(room);
   });
   protected readonly isMac: boolean = this.bridge.isMac;
+  protected readonly isElevated: boolean = this.bridge.isElevated;
   protected readonly isDrawingControls: boolean = this.bridge.platform === Resources.linuxPlatform;
   protected readonly bars: BarItemsService = inject(BarItemsService);
   protected readonly menuBar: MenuBarService = inject(MenuBarService);
@@ -132,59 +143,37 @@ export class WindowRowComponent {
     const host = this.host;
     const appearance = inject(AppearanceService);
     inject(LayoutMenuService);
-    const covers = inject(DialogCoverService).openDialogs;
-    const faded = signal(0);
-    let opened: readonly HTMLElement[] = [];
-    let closing: readonly HTMLElement[] = [];
-    const showing = new MutationObserver(() => faded.update(t => t + 1));
-    const overlays = inject(OverlayContainer);
-    const leaving = new MutationObserver(() => {
-      if (closing.some(t => !t.isConnected))
-        faded.update(t => t + 1);
-    });
-    const backdrops = (): HTMLElement[] => {
-      faded();
-      const open = [...covers()].flatMap(t => Object.isNull(t.overlayRef.backdropElement) ? [] : [t.overlayRef.backdropElement]);
-      for (const backdrop of open)
-        showing.observe(backdrop, Resources.backdropShownMutations);
-      closing = [...closing, ...opened.filter(t => !open.includes(t))].filter(t => t.isConnected);
-      opened = open;
-      return [...closing, ...open];
-    };
-    const ended = (event: TransitionEvent): void => {
-      if (event.propertyName === Resources.opacityTransition && [...closing, ...opened].some(t => t === event.target))
-        faded.update(t => t + 1);
-    };
-    host.ownerDocument.addEventListener(Resources.transitionEndEvent, ended);
+    host.ownerDocument.addEventListener(Resources.transitionEndEvent, this.transitionEnded);
     inject(DestroyRef).onDestroy(() => {
-      host.ownerDocument.removeEventListener(Resources.transitionEndEvent, ended);
-      showing.disconnect();
-      leaving.disconnect();
-      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass);
+      host.ownerDocument.removeEventListener(Resources.transitionEndEvent, this.transitionEnded);
+      this.showing.disconnect();
+      this.leaving.disconnect();
+      host.ownerDocument.documentElement.classList.remove(Resources.translucentWindowClass, Resources.fadedWindowClass);
+      host.ownerDocument.documentElement.style.removeProperty(Resources.windowOpacityProperty);
+      host.ownerDocument.documentElement.style.removeProperty(Resources.fadedWindowColorProperty);
       host.ownerDocument.body.style.backgroundColor = String.empty;
     });
     let isReported = false;
     afterNextRender(() => {
-      leaving.observe(overlays.getContainerElement(), Resources.overlayHostMutations);
-      this.bridge.notifyReady(WindowAppearance.read(host, backdrops(), this.translucency.isTranslucent()));
+      this.leaving.observe(this.overlays.getContainerElement(), Resources.overlayHostMutations);
+      this.markPage();
+      this.bridge.notifyReady(WindowAppearance.read(host, this.backdrops(), this.translucency.isTranslucent(), this.translucency.isFaded()));
     });
     afterRenderEffect(() => {
       appearance.theme();
       appearance.mode();
-      const shown = backdrops();
-      const isTranslucent = this.translucency.isTranslucent();
-      host.ownerDocument.documentElement.classList.toggle(Resources.translucentWindowClass, isTranslucent);
-      host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
+      const shown = this.backdrops();
+      this.markPage();
       if (isReported)
-        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, isTranslucent));
+        this.bridge.notifyAppearance(WindowAppearance.read(host, shown, this.translucency.isTranslucent(), this.translucency.isFaded()));
       isReported = true;
     });
     effect(() => {
-      host.ownerDocument.title = this.heading()?.windowTitle ?? ProductName.current;
+      const title = this.heading()?.windowTitle ?? ProductName.current;
+      host.ownerDocument.title = this.isElevated ? Resources.formatElevatedTitle(title) : title;
     });
-    const loaded = (): void => this.fontLoads.update(t => t + 1);
-    host.ownerDocument.fonts.addEventListener(Resources.fontsLoadedEvent, loaded);
-    inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, loaded));
+    host.ownerDocument.fonts.addEventListener(Resources.fontsLoadedEvent, this.fontsLoaded);
+    inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, this.fontsLoaded));
     const observer = new ResizeObserver(() => this.measure());
     afterRenderEffect(() => {
       this.search.placeholder();
@@ -256,6 +245,36 @@ export class WindowRowComponent {
   protected runAvailable(command: string, commandArguments: JsonValue): void {
     if (this.isAvailable(command, commandArguments))
       this.run(command, commandArguments);
+  }
+
+  private markPage(): void {
+    const isTranslucent = this.translucency.isTranslucent();
+    const root = this.host.ownerDocument.documentElement;
+    root.classList.toggle(Resources.translucentWindowClass, isTranslucent);
+    root.classList.toggle(Resources.fadedWindowClass, this.translucency.isFaded());
+    root.style.setProperty(Resources.windowOpacityProperty, Resources.formatWindowOpacity(this.translucency.opacity()));
+    root.style.setProperty(Resources.fadedWindowColorProperty, Resources.fadedWindowColor);
+    this.host.ownerDocument.body.style.backgroundColor = isTranslucent ? Resources.clearColor : String.empty;
+  }
+
+  private backdrops(): HTMLElement[] {
+    this.coverChanges();
+    const open = [...this.covers()].flatMap(t => Object.isNull(t.overlayRef.backdropElement) ? [] : [t.overlayRef.backdropElement]);
+    for (const backdrop of open)
+      this.showing.observe(backdrop, Resources.backdropShownMutations);
+    this.closing = [...this.closing, ...this.opened.filter(t => !open.includes(t))].filter(t => t.isConnected);
+    this.opened = open;
+    return [...this.closing, ...open];
+  }
+
+  private closingLeft(): void {
+    if (this.closing.some(t => !t.isConnected))
+      this.coverChanges.update(t => t + 1);
+  }
+
+  private coverTransitionEnded(event: TransitionEvent): void {
+    if (event.propertyName === Resources.opacityTransition && [...this.closing, ...this.opened].some(t => t === event.target))
+      this.coverChanges.update(t => t + 1);
   }
 
   private openMenuOf(event: KeyboardEvent): boolean {

@@ -2078,6 +2078,24 @@ export interface IMainProcessEnvironment {
   readAccountHomeFolder(): string;
 
   /**
+   * Reads whether this process runs elevated, as administrator, on Windows; the main process asks only there, before it
+   * takes its single-instance lock. An elevated instance keeps its own data directory and profile, `<data dir>-elevated`, so
+   * it takes its own lock and opens its own window beside the person's instance instead of handing its launch over to it.
+   *
+   * @returns Whether the process's token is elevated; it throws when the token can't be read, which the main process logs
+   * and starts as not elevated.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function isAdministrator(process: IMainProcessEnvironment): boolean {
+   *   return process.platform === "win32" && process.isElevated();
+   * }
+   * ```
+   */
+  isElevated(): boolean;
+
+  /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
    * module that declares the file and relays only what it declares.
    *
@@ -2378,6 +2396,22 @@ export interface IRuntimeLauncher {
    * ```
    */
   moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<IRuntimeConnection>;
+
+  /**
+   * Waits for the runtime to give up the data directory and ends it and the processes it started when it doesn't, as `RuntimeLauncher.endUnstoppedAsync` does.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `RuntimeLauncher.endUnstoppedAsync`.
+   * @example
+   * ```ts
+   * import type { IRuntimeLauncher } from "@noldova/desktop.electron";
+   *
+   * export function endAsync(launcher: IRuntimeLauncher): Promise<boolean> {
+   *   return launcher.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  endUnstoppedAsync(): Promise<boolean>;
 }
 
 /**
@@ -4683,6 +4717,21 @@ export interface IWindowContents {
   isCrashed(): boolean;
 
   /**
+   * Tells whether the web contents are destroyed, which they are as their window closes, before the window itself is.
+   *
+   * @returns Whether they are destroyed.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function isGone(contents: IWindowContents): boolean {
+   *   return contents.isDestroyed();
+   * }
+   * ```
+   */
+  isDestroyed(): boolean;
+
+  /**
    * Loads the page again, starting a new renderer process when the old one has gone.
    *
    * @example
@@ -4824,6 +4873,23 @@ export interface IWindowContents {
    * ```
    */
   getOSProcessId(): number;
+
+  /**
+   * Runs code in the page and gives its result, as Electron's `executeJavaScript` does; the main process runs it only in a hidden
+   * page of its own, to read the localStorage the window's page kept under `file://`.
+   *
+   * @param code The code to run.
+   * @returns The code's result.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export async function titleOf(contents: IWindowContents): Promise<unknown> {
+   *   return await contents.executeJavaScript("document.title");
+   * }
+   * ```
+   */
+  executeJavaScript(code: string): Promise<unknown>;
 }
 
 /**
@@ -6354,6 +6420,12 @@ export declare class MainProcessSettings {
   public readonly canBeTranslucent: boolean;
 
   /**
+   * Whether this instance runs elevated, as administrator, on Windows: its windows mark it in the window row, and it keeps its
+   * own data directory, profile and window files; false elsewhere.
+   */
+  public readonly isElevated: boolean;
+
+  /**
    * Creates the settings.
    *
    * @param platform The operating system; not whitespace only.
@@ -6361,6 +6433,7 @@ export declare class MainProcessSettings {
    * @param preloadPath The compiled preload script; not whitespace only.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
+   * @param isElevated Whether this instance runs elevated on Windows; false when left out.
    * @throws ArgumentException synchronously when a value is empty or whitespace only.
    * @example
    * ```ts
@@ -6369,7 +6442,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = new MainProcessSettings("linux", "/repository/_build/window/browser/index.html", "/repository/preload.cjs");
    * ```
    */
-  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean);
+  public constructor(platform: string, windowIndexPath: string, preloadPath: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean);
 
   /**
    * Locates the window and the preload relative to the installed main process package.
@@ -6378,6 +6451,7 @@ export declare class MainProcessSettings {
    * @param platform The operating system.
    * @param isManyWindows Whether the app opens more than one window; false when left out.
    * @param canBeTranslucent Whether the system can draw the window translucent; false when left out.
+   * @param isElevated Whether this instance runs elevated on Windows; false when left out.
    * @returns The settings for a build run from the repository.
    * @example
    * ```ts
@@ -6386,7 +6460,7 @@ export declare class MainProcessSettings {
    * export const settings: MainProcessSettings = MainProcessSettings.fromModule("/repository/node_modules/@noldova/desktop.electron", "darwin");
    * ```
    */
-  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean): MainProcessSettings;
+  public static fromModule(moduleDirectory: string, platform: string, isManyWindows?: boolean, canBeTranslucent?: boolean, isElevated?: boolean): MainProcessSettings;
 
   /**
    * The address of the window's `index.html` on the window page scheme, `desktop-window://app/index.html`, the only page
@@ -8327,6 +8401,24 @@ export declare class RuntimeStartup {
    * ```
    */
   public actAsync(action: unknown): Promise<boolean>;
+
+  /**
+   * Closes the connection as {@link close} does, so the runtime ending it isn't followed by a new one, then waits for
+   * the runtime to give up the data directory and ends it and the processes it started when it doesn't, as
+   * `IRuntimeLauncher.endUnstoppedAsync` does; the main process calls it as it quits, after the runtime was asked to stop.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `IRuntimeLauncher.endUnstoppedAsync`.
+   * @example
+   * ```ts
+   * import type { RuntimeStartup } from "@noldova/desktop.electron";
+   *
+   * export function endAsync(startup: RuntimeStartup): Promise<boolean> {
+   *   return startup.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  public endUnstoppedAsync(): Promise<boolean>;
 
   /**
    * Tells it that the installation's folder, which holds the launch barrier, changed, so a runtime gone during an

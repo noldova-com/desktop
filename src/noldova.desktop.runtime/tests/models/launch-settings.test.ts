@@ -32,6 +32,7 @@ export class LaunchSettingsTests {
     Assert.areEqual(5_000, settings.clientSettings.handshakeTimeout);
     Assert.areEqual(60_000, settings.launchLimit);
     Assert.areEqual(28_000, settings.stopTimeout);
+    Assert.isNull(settings.settingsSource);
   }
 
   @TestMethod
@@ -44,6 +45,23 @@ export class LaunchSettingsTests {
     Assert.areEqual(client, settings.clientSettings);
     Assert.areEqual(40, settings.launchLimit);
     Assert.areEqual(50, settings.stopTimeout);
+  }
+
+  @TestMethod
+  public copiesItselfWithADataDirectoryToTakeTheSettingsFrom(): void {
+    const client = new ClientSettings(1, 2, 3, 4);
+    const environment = { HOME: "/home/person" };
+    const source = new DataDirectory(path.resolve("person"));
+    const settings = new LaunchSettings(LaunchSettingsTests.DIRECTORY, "node", "entry.js", environment, "win32", 10, 20, client, 40, 50);
+
+    const copied = settings.withSettingsFrom(source);
+
+    Assert.areEqual(source, copied.settingsSource);
+    Assert.isNull(settings.settingsSource);
+    Assert.areEqual(JSON.stringify([LaunchSettingsTests.DIRECTORY.root, "node", "entry.js", "win32", 10, 20, 40, 50]),
+      JSON.stringify([copied.dataDirectory.root, copied.executablePath, copied.entryPath, copied.platform, copied.idleGraceMilliseconds, copied.launchTimeout, copied.launchLimit, copied.stopTimeout]));
+    Assert.areEqual(environment, copied.environment);
+    Assert.areEqual(client, copied.clientSettings);
   }
 
   @TestMethod

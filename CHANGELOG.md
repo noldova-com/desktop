@@ -4,6 +4,56 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.36
+
+Apps and modules must act on three points:
+- An app installs `@noldova/context.processes` 0.0.20 or later, below 0.1.0, beside `@noldova/desktop.runtime`, which now peers on it at `>=0.0.20 <0.1.0` (#574).
+- An app moves its `@noldova/context.*` packages to 0.0.20 or later, below 0.1.0, with this version: every package peers on the ones it uses at `>=0.0.20 <0.1.0` (#574).
+- An app's or module's own class that implements `IRuntimeLauncher`, such as a test fake, adds `endUnstoppedAsync()`, or it no longer compiles (#574).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A runtime that hung in a reply or a command no longer outlives the app (#574).
+  As the app quits, after a stop the runtime accepted, or one that failed for a reason other than work in progress or a lost connection, the main process waits up to the stop timeout for it to give up the data directory, then ends it with every process it started; a runtime kept for another client, or whose work the person chose to keep, is left running.
+  It ends only the runtime it asked to stop, so a runtime another client starts during the wait, such as the command line or an update, keeps running.
+  A start that finds a runtime holding the directory but not answering within the 60-second launch limit ends it the same way and starts a runtime, rather than failing until the process is ended by hand.
+  A runtime is ended only while it is the process the discovery file names, started no later than the file was written and running the executable the file names; on Linux, one whose program a package update replaced still counts.
+- `RuntimeLauncher.endUnstoppedAsync()` and `IRuntimeLauncher.endUnstoppedAsync()` do that quit's wait and end, and `PosixProcessApi.readProcessPath(processId)` reads a macOS process's program path (#574).
+- On Windows, a runtime started from Git Bash, which passes `SystemRoot` as `SYSTEMROOT`, finds Windows PowerShell and the system folders again, rather than logging "SystemRoot is not set" on every program start (#574).
+
+## 0.0.35
+
+Apps and modules must act on one point:
+- `IWindowContents` gains `executeJavaScript(code)`, as Electron's `WebContents` has it, so a class of an app's or module's own that implements it, such as a test fake, adds it, or it no longer compiles (#560).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- An app whose product turns on `windowOpacity` offers Window opacity, `desktop.windowOpacity`, on the Appearance page's Theme group: a device setting from 0 to 100 in steps of 5, drawn as a slider, 100 by default; other apps offer none (#541).
+  Below 100, where the system can draw it, every window of the app is translucent and Desktop draws its own surfaces at that opacity over the system's material, one layer each, from the first frame; text keeps its full color, the cover over a hidden view an agent controls stays opaque, and under forced colors the window stays opaque whatever the setting or a part asks.
+  The page's root carries `nol-window-faded`, `--nol-window-opacity` and `--nol-window-faded`, and the title bar color reported for the system's caption buttons carries the row's alpha.
+- On the first start after the window's page moved from `file://` to `desktop-window://app` in 0.0.28, each window's page gets back, once and before any of its scripts reads it, every `localStorage` key it kept under `file://` and lacks now, so an app's saved data, such as its lists of recent folders, returns; a key the page already has keeps its value (#560).
+
+## 0.0.34
+
+Apps and modules must act on three points:
+- An app moves `@noldova/ui.components.angular` to 0.0.58 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.58 and peers on it at `>=0.0.58 <0.1.0` (#538).
+- A module's own class that implements `IModuleDatabase`, such as a test fake, adds `reclaimSpaceAsync()`, or it no longer compiles; `FakeModuleDatabase` has it (#539).
+- An app moves its `@noldova/context.*` packages to 0.0.19 or later, below 0.1.0, with this version: every package peers on the ones it uses at `>=0.0.19 <0.1.0`, `@noldova/desktop.build` on collections, core, exceptions, json and text, the others on core, exceptions and json, and the electron and runtime packages on text too (#548).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- Every runtime database, a module's and the shell's, opens with SQLite's `secure_delete` on, so a deleted row's bytes are zeroed, and in incremental `auto_vacuum` mode: a new file is created in it, and a file in another mode is converted once after its migrations, then checkpointed so the log keeps no copy; a conversion that fails, such as on a full disk, leaves the file in its old mode with a diagnostic, and the next open tries again (#539).
+  `reclaimSpaceAsync()` on `MigratedDatabase` and `IModuleDatabase` gives the freed pages back to the disk and empties the log, and rejects with the new `DatabaseBusyException`, naming the file, when another connection holds it off.
+- On Windows and Linux, Alt with a menu's access letter opens that menu with its first row, or its checked row, focused, from anywhere in the window, a control in a document's page and a module's web view included, once the page's own handlers left the key unhandled; a `&` before a letter in a place's title marks its access letter, and `&&` shows one `&` (#506).
+- On macOS, a device setting, Hide from the Dock while no window is open (`desktop.hideDockWithoutWindows`, `ShellSettings.hideDock`), off by default and offered only while the menu bar icon is on, takes the app out of the Dock and the app switcher once its last window closes; opening a window shows it again (#523).
+  `IDockHost` gains `hide()` and `show()`.
+- A Number setting drawn as a slider is described by its row's description, like every other kind of control (#542).
+- `@noldova/desktop.build` names each package build step as it starts, `Building`, `Packing` and `Installing`, and runs a package's install once more, 5 seconds later, after a timeout, a stalled read or a failed registry lookup (`ENOTFOUND` on `getaddrinfo`), which npm doesn't retry; a last attempt that runs out of time fails naming the step (#527, #529).
+  The packaging workflow's install retries a failed registry lookup too.
+- On Windows, an app's uninstaller tries 15 times over 30 seconds, rather than 3, for its program to be let go when only a sharing violation holds it and no process it can read runs from the install folder, as right after an install while the antivirus scans the new file (#503).
+  `@noldova/desktop.build`'s package smoke fails an in-place uninstall that refuses with its output, the times it ran, what holds the program and each process that runs from the install folder, and `--passes <n>` repeats the other-user pass of `--running-app --other-user`, which creates its own local account only on GitHub's hosted runners.
+- `@noldova/desktop.build`'s Debian package smoke runs `apt-get update` and `apt-get install` up to 3 times each, 15 seconds apart, when an attempt stalls past its two-minute limit or names a download it couldn't fetch, within 6 minutes for both from the start of the dependency check; any other failure ends at the first attempt, and a failure names the missing packages after each attempt's output (#551).
+
 ## 0.0.33
 
 No module or app must act: every change to the packages' API is additive.

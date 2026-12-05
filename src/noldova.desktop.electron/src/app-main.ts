@@ -23,7 +23,7 @@ import { AppImageUpdater, DebUpdater, MacUpdater, NsisUpdater } from "electron-u
 import "@noldova/context.core";
 import {
   AppImageSource, ChildProcessStarter, FolderProtectorFactory, type Installation, ModuleDeclarationReader, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeLauncher, SystemCommand,
-  WindowsProcessApi
+  WindowsElevation, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
 import type { IUpdateHandoff } from "./interfaces/i-update-handoff.js";
@@ -162,6 +162,7 @@ await MainProcess.startAsync(
     onUncaughtException: t => process.on(Resources.uncaughtExceptionEvent, t),
     onUnhandledRejection: t => process.on(Resources.unhandledRejectionEvent, t),
     readAccountHomeFolder: () => userInfo().homedir,
+    isElevated: () => WindowsElevation.create()?.isElevated() ?? false,
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))
   },

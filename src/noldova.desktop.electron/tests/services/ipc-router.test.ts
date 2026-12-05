@@ -11,11 +11,13 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PreShellData } from "@noldova/desktop.protocol";
 import { PreShellDataFoundException, RuntimeBuild } from "@noldova/desktop.runtime";
 
+import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
+import { Condition } from "../fixtures/condition.fixture.js";
 
 @TestClass
 export class IpcRouterTests {
@@ -46,6 +48,55 @@ export class IpcRouterTests {
 
     Assert.areEqual(JSON.stringify(RuntimeBuild.identity.toJson()), JSON.stringify(build));
     Assert.isNull(refused);
+  }
+
+  @TestMethod
+  public async givesOnlyItsOwnWindowTheKeysItsPageKeptUnderFileInAHiddenPageOfItsOwn(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const windows = electron.windows.length;
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const refused: IIpcEvent = { sender: { id: 1 }, senderFrame: null };
+
+    electron.ipcMain.send("desktop:fileOriginStorage", refused);
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    await Condition.waitAsync(() => !Object.isUndefined(trusted.returnValue));
+
+    const hidden = electron.windows[windows];
+    Assert.isDefined(hidden);
+    Assert.areEqual(JSON.stringify([null, [], false, true]), JSON.stringify([refused.returnValue, trusted.returnValue, hidden.options.show, hidden.loadedUrl?.endsWith("/file-origin-storage.js")]));
+  }
+
+  @TestMethod
+  public async logsThatItCouldNotReadTheKeysItsPageKeptUnderFileAndGivesItsWindowNone(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+    const windows = electron.windows.length;
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    const hidden = electron.windows[windows];
+    Assert.isDefined(hidden);
+    hidden.webContents.script = () => Promise.resolve("{}");
+    await Condition.waitAsync(() => !Object.isUndefined(trusted.returnValue));
+
+    Assert.areEqual(JSON.stringify([null, 1, true]), JSON.stringify([trusted.returnValue,
+      MainProcessStartFixture.readErrors(process, "The window's localStorage under file:// couldn't be read").length, hidden.isDestroyed()]));
+  }
+
+  @TestMethod
+  public async answersItsWindowWhenItsHiddenPageCannotBeOpenedSoItsPageNeverWaits(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    electron.createWindow = () => {
+      throw new Error("No window");
+    };
+
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    await Condition.waitAsync(() => !Object.isUndefined(trusted.returnValue));
+
+    Assert.areEqual(JSON.stringify([null, 1]), JSON.stringify([trusted.returnValue,
+      MainProcessStartFixture.readErrors(process, "The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: Error: No window").length]));
   }
 
   @TestMethod

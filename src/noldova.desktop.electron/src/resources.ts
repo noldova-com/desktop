@@ -77,6 +77,9 @@ export class Resources {
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
+  public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
+  public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
+  public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
@@ -661,6 +664,8 @@ export class Resources {
   public static readonly deviceStateFile: string = "device-state.json";
   public static readonly windowStateFile: string = "window-state.json";
   public static readonly windowListFile: string = "window-list.json";
+  public static readonly elevatedFolderSuffix: string = "-elevated";
+  public static readonly elevatedFilePrefix: string = "elevated-";
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
@@ -820,6 +825,7 @@ export class Resources {
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileOriginStorage: Resources.fileOriginStorageChannel,
     fullScreen: Resources.fullScreenChannel,
     grantFiles: Resources.grantFilesChannel,
     installCommand: Resources.installCommandChannel,
@@ -1595,6 +1601,24 @@ export class Resources {
     return `The main process runs on the folders of the version it updated: ${launchArguments.join(" ")}`;
   }
 
+  public static readonly updaterOffElevated: string = "Updates are off in this instance, which runs as administrator; the person's own instance checks for them.";
+
+  public static formatElevationUnread(error: string): string {
+    return `Whether this process runs as administrator could not be read, so it starts as the person's own instance: ${error}`;
+  }
+
+  public static formatRunningElevated(folder: string): string {
+    return `This instance runs as administrator, beside the person's own, with its own data directory, ${folder}.`;
+  }
+
+  public static formatElevatedFolder(folder: string): string {
+    return `${folder}${Resources.elevatedFolderSuffix}`;
+  }
+
+  public static formatInstanceFile(file: string, isElevated: boolean): string {
+    return isElevated ? `${Resources.elevatedFilePrefix}${file}` : file;
+  }
+
   public static formatRestartArgumentsUnread(error: string): string {
     return `The folders kept for this version could not be read, so it starts on its own: ${error}`;
   }
@@ -1861,6 +1885,10 @@ export class Resources {
     return `The runtime could not be stopped as ${Resources.applicationName} quits: ${reason}`;
   }
 
+  public static formatRuntimeNotEnded(reason: string): string {
+    return `The runtime held the data directory after ${Resources.applicationName} asked it to stop, but could not be ended: ${reason}`;
+  }
+
   public static get trayCloseHintTitle(): string {
     return `${Resources.applicationName} is still running`;
   }
@@ -2097,6 +2125,10 @@ export class Resources {
 
   public static formatAppearanceUnsaved(reason: string): string {
     return `The device's appearance could not be kept for the next start: ${reason}`;
+  }
+
+  public static formatFileOriginStorageUnread(reason: string): string {
+    return `The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: ${reason}`;
   }
 
   public static formatWindowPageNotLoaded(file: string, reason: string): string {

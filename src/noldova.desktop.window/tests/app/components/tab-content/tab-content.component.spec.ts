@@ -180,6 +180,7 @@ describe("TabContentComponent", () => {
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",
+    isElevated: false,
     isWindowTranslucent: signal(false),
     requestAsync: () => Promise.resolve(null),
     onEvent: () => () => undefined,
@@ -398,6 +399,41 @@ describe("TabContentComponent", () => {
           ]);
         }
         finally {
+          AppearanceFixture.reset();
+        }
+      });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`leaves its page's toolbar band clear on its card in a faded window, and keeps the cover over a hidden view opaque, in the ${theme.id} theme in ${mode} mode`, async () => {
+        const page = document.documentElement;
+        AppearanceFixture.apply(theme, mode);
+        page.classList.add("nol-window-faded");
+        page.style.setProperty("--nol-window-opacity", "60%");
+        page.style.setProperty("--nol-window-faded", "color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent)");
+        try {
+          TestBed.overrideProvider(ToolbarService, { useValue: { rowsOf: () => [] } });
+          TestBed.overrideProvider(ToolbarDragService, { useValue: { dragging: signal(null), begin: () => undefined, target: signal(null), band: signal(null) } });
+          const tab = new ViewTab("notes.board");
+          host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestBandPageComponent), null, ContentPadding.Default));
+          const fixture = TestBed.createComponent(TabContentComponent);
+          fixture.componentRef.setInput("tab", tab);
+          await fixture.whenStable();
+          const element = DomFixture.host(fixture);
+          const band = DomFixture.oneOf(element, "nol-toolbar-band", HTMLElement);
+          const clear = DomFixture.alphaOf(getComputedStyle(band).backgroundColor);
+          element.classList.add("nol-tab-content-covering");
+          const covering = getComputedStyle(element).backgroundColor;
+          fixture.componentRef.setInput("isDocked", true);
+          fixture.detectChanges();
+
+          expect(clear).toBe(0);
+          expect([covering, getComputedStyle(element).backgroundColor]).toEqual([AppearanceFixture.readColor(theme, mode, "panel"), AppearanceFixture.readColor(theme, mode, "window")]);
+        }
+        finally {
+          page.classList.remove("nol-window-faded");
+          page.style.removeProperty("--nol-window-opacity");
+          page.style.removeProperty("--nol-window-faded");
           AppearanceFixture.reset();
         }
       });

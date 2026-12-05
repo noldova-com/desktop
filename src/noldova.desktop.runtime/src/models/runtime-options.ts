@@ -25,6 +25,7 @@ export class RuntimeOptions {
   public readonly takeoverMilliseconds: number;
   public readonly installationFolder: string | null;
   public readonly launchTimeoutMilliseconds: number;
+  public readonly settingsSource: DataDirectory | null;
 
   public constructor(
     dataDirectory: DataDirectory,
@@ -34,7 +35,8 @@ export class RuntimeOptions {
     startLogName: string | null = null,
     takeoverMilliseconds: number = Resources.takeover,
     installationFolder: string | null = null,
-    launchTimeoutMilliseconds: number = Resources.launchTimeout) {
+    launchTimeoutMilliseconds: number = Resources.launchTimeout,
+    settingsSource: DataDirectory | null = null) {
     if (!Object.isNull(startLogName) && !Resources.startLogNamePattern.test(startLogName))
       throw new ArgumentException(Resources.formatStartLogNameInvalid(startLogName), Resources.startLogNameParameterName);
 
@@ -46,6 +48,7 @@ export class RuntimeOptions {
     this.takeoverMilliseconds = takeoverMilliseconds;
     this.installationFolder = installationFolder;
     this.launchTimeoutMilliseconds = launchTimeoutMilliseconds;
+    this.settingsSource = settingsSource;
   }
 
   public static parse(entryArguments: readonly string[]): RuntimeOptions {
@@ -54,6 +57,7 @@ export class RuntimeOptions {
     let launchTimeout = Resources.launchTimeout;
     let startLogName: string | null = null;
     let installationFolder: string | null = null;
+    let settingsSource: DataDirectory | null = null;
     for (let index = 0; index < entryArguments.length; index += 2) {
       const name = entryArguments[index];
       const value = entryArguments[index + 1];
@@ -69,12 +73,15 @@ export class RuntimeOptions {
         startLogName = value;
       else if (name === Resources.installationArgument)
         installationFolder = value;
+      else if (name === Resources.settingsFromArgument)
+        settingsSource = new DataDirectory(value);
       else
         throw new ArgumentException(Resources.formatArgumentInvalid(String(name), value), Resources.argumentsParameterName);
     }
     if (Object.isUndefined(dataDirectory))
       throw new ArgumentException(Resources.dataDirectoryRequired, Resources.argumentsParameterName);
-    return new RuntimeOptions(new DataDirectory(dataDirectory), idleGrace, new ServerSettings(), RuntimeOptions.locateDeclarations(), startLogName, Resources.takeover, installationFolder, launchTimeout);
+    return new RuntimeOptions(new DataDirectory(dataDirectory), idleGrace, new ServerSettings(), RuntimeOptions.locateDeclarations(), startLogName, Resources.takeover, installationFolder, launchTimeout,
+      settingsSource);
   }
 
   private static locateDeclarations(): string {

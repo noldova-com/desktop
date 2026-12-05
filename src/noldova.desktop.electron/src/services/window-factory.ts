@@ -64,7 +64,7 @@ export class WindowFactory {
         webviewTag: true,
         webSecurity: true,
         spellcheck: true,
-        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup).toArgument()]
+        additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup, this.settings.isElevated).toArgument()]
       }
     };
     if (this.settings.isMac)
@@ -96,7 +96,10 @@ export class WindowFactory {
     contents.setWindowOpenHandler(() => ({ action: Resources.denyWindowOpen }));
     const address = this.settings.windowUrl;
     this.pages.serveOn(contents.session);
-    window.loadURL(address).catch((error: unknown) => this.log(Resources.formatWindowPageNotLoaded(address, String(error))));
+    window.loadURL(address).catch((error: unknown) => {
+      if (!contents.isDestroyed())
+        this.log(Resources.formatWindowPageNotLoaded(address, String(error)));
+    });
     return window;
   }
 

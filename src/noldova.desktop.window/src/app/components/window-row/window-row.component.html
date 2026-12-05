@@ -82,6 +82,9 @@ LICENSE file in the root directory of this source tree.
   @for (action of bars.endActions(); track action.name) {
     <ng-container [ngTemplateOutlet]="actionButton" [ngTemplateOutletContext]="{ $implicit: action }" />
   }
+  @if (isElevated) {
+    <span class="nol-window-row-elevated">{{ resources.elevatedMark }}</span>
+  }
 </div>
 @if (isDrawingControls && !isFullScreen()) {
   <nol-window-controls />

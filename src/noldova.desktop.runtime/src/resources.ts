@@ -94,6 +94,10 @@ export class Resources {
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
+  public static readonly settingsSourceCopyFileName: string = "settings-source.sqlite";
+  public static readonly settingsCopyAttempts: number = 5;
+  public static readonly settingsCopyRetryDelay: number = 200;
+  public static readonly stampSeparator: string = ";";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalHostFileName: string = "terminal-host.json";
@@ -150,6 +154,18 @@ export class Resources {
   public static readonly creatingSynchronousStatement: string = "PRAGMA synchronous = OFF";
   public static readonly migratingSynchronousStatement: string = "PRAGMA synchronous = NORMAL";
   public static readonly openSynchronousStatement: string = "PRAGMA synchronous = FULL";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
+  public static readonly readAutoVacuumStatement: string = "PRAGMA auto_vacuum";
+  public static readonly autoVacuumColumn: string = "auto_vacuum";
+  public static readonly incrementalAutoVacuum: number = 2;
+  public static readonly incrementalAutoVacuumStatement: string = "PRAGMA auto_vacuum = INCREMENTAL";
+  public static readonly vacuumStatement: string = "VACUUM";
+  public static readonly readFreePagesStatement: string = "PRAGMA freelist_count";
+  public static readonly freePagesColumn: string = "freelist_count";
+  public static readonly reclaimPagesPerStep: number = 1_024;
+  public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
+  public static readonly busyColumn: string = "busy";
+  public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
   public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
@@ -191,6 +207,9 @@ export class Resources {
   public static readonly writeScopeParentStatement: string =
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
+  public static readonly readAllScopeParentsStatement: string = "SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes";
+  public static readonly readAllSettingValuesStatement: string = "SELECT name, scope_name, scope_id, device, value FROM setting_values";
+  public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
   public static readonly parentNameColumn: string = "parent_name";
@@ -332,6 +351,7 @@ export class Resources {
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly installFolderField: string = "installFolder";
   public static readonly manyWindowsField: string = "manyWindows";
+  public static readonly windowOpacityField: string = "windowOpacity";
   public static readonly websiteField: string = "website";
   public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly trayField: string = "tray";
@@ -462,6 +482,7 @@ export class Resources {
   public static readonly updateChecksSetting: string = "updateChecks";
   public static readonly timeFormatSetting: string = "timeFormat";
   public static readonly dateTimeFormatSetting: string = "dateTimeFormat";
+  public static readonly windowOpacitySetting: string = "windowOpacity";
   public static readonly generalPage: string = "General";
   public static readonly appearancePage: string = "Appearance";
   public static readonly notificationsPage: string = "Notifications";
@@ -556,6 +577,10 @@ export class Resources {
     return `Debug: ${source} reached ${phase} at ${at.toFixed(1)} ms of its own.`;
   }
 
+  public static formatIncrementalVacuum(pages: number): string {
+    return `PRAGMA incremental_vacuum(${pages})`;
+  }
+
   public static formatPipeLink(inode: number): string {
     return `${Resources.pipeLinkPrefix}[${inode}]`;
   }
@@ -644,6 +669,10 @@ export class Resources {
   public static readonly minimumTextSize: number = 12;
   public static readonly maximumTextSize: number = 18;
   public static readonly textSizeStep: number = 1;
+  public static readonly windowOpacityTitle: string = "Window opacity";
+  public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent; below 100, the desktop shows through it, and text stays opaque.";
+  public static readonly maximumWindowOpacity: number = 100;
+  public static readonly windowOpacityStep: number = 5;
   public static readonly defaultPanelSize: number = 13;
   public static readonly defaultMessageSize: number = 13;
   public static readonly defaultCodeSize: number = 12;
@@ -1192,6 +1221,7 @@ export class Resources {
   public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
   public static readonly unknownUserId: number = -1;
   public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
+  public static readonly isElevatedFunction: "isElevated" = "isElevated";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -1217,6 +1247,9 @@ export class Resources {
   public static readonly socketDescriptorField: "fd" = "fd";
   public static readonly environmentFile: string = "environ";
   public static readonly executableLink: string = "exe";
+  public static readonly deletedExecutablePattern: RegExp = / \(deleted\)$/u;
+  public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
+  public static readonly hungRuntimeStartMargin: number = 2_000;
   public static readonly environmentSeparator: string = "\0";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly descriptorFolder: string = "fd";
@@ -1655,6 +1688,10 @@ export class Resources {
     return `database of the module ${moduleId}`;
   }
 
+  public static formatDatabaseBusy(file: string): string {
+    return `The database ${file} was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.`;
+  }
+
   public static formatNoModuleDatabase(moduleId: string): string {
     return `The module ${moduleId} has no database, because its runtime part declares no migrations.`;
   }
@@ -2072,6 +2109,10 @@ export class Resources {
     return `The folder ${folder} could not be watched for changes, so the launcher checks it every ${interval} ms instead: ${reason}`;
   }
 
+  public static formatHungRuntimeEnded(processId: number): string {
+    return `The runtime ${processId} held the data directory but did not stop or answer, so it and the processes it started were ended.`;
+  }
+
   public static formatLaunchLimitReached(milliseconds: number): string {
     return `A runtime held the data directory but was not reachable within ${milliseconds / 1000} s.`;
   }
@@ -2120,6 +2161,10 @@ export class Resources {
     return `The database ${file} had no first page SQLite could read, so the runtime moved it, with its log if it had one, to ${folder} and created it anew.\n`;
   }
 
+  public static formatAutoVacuumNotConverted(file: string, reason: string): string {
+    return `The runtime could not convert the database ${file} to incremental auto_vacuum, so it opened in its old mode, where freed space stays in the file, and the next open tries again: ${reason}\n`;
+  }
+
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
     return `The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
@@ -2134,6 +2179,23 @@ export class Resources {
 
   public static formatOlderBackupNotRemoved(file: string, reason: string): string {
     return `The runtime could not remove the older backup ${file}, so it is kept: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceMissing(folder: string): string {
+    return `The runtime started a new data directory with default settings, since ${folder} holds no settings to copy.\n`;
+  }
+
+  public static formatSettingsNotCopied(folder: string, reason: string): string {
+    return `The runtime started a new data directory with default settings, since it could not read the settings in ${folder}: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceChanging(folder: string, attempts: number): string {
+    return `The runtime started a new data directory with default settings, since the settings in ${folder} changed during each of ${attempts} copies.
+`;
+  }
+
+  public static formatSettingsCopied(count: number, folder: string): string {
+    return `The runtime started a new data directory with ${count} setting values copied from ${folder}.\n`;
   }
 
   public static formatModuleFolderSkipped(folder: string): string {

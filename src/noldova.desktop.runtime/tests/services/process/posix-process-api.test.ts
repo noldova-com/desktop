@@ -76,8 +76,19 @@ export class PosixProcessApiTests {
     const start = Assert.throws(() => new PosixProcessApi(addon).startDetached("/opt/tool/tool", [], [], 7), AddonIncompleteException);
     await Assert.throwsAsync(() => new PosixProcessApi(addon, "darwin").listProcessesAsync(), AddonIncompleteException);
     await Assert.throwsAsync(() => new PosixProcessApi(addon, "linux").listProcessesAsync(), AddonIncompleteException);
+    Assert.throws(() => new PosixProcessApi(addon, "darwin").readProcessPath(4120), AddonIncompleteException);
 
     Assert.areEqual(`The runtime's addon native/${AddonModuleFixture.TARGET}/fake-addon.cjs lacks functions this runtime calls; it comes from another build.`, start.message);
+  }
+
+  @TestMethod
+  public async readsAProcesssProgramPathFromTheAddonAndRefusesAnythingButTextOrNull(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ readProcessPath: t => t === 4120 ? '/Applications/Sample.app/Contents/MacOS/Sample' : t === 4188 ? null : 7 }");
+    const api = new PosixProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["readProcessPath"]), "darwin");
+
+    Assert.areEqual("/Applications/Sample.app/Contents/MacOS/Sample", api.readProcessPath(4120));
+    Assert.isNull(api.readProcessPath(4188));
+    Assert.throws(() => api.readProcessPath(4200), AddonUnexpectedValueException);
   }
 
   @TestMethod

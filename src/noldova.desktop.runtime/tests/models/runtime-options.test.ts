@@ -59,6 +59,17 @@ export class RuntimeOptionsTests {
   }
 
   @TestMethod
+  public readsTheDataDirectoryToTakeTheSettingsFrom(): void {
+    const person = path.resolve("person");
+
+    const options = RuntimeOptions.parse(["--data-dir", `${person}-elevated`, "--settings-from", person]);
+
+    Assert.areEqual(person, options.settingsSource?.root);
+    Assert.isNull(RuntimeOptions.parse(["--data-dir", RuntimeOptionsTests.ROOT]).settingsSource);
+    Assert.isNull(new RuntimeOptions(new DataDirectory(RuntimeOptionsTests.ROOT)).settingsSource);
+  }
+
+  @TestMethod
   public rejectsAStartLogNameThatIsNotOne(): void {
     for (const name of ["../start-0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.log", "start-1.log", "runtime.log", "start-0F8B2C1E-6A4D-4E2B-9C3F-1A2B3C4D5E6F.log"]) {
       const exception = Assert.throws(() => RuntimeOptions.parse(["--data-dir", RuntimeOptionsTests.ROOT, "--start-log", name]), ArgumentException, name);

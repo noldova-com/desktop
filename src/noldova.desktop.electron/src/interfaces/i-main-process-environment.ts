@@ -40,5 +40,6 @@ export interface IMainProcessEnvironment {
   onUncaughtException(listener: (error: unknown) => void): void;
   onUnhandledRejection(listener: (reason: unknown) => void): void;
   readAccountHomeFolder(): string;
+  isElevated(): boolean;
   readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>>;
 }

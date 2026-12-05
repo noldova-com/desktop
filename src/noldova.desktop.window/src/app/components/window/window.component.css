@@ -20,6 +20,10 @@
   background: linear-gradient(var(--nol-window), var(--nol-window)) top / 100% var(--nol-window-row-height) no-repeat;
 }
 
+:host(.nol-window-faded) {
+  background: transparent;
+}
+
 nol-workspace,
 .nol-window-reconnecting {
   grid-row: 3;

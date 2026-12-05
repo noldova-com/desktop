@@ -156,6 +156,18 @@ export class WindowsEnvironmentTests {
   }
 
   @TestMethod
+  public async findsSystemRootWhateverItsCaseAsGitBashPassesItInCapitals(): Promise<void> {
+    const starter = new LineProcessStarterFixture();
+    const source = new WindowsEnvironment({ SYSTEMROOT: "D:\\Windows" }, starter, new TextOutputFixture());
+
+    const reading = source.readAsync();
+    starter.last.reply({}, {});
+    await reading;
+
+    Assert.areEqual("D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", starter.last.file);
+  }
+
+  @TestMethod
   public async startsNothingAndSaysWhyWhenSystemRootIsNotSet(): Promise<void> {
     const starter = new LineProcessStarterFixture();
     const diagnostics = new TextOutputFixture();

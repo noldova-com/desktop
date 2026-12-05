@@ -13,9 +13,13 @@ import "@noldova/context.core";
 import { Assert } from "@noldova/context.testing";
 
 import { PreloadSettings } from "../../src/models/preload-settings.js";
+import { FakeStorage } from "./fake-storage.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakePreloadElectron {
+  private static readonly STORAGE: string = "localStorage";
+  private static readonly ARGUMENT: string = new PreloadSettings(null, false, "main", false, false).toArgument();
+
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private readonly exposed: Map<string, Record<string, unknown>> = new Map();
 
@@ -58,27 +62,43 @@ export class FakePreloadElectron {
     }
   };
 
-  public static load(argument: string | null = new PreloadSettings(null, false, "main", false, false).toArgument()): FakePreloadElectron {
+  public static load(argument: string | null = FakePreloadElectron.ARGUMENT, storage: FakeStorage = FakeStorage.moved()): FakePreloadElectron {
     const electron = new FakePreloadElectron();
+    electron.loadWith(storage, argument);
+    return electron;
+  }
+
+  public static prepare(answer: (values: readonly unknown[]) => unknown): FakePreloadElectron {
+    const electron = new FakePreloadElectron();
+    electron.answer = answer;
+    return electron;
+  }
+
+  public loadWith(storage: FakeStorage, argument: string | null = FakePreloadElectron.ARGUMENT): void {
     const require = createRequire(import.meta.url);
     const preloadPath = path.join(path.dirname(require.resolve("@noldova/desktop.electron/package.json")), "preload.cjs");
     const electronPath = createRequire(preloadPath).resolve("electron");
     const fake = new Module(electronPath);
     fake.filename = electronPath;
     fake.loaded = true;
-    fake.exports = electron;
+    fake.exports = this;
     const added = Object.isNull(argument) ? [] : [argument];
     process.argv.push(...added);
     require.cache[electronPath] = fake;
+    const kept = Object.getOwnPropertyDescriptor(globalThis, FakePreloadElectron.STORAGE);
+    Object.defineProperty(globalThis, FakePreloadElectron.STORAGE, { value: storage, configurable: true, writable: true });
     try {
       require(preloadPath);
     }
     finally {
+      if (Object.isUndefined(kept))
+        Reflect.deleteProperty(globalThis, FakePreloadElectron.STORAGE);
+      else
+        Object.defineProperty(globalThis, FakePreloadElectron.STORAGE, kept);
       delete require.cache[electronPath];
       delete require.cache[preloadPath];
       process.argv.splice(process.argv.length - added.length, added.length);
     }
-    return electron;
   }
 
   public api(name: string): Record<string, unknown> {

@@ -24,6 +24,12 @@
   --nol-window-row-search-minimum: 12rem;
   --nol-window-row-tabs-minimum: 10rem;
   --nol-window-row-traffic-lights: 78px;
+  --nol-window-row-actions: var(--nol-title-bar);
+}
+
+:host-context(.nol-window-faded) {
+  background-color: color-mix(in srgb, var(--nol-title-bar) var(--nol-window-opacity), transparent);
+  --nol-window-row-actions: transparent;
 }
 
 :host(.nol-window-row-mac) {
@@ -111,6 +117,15 @@
 .nol-window-row-actions {
   display: flex;
   align-items: center;
+}
+
+.nol-window-row-elevated {
+  flex: none;
+  padding-inline: var(--nol-space-2);
+  color: var(--nol-title-bar-text);
+  font-size: var(--nol-text-small);
+  font-weight: var(--nol-weight-emphasis);
+  white-space: nowrap;
 }
 
 .nol-window-row-action,

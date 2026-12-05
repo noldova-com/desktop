@@ -9,8 +9,10 @@
 import { type ChildProcess, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { type ElectronApplication, type Page, type TestInfo, _electron, expect } from "@playwright/test";
@@ -37,6 +39,8 @@ import { CleanupSteps } from "./cleanup-steps.ts";
 import { ErrorCodeFixture } from "./error-code.fixture.ts";
 import { ErrorOutputClassifier, type IClassifiedLine } from "./error-output.classifier.ts";
 import { HeldLock } from "./held-lock.ts";
+import type { IFrameQuery } from "./i-frame-query.ts";
+import type { IFrameRead } from "./i-frame-read.ts";
 import { MainProcessAnswer, type IMainProcessAnswerRecord } from "./main-process-answer.ts";
 import { MainProcessLogFixture } from "./main-process-log.fixture.ts";
 import { OffCursorPlacement } from "./off-cursor-placement.ts";
@@ -48,6 +52,7 @@ import { ProcessTree } from "./process-tree.ts";
 import { ProcessorLoadFixture } from "./processor-load.fixture.ts";
 import { RunRecords } from "./run-records.ts";
 import { type ISignalExit, SignalExitReport } from "./signal-exit-report.ts";
+import type { StoredItem } from "./stored-item.ts";
 import { TestRoots } from "./test-roots.ts";
 import { UiRun } from "./ui-run.ts";
 import { WaitFixture } from "./wait.fixture.ts";
@@ -405,6 +410,19 @@ export class MainProcessFixture {
     });
   }
 
+  public readFrameInViewAtAsync(viewAddress: string, script: string): Promise<IFrameRead | null> {
+    const query: IFrameQuery = { viewAddress, script };
+    return this.application.evaluate(async ({ webContents }, asked): Promise<IFrameRead | null> => {
+      const frame = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === asked.viewAddress)?.mainFrame.frames[0];
+      return frame === undefined ? null : { address: frame.url, value: await frame.executeJavaScript(asked.script).catch(() => null) };
+    }, query);
+  }
+
+  public readFrameAddressInViewAtAsync(viewAddress: string): Promise<string | null> {
+    return this.application.evaluate(({ webContents }, address) =>
+      webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address)?.mainFrame.frames[0]?.url ?? null, viewAddress);
+  }
+
   public readFromDataPageAsync(address: string, partition: string | null = null): Promise<readonly string[]> {
     return this.application.evaluate(async ({ WebContentsView, session }, [style, name]) => {
       const target = name === null ? session.defaultSession : session.fromPartition(name);
@@ -420,6 +438,20 @@ export class MainProcessFixture {
         view.webContents.close();
       }
     }, [address, partition] as const);
+  }
+
+  public writeFileOriginStorageAsync(items: readonly StoredItem[]): Promise<void> {
+    const page = pathToFileURL(createRequire(import.meta.url).resolve("@noldova/desktop.electron/package.json")).href;
+    return this.application.evaluate(async ({ WebContentsView, session }, [address, written]) => {
+      const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
+      try {
+        await view.webContents.loadURL(address);
+        await view.webContents.executeJavaScript(`for (const { key, value } of ${JSON.stringify(written)}) localStorage.setItem(key, value);`);
+      }
+      finally {
+        view.webContents.close();
+      }
+    }, [page, items] as const);
   }
 
   public breakRuntimeConnectionAsync(): Promise<void> {

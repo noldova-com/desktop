@@ -249,6 +249,7 @@ The runtime decides which modules are active, and the window and the command lin
 - A part's method handler gets the request's connection, the window it came from and that window's key, and whether the app or the command line sent it, with a signal that aborts when its time runs out or it is cancelled: by its caller, by the page that sent it going or being replaced by the next page, or by its window or its connection closing, as [RUNTIME.md](RUNTIME.md#messages) says.
   A part that keeps something for a window, such as a terminal, keys it by connection and window, sends that window its events alone, and ends it when its context reports the window or the connection closed, as [RUNTIME.md](RUNTIME.md#messages) and [Several windows](#several-windows) say; it stops hearing closures when it deactivates.
   Database calls are synchronous and every client shares one runtime, so queries stay short and long work happens outside them.
+- A part that deletes much, such as all of one record's rows, then calls its database's `reclaimSpaceAsync`, outside any transaction, so the file gives the freed space back to the disk; a deleted row's bytes are already zeroed, as [RUNTIME.md](RUNTIME.md#state) says.
 
 ## Optional dependencies
 
@@ -345,6 +346,9 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   Its listener hears the key of every window the app will bring back, open or kept for a restart, each time the main process connects, and at once when the part listens after that; it then drops what it kept under any other key.
   Until the main process has connected, such as in a runtime the command line started alone, the listener hears nothing, so the part drops nothing.
   The set is live: a window that opens after it was sent adds its key once its first request arrives, before a handler gets that request, so a listener that awaits checks each key with `has` as it drops it, rather than copying the set first.
+- On Windows, an app started with "Run as administrator" runs as its own instance beside the person's, as [WINDOW.md](WINDOW.md#run-as-administrator) says, and a window part reads that as its context's `isElevated`.
+  That instance has its own runtime and its own data directory, the person's with `-elevated` added, so the programs its runtime parts start run as administrator, and what the person's instance keeps, its layout, window states and every module's database and folder, isn't there.
+  Its data directory starts with a copy of the person's settings, every setting's values and scopes, and nothing else, so its windows look like the person's; later changes in either instance stay in that instance.
 - The runtime reports a window's closure once each of the window's earlier requests has reached its handler, not once the handlers have finished, and it aborts their signals before it reports it.
   So a handler that awaits before it writes under `windowKey` checks that its request's signal hasn't aborted in the same synchronous step as the write; otherwise a write that ends after a forgotten window's closure brings back what the part dropped.
 - A window part keeps per-window state in its window's layout, as its documents' and views' instances and places, or keys it by `windowKey`: what it keeps in the page's own storage, such as `localStorage` or IndexedDB, is shared by every window of the app.

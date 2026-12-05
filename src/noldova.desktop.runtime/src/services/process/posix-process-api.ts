@@ -55,6 +55,13 @@ export class PosixProcessApi implements IPosixProcessApi, IPosixProcessTableApi 
     return await new LinuxProcessFolder(this.processFolder, ticks).readAsync();
   }
 
+  public readProcessPath(processId: number): string | null {
+    const addon = this.addon.load();
+    if (Object.isUndefined(addon.readProcessPath))
+      throw new AddonIncompleteException(this.addon.name);
+    return this.addon.expect(addon.readProcessPath(processId), (t): t is string | null => Object.isString(t) || Object.isNull(t));
+  }
+
   private static isTable(value: unknown): value is readonly (readonly [number, number, number, number, number, number?])[] {
     return Array.isArray(value) && value.every(t => Array.isArray(t) && t.length === Resources.processRowLength && t.every(u => Object.isNumber(u) && Number.isFinite(u)));
   }

@@ -7,7 +7,8 @@
  */
 
 :host {
-  --nol-view-surface: var(--nol-panel);
+  --nol-tab-group-surface: var(--nol-panel);
+  --nol-view-surface: var(--nol-tab-group-surface);
 
   position: absolute;
   display: flex;
@@ -17,12 +18,20 @@
 }
 
 :host([data-side]) {
-  --nol-view-surface: var(--nol-window);
+  --nol-tab-group-surface: var(--nol-window);
 }
 
 .nol-tab-group-card {
   flex: 1;
   isolation: isolate;
+}
+
+:host-context(.nol-window-faded) {
+  --nol-view-surface: color-mix(in srgb, var(--nol-tab-group-surface) var(--nol-window-opacity), transparent);
+}
+
+:host-context(.nol-window-faded) .nol-tab-group-card {
+  background-color: var(--nol-view-surface);
 }
 
 :host(.nol-tab-group-see-through) .nol-tab-group-card {
@@ -31,6 +40,10 @@
 
 :host(.nol-tab-group-see-through) .nol-tab-group-bar {
   background-color: var(--nol-view-surface);
+}
+
+:host-context(.nol-window-faded) .nol-tab-group-actions {
+  background-color: transparent;
 }
 
 .nol-tab-group-accent {
@@ -232,7 +245,7 @@
 
 .nol-tab-group-in-window-row .nol-tab-group-actions {
   padding-inline-end: calc(var(--nol-tab-inset) * 2);
-  background-color: var(--nol-title-bar);
+  background-color: var(--nol-window-row-actions);
 }
 
 .nol-tab-group-in-window-row :is(nol-tab, button, .nol-tab-group-thumb) {

@@ -11,15 +11,16 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 
 import { PreloadSettings } from "../src/models/preload-settings.js";
 import { FakePreloadElectron } from "./fixtures/fake-preload-electron.fixture.js";
+import { FakeStorage } from "./fixtures/fake-storage.fixture.js";
 
 @TestClass
 export class PreloadTests {
   @TestMethod
   public exposesExactlyItsMembersWithItsPlatformAndTheAppearanceItsWindowWasOpenedWith(): void {
-    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true).toArgument()).api("desktop");
+    const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "attachWebView",
@@ -33,6 +34,61 @@ export class PreloadTests {
     Assert.areEqual(true, api["isTimingStartup"]);
     Assert.areEqual("window-5d1f0c2e", api["windowKey"]);
     Assert.areEqual(true, api["canBeTranslucent"]);
+    Assert.areEqual(true, api["isElevated"]);
+  }
+
+  @TestMethod
+  public takesEachKeyItsPageKeptUnderFileThatItsOriginLacksKeepsTheOnesItHasAndMarksItDoneBeforeItsPageStarts(): void {
+    const storage = new FakeStorage([["theme", "light"]]);
+    const electron = FakePreloadElectron.prepare(values => values[0] === "desktop:fileOriginStorage" ? [{ key: "git.recentRepositories", value: "[\"/a\"]" }, { key: "theme", value: "dark" }] : true);
+
+    electron.loadWith(storage);
+
+    Assert.areEqual(JSON.stringify([["desktop:fileOriginStorage"]]), JSON.stringify(electron.waited));
+    Assert.areEqual(JSON.stringify([["theme", "light"], ["git.recentRepositories", "[\"/a\"]"], ["desktop.fileOriginStorageMoved", "true"]]), JSON.stringify([...storage.items]));
+    Assert.areEqual("desktop:page", electron.sent[0]?.[0]);
+  }
+
+  @TestMethod
+  public asksNothingOnceItsPageHasTakenTheKeys(): void {
+    const storage = FakeStorage.moved();
+    const electron = FakePreloadElectron.prepare(() => []);
+
+    electron.loadWith(storage);
+
+    Assert.areEqual(JSON.stringify([[], 1]), JSON.stringify([electron.waited, storage.items.size]));
+  }
+
+  @TestMethod
+  public leavesOutWhatIsNotAKeyAndItsText(): void {
+    const storage = new FakeStorage();
+    const electron = FakePreloadElectron.prepare(() => [null, "text", { key: "number", value: 2 }, { key: 3, value: "key" }, { value: "no key" }, { key: "no value" }, { key: "kept", value: "1" }]);
+
+    electron.loadWith(storage);
+
+    Assert.areEqual(JSON.stringify([["kept", "1"], ["desktop.fileOriginStorageMoved", "true"]]), JSON.stringify([...storage.items]));
+  }
+
+  @TestMethod
+  public leavesItForTheNextStartWhenTheMainProcessCouldNotReadTheKeys(): void {
+    const storage = new FakeStorage();
+    const electron = FakePreloadElectron.prepare(() => null);
+
+    electron.loadWith(storage);
+
+    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify([electron.waited.length, storage.items.size]));
+  }
+
+  @TestMethod
+  public logsAndLeavesItForTheNextStartWhenItsStorageRefusesAKeyAndStillStartsItsPage(): void {
+    const storage = new FakeStorage();
+    storage.failure = new Error("The quota has been exceeded.");
+    const electron = FakePreloadElectron.prepare(() => [{ key: "kept", value: "1" }]);
+
+    electron.loadWith(storage);
+
+    Assert.areEqual(JSON.stringify([["desktop:windowError", null, "The window's localStorage under file:// couldn't be copied: Error: The quota has been exceeded."]]), JSON.stringify(electron.sent.slice(0, 1)));
+    Assert.areEqual(JSON.stringify([0, "desktop:page"]), JSON.stringify([storage.items.size, electron.sent[1]?.[0]]));
   }
 
   @TestMethod
@@ -46,6 +102,7 @@ export class PreloadTests {
 
     Assert.areEqual(false, electron.api("desktop")["isManyWindows"]);
     Assert.areEqual(false, electron.api("desktop")["canBeTranslucent"]);
+    Assert.areEqual(false, electron.api("desktop")["isElevated"]);
     Assert.areEqual(false, electron.api("desktop")["isTimingStartup"]);
     Assert.areEqual("main", electron.api("desktop")["windowKey"]);
   }

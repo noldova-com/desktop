@@ -70,6 +70,7 @@ export class Resources {
   public static readonly leadingEdges: readonly PanelEdge[] = [PanelEdge.Left, PanelEdge.Top];
   public static readonly layoutSaveDelay: number = 500;
   public static readonly pageHideEvent: string = "pagehide";
+  public static readonly changeEvent: string = "change";
   public static readonly primaryButton: number = 0;
   public static readonly middleButton: number = 1;
   public static readonly escapeKey: string = "Escape";
@@ -306,6 +307,7 @@ export class Resources {
   };
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
+  public static readonly windowOpacitySetting: string = "desktop.windowOpacity";
   public static readonly clockFormats: Readonly<Record<ClockChoice, readonly [string, string]>> = {
     [ClockChoice.TwelveHour]: ["h:mm a", "MMM d, yyyy, h:mm a"],
     [ClockChoice.TwentyFourHour]: ["HH:mm", "d MMM yyyy, HH:mm"]
@@ -763,6 +765,7 @@ export class Resources {
     [EditAction.SelectAll]: "select_all"
   };
   public static readonly menuLabel: string = "Menu";
+  public static readonly elevatedMark: string = "Administrator";
   public static readonly menuBarLabel: string = "Menus";
   public static readonly menuBarSetting: string = "desktop.menuBar";
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
@@ -1089,6 +1092,12 @@ export class Resources {
   public static readonly titleBarHeightField: string = "titleBarHeight";
   public static readonly translucentField: string = "translucent";
   public static readonly translucentWindowClass: string = "nol-window-translucent";
+  public static readonly fadedWindowClass: string = "nol-window-faded";
+  public static readonly windowOpacityProperty: string = "--nol-window-opacity";
+  public static readonly fadedWindowColorProperty: string = "--nol-window-faded";
+  public static readonly fadedWindowColor: string = "color-mix(in srgb, var(--nol-window) var(--nol-window-opacity), transparent)";
+  public static readonly forcedColorsQuery: string = "(forced-colors: active)";
+  public static readonly opaqueWindowOpacity: number = 100;
   public static readonly clearColor: string = "transparent";
   public static readonly windowColor: string = "var(--nol-window)";
   public static readonly colorChannelPattern: RegExp = /none|-?[\d.]+(?:e[-+]?\d+)?/g;
@@ -1433,6 +1442,10 @@ export class Resources {
 
   public static formatShortcutKeySelector(command: string): string {
     return `${Resources.formatAttributeSelector(Resources.commandAttribute, command)} .${Resources.shortcutKeyClass}`;
+  }
+
+  public static formatElevatedTitle(title: string): string {
+    return `${Resources.elevatedMark}: ${title}`;
   }
 
   public static formatPixels(value: number): string {
@@ -1827,5 +1840,9 @@ export class Resources {
 
   public static formatDraggedTab(label: string): string {
     return `Moving ${label}`;
+  }
+
+  public static formatWindowOpacity(opacity: number): string {
+    return `${opacity}%`;
   }
 }

@@ -11,6 +11,18 @@ import type { JsonValue } from "@noldova/context.json";
 
 import { AppearancePreferences } from "../../../src/app/models/appearance-preferences";
 
+class AppearanceValuesFixture {
+  private readonly values: Readonly<Record<string, JsonValue>>;
+
+  public constructor(values: Readonly<Record<string, JsonValue>>) {
+    this.values = values;
+  }
+
+  public readWith(name: string, value?: JsonValue): AppearancePreferences | null {
+    return AppearancePreferences.fromSettings(t => t === name ? value : this.values[t]);
+  }
+}
+
 describe("AppearancePreferences", () => {
   const values: Record<string, JsonValue> = {
     "desktop.theme": "desktop.default",
@@ -28,22 +40,32 @@ describe("AppearancePreferences", () => {
 
     expect([preferences?.theme, preferences?.mode, preferences?.typography.interfaceFont, preferences?.typography.panelSize, preferences?.typography.codeSize])
       .toEqual(["desktop.default", ModePreference.Dark, FontChoice.System, 15, 12]);
-    expect(preferences?.toJson()).toEqual(values);
+    expect(preferences?.toJson()).toEqual({ ...values, "desktop.windowOpacity": 100 });
     expect(preferences?.equals(again ?? null)).toBe(true);
     expect(preferences?.equals(null)).toBe(false);
     expect(preferences?.equals(AppearancePreferences.fromSettings(name => name === "desktop.mode" ? "Light" : values[name]))).toBe(false);
   });
 
+  it("reads the window opacity with the appearance, 100 when the app offers none, and tells two opacities apart", () => {
+    const faded = AppearancePreferences.fromSettings(name => name === "desktop.windowOpacity" ? 60 : values[name]);
+    const stored = AppearancePreferences.fromJson({ ...values, "desktop.windowOpacity": 35 });
+
+    expect([faded?.windowOpacity, faded?.toJson()["desktop.windowOpacity"], stored?.windowOpacity, AppearancePreferences.fromJson(values)?.windowOpacity]).toEqual([60, 60, 35, 100]);
+    expect(faded?.equals(AppearancePreferences.fromSettings(name => values[name]))).toBe(false);
+    expect([AppearancePreferences.fromSettings(name => name === "desktop.windowOpacity" ? "60" : values[name])?.windowOpacity, AppearancePreferences.fromJson({ ...values, "desktop.windowOpacity": "60" })])
+      .toEqual([100, null]);
+  });
+
   it("reads nothing from values that are missing, of another type, not a choice, out of range or not an object", () => {
-    const without = (name: string, value?: JsonValue): AppearancePreferences | null => AppearancePreferences.fromSettings(t => t === name ? value : values[t]);
+    const fixture = new AppearanceValuesFixture(values);
 
     expect([
-      without("desktop.theme"),
-      without("desktop.theme", 1),
-      without("desktop.mode", "Sepia"),
-      without("desktop.codeFont", "Comic"),
-      without("desktop.panelSize", "15"),
-      without("desktop.messageSize", 30),
+      fixture.readWith("desktop.theme"),
+      fixture.readWith("desktop.theme", 1),
+      fixture.readWith("desktop.mode", "Sepia"),
+      fixture.readWith("desktop.codeFont", "Comic"),
+      fixture.readWith("desktop.panelSize", "15"),
+      fixture.readWith("desktop.messageSize", 30),
       AppearancePreferences.fromJson(["Dark"]),
       AppearancePreferences.fromJson(null)
     ]).toEqual([null, null, null, null, null, null, null, null]);

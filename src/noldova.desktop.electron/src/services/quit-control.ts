@@ -87,12 +87,15 @@ export class QuitControl {
   }
 
   private async stopAsync(policy: StopPolicy): Promise<boolean> {
-    const failure = (await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson())).failure;
-    if (Object.isUndefined(failure) || failure.code === FailureCode.Disconnected)
-      return false;
-    if (failure.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
+    const response = await this.parts.runtime.callAsync(ShellMethods.stop, new StopRequest(policy, true, true).toJson());
+    const failure = response.failure;
+    if (failure?.code === FailureCode.Conflict && policy === StopPolicy.IfIdle)
       return true;
-    this.log(Resources.formatRuntimeNotStopped(failure.message));
+    if (failure?.code === FailureCode.Disconnected || (Object.isUndefined(failure) && !Object.isNullOrUndefined(response.payload)))
+      return false;
+    if (!Object.isUndefined(failure))
+      this.log(Resources.formatRuntimeNotStopped(failure.message));
+    await this.parts.startup.endUnstoppedAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
     return false;
   }
 }

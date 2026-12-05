@@ -64,6 +64,20 @@ describe("package-app.yml's install step", () => {
     assert.equal(result.calls.length, 2);
   });
 
+  it("runs npm ci again after a registry name it couldn't look up, which npm logs as ENOTFOUND on getaddrinfo", async () => {
+    const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.NOT_FOUND), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
+
+    assert.equal(result.status, 0);
+    assert.equal(result.calls.length, 2);
+  });
+
+  it("fails at once on ENOTFOUND from any other call than a lookup", async () => {
+    const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.NOT_FOUND_ELSEWHERE), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
+
+    assert.equal(result.status, 196);
+    assert.equal(result.calls.length, 1);
+  });
+
   it("runs npm ci again after a registry connection that went idle, which npm logs as EIDLETIMEOUT with no syscall", async () => {
     const result = await InstallOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.IDLE), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)]);
 
