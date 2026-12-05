@@ -240,6 +240,23 @@ export class LastingPseudoTerminalsTests {
   }
 
   @TestMethod
+  public async endsAStopStillWaitingWhenItStopsToEndTheTerminalHostQuietly(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync(1);
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const lingering = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "lingering-pty");
+
+    const started = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1", lingering));
+    const stopping = started.stopAsync();
+    await processes.stopAllAsync(true);
+    const isEnded = await stopping;
+    await host.host.waitForStopAsync();
+
+    Assert.isTrue(isEnded);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async writesWhyItCouldNotEndLastingPseudoTerminals(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const unreadable = new Error("The terminal host could not be read.");
