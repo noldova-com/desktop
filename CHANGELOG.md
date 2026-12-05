@@ -4,6 +4,23 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.36
+
+Apps and modules must act on three points:
+- An app installs `@noldova/context.processes` 0.0.20 or later, below 0.1.0, beside `@noldova/desktop.runtime`, which now peers on it at `>=0.0.20 <0.1.0` (#574).
+- An app moves its `@noldova/context.*` packages to 0.0.20 or later, below 0.1.0, with this version: every package peers on the ones it uses at `>=0.0.20 <0.1.0` (#574).
+- An app's or module's own class that implements `IRuntimeLauncher`, such as a test fake, adds `endUnstoppedAsync()`, or it no longer compiles (#574).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A runtime that hung in a reply or a command no longer outlives the app (#574).
+  As the app quits, after a stop the runtime accepted, or one that failed for a reason other than work in progress or a lost connection, the main process waits up to the stop timeout for it to give up the data directory, then ends it with every process it started; a runtime kept for another client, or whose work the person chose to keep, is left running.
+  It ends only the runtime it asked to stop, so a runtime another client starts during the wait, such as the command line or an update, keeps running.
+  A start that finds a runtime holding the directory but not answering within the 60-second launch limit ends it the same way and starts a runtime, rather than failing until the process is ended by hand.
+  A runtime is ended only while it is the process the discovery file names, started no later than the file was written and running the executable the file names; on Linux, one whose program a package update replaced still counts.
+- `RuntimeLauncher.endUnstoppedAsync()` and `IRuntimeLauncher.endUnstoppedAsync()` do that quit's wait and end, and `PosixProcessApi.readProcessPath(processId)` reads a macOS process's program path (#574).
+- On Windows, a runtime started from Git Bash, which passes `SystemRoot` as `SYSTEMROOT`, finds Windows PowerShell and the system folders again, rather than logging "SystemRoot is not set" on every program start (#574).
+
 ## 0.0.35
 
 Apps and modules must act on one point:
