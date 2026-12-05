@@ -12,6 +12,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 
 export class CliRun {
   public readonly code: number | null;
@@ -34,6 +35,10 @@ export class CliFixture {
     const executable = await readFile(path.resolve("_build", "development-app", "path.txt"), "utf8");
     const { stdout } = await promisify(execFile)(executable, [CliFixture.ENTRY, ...commandLine], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8", timeout: CliFixture.TIMEOUT });
     return stdout;
+  }
+
+  public static async runJsonAsync(dataDirectory: string, command: string, ...commandArguments: string[]): Promise<JsonReader> {
+    return JsonReader.parse(await CliFixture.runAsync("run", command, ...commandArguments, "--json", "--data-dir", dataDirectory));
   }
 
   public static async runThroughAppAsync(...commandLine: string[]): Promise<CliRun> {
