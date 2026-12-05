@@ -415,6 +415,25 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
+  public async closesItsConnectionBeforeEndingARuntimeThatDidNotStopSoItsEndStartsNoAttach(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    await startup.startAsync();
+    launcher.onEndUnstopped = () => {
+      launcher.listener?.onDisconnected(null);
+      return Promise.resolve(true);
+    };
+
+    const isEnded = await startup.endUnstoppedAsync();
+    await setImmediate();
+
+    Assert.isTrue(isEnded);
+    Assert.isTrue(launcher.connections[0]?.isClosed === true);
+    Assert.areEqual(JSON.stringify(["attach main IfIdle", "endUnstopped"]), JSON.stringify(launcher.calls));
+    Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
   public async closesItsConnectionAndOneThatArrivesAfterClosing(): Promise<void> {
     const launcher = new FakeRuntimeLauncher();
     const startup = this.create(launcher);

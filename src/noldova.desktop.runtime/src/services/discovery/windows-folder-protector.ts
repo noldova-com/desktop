@@ -18,6 +18,7 @@ import { UserIdentityUnreadableException } from "../../exceptions/user-identity-
 import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
 import { Resources } from "../../resources.js";
 import type { SystemCommand } from "../commands/system-command.js";
+import { WindowsVariable } from "../environment/windows-variable.js";
 
 export class WindowsFolderProtector implements IFolderProtector {
   private readonly command: SystemCommand;
@@ -29,7 +30,7 @@ export class WindowsFolderProtector implements IFolderProtector {
   }
 
   public async protectAsync(folder: string): Promise<void> {
-    const systemRoot = this.environment[Resources.systemRootVariable];
+    const systemRoot = WindowsVariable.read(this.environment, Resources.systemRootVariable);
     if (Object.isUndefined(systemRoot) || String.isNullOrWhitespace(systemRoot))
       throw new SystemRootMissingException();
 

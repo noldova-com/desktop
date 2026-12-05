@@ -57,6 +57,7 @@ import { AppImageCopyLaunch } from "./app-image-copy-launch.js";
 import { AppImageExtraction } from "./app-image-extraction.js";
 import { AppImageKeepalive } from "./app-image-keepalive.js";
 import { BuildComparer } from "./build-comparer.js";
+import { HungRuntimeEnder } from "./hung-runtime-ender.js";
 import { RuntimeClient } from "./runtime-client.js";
 
 export class RuntimeLauncher {
@@ -65,6 +66,7 @@ export class RuntimeLauncher {
   private readonly starter: IProcessStarter;
   private readonly installation: Installation;
   private readonly presence: ProcessPresence;
+  private readonly ender: HungRuntimeEnder;
   private readonly log: (text: string) => void;
 
   public constructor(settings: LaunchSettings, identity: BuildIdentity, installation: Installation, log: (text: string) => void,
@@ -75,6 +77,7 @@ export class RuntimeLauncher {
     this.installation = installation;
     this.log = log;
     this.presence = presence;
+    this.ender = new HungRuntimeEnder(settings.dataDirectory, settings.platform, log);
   }
 
   public async attachAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy = StopPolicy.IfIdle, options: AttachOptions = new AttachOptions()): Promise<RuntimeClient> {
@@ -91,6 +94,23 @@ export class RuntimeLauncher {
     if (!Object.isUndefined(failure))
       throw new MoveAsideRefusedException(failure);
     return this.attachAsync(clientName, listener, policy);
+  }
+
+  public async endUnstoppedAsync(): Promise<boolean> {
+    const directory = this.settings.dataDirectory;
+    if (!OwnershipLock.isOwned(directory))
+      return false;
+    const stopping = await this.ender.findAsync();
+    const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
+    try {
+      const deadline = Date.now() + this.settings.stopTimeout;
+      while (OwnershipLock.isOwned(directory) && Date.now() < deadline)
+        await watch.waitAsync(deadline - Date.now(), () => !OwnershipLock.isOwned(directory));
+    }
+    finally {
+      watch[Symbol.dispose]();
+    }
+    return OwnershipLock.isOwned(directory) && await this.ender.endFoundAsync(stopping);
   }
 
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {
@@ -148,6 +168,11 @@ export class RuntimeLauncher {
           throw await this.describeExitAsync(started);
         const now = Date.now();
         const timeout = this.readTimeout(now, deadline, limit);
+        if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
+          deadline = Date.now() + this.settings.launchTimeout;
+          limit = Date.now() + this.settings.launchLimit;
+          continue;
+        }
         if (!Object.isNull(timeout)) {
           await RuntimeLauncher.forgetAsync(started);
           throw timeout;

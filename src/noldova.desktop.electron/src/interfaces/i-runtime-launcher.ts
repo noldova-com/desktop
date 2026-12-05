@@ -14,4 +14,6 @@ import type { IRuntimeConnection } from "./i-runtime-connection.js";
 export interface IRuntimeLauncher {
   attachAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy, options?: AttachOptions): Promise<IRuntimeConnection>;
   moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<IRuntimeConnection>;
+
+  endUnstoppedAsync(): Promise<boolean>;
 }

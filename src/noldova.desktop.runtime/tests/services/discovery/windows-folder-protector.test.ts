@@ -35,7 +35,9 @@ export class WindowsFolderProtectorTests {
   private static readonly ENVIRONMENT: NodeJS.ProcessEnv = { SystemRoot: "C:\\Windows" };
 
   @TestMethod
-  public async grantsTheCurrentUserAloneFullControlWithSystemTools(): Promise<void> {
+  @TestData("SystemRoot")
+  @TestData("SYSTEMROOT")
+  public async grantsTheCurrentUserAloneFullControlWithSystemToolsFromSystemRootWhateverItsCase(name: string): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const command = new SystemCommandFixture([
       WindowsFolderProtectorTests.IDENTITY,
@@ -44,7 +46,7 @@ export class WindowsFolderProtectorTests {
       WindowsFolderProtectorTests.save(WindowsFolderProtectorTests.OWNED)
     ]);
 
-    await new WindowsFolderProtector(command, WindowsFolderProtectorTests.ENVIRONMENT).protectAsync(folder.path);
+    await new WindowsFolderProtector(command, { [name]: "C:\\Windows" }).protectAsync(folder.path);
 
     Assert.areEqual(4, command.calls.length);
     Assert.areEqual("C:\\Windows\\System32\\whoami.exe /user /fo csv /nh", command.calls[0]?.join(" "));
