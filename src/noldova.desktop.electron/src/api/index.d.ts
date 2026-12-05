@@ -8362,6 +8362,24 @@ export declare class RuntimeStartup {
   public actAsync(action: unknown): Promise<boolean>;
 
   /**
+   * Closes the connection as {@link close} does, so the runtime ending it isn't followed by a new one, then waits for
+   * the runtime to give up the data directory and ends it and the processes it started when it doesn't, as
+   * `IRuntimeLauncher.endUnstoppedAsync` does; the main process calls it as it quits, after the runtime was asked to stop.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `IRuntimeLauncher.endUnstoppedAsync`.
+   * @example
+   * ```ts
+   * import type { RuntimeStartup } from "@noldova/desktop.electron";
+   *
+   * export function endAsync(startup: RuntimeStartup): Promise<boolean> {
+   *   return startup.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  public endUnstoppedAsync(): Promise<boolean>;
+
+  /**
    * Tells it that the installation's folder, which holds the launch barrier, changed, so a runtime gone during an
    * update is checked for again at once.
    *

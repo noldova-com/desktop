@@ -100,6 +100,7 @@ export class RuntimeStartup {
   }
 
   public endUnstoppedAsync(): Promise<boolean> {
+    this.close();
     return this.launcher.endUnstoppedAsync();
   }
 

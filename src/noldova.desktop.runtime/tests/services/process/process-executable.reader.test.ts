@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -50,15 +50,30 @@ export class ProcessExecutableReaderTests {
   }
 
   @TestMethod
-  @PlatformFixture.posixOnly()
-  public async throwsWhenTheLinuxProcessFolderCannotBeRead(): Promise<void> {
+  public async readsALinuxProcesssExecutableLinkWhateverItsEnvironmentHolds(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const file = path.join(folder.path, "proc");
-    await writeFile(file, String.empty);
+    const program = path.join(folder.path, "program");
+    const processFolder = path.join(folder.path, "proc", "4100");
+    await mkdir(program);
+    await mkdir(processFolder, { recursive: true });
+    await symlink(program, path.join(processFolder, "exe"), "junction");
+    await writeFile(path.join(processFolder, "environ"), "HOME=/home/sample\0WITHOUT_SEPARATOR\0EMPTY=\0");
 
-    const error = await Assert.throwsAsync(() => new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), file).readAsync(4100), Error);
+    const executable = await new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), path.join(folder.path, "proc")).readAsync(4100);
 
-    Assert.isTrue(error.message.includes("ENOTDIR"), error.message);
+    Assert.areEqual(await realpath(program), await realpath(executable ?? String.empty));
+  }
+
+  @TestMethod
+  public async throwsWhenALinuxProcesssExecutableIsNoLink(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processFolder = path.join(folder.path, "proc", "4100");
+    await mkdir(processFolder, { recursive: true });
+    await writeFile(path.join(processFolder, "exe"), String.empty);
+
+    const error = await Assert.throwsAsync(() => new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), path.join(folder.path, "proc")).readAsync(4100), Error);
+
+    Assert.isTrue(error.message.includes("EINVAL") || error.message.includes("UNKNOWN"), error.message);
   }
 
   @TestMethod
