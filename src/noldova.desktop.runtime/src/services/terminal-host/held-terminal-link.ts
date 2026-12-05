@@ -11,8 +11,9 @@ import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, type Failure, FailureCode, type QualifiedName } from "@noldova/desktop.protocol";
+import { type Event, type Failure, FailureCode, type QualifiedName, type Response } from "@noldova/desktop.protocol";
 
+import { ConnectionClosedException } from "../../exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
@@ -36,6 +37,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   private readonly handles: Map<string, RemoteTerminalHandle> = new Map();
   private client: Promise<RuntimeClient | null> | null = null;
   private disconnected: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private isEnding: boolean = false;
 
   public constructor(connector: ITerminalHostConnector, diagnostics: Writable) {
     this.connector = connector;
@@ -100,6 +102,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     if (Object.isNull(client))
       return;
     const disconnected = this.disconnected.promise;
+    this.isEnding = true;
     await client.callAsync(HeldTerminalMethods.end, null);
     await disconnected;
   }
@@ -182,12 +185,12 @@ export class HeldTerminalLink implements IRuntimeClientListener {
 
   private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean): Promise<JsonValue> {
     const client = await this.findClientAsync(starts);
-    if (Object.isNull(client)) {
+    const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload);
+    if (Object.isNull(response)) {
       if (Object.isNull(name))
         return null;
       throw new PseudoTerminalNotFoundException(name.key);
     }
-    const response = await client.callAsync(method, payload);
     const failure = response.failure;
     if (Object.isUndefined(failure))
       return response.payload ?? null;
@@ -196,6 +199,17 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     if (!Object.isNull(name) && failure.code === FailureCode.NotFound)
       throw new PseudoTerminalNotFoundException(name.key);
     throw new MethodFailureException(failure);
+  }
+
+  private async answerAsync(client: RuntimeClient, method: QualifiedName, payload: JsonValue): Promise<Response | null> {
+    try {
+      return await client.callAsync(method, payload);
+    }
+    catch (error) {
+      if (this.isEnding && error instanceof ConnectionClosedException)
+        return null;
+      throw error;
+    }
   }
 
   private static formatKey(name: HeldTerminalName): string {
