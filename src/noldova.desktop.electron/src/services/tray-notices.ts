@@ -46,7 +46,6 @@ export class TrayNotices {
       release();
       this.reopen();
     });
-    hint.on(Resources.closeEvent, release);
     hint.on(Resources.failedEvent, (_event, error) => {
       release();
       this.log(Resources.formatTrayCloseHintFailed(error));
@@ -70,11 +69,11 @@ export class TrayNotices {
       release();
       this.reopen();
     });
-    notice.on(Resources.closeEvent, release);
     notice.on(Resources.failedEvent, (_event, error) => {
       release();
       this.log(Resources.formatStopKeyNoticeFailed(error));
     });
+    this.stopKeyNotice?.close();
     this.stopKeyNotice = notice;
     notice.show();
   }

@@ -6,13 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Response } from "@noldova/desktop.protocol";
+import { KeyChord, Response } from "@noldova/desktop.protocol";
 
+import { AppIcons } from "../../src/services/app-icons.js";
+import { TrayNotices } from "../../src/services/tray-notices.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeNotificationHost } from "../fixtures/fake-notification-host.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
 
@@ -63,6 +68,55 @@ export class TrayNoticesTests {
     fixture.electron.app.emit("will-quit");
 
     Assert.areEqual(JSON.stringify([true, false, true]), JSON.stringify([hint?.isShown, isClosedBeforeQuitting, hint?.isClosed]));
+  }
+
+  @TestMethod
+  public async removesItsTrayHintWhenItQuitsAfterWindowsFiledIt(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    window.close();
+    await MainProcessStartFixture.answerSaveAsync(fixture.electron, "win32", window, 1);
+    await Condition.waitAsync(() => window.isGone && fixture.electron.notifications.created.length === 1);
+    const [hint] = fixture.electron.notifications.created;
+    hint?.dismiss();
+    const isClosedBeforeQuitting = hint?.isClosed;
+
+    fixture.click("Quit Noldova Desktop Sample");
+    await Condition.waitAsync(() => fixture.electron.app.calls.includes("quit"));
+    fixture.electron.app.emit("will-quit");
+
+    Assert.areEqual(JSON.stringify([true, false, true]), JSON.stringify([hint?.isShown, isClosedBeforeQuitting, hint?.isClosed]));
+  }
+
+  @TestMethod
+  public removesItsStopKeyNoticeWhenItClosesAfterWindowsFiledIt(): void {
+    const host = new FakeNotificationHost();
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined);
+    notices.showStopKeyNotice(KeyChord.parse("Mod+Shift+Period"));
+    const [notice] = host.created;
+    notice?.dismiss();
+    const isClosedBeforeClosing = notice?.isClosed;
+
+    notices.close();
+
+    Assert.areEqual(JSON.stringify(["The stop key works only in the app", true, false, true]), JSON.stringify([notice?.title, notice?.isShown, isClosedBeforeClosing, notice?.isClosed]));
+  }
+
+  @TestMethod
+  public replacesAnEarlierStopKeyNoticeSoTheQuitLeavesNeitherFiled(): void {
+    const host = new FakeNotificationHost();
+    const notices = new TrayNotices(host, "win32", new AppIcons(resolve("icons"), "win32", new FakeElectron().theme, new Set()), () => undefined, () => undefined);
+    notices.showStopKeyNotice(KeyChord.parse("Mod+Shift+Period"));
+    const [first] = host.created;
+    first?.dismiss();
+    notices.showStopKeyNotice(KeyChord.parse("F12"));
+    const [, second] = host.created;
+    const states = [first?.isClosed, second?.isShown, second?.isClosed];
+
+    notices.close();
+
+    Assert.areEqual(JSON.stringify([true, true, false, true]), JSON.stringify([...states, second?.isClosed]));
   }
 
   @TestMethod
