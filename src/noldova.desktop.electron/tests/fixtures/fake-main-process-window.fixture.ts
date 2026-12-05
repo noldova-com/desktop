@@ -195,6 +195,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   }
 
   public destroy(): void {
+    this.webContents.destroyed = true;
     this.isGone = true;
     this.listeners.emit("closed");
   }

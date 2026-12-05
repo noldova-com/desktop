@@ -29,6 +29,7 @@ export interface IWindowContents {
   send(channel: string, ...values: unknown[]): void;
   isLoading(): boolean;
   isCrashed(): boolean;
+  isDestroyed(): boolean;
   reload(): void;
   forcefullyCrashRenderer(): void;
   undo(): void;

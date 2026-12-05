@@ -4717,6 +4717,21 @@ export interface IWindowContents {
   isCrashed(): boolean;
 
   /**
+   * Tells whether the web contents are destroyed, which they are as their window closes, before the window itself is.
+   *
+   * @returns Whether they are destroyed.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function isGone(contents: IWindowContents): boolean {
+   *   return contents.isDestroyed();
+   * }
+   * ```
+   */
+  isDestroyed(): boolean;
+
+  /**
    * Loads the page again, starting a new renderer process when the old one has gone.
    *
    * @example
