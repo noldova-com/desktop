@@ -112,6 +112,7 @@ export class WindowRowComponent {
     return Object.isNull(room) ? null : Resources.formatPixels(room);
   });
   protected readonly isMac: boolean = this.bridge.isMac;
+  protected readonly isElevated: boolean = this.bridge.isElevated;
   protected readonly isDrawingControls: boolean = this.bridge.platform === Resources.linuxPlatform;
   protected readonly bars: BarItemsService = inject(BarItemsService);
   protected readonly menuBar: MenuBarService = inject(MenuBarService);
@@ -168,7 +169,8 @@ export class WindowRowComponent {
       isReported = true;
     });
     effect(() => {
-      host.ownerDocument.title = this.heading()?.windowTitle ?? ProductName.current;
+      const title = this.heading()?.windowTitle ?? ProductName.current;
+      host.ownerDocument.title = this.isElevated ? Resources.formatElevatedTitle(title) : title;
     });
     host.ownerDocument.fonts.addEventListener(Resources.fontsLoadedEvent, this.fontsLoaded);
     inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, this.fontsLoaded));

@@ -216,6 +216,23 @@ static napi_value is_same_user(napi_env env, napi_callback_info info) {
   return to_boolean(env, is_same);
 }
 
+static napi_value is_elevated(napi_env env, napi_callback_info info) {
+  HANDLE token;
+  TOKEN_ELEVATION_TYPE elevation;
+  DWORD length = 0;
+  DWORD error;
+  BOOL is_read;
+  (void)info;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    return fail_windows(env, "OpenProcessToken", GetLastError());
+  is_read = GetTokenInformation(token, TokenElevationType, &elevation, sizeof(elevation), &length);
+  error = GetLastError();
+  CloseHandle(token);
+  if (!is_read)
+    return fail_windows(env, "GetTokenInformation", error);
+  return to_boolean(env, elevation == TokenElevationTypeFull);
+}
+
 static napi_value read_image_path(napi_env env, napi_callback_info info) {
   HANDLE handle;
   WCHAR *path;
@@ -627,6 +644,7 @@ NAPI_MODULE_INIT() {
     { "readCreationTime", NULL, read_creation_time, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readImagePath", NULL, read_image_path, NULL, NULL, NULL, napi_enumerable, NULL },
     { "isSameUser", NULL, is_same_user, NULL, NULL, NULL, napi_enumerable, NULL },
+    { "isElevated", NULL, is_elevated, NULL, NULL, NULL, napi_enumerable, NULL },
     { "terminateProcess", NULL, terminate_process, NULL, NULL, NULL, napi_enumerable, NULL },
     { "hasExited", NULL, has_exited, NULL, NULL, NULL, napi_enumerable, NULL },
     { "readExitCode", NULL, read_exit_code, NULL, NULL, NULL, napi_enumerable, NULL },

@@ -1712,6 +1712,24 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public get windowKey(): string;
 
   /**
+   * Stands in for {@link IWindowPartContext.isElevated}. Reads the value that
+   * {@link Fake.answer} gives.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerElevated(fake: FakeWindowPartContext): void {
+   *   fake.answer("isElevated", true);
+   * }
+   * ```
+   */
+  public get isElevated(): boolean;
+
+  /**
    * Stands in for {@link IWindowPartContext.isWindowTranslucent}. Reads the
    * value that {@link Fake.answer} gives.
    *

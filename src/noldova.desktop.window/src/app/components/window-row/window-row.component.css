@@ -119,6 +119,15 @@
   align-items: center;
 }
 
+.nol-window-row-elevated {
+  flex: none;
+  padding-inline: var(--nol-space-2);
+  color: var(--nol-title-bar-text);
+  font-size: var(--nol-text-small);
+  font-weight: var(--nol-weight-emphasis);
+  white-space: nowrap;
+}
+
 .nol-window-row-action,
 .nol-window-row-control,
 .nol-window-row-menu,

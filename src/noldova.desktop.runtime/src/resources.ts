@@ -94,6 +94,10 @@ export class Resources {
   public static readonly moduleVersionInvalid: string = "A module's version must have the form <major>.<minor>.<patch>: three whole numbers of up to nine digits without leading zeros, such as 0.0.1.";
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
+  public static readonly settingsSourceCopyFileName: string = "settings-source.sqlite";
+  public static readonly settingsCopyAttempts: number = 5;
+  public static readonly settingsCopyRetryDelay: number = 200;
+  public static readonly stampSeparator: string = ";";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalHostFileName: string = "terminal-host.json";
@@ -203,6 +207,9 @@ export class Resources {
   public static readonly writeScopeParentStatement: string =
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
+  public static readonly readAllScopeParentsStatement: string = "SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes";
+  public static readonly readAllSettingValuesStatement: string = "SELECT name, scope_name, scope_id, device, value FROM setting_values";
+  public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
   public static readonly parentNameColumn: string = "parent_name";
@@ -1214,6 +1221,7 @@ export class Resources {
   public static readonly peerUserIdFunction: "peerUserId" = "peerUserId";
   public static readonly unknownUserId: number = -1;
   public static readonly isSameUserFunction: "isSameUser" = "isSameUser";
+  public static readonly isElevatedFunction: "isElevated" = "isElevated";
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
@@ -2171,6 +2179,23 @@ export class Resources {
 
   public static formatOlderBackupNotRemoved(file: string, reason: string): string {
     return `The runtime could not remove the older backup ${file}, so it is kept: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceMissing(folder: string): string {
+    return `The runtime started a new data directory with default settings, since ${folder} holds no settings to copy.\n`;
+  }
+
+  public static formatSettingsNotCopied(folder: string, reason: string): string {
+    return `The runtime started a new data directory with default settings, since it could not read the settings in ${folder}: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceChanging(folder: string, attempts: number): string {
+    return `The runtime started a new data directory with default settings, since the settings in ${folder} changed during each of ${attempts} copies.
+`;
+  }
+
+  public static formatSettingsCopied(count: number, folder: string): string {
+    return `The runtime started a new data directory with ${count} setting values copied from ${folder}.\n`;
   }
 
   public static formatModuleFolderSkipped(folder: string): string {

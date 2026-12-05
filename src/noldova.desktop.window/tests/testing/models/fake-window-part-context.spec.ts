@@ -109,6 +109,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   maximizedDock: FakeMember.property(t => t.maximizedDock),
   productName: FakeMember.property(t => t.productName),
   windowKey: FakeMember.property(t => t.windowKey),
+  isElevated: FakeMember.property(t => t.isElevated),
   isWindowTranslucent: FakeMember.property(t => t.isWindowTranslucent),
   openBelowWindowRowAsync: FakeMember.answered(t => t.openBelowWindowRowAsync(LOAD_COMPONENT))
 };

@@ -11,6 +11,7 @@ import fs, { mkdir, readdir, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
@@ -23,6 +24,7 @@ import {
   AttachOptions,
   BuildMismatchException,
   ConnectionRefusedException,
+  DataDirectory,
   type IMethodHandler,
   type IProcessStarter,
   LaunchLimitReachedException,
@@ -42,6 +44,8 @@ import {
   RuntimeExitedException,
   RuntimeHandoverException,
   RuntimeLauncher,
+  ShellDatabase,
+  ShellMigrations,
   StopRefusedException,
   StopTimedOutException,
   UpdateBarrierStatus,
@@ -271,6 +275,35 @@ export class RuntimeLauncherTests {
     Assert.areEqual("10000", launchArguments.at(at + 1));
     Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async startsTheRuntimeWithTheDataDirectoryToTakeTheSettingsFrom(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    await using person = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    await RuntimeLauncherTests.writeThemeAsync(source, "\"dark\"");
+
+    await RuntimeLauncherTests.startAndStopAsync(launch, launch.createSettings().withSettingsFrom(source));
+
+    const launchArguments = launch.starter.launches.at(0) ?? [];
+    Assert.areEqual(source.root, launchArguments.at(launchArguments.indexOf("--settings-from") + 1));
+    const copy = new DatabaseSync(launch.dataDirectory.shellDatabase, { readOnly: true });
+    try {
+      Assert.areEqual(JSON.stringify([{ value: "\"dark\"" }]), JSON.stringify(copy.prepare("SELECT value FROM setting_values WHERE name = 'desktop.theme'").all()));
+    }
+    finally {
+      copy.close();
+    }
+  }
+
+  @TestMethod
+  public async startsTheRuntimeWithoutASettingsSourceByDefault(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+
+    await RuntimeLauncherTests.startAndStopAsync(launch, launch.createSettings());
+
+    Assert.isFalse((launch.starter.launches.at(0) ?? []).includes("--settings-from"));
   }
 
   @TestMethod
@@ -965,6 +998,25 @@ export class RuntimeLauncherTests {
       "so the launcher checks it every 100 ms instead: Error: EPERM: operation not permitted, watch"]), JSON.stringify(logged));
     Assert.areEqual(fake.dataDirectory.root, watches.folders.join(","));
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  private static async writeThemeAsync(directory: DataDirectory, value: string): Promise<void> {
+    const lock = OwnershipLock.acquire(directory);
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+      database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.theme', '', '', '', ?) "
+        + "ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value", value);
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  private static async startAndStopAsync(launch: RuntimeLaunchFixture, settings: LaunchSettings): Promise<void> {
+    const client = await UpdateBarrierFixture.createLauncher(settings, RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+    const processId = await launch.readProcessIdAsync();
+    Assert.isFalse((await client.stopAsync(StopPolicy.IfIdle)).hasFailed);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId), "the runtime process exits");
   }
 
   private static async runWithHostAsync(test: (fixture: RuntimeHostFixture, settings: LaunchSettings) => Promise<void>): Promise<void> {

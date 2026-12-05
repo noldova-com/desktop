@@ -56,6 +56,8 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public endFailure: Error | null = null;
   public startFailure: Error | null = null;
   public relaunchFailure: Error | null = null;
+  public elevation: boolean | Error = false;
+  public elevationReads: number = 0;
 
   public constructor(platform: string, argv: readonly string[] = [], env: NodeJS.ProcessEnv = {}, homeFolder: string = "/home/person") {
     this.platform = platform;
@@ -104,6 +106,13 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
 
   public readAccountHomeFolder(): string {
     return this.accountHomeFolder;
+  }
+
+  public isElevated(): boolean {
+    this.elevationReads++;
+    if (this.elevation instanceof Error)
+      throw this.elevation;
+    return this.elevation;
   }
 
   public readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {

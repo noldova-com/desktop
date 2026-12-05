@@ -180,6 +180,7 @@ describe("TabContentComponent", () => {
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",
+    isElevated: false,
     isWindowTranslucent: signal(false),
     requestAsync: () => Promise.resolve(null),
     onEvent: () => () => undefined,

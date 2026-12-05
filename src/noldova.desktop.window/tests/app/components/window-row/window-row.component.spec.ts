@@ -315,6 +315,44 @@ describe("WindowRowComponent", () => {
     expect(style.paddingRight).toBe("0px");
   });
 
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`ends the row with Administrator in an instance run as administrator, past the actions and the field, centred on the row in the title bar's small emphasized text, in the ${theme.id} theme in ${mode} mode`, async () => {
+        PreloadBridgeFixture.install("win32").isElevated = true;
+        apply(theme, mode);
+        const fixture = TestBed.createComponent(WindowRowComponent);
+        const row: HTMLElement = DomFixture.host(fixture);
+        row.style.width = "1600px";
+        fixture.detectChanges();
+        await settle(fixture);
+        const mark = DomFixture.one(row, ".nol-window-row-elevated");
+        const box = mark.getBoundingClientRect();
+        const rowBox = row.getBoundingClientRect();
+        const style = getComputedStyle(mark);
+        const probe = row.appendChild(document.createElement("span"));
+        probe.style.fontSize = "var(--nol-text-small)";
+        probe.style.fontWeight = "var(--nol-weight-emphasis)";
+        probe.style.paddingInline = "var(--nol-space-2)";
+        const expected = getComputedStyle(probe);
+        const [small, weight, inset] = [expected.fontSize, expected.fontWeight, expected.paddingLeft];
+        probe.remove();
+
+        expect([String(mark.textContent).trim(), mark.parentElement?.classList.contains("nol-window-row-actions"), mark.nextElementSibling]).toEqual(["Administrator", true, null]);
+        AppearanceFixture.expectPixels(box.right, rowBox.right - parseFloat(getComputedStyle(row).paddingRight));
+        AppearanceFixture.expectPixels(box.top + box.height / 2, rowBox.top + rowBox.height / 2);
+        expect(box.left).toBeGreaterThanOrEqual(DomFixture.one(row, ".nol-window-row-search").getBoundingClientRect().right);
+        expect([style.fontSize, style.fontWeight, style.paddingLeft, style.paddingRight, style.whiteSpace]).toEqual([small, weight, inset, inset, "nowrap"]);
+        expect(style.color).toBe(AppearanceFixture.readColor(theme, mode, "title-bar-text"));
+        expect(mark.scrollWidth).toBeLessThanOrEqual(mark.clientWidth);
+      });
+
+  it("shows no Administrator mark in the person's own instance", () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+
+    expect(render().querySelector(".nol-window-row-elevated")).toBeNull();
+  });
+
   for (const platform of ["win32", "darwin"])
     it(`draws no window controls of its own on ${platform}, where the system draws them`, () => {
       PreloadBridgeFixture.install(platform);
@@ -1560,6 +1598,19 @@ describe("WindowRowComponent", () => {
     expect([empty, plan, renamed, settings, read()]).toEqual(["Noldova Desktop Sample", "Plan — Noldova Desktop Sample", "Launch plan — Noldova Desktop Sample",
       "Settings — Noldova Desktop Sample", "Settings — Noldova Desktop Sample"]);
     expect(row.querySelector(".nol-window-row-heading, .nol-window-row-breadcrumb")).toBeNull();
+  });
+
+  it("starts the window's title with Administrator in an instance run as administrator, and keeps it as the active document changes", () => {
+    PreloadBridgeFixture.install("win32").isElevated = true;
+    apply();
+    const layout = useHeadings();
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    const empty = document.title;
+    layout.openDocument(LayoutFixture.plan);
+    fixture.detectChanges();
+
+    expect([empty, document.title]).toEqual(["Administrator: Noldova Desktop Sample", "Administrator: Plan — Noldova Desktop Sample"]);
   });
 
   it("names the window after a view's instance in the document area, not after a plain view there or an instance in a dock, and follows an instance moved between them", () => {

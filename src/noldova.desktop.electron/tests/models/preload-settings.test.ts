@@ -24,15 +24,16 @@ export class PreloadSettingsTests {
     Assert.isFalse(settings.isTimingStartup);
     Assert.areEqual("main", settings.windowKey);
     Assert.isFalse(settings.canBeTranslucent);
+    Assert.isFalse(settings.isElevated);
   }
 
   @TestMethod
   public writesItselfAsOneArgumentAfterThePreloadPrefix(): void {
-    const settings = new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true);
+    const settings = new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true);
 
     const argument = settings.toArgument();
 
-    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, isTimingStartup: true, windowKey: "window-5d1f0c2e", canBeTranslucent: true, channels: settings.channels })}`,
+    Assert.areEqual(`--desktop-preload=${JSON.stringify({ bridge: "desktop", pastedByteLimit: 64 * 1024 * 1024, appearance: { background: "#181818" }, isManyWindows: true, isTimingStartup: true, windowKey: "window-5d1f0c2e", canBeTranslucent: true, isElevated: true, channels: settings.channels })}`,
       argument);
   }
 

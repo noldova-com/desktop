@@ -197,6 +197,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.bridge.windowKey;
   }
 
+  public get isElevated(): boolean {
+    return this.bridge.isElevated;
+  }
+
   public findContribution(tab: Tab): ContributionMatch | null {
     const shellDocument = ShellDocuments.find(tab);
     if (!Object.isNull(shellDocument))

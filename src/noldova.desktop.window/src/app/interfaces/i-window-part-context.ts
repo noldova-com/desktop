@@ -57,6 +57,7 @@ export interface IWindowPartContext {
   readonly maximizedDock: Signal<DockSide | null>;
   readonly productName: string;
   readonly windowKey: string;
+  readonly isElevated: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
   registerView(view: ViewContribution): void;
