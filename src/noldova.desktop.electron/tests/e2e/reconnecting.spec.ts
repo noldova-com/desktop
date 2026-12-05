@@ -18,6 +18,7 @@ import { NotesOptionsFixture } from "./fixtures/notes-options.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import type { IKeptRecord, IReconnectRecord, IStartupRecord } from "./fixtures/page-globals.d.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
+import { StartupsFixture } from "./fixtures/startups.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
@@ -75,22 +76,6 @@ const coverModes: readonly [string, Parameters<Page["emulateMedia"]>[0]][] = [
   ["dark", { colorScheme: "dark", forcedColors: "none" }],
   ["forced-colors", { forcedColors: "active" }]
 ];
-
-function reconnections(count: number): string[] {
-  return Array.from({ length: count }, () => ["Connecting", "Ready"]).flat();
-}
-
-async function watchStartupsAsync(window: Page): Promise<void> {
-  await PageBridgeFixture.evaluateAsync(window, t => {
-    const states: string[] = [];
-    t.onStartup(u => states.push(u.kind));
-    globalThis.startups = states;
-  });
-}
-
-function readStartupsAsync(window: Page): Promise<string[]> {
-  return window.evaluate(() => globalThis.startups ?? []);
-}
 
 async function openDialogAsync(window: Page, text: string): Promise<Locator> {
   const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
@@ -212,11 +197,11 @@ test.describe("reconnecting", () => {
   test("the startup card covers a dialog a window part opened while the runtime cannot start, in light, dark and forced colors, and the dialog under it takes no click", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const name = await openDialogAsync(window, "A name not saved yet");
-    await watchStartupsAsync(window);
+    await StartupsFixture.watchAsync(window);
 
     for (let end = 1; end < 6; end++) {
       await mainProcess.receiveInvalidFrameAsync();
-      await expect.poll(() => readStartupsAsync(window)).toEqual(reconnections(end));
+      await expect.poll(() => StartupsFixture.readAsync(window)).toEqual(StartupsFixture.reconnections(end));
     }
     await mainProcess.receiveInvalidFrameAsync();
     const card = window.locator(".nol-window-covering .nol-startup-card");
@@ -354,20 +339,20 @@ test.describe("reconnecting backoff", () => {
 
     for (let end = 1; end < 6; end++) {
       await mainProcess.receiveInvalidFrameAsync();
-      await expect.poll(async () => (await readAsync()).map(t => t.kind)).toEqual(reconnections(end));
+      await expect.poll(async () => (await readAsync()).map(t => t.kind)).toEqual(StartupsFixture.reconnections(end));
     }
     await mainProcess.receiveInvalidFrameAsync();
 
     const card = window.locator(".nol-startup-card");
     await expect(card.locator(".nol-startup-detail")).toHaveText(/^The connection to the runtime ended 6 times in a row, .* The last time, the main process ended it \(InvalidMessage\): .+/);
     const stopped = await readAsync();
-    expect(stopped.map(t => t.kind)).toEqual([...reconnections(5), "Failed"]);
+    expect(stopped.map(t => t.kind)).toEqual([...StartupsFixture.reconnections(5), "Failed"]);
     const waited = (stopped.at(-1)?.at ?? 0) - (stopped[0]?.at ?? 0);
     expect(waited).toBeGreaterThanOrEqual(14_900);
     expect(waited).toBeLessThan(30_000);
     await WindowModeFixture.expectStrongTextAsync(window, card.locator(".nol-startup-title"));
     await card.getByRole("button", { name: "Try again" }).click();
-    await expect.poll(async () => (await readAsync()).map(t => t.kind)).toEqual([...reconnections(5), "Failed", "Connecting", "Ready"]);
+    await expect.poll(async () => (await readAsync()).map(t => t.kind)).toEqual([...StartupsFixture.reconnections(5), "Failed", "Connecting", "Ready"]);
     await expect(window.locator("nol-workspace")).not.toHaveAttribute("inert");
     const logged = mainProcess.acceptFailures(/The main process ended its connection to the runtime|The runtime could not be started or reached/);
     expect(logged).toHaveLength(6);
