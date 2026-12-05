@@ -51,6 +51,22 @@ export class BatchCommandLineTests {
   }
 
   @TestMethod
+  public async findsCmdThroughSystemRootWhateverItsCaseAsGitBashPassesItInCapitals(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "run.cmd");
+    await writeFile(file, String.empty);
+    const systemRoot = path.join(folder.path, "missing");
+    const processes = ProcessSupervisorFixture.create(settings, "win32", { SYSTEMROOT: systemRoot });
+
+    const exception = await Assert.throwsAsync(
+      () => processes.startAsync(ProcessSupervisorFixture.MODULE, new ProcessRequest(file, [], folder.path)),
+      ProcessStartFailedException);
+
+    Assert.areEqual(path.win32.join(systemRoot, "System32", "cmd.exe"), JsonReader.parse(JSON.stringify(exception.cause)).readString("path"));
+  }
+
+  @TestMethod
   public async refusesABatchArgumentCmdCannotCarryAndABatchFileWithoutSystemRoot(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

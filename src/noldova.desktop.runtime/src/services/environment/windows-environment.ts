@@ -19,6 +19,7 @@ import type { ILineProcess } from "../../interfaces/i-line-process.js";
 import type { ILineProcessStarter } from "../../interfaces/i-line-process-starter.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
 import { Resources } from "../../resources.js";
+import { WindowsVariable } from "./windows-variable.js";
 
 export class WindowsEnvironment implements IEnvironmentSource {
   private readonly environment: Readonly<Record<string, string>>;
@@ -35,7 +36,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
 
   public constructor(environment: Readonly<Record<string, string>>, starter: ILineProcessStarter, diagnostics: Writable,
     limitMilliseconds: number = Resources.windowsEnvironmentReadMilliseconds) {
-    const systemRoot = environment[Resources.systemRootVariable];
+    const systemRoot = WindowsVariable.read(environment, Resources.systemRootVariable);
     this.environment = environment;
     this.starter = starter;
     this.diagnostics = diagnostics;

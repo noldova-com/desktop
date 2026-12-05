@@ -2378,6 +2378,22 @@ export interface IRuntimeLauncher {
    * ```
    */
   moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<IRuntimeConnection>;
+
+  /**
+   * Waits for the runtime to give up the data directory and ends it and the processes it started when it doesn't, as `RuntimeLauncher.endUnstoppedAsync` does.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws The rejections of `RuntimeLauncher.endUnstoppedAsync`.
+   * @example
+   * ```ts
+   * import type { IRuntimeLauncher } from "@noldova/desktop.electron";
+   *
+   * export function endAsync(launcher: IRuntimeLauncher): Promise<boolean> {
+   *   return launcher.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  endUnstoppedAsync(): Promise<boolean>;
 }
 
 /**

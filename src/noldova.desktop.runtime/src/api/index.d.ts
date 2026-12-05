@@ -7319,6 +7319,26 @@ export declare class PosixProcessApi implements IPosixProcessApi, IPosixProcessT
    * ```
    */
   public listProcessesAsync(): Promise<readonly (readonly [number, number, number, number, number, number?])[]>;
+
+  /**
+   * Reads the path of the program a process runs, through the addon's
+   * `proc_pidpath` on macOS.
+   *
+   * @param processId The process's id.
+   * @returns The program's path, or `null` when the process is gone or its
+   * path can't be read.
+   * @throws {AddonLoadException} When the addon cannot be loaded, lacks the
+   * function, or returns anything but text or `null`.
+   * @example
+   * ```ts
+   * import { PosixProcessApi } from "@noldova/desktop.runtime";
+   *
+   * export function readOwnProgram(): string | null {
+   *   return PosixProcessApi.create("darwin").readProcessPath(process.pid);
+   * }
+   * ```
+   */
+  public readProcessPath(processId: number): string | null;
 }
 
 /**
@@ -11913,7 +11933,9 @@ export declare class RuntimeLauncher {
 
   /**
    * Returns a connection to the data directory's runtime of this build, starting one when none runs. An older build's runtime is asked to stop and replaced, and so,
-   * once, is a runtime of this build that refuses this client as the main process, such as one run from another copy of the program.
+   * once, is a runtime of this build that refuses this client as the main process, such as one run from another copy of the program. A runtime that holds the
+   * directory without becoming reachable within the launch limit is ended with the processes it started, as {@link endUnstoppedAsync} ends one, and the launcher
+   * then starts one as when none runs.
    *
    * @param clientName The client's name.
    * @param listener Receives events and the disconnection.
@@ -11927,7 +11949,7 @@ export declare class RuntimeLauncher {
    * @throws {PreShellDataFoundException} Rejected when the runtime refuses until data from before the shell is moved aside.
    * @throws {WorkInProgressException} Rejected when an older runtime has work in progress and the policy is to stop only if idle.
    * @throws {UpdateInProgressException} Rejected when an update holds the installation's launch barrier before a runtime starts, or once a runtime it started exits.
-   * @throws {LaunchException} Rejected when the runtime cannot start, exits before it is reachable, does not start in time, holds the directory without becoming reachable within the launch limit, an older runtime refuses to stop or does not stop in time, or the runtime
+   * @throws {LaunchException} Rejected when the runtime cannot start, exits before it is reachable, does not start in time, holds the directory without becoming reachable within the launch limit and can't be ended, an older runtime refuses to stop or does not stop in time, or the runtime
    * refuses this client as the main process again after the launcher replaced it.
    * @throws {ConnectionException} Rejected when the runtime refuses the connection.
    * @example
@@ -11971,6 +11993,26 @@ export declare class RuntimeLauncher {
    * ```
    */
   public moveAsideAsync(clientName: string, listener: IRuntimeClientListener, policy?: StopPolicy): Promise<RuntimeClient>;
+
+  /**
+   * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
+   * started when it still holds the directory. It is ended only while it is still the process the discovery names: one that started no later than the discovery
+   * was written and runs the discovery's executable. Nothing is ended when the discovery is missing or unreadable, or names this process.
+   *
+   * @returns A promise of whether a runtime was ended.
+   * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
+   * from `@noldova/context.processes`.
+   * @example
+   * ```ts
+   * import type { RuntimeLauncher } from "@noldova/desktop.runtime";
+   *
+   * export async function quitAsync(launcher: RuntimeLauncher, stopAsync: () => Promise<void>): Promise<void> {
+   *   await stopAsync();
+   *   await launcher.endUnstoppedAsync();
+   * }
+   * ```
+   */
+  public endUnstoppedAsync(): Promise<boolean>;
 }
 
 /**

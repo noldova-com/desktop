@@ -99,6 +99,10 @@ export class RuntimeStartup {
     return true;
   }
 
+  public endUnstoppedAsync(): Promise<boolean> {
+    return this.launcher.endUnstoppedAsync();
+  }
+
   public barrierChanged(): void {
     this.barrierChange.resolve();
   }

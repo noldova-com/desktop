@@ -14,10 +14,11 @@ import { BatchArgumentRefusedException } from "../../exceptions/batch-argument-r
 import { BatchSystemRootMissingException } from "../../exceptions/batch-system-root-missing.exception.js";
 import { ProcessLaunch } from "../../models/process-launch.js";
 import { Resources } from "../../resources.js";
+import { WindowsVariable } from "../environment/windows-variable.js";
 
 export class BatchCommandLine {
   public static create(environment: NodeJS.ProcessEnv, file: string, launchArguments: readonly string[]): ProcessLaunch {
-    const systemRoot = environment[Resources.systemRootVariable];
+    const systemRoot = WindowsVariable.read(environment, Resources.systemRootVariable);
     if (Object.isUndefined(systemRoot) || String.isNullOrWhitespace(systemRoot))
       throw new BatchSystemRootMissingException();
     if (launchArguments.some(t => Resources.batchRefusedArgumentPattern.test(t)))

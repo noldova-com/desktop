@@ -1865,6 +1865,10 @@ export class Resources {
     return `The runtime could not be stopped as ${Resources.applicationName} quits: ${reason}`;
   }
 
+  public static formatRuntimeNotEnded(reason: string): string {
+    return `The runtime held the data directory after ${Resources.applicationName} asked it to stop, but could not be ended: ${reason}`;
+  }
+
   public static get trayCloseHintTitle(): string {
     return `${Resources.applicationName} is still running`;
   }

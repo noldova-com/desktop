@@ -1239,6 +1239,8 @@ export class Resources {
   public static readonly socketDescriptorField: "fd" = "fd";
   public static readonly environmentFile: string = "environ";
   public static readonly executableLink: string = "exe";
+  public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
+  public static readonly hungRuntimeStartMargin: number = 2_000;
   public static readonly environmentSeparator: string = "\0";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly descriptorFolder: string = "fd";
@@ -2096,6 +2098,10 @@ export class Resources {
 
   public static formatFolderWatchFallback(folder: string, interval: number, reason: string): string {
     return `The folder ${folder} could not be watched for changes, so the launcher checks it every ${interval} ms instead: ${reason}`;
+  }
+
+  public static formatHungRuntimeEnded(processId: number): string {
+    return `The runtime ${processId} held the data directory but did not stop or answer, so it and the processes it started were ended.`;
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {
