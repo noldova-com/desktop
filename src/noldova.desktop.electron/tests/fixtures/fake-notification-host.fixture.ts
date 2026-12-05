@@ -50,6 +50,10 @@ export class FakeSystemNotification implements ISystemNotification {
     return this;
   }
 
+  public dismiss(): void {
+    this.listeners.emit("close");
+  }
+
   public click(): void {
     this.listeners.emit("click");
   }

@@ -54,11 +54,15 @@ async function readAppIdAsync(mainProcess: MainProcessFixture): Promise<string> 
   return (await installedElectron.TaskbarIdentity.createAsync(launch.isPackaged, launch.executablePath, launch.executablePath, script, launch.argv, launch.workingDirectory)).appId;
 }
 
-async function countToastsAsync(appId: string): Promise<number> {
+async function readToastTagsAsync(appId: string): Promise<string[]> {
   const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
     "$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; " +
-    `@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('${appId}')).Count`], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
-  return Number(stdout.trim());
+    `@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('${appId}')) | ForEach-Object { $_.Tag }`], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
+  return stdout.split("\n").map(t => t.trim()).filter(t => t !== String.empty);
+}
+
+async function readNewToastTagsAsync(appId: string, earlier: readonly string[]): Promise<string[]> {
+  return (await readToastTagsAsync(appId)).filter(t => !earlier.includes(t));
 }
 
 async function startAgainAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -102,7 +106,7 @@ test.describe("closing and quitting beside the tray icon", () => {
     const hints = path.join(mainProcess.root, "device", "device-state.json");
     const keepsRunning = await keepsRunningAsync(mainProcess);
     const appId = process.platform === "win32" ? await readAppIdAsync(mainProcess) : null;
-    const toasts = Object.isNull(appId) ? 0 : await countToastsAsync(appId);
+    const earlierToasts = Object.isNull(appId) ? [] : await readToastTagsAsync(appId);
     await mainProcess.checkpointAsync("tray-quit-before-closing");
 
     if (keepsRunning) {
@@ -112,7 +116,7 @@ test.describe("closing and quitting beside the tray icon", () => {
       else
         expect(existsSync(hints)).toBe(false);
       if (!Object.isNull(appId))
-        await expect.poll(() => countToastsAsync(appId)).toBe(toasts + 1);
+        await expect.poll(async () => (await readNewToastTagsAsync(appId, earlierToasts)).length).toBe(1);
       expect(child.exitCode).toBeNull();
       expect(programs.every(t => MainProcessFixture.isAlive(t))).toBe(true);
       await mainProcess.application.evaluate(({ app }) => app.quit());
@@ -124,7 +128,7 @@ test.describe("closing and quitting beside the tray icon", () => {
     await expect.poll(() => MainProcessFixture.isAlive(runtime), { timeout: 30_000 }).toBe(false);
     await expect.poll(() => programs.filter(t => MainProcessFixture.isAlive(t)), { timeout: 5_000 }).toEqual([]);
     if (!Object.isNull(appId))
-      await expect.poll(() => countToastsAsync(appId), { message: "The hint that Noldova Desktop Sample is still running stayed in Windows' notifications after it quit.", timeout: 5_000 }).toBe(toasts);
+      await expect.poll(() => readNewToastTagsAsync(appId, earlierToasts), { message: "The hint that Noldova Desktop Sample is still running stayed in Windows' notifications after it quit.", timeout: 5_000 }).toEqual([]);
   });
 
   test("a second start while Noldova Desktop Sample runs without a window opens one window and exits, and a start beside that window opens a second, or on macOS none", async ({ mainProcess }) => {
