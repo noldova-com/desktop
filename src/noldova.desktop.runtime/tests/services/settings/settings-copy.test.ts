@@ -7,7 +7,7 @@
  */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -123,6 +123,59 @@ export class SettingsCopyTests {
     finally {
       lock.release();
       running.close();
+    }
+  }
+
+  @TestMethod
+  public async readsTheLogAClosedInstanceLeftThroughACopySoThePersonsFolderGetsNoNewFile(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    const log = `${source.shellDatabase}-wal`;
+    await SettingsCopyTests.seedAsync(source, SettingsCopyTests.PERSON);
+    const running = new DatabaseSync(source.shellDatabase);
+    running.exec("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('terminal.cursorBlink', '', '', '', 'false')");
+    const written = await readFile(log);
+    running.close();
+    await writeFile(log, written);
+    Assert.areEqual("true false", `${existsSync(log)} ${existsSync(`${source.shellDatabase}-shm`)}`);
+    const before = SettingsCopyTests.describe(person.path);
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(4, SettingsCopy.copy(database, source, new DataDirectory(own.path), new TextOutputFixture()));
+
+      Assert.areEqual(before, SettingsCopyTests.describe(person.path));
+      Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
+    }
+    finally {
+      lock.release();
+    }
+  }
+
+  @TestMethod
+  public async copiesNothingAndSaysSoWhenTheSourceFilesCannotBeCopiedUnchangedAfterEveryAttempt(): Promise<void> {
+    await using person = await TemporaryFolderFixture.createAsync();
+    await using own = await TemporaryFolderFixture.createAsync();
+    const source = new DataDirectory(person.path);
+    await SettingsCopyTests.seedAsync(source, SettingsCopyTests.PERSON);
+    await mkdir(`${source.shellDatabase}-wal`);
+    const before = SettingsCopyTests.describe(person.path);
+    const diagnostics = new TextOutputFixture();
+    const lock = OwnershipLock.acquire(new DataDirectory(own.path));
+    try {
+      using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+
+      Assert.areEqual(0, SettingsCopy.copy(database, source, new DataDirectory(own.path), diagnostics));
+
+      Assert.areEqual(0, database.readAll("SELECT * FROM setting_values").length);
+      Assert.areEqual(`The runtime started a new data directory with default settings, since the settings in ${person.path} changed during each of 5 copies.\n`, diagnostics.text);
+      Assert.areEqual(before, SettingsCopyTests.describe(person.path));
+      Assert.isFalse(readdirSync(own.path).some(t => t.startsWith("settings-source.sqlite")), JSON.stringify(readdirSync(own.path)));
+    }
+    finally {
+      lock.release();
     }
   }
 

@@ -95,6 +95,8 @@ export class Resources {
   public static readonly ownershipDatabaseFileName: string = "ownership.sqlite";
   public static readonly shellDatabaseFileName: string = "desktop.sqlite";
   public static readonly settingsSourceCopyFileName: string = "settings-source.sqlite";
+  public static readonly settingsCopyAttempts: number = 5;
+  public static readonly stampSeparator: string = ";";
   public static readonly discoveryFolderName: string = "discovery";
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalHostFileName: string = "terminal-host.json";
@@ -2147,6 +2149,11 @@ export class Resources {
 
   public static formatSettingsNotCopied(folder: string, reason: string): string {
     return `The runtime started a new data directory with default settings, since it could not read the settings in ${folder}: ${reason}\n`;
+  }
+
+  public static formatSettingsSourceChanging(folder: string, attempts: number): string {
+    return `The runtime started a new data directory with default settings, since the settings in ${folder} changed during each of ${attempts} copies.
+`;
   }
 
   public static formatSettingsCopied(count: number, folder: string): string {

@@ -13,10 +13,9 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.
 - A starting runtime that finds the directory owned leaves it to an owner that has published its endpoint, and waits up to five seconds for one that hasn't, which is starting or stopping.
 - A runtime started with `--settings-from <data directory>` that finds its own data directory empty copies every setting value and scope parent from that directory's shell database into its new database, and nothing else: no layout, window states, keys, permissions, secrets or module databases.
-  It reads them in one transaction.
-  A database with no write-ahead log beside it is closed: the runtime reads a copy of it, `settings-source.sqlite` in its own data directory, which it removes after, since even a read-only open of a closed database adds `-wal` and `-shm` files beside it, and the person's folder is never written.
-  A database with a write-ahead log is open in the person's instance, which keeps those files, so the runtime reads it in place, read-only; so does a database whose log appears while it is copied.
-  A source with no shell database, or one it can't read, is written to the log, and the directory starts with the defaults; a data directory that isn't empty never copies.
+  It never opens the person's files with SQLite, since even a read-only open of a closed database adds `-wal` and `-shm` files beside it: it copies the database and its write-ahead log, if there is one, to `settings-source.sqlite` in its own data directory, reads the copy in one transaction, and removes it.
+  When either file's size or modification time changed across the copy, or a file went while it was copied, it copies again, up to five times.
+  A source with no shell database, one it can't read, or one that changed during every copy is written to the log, and the directory starts with the defaults; a data directory that isn't empty never copies.
   An elevated instance on Windows starts its runtime so, with the person's data directory, as [WINDOW.md](WINDOW.md#run-as-administrator) says.
 - The runtime publishes its endpoint atomically, naming the endpoint, its process, the program it runs from, the app's and the protocol's versions, and its build.
   A new owner removes the endpoint an earlier owner left before it listens.
