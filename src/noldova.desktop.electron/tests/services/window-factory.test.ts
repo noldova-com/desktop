@@ -19,6 +19,8 @@ import { AppIcons } from "../../src/services/app-icons.js";
 import { SenderPolicy } from "../../src/services/sender-policy.js";
 import { WindowFactory } from "../../src/services/window-factory.js";
 import { WindowPageServer } from "../../src/services/window-page-server.js";
+import { ClosedWhileLoadingElectron } from "../fixtures/closed-while-loading-electron.fixture.js";
+import { ClosedWhileLoadingWindow } from "../fixtures/closed-while-loading-window.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FailingLoadElectron } from "../fixtures/failing-load-electron.fixture.js";
 import { FailingLoadWindow } from "../fixtures/failing-load-window.fixture.js";
@@ -175,6 +177,25 @@ export class WindowFactoryTests {
     Assert.areEqual(`The window's page ${settings.windowUrl} didn't load: Error: ${FailingLoadWindow.message}`, await line.promise);
     Assert.areEqual(1, electron.windows.length);
     Assert.isTrue(electron.windows[0] === window, "the factory returns the window it loaded");
+  }
+
+  @TestMethod
+  @TestData("win32")
+  @TestData("linux")
+  @TestData("darwin")
+  public async logsNothingForAWindowClosedWhileItsPageLoads(platform: string): Promise<void> {
+    const electron = new ClosedWhileLoadingElectron();
+    const settings = MainProcessSettings.fromModule(resolve("module"), platform);
+    const lines: string[] = [];
+    const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => lines.push(t), false);
+
+    const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
+    const loads = await Promise.allSettled(electron.loads);
+
+    Assert.areEqual(JSON.stringify([`rejected Error: ${ClosedWhileLoadingWindow.message}`]), JSON.stringify(loads.map(t => t.status === "rejected" ? `${t.status} ${String(t.reason)}` : t.status)));
+    Assert.isTrue(window.webContents.isDestroyed() && !window.isDestroyed(), "the page went as its window closed, before the window did");
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(lines));
   }
 
   private static async verifyWindowAsync(platform: string, verifyTitleBar: (window: FakeMainProcessWindow) => void): Promise<void> {

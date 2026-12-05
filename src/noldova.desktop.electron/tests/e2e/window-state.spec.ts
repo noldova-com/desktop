@@ -98,4 +98,21 @@ test.describe("window state", () => {
     expect(mainProcess.acceptFailures(dropped)).toHaveLength(1);
     await mainProcess.checkpointAsync("window-state-restarted");
   });
+
+  test("a window closed while its page loads goes without a failure in the log", async ({ mainProcess }) => {
+    await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
+    const first = await mainProcess.readWindowIdsAsync();
+    await mainProcess.application.evaluate(({ app }) => {
+      globalThis.desktopClosedLoading = undefined;
+      app.once("browser-window-created", (_event, window) => window.webContents.once("did-start-loading", () => {
+        globalThis.desktopClosedLoading = window.webContents.isLoading();
+        window.close();
+      }));
+    });
+
+    await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
+
+    await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopClosedLoading)).toBe(true);
+    await expect.poll(() => mainProcess.readWindowIdsAsync()).toEqual(first);
+  });
 });
