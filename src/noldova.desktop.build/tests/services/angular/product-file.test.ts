@@ -65,8 +65,9 @@ export class ProductFileTests {
     await file.writeAsync(false);
     const text = await readFile(file.file, "utf8");
 
-    Assert.isTrue(text.includes("import type { IProductAbout, IProductTitleBar } from \"@noldova/desktop.window/build\";"), text);
+    Assert.isTrue(text.includes("import type { IProductAbout, IProductLayout, IProductTitleBar } from \"@noldova/desktop.window/build\";"), text);
     Assert.isTrue(text.includes("export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false};"), text);
+    Assert.isTrue(text.includes("export const productLayout: IProductLayout = {\"views\":{},\"collapsedDocks\":[]};"), text);
   }
 
   @TestMethod
@@ -101,5 +102,22 @@ export class ProductFileTests {
     await file.writeAsync(false);
 
     Assert.isTrue((await readFile(file.file, "utf8")).includes("export const productTitleBar: IProductTitleBar = {\"name\":\"Sample \\\"Notes\\\"\",\"icon\":\"title-bar/Title%20Bar.svg\",\"documentTabs\":false};"));
+  }
+
+  @TestMethod
+  public writesTheAppsLayoutWithEachSideAsTheWindowSpellsIt(): Promise<void> {
+    return ProductFileTests.writesAsync({ layout: { views: { "git.view": { side: "left", group: 0 } }, collapsedDocks: ["bottom"] } },
+      "export const productLayout: IProductLayout = {\"views\":{\"git.view\":{\"side\":\"Left\",\"group\":0,\"order\":null}},\"collapsedDocks\":[\"Bottom\"]};");
+  }
+
+  private static async writesAsync(fields: Readonly<Record<string, unknown>>, line: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync();
+    await writeFile(path.join(tree.path, "package.json"), JSON.stringify({ desktop: { product: { ...ProductFileTests.PRODUCT, ...fields } } }));
+    const file = new ProductFile(tree.path);
+
+    await file.writeAsync(false);
+    const text = await readFile(file.file, "utf8");
+
+    Assert.isTrue(text.includes(line), text);
   }
 }

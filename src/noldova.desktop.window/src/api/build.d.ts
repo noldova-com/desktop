@@ -92,6 +92,49 @@ export interface IProductTitleBar {
 }
 
 /**
+ * Where the default layout opens one of the modules' views, from the app's
+ * `desktop.product.layout.views`: each field takes the place of what the
+ * view's module asks for, and one left out, null, keeps the module's.
+ */
+export interface IProductViewPlace {
+  /**
+   * The dock the view opens in, `Left`, `Right` or `Bottom`, or null.
+   */
+  readonly side: string | null;
+
+  /**
+   * The group the view opens in on that side, a whole number from 0, as the
+   * view's own `defaultGroup` numbers it, or null.
+   */
+  readonly group: number | null;
+
+  /**
+   * The tab's place in its group's tab row, a whole number from 0, lowest
+   * first, compared with the other views' orders, or null.
+   */
+  readonly order: number | null;
+}
+
+/**
+ * The app's default layout, from its `desktop.product.layout`, which a fresh
+ * window and Reset the layout open; a layout the person has keeps what they
+ * saved.
+ */
+export interface IProductLayout {
+  /**
+   * The places of the modules' views, by view name, over the places their
+   * modules ask for; a name no module registers changes nothing.
+   */
+  readonly views: Readonly<Record<string, IProductViewPlace>>;
+
+  /**
+   * The docks, `Left`, `Right` or `Bottom`, that start collapsed to their
+   * strips of tab icons; a dock with no view starts collapsed either way.
+   */
+  readonly collapsedDocks: readonly string[];
+}
+
+/**
  * What an app's build gives the window when it starts it: what the build
  * generates from the app and its modules, which the window package itself
  * doesn't hold.
@@ -116,6 +159,13 @@ export interface IWindowInputs {
    * out.
    */
   readonly titleBar?: IProductTitleBar;
+
+  /**
+   * The app's places for its modules' views and the docks it starts
+   * collapsed, which the build writes as `productLayout`; the default layout
+   * is the modules' own when it is left out.
+   */
+  readonly layout?: IProductLayout;
 
   /**
    * Where each module with a window part loads it from, in the order the

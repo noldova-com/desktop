@@ -1193,7 +1193,7 @@ export class Resources {
   public static readonly galleryTypeImport: string = "import type { Type } from \"@angular/core\";\n";
   public static readonly galleryComponentImport: string = "import { GalleryComponent } from \"@noldova/ui.components.angular/gallery\";\n";
   public static readonly productFileSegments: readonly string[] = [Resources.buildFolder, Resources.generatedFolder, "product.ts"];
-  public static readonly productAboutTypeImport: string = "import type { IProductAbout, IProductTitleBar } from \"@noldova/desktop.window/build\";";
+  public static readonly productAboutTypeImport: string = "import type { IProductAbout, IProductLayout, IProductTitleBar } from \"@noldova/desktop.window/build\";";
   public static readonly installedCopiesTrailSeparator: string = " > ";
   public static readonly npmListErrorField: string = "error";
   public static readonly npmListDependenciesField: string = "dependencies";
@@ -1352,6 +1352,15 @@ export class Resources {
   public static readonly productTitleBarDocumentTabsField: string = "titleBarDocumentTabs";
   public static readonly productManyWindowsField: string = "manyWindows";
   public static readonly productWindowOpacityField: string = "windowOpacity";
+  public static readonly productLayoutField: string = "layout";
+  public static readonly productLayoutViewsField: string = "views";
+  public static readonly productLayoutCollapsedDocksField: string = "collapsedDocks";
+  public static readonly productLayoutSideField: string = "side";
+  public static readonly productLayoutGroupField: string = "group";
+  public static readonly productLayoutOrderField: string = "order";
+  public static readonly productLayoutFields: readonly string[] = [Resources.productLayoutViewsField, Resources.productLayoutCollapsedDocksField];
+  public static readonly productLayoutPlaceFields: readonly string[] = [Resources.productLayoutSideField, Resources.productLayoutGroupField, Resources.productLayoutOrderField];
+  public static readonly productLayoutSides: ReadonlyMap<string, string> = new Map([["left", "Left"], ["right", "Right"], ["bottom", "Bottom"]]);
   public static readonly productTrayField: string = "tray";
   public static readonly productTrayItemField: string = "item";
   public static readonly productTraySeparatorField: string = "separator";
@@ -2004,6 +2013,13 @@ export class Resources {
   public static readonly productTitleBarDocumentTabsExpected: string = "true or false";
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
+  public static readonly productLayoutExpected: string = "an object with the app's views and collapsedDocks, each optional";
+  public static readonly productLayoutViewsExpected: string = "an object that maps a view's name to its place";
+  public static readonly productLayoutViewNameExpected: string = "a view's name, such as git.view";
+  public static readonly productLayoutViewExpected: string = "an object with the view's side, group and order, each optional";
+  public static readonly productLayoutSideExpected: string = "left, right or bottom";
+  public static readonly productLayoutNumberExpected: string = "a whole number from 0";
+  public static readonly productLayoutCollapsedDocksExpected: string = "a list of docks, each left, right or bottom, named once";
   public static readonly productTrayExpected: string = "a list of the tray menu's items";
   public static readonly productTrayEntryExpected: string = "a built-in item such as { \"item\": \"open\" }, a separator, { \"separator\": true }, "
     + "or a command such as { \"text\": \"Fetch\", \"command\": \"git.fetch\" }";
@@ -3811,6 +3827,11 @@ export class Resources {
     return `export const productAbout: IProductAbout = ${JSON.stringify(about)};`;
   }
 
+  public static formatLayoutViewPath(name: string, field: string | null = null): string {
+    const view = Resources.formatFieldPath(Resources.productLayoutField, Resources.productLayoutViewsField, name);
+    return Object.isNull(field) ? view : Resources.formatFieldPath(view, field);
+  }
+
   public static formatTrayFieldPath(index: number, field: string | null = null): string {
     const entry = `${Resources.productTrayField}[${index}]`;
     return Object.isNull(field) ? entry : Resources.formatFieldPath(entry, field);
@@ -3832,6 +3853,10 @@ export class Resources {
 
   public static formatProductTitleBarLine(titleBar: Readonly<Record<string, unknown>>): string {
     return `export const productTitleBar: IProductTitleBar = ${JSON.stringify(titleBar)};`;
+  }
+
+  public static formatProductLayoutLine(layout: Readonly<Record<string, unknown>>): string {
+    return `export const productLayout: IProductLayout = ${JSON.stringify(layout)};`;
   }
 
   public static formatInstalledCopiesRefusal(name: string, listing: string): string {

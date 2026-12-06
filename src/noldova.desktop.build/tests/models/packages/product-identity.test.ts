@@ -283,6 +283,38 @@ export class ProductIdentityTests {
     }
   }
 
+  @TestMethod
+  public readsTheAppsPlacesForItsViewsAndTheDocksThatStartCollapsedAndNoneWhenTheAppSaysNothing(): void {
+    const layout = { views: { "git.view": { side: "left", group: 0, order: 20 }, "notes.pages": { order: 5 } }, collapsedDocks: ["bottom", "right"] };
+
+    Assert.areEqual(JSON.stringify([
+      { views: { "git.view": { side: "Left", group: 0, order: 20 }, "notes.pages": { side: null, group: null, order: 5 } }, collapsedDocks: ["Bottom", "Right"] },
+      { views: {}, collapsedDocks: [] },
+      { views: {}, collapsedDocks: [] }
+    ]), JSON.stringify([ProductIdentityTests.read({ layout }).layout.toJson(), ProductIdentityTests.read({ layout: {} }).layout.toJson(), ProductIdentityTests.read({}).layout.toJson()]));
+  }
+
+  @TestMethod
+  public refusesALayoutTheWindowCantUseAndNamesItsField(): void {
+    ProductIdentityTests.refusesLayouts([[], "left", null, { colapsedDocks: [] }], "layout", Resources.productLayoutExpected);
+    ProductIdentityTests.refusesLayouts([{ views: [] }, { views: "git.view" }], "layout.views", Resources.productLayoutViewsExpected);
+    ProductIdentityTests.refusesLayouts([{ views: { "Git View": {} } }], "layout.views.Git View", Resources.productLayoutViewNameExpected);
+    ProductIdentityTests.refusesLayouts([{ views: { "git.view": "left" } }, { views: { "git.view": { side: "left", width: 3 } } }], "layout.views.git.view",
+      Resources.productLayoutViewExpected);
+    ProductIdentityTests.refusesLayouts(["top", "Left", 3, null].map(side => ({ views: { "git.view": { side } } })), "layout.views.git.view.side", Resources.productLayoutSideExpected);
+    ProductIdentityTests.refusesLayouts([-1, 1.5, "0", null].map(group => ({ views: { "git.view": { group } } })), "layout.views.git.view.group", Resources.productLayoutNumberExpected);
+    ProductIdentityTests.refusesLayouts([{ views: { "git.view": { order: -2 } } }], "layout.views.git.view.order", Resources.productLayoutNumberExpected);
+    ProductIdentityTests.refusesLayouts(["bottom", ["top"], ["bottom", "bottom"], [1]].map(collapsedDocks => ({ collapsedDocks })), "layout.collapsedDocks",
+      Resources.productLayoutCollapsedDocksExpected);
+  }
+
+  private static refusesLayouts(layouts: readonly unknown[], field: string, expected: string): void {
+    for (const layout of layouts) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ layout }), BuildException);
+      Assert.areEqual(`The root package.json's desktop.product.${field} must be ${expected}.`, refusal.message, JSON.stringify(layout));
+    }
+  }
+
   private static refusesTrays(trays: readonly unknown[], field: string, expected: string): void {
     for (const tray of trays) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ tray }), BuildException);

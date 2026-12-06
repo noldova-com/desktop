@@ -955,6 +955,7 @@ export class Resources {
   public static readonly windowPartMenusToken: string = "The build's module menus";
   public static readonly productAboutToken: string = "The app's About details";
   public static readonly productTitleBarToken: string = "The app's name and icon in the title bar";
+  public static readonly productLayoutToken: string = "The app's places for its modules' views and the docks it starts collapsed";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";

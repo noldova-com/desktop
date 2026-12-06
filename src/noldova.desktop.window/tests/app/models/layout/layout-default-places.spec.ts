@@ -9,6 +9,7 @@
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { SplitAxis } from "../../../../src/app/enums/split-axis";
 import type { Bounds } from "../../../../src/app/models/layout/bounds";
+import { HostLayout } from "../../../../src/app/models/layout/host-layout";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import { LayoutGeometry } from "../../../../src/app/models/layout/layout-geometry";
 import { SplitNode } from "../../../../src/app/models/layout/split.node";
@@ -92,6 +93,43 @@ describe("Layout's default places", () => {
     const layout = Layout.createDefault(new ViewRegistry([new ViewType("files.tree", DockSide.Left, true), new ViewType("git.changes", DockSide.Left, true)], []));
 
     expect(layout.dock(DockSide.Left).root).toEqual(new TabGroup(1, [new ViewTab("files.tree"), new ViewTab("git.changes")], new ViewTab("files.tree")));
+  });
+
+  it("places a view where the app's layout puts it, each field the app gives over its module's and each it leaves out kept", () => {
+    const host = new HostLayout({
+      views: {
+        "git.branches": { side: "Left", group: 0, order: 20 },
+        "teamrun.agents": { side: null, group: 0, order: null },
+        "teamrun.pages": { side: "Top", group: null, order: 5 },
+        "notes.list": { side: "Left", group: 1, order: 1 }
+      },
+      collapsedDocks: []
+    });
+    const registry = new ViewRegistry(teamRun.views.map(t => host.place(t)), []);
+    const layout = Layout.createDefault(registry);
+
+    expect(shown(layout, DockSide.Left)).toEqual([[["teamrun.explorer", "git.branches"], "teamrun.explorer"]]);
+    expect(shown(layout, DockSide.Right)).toEqual([
+      [["teamrun.pages", "teamrun.tasks", "teamrun.agents"], "teamrun.pages"],
+      [["teamrun.plans"], "teamrun.plans"]
+    ]);
+    expect([registry.view("git.branches"), registry.view("teamrun.agents")])
+      .toEqual([new ViewType("git.branches", DockSide.Left, true, false, null, false, 0, 20), new ViewType("teamrun.agents", DockSide.Right, true, false, null, false, 0, 20)]);
+    expect(host.place(registry.view("teamrun.explorer"))).toBe(registry.view("teamrun.explorer"));
+  });
+
+  it("starts the docks the app names collapsed to their strips, with their groups, and Reset the layout collapses them again", () => {
+    const host = new HostLayout({ views: {}, collapsedDocks: ["Bottom", "Middle"] });
+    const registry = new ViewRegistry(teamRun.views, [], new Map(), new Set(), new Map(), host.collapsedDocks);
+    const layout = Layout.createDefault(registry);
+    const opened = layout.toggleDock(DockSide.Bottom).toggleDock(DockSide.Left);
+
+    expect([...host.collapsedDocks]).toEqual([DockSide.Bottom]);
+    expect(Object.values(DockSide).map(t => layout.dock(t).isCollapsed)).toEqual([false, false, true]);
+    expect(shown(layout, DockSide.Bottom)).toEqual([[["teamrun.activity", "teamrun.changes"], "teamrun.activity"]]);
+    expect(Object.values(DockSide).map(t => opened.dock(t).isCollapsed)).toEqual([true, false, false]);
+    expect(opened.reset(registry).toJson()).toEqual(layout.toJson());
+    expect(Object.values(DockSide).map(t => Layout.createDefault(teamRun).dock(t).isCollapsed)).toEqual([false, false, false]);
   });
 
   it("lays out a reset layout the same way, keeping no group the person made", () => {

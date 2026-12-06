@@ -83,7 +83,7 @@ export class Layout {
       const groups = heads.map(head => new TabGroup(++id, views.filter(t => t.defaultGroup === head.defaultGroup).map(t => new ViewTab(t.name)), new ViewTab(head.name)));
       const [first] = groups;
       const root = groups.length > 1 ? new SplitNode(++id, side === DockSide.Bottom ? SplitAxis.Horizontal : SplitAxis.Vertical, groups.map(t => new SplitPart(t, 1))) : first ?? null;
-      return new Dock(side, root, null, Object.isNull(root));
+      return new Dock(side, root, null, Object.isNull(root) || registry.startsCollapsed(side));
     });
     return new Layout(docks, DocumentGroup.createEmpty());
   }
