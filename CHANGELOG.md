@@ -4,6 +4,31 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.37
+
+Apps and modules must act on four points:
+- An app moves `@noldova/ui.components.angular` to 0.0.62 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.62 and peers on it at `>=0.0.62 <0.1.0` (#570, #587).
+- A class of an app's or module's own that implements `IMainProcessEnvironment`, such as a test fake, adds `isElevated()`, or it no longer compiles (#550).
+- A class of an app's or module's own that implements `IWindowPartContext`, such as a test fake, adds `isElevated`, or it no longer compiles; `FakeWindowPartContext` has it (#550).
+- A class of an app's or module's own that implements `IWindowContents`, such as a test fake, adds `isDestroyed()`, as Electron's `WebContents` has it, or it no longer compiles (#582).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- An app's `desktop.product` takes an optional `layout` that sets where its modules' views open in a new layout (#589).
+  `views` gives a view, by its name, a place, `side` (`left`, `right` or `bottom`), `group` and `order`, each optional; each field the app gives takes the place of what the view's module asks for, and each it leaves out keeps the module's.
+  `collapsedDocks` names the docks that start collapsed to their strips of tab icons.
+  A new layout and Reset the layout open it, and a layout the person saved keeps what they saved; an app that names no `layout` gets the default layout as before, and a view name no module registers changes nothing.
+  The build refuses a `layout` it can't use, naming its field, and writes it into `_build/generated/product.ts` as `productLayout`; `IWindowInputs.layout`, with `IProductLayout` and `IProductViewPlace` from `@noldova/desktop.window/build`, takes it to the window.
+- On Windows, an app started with "Run as administrator" opens its own window beside the person's running instance, rather than handing its launch to that instance, which isn't elevated (#550).
+  The elevated instance keeps its own data directory, the person's with `-elevated` added, and its own Electron profile, so it takes its own single-instance lock, and its window row says "Administrator".
+  Its runtime starts with `--settings-from <the person's data directory>` and, when its own data directory is new, copies the person's settings and nothing else: no layout, window states, keys, permissions, secrets or module databases.
+  With User Account Control off, or as the built-in Administrator, the app runs as the person's own instance, as before.
+  `WindowsElevation` in `@noldova/desktop.runtime` reads whether the process runs elevated; `LaunchSettings.settingsSource`, `withSettingsFrom(source)` and `RuntimeOptions.settingsSource` carry the source, and `MainProcessSettings` and `IWindowPartContext` carry `isElevated`.
+- A window closed while its page still loads no longer logs a page that didn't load (#582).
+- A quit that ends the terminal host, with `desktop.keepTerminalsOnQuit` off, no longer fails a call still waiting on it, such as a lasting pseudo-terminal's stop; a module that stopped one from its exit without awaiting the stop could end the runtime on the unhandled rejection (#584).
+  After the host was asked to end, such a stop finds the terminal already ended, and any other call answers nothing; a connection that closes at any other time fails its calls as before.
+- On Windows, the hint that the app keeps running behind its tray icon, and the refused stop key's notice, are taken out of the notification center when the app quits, also once Windows has moved them there from the screen (#585).
+
 ## 0.0.36
 
 Apps and modules must act on three points:
