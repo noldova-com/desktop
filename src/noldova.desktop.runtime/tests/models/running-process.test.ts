@@ -28,16 +28,15 @@ export class RunningProcessTests {
     const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
     const clock = new ProcessClockFixture(1_000_000);
     let leader = 0;
-    const windows = new WindowsProcessApiFixture([
-      () => {
-        clock.time = 1_010_000 + ProcessSupervisorFixture.HOUR;
-        return [
-          `900831\t${leader}\t${1_009_000}\tC:\\Tools\\child.exe`,
-          `900832\t${leader}\t${1_010_051}\tC:\\Other\\child.exe`,
-          `900833\t${leader}\t${1_010_000 + ProcessSupervisorFixture.HOUR - 1}\tC:\\Other\\child.exe`
-        ].join("\n");
-      }
-    ]);
+    const windows = new WindowsProcessApiFixture();
+    windows.rest = () => {
+      clock.time = 1_010_000 + ProcessSupervisorFixture.HOUR;
+      return [
+        `900831\t${leader}\t${1_009_000}\tC:\\Tools\\child.exe`,
+        `900832\t${leader}\t${1_010_051}\tC:\\Other\\child.exe`,
+        `900833\t${leader}\t${1_010_000 + ProcessSupervisorFixture.HOUR - 1}\tC:\\Other\\child.exe`
+      ].join("\n");
+    };
     const processes = ProcessSupervisorFixture.create(settings, "win32", { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT }, new ProcessTableFixture([]), clock, windows);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
     leader = owned.processId;
