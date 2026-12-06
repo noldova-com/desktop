@@ -1187,7 +1187,9 @@ describe("WindowRowComponent", () => {
     field.focus();
     press(field, "F10");
     const focused = document.activeElement;
-    button.setAttribute("aria-expanded", "true");
+    button.click();
+    await vi.waitFor(() => expect(document.querySelector(".cdk-overlay-container nol-menu")).not.toBeNull());
+    button.focus();
     press(button, "Escape");
     const stayed = document.activeElement;
 

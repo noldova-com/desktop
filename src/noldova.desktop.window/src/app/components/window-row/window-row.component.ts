@@ -100,6 +100,10 @@ export class WindowRowComponent {
   private closing: readonly HTMLElement[] = [];
   private returnFocus: HTMLElement | null = null;
   private isAltAlone: boolean = false;
+  private wasMenuOpen: boolean = false;
+  private readonly keyArriving: () => void = () => {
+    this.wasMenuOpen = [...this.placeTriggers(), this.menuButtonTrigger()].some(t => t?.isOpen() ?? false);
+  };
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
@@ -173,6 +177,8 @@ export class WindowRowComponent {
       host.ownerDocument.title = this.isElevated ? Resources.formatElevatedTitle(title) : title;
     });
     host.ownerDocument.fonts.addEventListener(Resources.fontsLoadedEvent, this.fontsLoaded);
+    host.ownerDocument.addEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true });
+    inject(DestroyRef).onDestroy(() => host.ownerDocument.removeEventListener(Resources.keyDownEvent, this.keyArriving, { capture: true }));
     inject(DestroyRef).onDestroy(() => host.ownerDocument.fonts.removeEventListener(Resources.fontsLoadedEvent, this.fontsLoaded));
     const observer = new ResizeObserver(() => this.measure());
     afterRenderEffect(() => {
@@ -319,7 +325,7 @@ export class WindowRowComponent {
   }
 
   private isReturnable(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && this.host.contains(target) && target.getAttribute(Resources.ariaExpandedAttribute) !== Resources.trueValue;
+    return target instanceof HTMLElement && this.host.contains(target) && !this.wasMenuOpen;
   }
 
   private giveFocusBack(event: Event, target: HTMLElement): void {
