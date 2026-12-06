@@ -136,6 +136,30 @@ test.describe("the window row's menus on Windows and Linux", () => {
     await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
   });
 
+  test("an Escape right after the one that closes a menu opened from a page's field returns to that field, before the menu bar is drawn again", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    const tag = note.getByRole("textbox", { name: "Tag" });
+    const tools = window.locator(".cdk-overlay-container nol-menu[data-place=\"notes.tools\"]");
+    await tag.click();
+    await window.keyboard.press("Alt+KeyN");
+    await expect(tools.locator("button[nol-menu-item][aria-checked=\"true\"]")).toBeFocused();
+
+    const between = await window.evaluate(() => {
+      const press = (): void => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      };
+      press();
+      const shown = [document.activeElement?.textContent?.trim(), document.activeElement?.getAttribute("aria-expanded")];
+      press();
+      return shown;
+    });
+
+    expect(between).toEqual(["Notes", "true"]);
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
+    await expect(tag).toBeFocused();
+  });
+
   test("Alt and a menu's letter opens that menu from the folded menu button with its first row focused", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const row = window.locator("nol-window-row");
