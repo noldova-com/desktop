@@ -776,7 +776,9 @@ export interface IViewOptions {
    * bottom on the left and right sides and left to right at the bottom,
    * and share the side equally; a number no shown view uses leaves no
    * gap. A layout the person has, which is saved after any change, keeps
-   * its groups until Reset the layout, which lays them out again.
+   * its groups until Reset the layout, which lays them out again. The app
+   * can open the view on another side, in another group or at another
+   * order with its product's `layout`, over what the view asks for.
    */
   readonly defaultGroup?: number;
 

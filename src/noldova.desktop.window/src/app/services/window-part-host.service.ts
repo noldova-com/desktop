@@ -53,6 +53,7 @@ import { DocumentLook } from "../models/document-look.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { KnownIcon } from "../models/known-icon.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
+import { HostLayout } from "../models/layout/host-layout.js";
 import type { Tab } from "../models/layout/tab.js";
 import { TabLabel } from "../models/layout/tab-label.js";
 import { ViewRegistry } from "../models/layout/view-registry.js";
@@ -140,6 +141,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly injector: Injector = inject(Injector);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
+  private readonly hostLayout: HostLayout = new HostLayout(inject(BuildTokens.layout));
   private readonly activations: WindowPartActivation[] = [];
   private readonly posting: Set<Promise<JsonValue>> = new Set();
   private startOpens: PendingDocument[] = [];
@@ -590,11 +592,13 @@ export class WindowPartHostService implements IWindowPartHost {
       if (!Object.isNull(contribution.preferredWidth))
         widths.set(contribution.name, contribution.preferredWidth);
     this.layout.setRegistry(new ViewRegistry(
-      [...views.map(t => new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder)), ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
+      [...views.map(t => this.hostLayout.place(new ViewType(t.name, t.defaultSide, t.isShownByDefault, t.hasInstances, t.tabRowPlace, t.isRenamable, t.defaultGroup, t.defaultOrder))),
+        ...failed.map(t => new ViewType(t.name, DockSide.Left, false))],
       [...ShellDocuments.all.map(t => t.name), ...this.activations.flatMap(t => t.context.documents.map(u => u.name))],
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.isRenamable).map(u => u.name))),
-      widths));
+      widths,
+      this.hostLayout.collapsedDocks));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {

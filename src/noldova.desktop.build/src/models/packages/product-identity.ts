@@ -21,6 +21,7 @@ import { ProductAbout } from "./product-about.ts";
 import { ProductCategories } from "./product-categories.ts";
 import { ProductDeviceFolders } from "./product-device-folders.ts";
 import { ProductIconsPackage } from "./product-icons-package.ts";
+import { ProductLayout } from "./product-layout.ts";
 import { ProductTitleBar } from "./product-title-bar.ts";
 import { ProductTrayItem } from "./product-tray-item.ts";
 import { Resources } from "../../resources.ts";
@@ -52,6 +53,7 @@ export class ProductIdentity {
   public readonly isManyWindows: boolean;
   public readonly iconsPackage: ProductIconsPackage | null;
   public readonly hasWindowOpacity: boolean;
+  public readonly layout: ProductLayout;
 
   public constructor(
     name: string,
@@ -74,7 +76,8 @@ export class ProductIdentity {
     tray: readonly ProductTrayItem[] | null = null,
     isManyWindows: boolean = false,
     iconsPackage: ProductIconsPackage | null = null,
-    hasWindowOpacity: boolean = false) {
+    hasWindowOpacity: boolean = false,
+    layout: ProductLayout = ProductLayout.NONE) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -137,6 +140,7 @@ export class ProductIdentity {
     this.isManyWindows = isManyWindows;
     this.iconsPackage = iconsPackage;
     this.hasWindowOpacity = hasWindowOpacity;
+    this.layout = layout;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -190,7 +194,8 @@ export class ProductIdentity {
       tray,
       isManyWindows,
       iconsPackage,
-      ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected));
+      ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected),
+      ProductLayout.read(product));
   }
 
   public get updateFeed(): string {

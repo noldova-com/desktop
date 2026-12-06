@@ -33,6 +33,7 @@ import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtim
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
 import { WindowPartFailureException } from "../../../src/app/exceptions/window-part-failure.exception";
 import { StatusBarSide } from "../../../src/app/enums/status-bar-side";
+import type { IProductLayout } from "../../../src/app/interfaces/i-product-layout";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import type { IWindowPartContext } from "../../../src/app/interfaces/i-window-part-context";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
@@ -242,12 +243,14 @@ describe("WindowPartHostService", () => {
 
   afterEach(() => PreloadBridgeFixture.remove());
 
-  function start(sources: readonly WindowPartSource[], modules: readonly object[]): { host: WindowPartHostService; layout: LayoutService; loads: string[] } {
+  function start(sources: readonly WindowPartSource[], modules: readonly object[], hostLayout: IProductLayout = BuildTokens.noLayout):
+    { host: WindowPartHostService; layout: LayoutService; loads: string[] } {
     bridge.responses.set("desktop.modules", { payload: { modules } });
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
-        { provide: BuildTokens.sources, useValue: sources }
+        { provide: BuildTokens.sources, useValue: sources },
+        { provide: BuildTokens.layout, useValue: hostLayout }
       ]
     });
     const layout = TestBed.inject(LayoutService);
@@ -1557,6 +1560,58 @@ describe("WindowPartHostService", () => {
       .toEqual([new ViewType("git.branches", DockSide.Right, true, false, null, false, 0, 20), new ViewType("tasks.plans", DockSide.Right, true, false, null, false, 1, 10)]);
     expect(Layout.createDefault(layout.registry()).dock(DockSide.Right).root?.groups.map(t => t.tabs.map(u => u.name)))
       .toEqual([["tasks.list", "git.branches", "tasks.pages"], ["tasks.plans"]]);
+  });
+
+  it("places the views and collapses the docks as the app's layout says, over the modules' places, so a fresh start and Reset the layout open it", async () => {
+    const tasks = new WindowPartFixture("tasks", log, t => {
+      t.registerView(new ViewContribution("tasks.explorer", "Explorer", "folder", DockSide.Left, true, load, undefined, { defaultOrder: 10 }));
+      t.registerView(new ViewContribution("tasks.list", "Tasks", "task", DockSide.Right, true, load, undefined, { defaultOrder: 10 }));
+      t.registerView(new ViewContribution("tasks.activity", "Activity", "list", DockSide.Bottom, true, load));
+    });
+    const git = new WindowPartFixture("git", log, t => {
+      t.registerView(new ViewContribution("git.branches", "Git", "branch", DockSide.Right, true, load, undefined, { defaultGroup: 0, defaultOrder: 20 }));
+    });
+    const { layout } = start([source("tasks", tasks, [], ["tasks.explorer", "tasks.list", "tasks.activity"], [], [], [], [], []), source("git", git, [], ["git.branches"], [], [], [], [], [])],
+      [status("tasks"), status("git")], { views: { "git.branches": { side: "Left", group: 0, order: 20 } }, collapsedDocks: ["Bottom"] });
+    const groups = (): readonly string[] => Object.values(DockSide).flatMap(side => (layout.layout().dock(side).root?.groups ?? [])
+      .map(t => `${side}: ${t.tabs.map(u => u.name).join(", ")}, showing ${t.active?.name ?? "none"}${layout.layout().dock(side).isCollapsed ? ", collapsed" : String.empty}`));
+    const fresh = ["Left: tasks.explorer, git.branches, showing tasks.explorer", "Right: tasks.list, showing tasks.list", "Bottom: tasks.activity, showing tasks.activity, collapsed"];
+
+    await vi.waitFor(() => expect(groups()).toEqual(fresh));
+    expect(layout.registry().view("git.branches")).toEqual(new ViewType("git.branches", DockSide.Left, true, false, null, false, 0, 20));
+    layout.setMetrics(LayoutMetricsFixture.standard);
+    layout.setViewport(160, 80);
+    layout.toggleDock(DockSide.Bottom);
+    layout.close(new ViewTab("git.branches"));
+    expect(groups()).toEqual(["Left: tasks.explorer, showing tasks.explorer", "Right: tasks.list, showing tasks.list", "Bottom: tasks.activity, showing tasks.activity"]);
+    layout.reset();
+
+    expect(groups()).toEqual(fresh);
+  });
+
+  it("opens a saved layout as it was saved over the app's layout, with the views in their saved places and the bottom dock open, until Reset the layout", async () => {
+    const tasks = new WindowPartFixture("tasks", log, t => {
+      t.registerView(new ViewContribution("tasks.explorer", "Explorer", "folder", DockSide.Left, true, load, undefined, { defaultOrder: 10 }));
+      t.registerView(new ViewContribution("tasks.list", "Tasks", "task", DockSide.Right, true, load, undefined, { defaultOrder: 10 }));
+      t.registerView(new ViewContribution("tasks.activity", "Activity", "list", DockSide.Bottom, true, load));
+    });
+    const git = new WindowPartFixture("git", log, t => {
+      t.registerView(new ViewContribution("git.branches", "Git", "branch", DockSide.Right, true, load, undefined, { defaultGroup: 0, defaultOrder: 20 }));
+    });
+    const { layout } = start([source("tasks", tasks, [], ["tasks.explorer", "tasks.list", "tasks.activity"], [], [], [], [], []), source("git", git, [], ["git.branches"], [], [], [], [], [])],
+      [status("tasks"), status("git")], { views: { "git.branches": { side: "Left", group: 0, order: 20 } }, collapsedDocks: ["Bottom"] });
+    void TestBed.inject(LayoutStoreService).writeAsync(Layout.createDefault(new ViewRegistry([new ViewType("tasks.explorer", DockSide.Left, true, false, null, false, 0, 10),
+      new ViewType("tasks.list", DockSide.Right, true, false, null, false, 0, 10), new ViewType("git.branches", DockSide.Right, true, false, null, false, 0, 20),
+      new ViewType("tasks.activity", DockSide.Bottom, true)], [])).toJson());
+    const groups = (): readonly string[] => Object.values(DockSide).flatMap(side => (layout.layout().dock(side).root?.groups ?? [])
+      .map(t => `${side}: ${t.tabs.map(u => u.name).join(", ")}, showing ${t.active?.name ?? "none"}${layout.layout().dock(side).isCollapsed ? ", collapsed" : String.empty}`));
+
+    await vi.waitFor(() => expect(groups()).toEqual(["Left: tasks.explorer, showing tasks.explorer", "Right: tasks.list, git.branches, showing tasks.list",
+      "Bottom: tasks.activity, showing tasks.activity"]));
+    layout.reset();
+
+    expect(groups()).toEqual(["Left: tasks.explorer, git.branches, showing tasks.explorer", "Right: tasks.list, showing tasks.list",
+      "Bottom: tasks.activity, showing tasks.activity, collapsed"]);
   });
 
   it("lists the views in module order after an earlier module turns on later, so Reset the layout orders them as a fresh start does", async () => {

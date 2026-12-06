@@ -14,6 +14,7 @@ import { ClipboardWriter, MessageAuthor, MessageAuthorKind, MessageComponent, Me
 import { productName } from "../../../../../_build/generated/product";
 import { ProductNameException } from "../../../src/app/exceptions/product-name.exception";
 import type { IProductAbout } from "../../../src/app/interfaces/i-product-about";
+import type { IProductLayout } from "../../../src/app/interfaces/i-product-layout";
 import type { IWindowInputs } from "../../../src/app/interfaces/i-window-inputs";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
@@ -103,6 +104,21 @@ describe("WindowApplication", () => {
     };
 
     expect([await read({ about }), await read({})]).toEqual([about, { description: null, website: null, releases: null, licenses: null, logo: null }]);
+  });
+
+  it("gives the layout the app's places for its views and its collapsed docks, and none when it gives none", async () => {
+    PreloadBridgeFixture.install();
+    const layout = { views: { "git.view": { side: "Left", group: 0, order: 20 } }, collapsedDocks: ["Bottom"] };
+    const read = async (inputs: Partial<IWindowInputs>): Promise<IProductLayout> => {
+      const host = document.body.appendChild(document.createElement("nol-window"));
+      const application = await WindowApplication.startAsync({ productName, windowParts: [], menus: {}, gallery: null, ...inputs });
+      const given = application.injector.get(BuildTokens.layout);
+      application.destroy();
+      host.remove();
+      return given;
+    };
+
+    expect([await read({ layout }), await read({})]).toEqual([layout, { views: {}, collapsedDocks: [] }]);
   });
 
   it("gives the kit's ClipboardWriter the bridge, so text and images a kit part or module copies go through the main process", async () => {

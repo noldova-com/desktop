@@ -9,6 +9,7 @@
 import { InjectionToken } from "@angular/core";
 
 import type { IProductAbout } from "../interfaces/i-product-about.js";
+import type { IProductLayout } from "../interfaces/i-product-layout.js";
 import type { IProductTitleBar } from "../interfaces/i-product-title-bar.js";
 import type { MenuDeclarations } from "./menu-declarations.js";
 import type { WindowPartSource } from "./window-part-source.js";
@@ -17,6 +18,7 @@ import { Resources } from "../../resources.js";
 export class BuildTokens {
   public static readonly noAbout: IProductAbout = { description: null, website: null, releases: null, licenses: null, logo: null };
   public static readonly noTitleBar: IProductTitleBar = { name: null, icon: null, documentTabs: false };
+  public static readonly noLayout: IProductLayout = { views: {}, collapsedDocks: [] };
   public static readonly sources: InjectionToken<readonly WindowPartSource[]> = new InjectionToken<readonly WindowPartSource[]>(
     Resources.windowPartSourcesToken,
     { providedIn: "root", factory: () => [] });
@@ -29,4 +31,7 @@ export class BuildTokens {
   public static readonly titleBar: InjectionToken<IProductTitleBar> = new InjectionToken<IProductTitleBar>(
     Resources.productTitleBarToken,
     { providedIn: "root", factory: () => BuildTokens.noTitleBar });
+  public static readonly layout: InjectionToken<IProductLayout> = new InjectionToken<IProductLayout>(
+    Resources.productLayoutToken,
+    { providedIn: "root", factory: () => BuildTokens.noLayout });
 }

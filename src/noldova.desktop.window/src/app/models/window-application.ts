@@ -38,6 +38,7 @@ export class WindowApplication {
         { provide: BuildTokens.menus, useValue: Object.entries(inputs.menus).map(([id, menus]) => MenuDeclarations.fromJson(id, menus)) },
         { provide: BuildTokens.about, useValue: inputs.about ?? BuildTokens.noAbout },
         { provide: BuildTokens.titleBar, useValue: inputs.titleBar ?? BuildTokens.noTitleBar },
+        { provide: BuildTokens.layout, useValue: inputs.layout ?? BuildTokens.noLayout },
         { provide: GalleryTokens.component, useValue: inputs.gallery },
         { provide: ClipboardWriter, useExisting: PreloadBridgeService },
         { provide: ModuleSwitchTokens.saver, useExisting: ClosingService },

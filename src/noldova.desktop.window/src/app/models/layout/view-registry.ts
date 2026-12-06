@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
 import { Resources } from "../../../resources.js";
+import type { DockSide } from "../../enums/dock-side.js";
 import type { ViewType } from "./view-type.js";
 
 export class ViewRegistry {
@@ -18,9 +19,10 @@ export class ViewRegistry {
   private readonly documentPlaces: ReadonlyMap<string, string>;
   private readonly renamableDocuments: ReadonlySet<string>;
   private readonly preferredWidths: ReadonlyMap<string, number>;
+  private readonly collapsedDocks: ReadonlySet<DockSide>;
 
   public constructor(views: readonly ViewType[], documents: readonly string[], documentPlaces: ReadonlyMap<string, string> = new Map(),
-    renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map()) {
+    renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map(), collapsedDocks: ReadonlySet<DockSide> = new Set()) {
     if (documents.some(t => !Resources.contributionNamePattern.test(t)))
       throw new ArgumentException(Resources.invalidContributionName, Resources.documentsParameterName);
     if (new Set(views.map(t => t.name)).size !== views.length || new Set(documents).size !== documents.length)
@@ -37,6 +39,7 @@ export class ViewRegistry {
     this.documentPlaces = documentPlaces;
     this.renamableDocuments = renamableDocuments;
     this.preferredWidths = preferredWidths;
+    this.collapsedDocks = collapsedDocks;
   }
 
   public static createEmpty(): ViewRegistry {
@@ -57,6 +60,10 @@ export class ViewRegistry {
 
   public documentTabRowPlace(name: string): string | null {
     return this.documentPlaces.get(name) ?? null;
+  }
+
+  public startsCollapsed(side: DockSide): boolean {
+    return this.collapsedDocks.has(side);
   }
 
   public preferredWidth(name: string): number | null {

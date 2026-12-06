@@ -38,6 +38,7 @@ export class ProductFile {
       Resources.formatProductNameLine(product.name),
       Resources.formatProductAboutLine({ ...product.about.toJson(), logo: AboutLogo.of(this.root, product)?.toJson() ?? null }),
       Resources.formatProductTitleBarLine({ name: product.titleBarName, icon: TitleBarIcon.of(this.root, product)?.address ?? null, documentTabs: isDocumentTabs || product.isTitleBarDocumentTabs }),
+      Resources.formatProductLayoutLine(product.layout.toJson()),
       String.empty
     ].join(Resources.lineSeparator));
   }

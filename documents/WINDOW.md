@@ -172,6 +172,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A new layout, on a first start with no saved layout and after Reset the layout, opens each view shown by default on its side, in the group and at the place in its tab row that it names, and shows each group's first tab.
   A side's groups go in number order, top to bottom on the left and right and left to right at the bottom, and share the side equally; a number no shown view uses leaves no gap.
   Tabs go lowest order first, across modules; views without an order follow, in module order and then registration order, as views with the same order do, so views that name neither give one group per side, as before.
+  An app places its modules' views itself with its product's `layout`, as [BUILD.md](BUILD.md#an-apps-inputs) says: a view it names opens on the side, in the group and at the order the app gives, each field over the one its module asks for, and the docks the app names start collapsed to their strips of tab icons.
+  An app that names no `layout` gets the modules' own places, and a name no module registers changes nothing.
   The layout is saved after any change, and a saved layout keeps its groups and tabs: a person who already has one keeps it until Reset the layout.
   A saved layout the window can't read, such as one a newer version wrote, gives way to a new layout, which the next change saves over it, and the window's log says why, without the layout's names or titles.
   Reset the layout gives the layout of a first start with no saved layout: every open view not shown by default closes, instances included, and the open documents stay, in their order, with the active one.
