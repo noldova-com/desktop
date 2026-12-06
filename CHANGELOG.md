@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.38
+
+No module or app must act: the packages' API is unchanged.
+
+- On Windows, once a program the runtime stops has exited, what it started gets the rest of the same grace to end on its own, and only what still runs then is ended by force; before, it was ended by force as soon as the program exited (#596, #600).
+  A program that hasn't exited by the end of its grace leaves no time over, so what it started is ended at once, as before, and the stop's limit is unchanged.
+- An Escape that comes right after another one closed a menu gives the focus back to the field in the page that opened the menu, rather than leaving it on the menu bar item (#597).
+
 ## 0.0.37
 
 Apps and modules must act on four points:
