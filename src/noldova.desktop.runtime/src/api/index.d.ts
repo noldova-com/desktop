@@ -1684,6 +1684,29 @@ export declare class MigratedDatabase implements Disposable {
   public run(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
 
   /**
+   * Runs a statement that changes the database, as `run` does, but without flushing its commit to disk, so it doesn't
+   * wait for the disk. The change outlives a crash of the process, since the write-ahead log keeps it, but not
+   * necessarily a crash or power loss of the system, so use it only for a record that matters within the system's
+   * current boot, such as one naming a running process. Every commit after it flushes again. Inside a transaction,
+   * the transaction's commit flushes as usual.
+   * @param statement The SQL statement, with `?` placeholders.
+   * @param values The placeholders' values, in order.
+   * @returns How many rows changed and the last inserted row id.
+   * @throws Error synchronously when the statement fails, the database is closed, or the first write's flush fails; the
+   *   statement then changed nothing.
+   * @throws {DatabaseIoException} Synchronously when SQLite fails to read or write the database's files; the message names the file and SQLite's code.
+   * @example
+   * ```ts
+   * import type { ModuleDatabase } from "@noldova/desktop.runtime";
+   *
+   * export function forgetRunningJob(database: ModuleDatabase, id: number): number {
+   *   return Number(database.runUnflushed("DELETE FROM running_jobs WHERE id = ?", id).changes);
+   * }
+   * ```
+   */
+  public runUnflushed(statement: string, ...values: SQLInputValue[]): StatementResultingChanges;
+
+  /**
    * Runs an action in one transaction: it commits when the action returns and rolls back when it throws. The action
    * must finish synchronously; an action that returns a promise does not compile, and one that returns a thenable at
    * run time is rolled back and refused, because an awaited step would run after the commit. Its first `run` on a
