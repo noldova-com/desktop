@@ -78,13 +78,14 @@ export class WindowsProcessEnder implements IProcessEnder {
     for (const item of running)
       item.beginEnd();
     try {
-      const deadline = Date.now() + this.settings.graceMilliseconds;
+      const bound = Date.now() + this.settings.graceMilliseconds;
+      const deadline = this.clock.now() + this.settings.graceMilliseconds;
       const exits = await Promise.all(running.map(async t => [t.record, await ProcessSignals.waitForAsync(t.exitTime, this.settings.graceMilliseconds)] as const));
       let table = new ProcessTable([]);
       await ProcessSignals.waitAsync(async () => {
         table = await this.reader.readAsync();
-        return exits.every(([record, exited]) => this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
-      }, deadline - Date.now());
+        return this.clock.now() >= deadline || exits.every(([record, exited]) => this.addMembers(table, record, this.findTree(table, record, exited)).length === 0);
+      }, bound - Date.now());
       return await this.killTreesAsync([
         ...exits.map(([record, exited]) => [record, this.addMembers(table, record, this.findTree(table, record, exited)), []] as const),
         ...kept.map(t => [t.record, this.addMembers(table, t.record, t.members.filter(u => table.includes(u))), []] as const)
