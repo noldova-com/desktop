@@ -132,6 +132,39 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async letsWhatAProgramStartedEndWithinTheRestOfTheGraceOnceTheProgramHasExitedOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    let leader = 0;
+    let started = 0;
+    let looks = 0;
+    const windows = new WindowsProcessApiFixture();
+    windows.rest = () => {
+      looks++;
+      if (looks === 2)
+        simulated.remove(900_201);
+      return simulated.isAlive(900_201) ? `${900_201}\t${leader}\t${started + 1}\tC:\\job.exe` : String.empty;
+    };
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
+    leader = owned.processId;
+    started = ProcessSupervisorFixture.readStarted(settings);
+    simulated.own(leader);
+    simulated.add(900_201, 0);
+    await ProgramFixture.readLineAsync(owned);
+
+    const exit = await owned.stopAsync();
+
+    Assert.isTrue(exit.isClean);
+    Assert.areEqual(2, looks);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsAStopThatTakesEveryWaitWithinTheStopLimitOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

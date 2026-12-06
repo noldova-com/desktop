@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProcessSettings } from "@noldova/desktop.runtime";
 
+import { ProcessClockFixture } from "../../fixtures/process-clock.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
@@ -32,23 +33,31 @@ export class WindowsProcessKillerTests {
     const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
     let leader = 0;
     let started = 0;
-    const windows = new WindowsProcessApiFixture([
-      () => [
-        `${900_101}\t${leader}\t${started + 1}\t${program}`,
-        `${900_102}\t${900_101}\t${started + 2}\t`,
-        `${900_103}\t${leader}\t${started - ProcessSupervisorFixture.HOUR}\tC:\\old.exe`,
-        `${900_104}\t${900_103}\t${started + 3}\tC:\\unrelated.exe`,
-        `${900_105}\t${900_101}\t${started + 4}\tC:\\ended.exe`
-      ].join("\n"),
-      () => [
+    let earlyReads = 0;
+    let lateReads = 0;
+    const clock = new ProcessClockFixture(Date.now());
+    const windows = new WindowsProcessApiFixture();
+    windows.rest = () => {
+      if (simulated.signals.length === 0 && ++earlyReads === 2)
+        clock.time += ProcessSupervisorFixture.CLEAN_EXIT_LIMITS.graceMilliseconds;
+      if (simulated.signals.length === 0)
+        return [
+          `${900_101}\t${leader}\t${started + 1}\t${program}`,
+          `${900_102}\t${900_101}\t${started + 2}\t`,
+          `${900_103}\t${leader}\t${started - ProcessSupervisorFixture.HOUR}\tC:\\old.exe`,
+          `${900_104}\t${900_103}\t${started + 3}\tC:\\unrelated.exe`,
+          `${900_105}\t${900_101}\t${started + 4}\tC:\\ended.exe`
+        ].join("\n");
+      lateReads++;
+      return [
         `${900_101}\t${leader}\t${started + 1}\t${program}`,
         `${900_106}\t${900_101}\t${started + 5}\tC:\\late.exe`,
         `${900_107}\t${900_101}\t${started + 6}\tC:\\reused.exe`
-      ].join("\n")
-    ]);
+      ].join("\n");
+    };
     windows.replaced.set(900_107, WindowsProcessApiFixture.END);
     const table = new ProcessTableFixture([]);
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows, table, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
+    const processes = ProcessSupervisorFixture.create(settings, "win32", { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT }, table, clock, windows, ProcessSupervisorFixture.CLEAN_EXIT_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], undefined, program));
     leader = owned.processId;
     started = owned.started.getTime();
@@ -60,16 +69,19 @@ export class WindowsProcessKillerTests {
     simulated.add(900_106, 0);
     simulated.add(900_107, 0);
     await ProgramFixture.readLineAsync(owned);
+    clock.time = started + 1_000;
+    earlyReads = 0;
 
     const exit = await owned.stopAsync();
 
     Assert.isTrue(exit.isClean);
-    Assert.areEqual(2, windows.listings);
+    Assert.areEqual(2, earlyReads);
+    Assert.areEqual(1, lateReads);
     Assert.areEqual(0, table.reads);
     Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(
-      [leader, 900_101, 900_102, 900_103, 900_104, 900_105, 900_101, 900_102, 900_105, 900_101, 900_106, 900_107, 900_106, 900_107].join(","),
-      windows.opened.map(t => t.split(" ")[0]).join(","));
+      [900_101, 900_102, 900_105, 900_106, 900_107].join(","),
+      windows.opened.filter(t => t.endsWith(` ${WindowsProcessApiFixture.END}`)).map(t => t.split(" ")[0]).join(","));
     Assert.areEqual("900101 SIGKILL,900102 SIGKILL,900106 SIGKILL", simulated.signals.join(","));
     Assert.isTrue(simulated.isAlive(900_103) && simulated.isAlive(900_104) && simulated.isAlive(900_107));
     Assert.areEqual(

@@ -192,6 +192,7 @@ A runtime part starts a program only through its context, and the runtime, not t
   A refusal after that is reported only when the process table shows a process in the group that has not ended, one the runtime may not signal; a group that holds only ended processes counts as ended.
   A program the runtime keeps after a clean exit has no exit to wait for, so its group's refusal is reported at once.
   Whatever still runs after a grace period of 3 seconds is killed, and the runtime's log names what had to be killed.
+  The grace period covers what the program started too: on Windows, once the program has exited, the runtime reads the process table again until what it started has gone or the grace period has run out, and kills only what still runs then.
   While it ends a program the runtime asks every 50 ms whether its processes are gone, on every system: the processes aren't children Node.js started, so it has no exit event for them, and waiting on a process group on macOS and Linux, or on a process handle on Windows, would need a native wait that Node.js doesn't offer.
   When a program exits, what its group or job still holds is ended at once if it failed, and when its part's programs end if it exited cleanly; until then `desktop.programs` still lists it.
   A program's job holds what the program starts even after the process that started it has exited, and nothing can leave it; only a pseudo-terminal's job lets what its program starts leave, as its bullet says.
