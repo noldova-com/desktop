@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { PosixProcessApi, ProcessClock, ProcessSettings, ProcessStartException } from "@noldova/desktop.runtime";
+import { PosixProcessApi, ProcessClock, ProcessExit, ProcessSettings, ProcessStartException } from "@noldova/desktop.runtime";
 
+import { ProcessClockFixture } from "../../fixtures/process-clock.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
@@ -243,23 +245,37 @@ export class WindowsProcessEnderTests {
     using simulated = new SimulatedProcessesFixture();
     const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
     let leader = 0;
-    let started = 0;
-    const windows = new WindowsProcessApiFixture([() => `${900_211}\t${leader}\t${started + 1}\tC:\\child.exe`]);
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
+    const clock = new ProcessClockFixture(Date.now());
+    const windows = new WindowsProcessApiFixture([() => `${900_211}\t${leader}\t${clock.time}\tC:\\child.exe`]);
+    windows.rest = () => {
+      mock.timers.reset();
+      return String.empty;
+    };
+    const processes = ProcessSupervisorFixture.create(
+      settings, "win32", { SystemRoot: ProcessSupervisorFixture.SYSTEM_ROOT }, new ProcessTableFixture([]), clock, windows, ProcessSupervisorFixture.SIMULATED_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.STUBBORN], undefined, program));
     leader = owned.processId;
-    started = owned.started.getTime();
     simulated.own(leader);
     simulated.add(900_211, 0);
     await ProgramFixture.readLineAsync(owned);
+    const listings = windows.listings;
 
-    const stopping = owned.stopAsync();
-    await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.length > 0);
-    const signals = simulated.signals.join(",");
-    process.kill(leader, "SIGKILL");
-    const exit = await stopping;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    let signals: string;
+    let exit: ProcessExit;
+    try {
+      const stopping = owned.stopAsync();
+      await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.length > 0);
+      signals = simulated.signals.join(",");
+      process.kill(leader, "SIGKILL");
+      exit = await stopping;
+    }
+    finally {
+      mock.timers.reset();
+    }
 
     Assert.isFalse(exit.isClean);
+    Assert.areEqual(2, windows.listings - listings);
     Assert.areEqual("900211 SIGKILL", signals);
     Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900211 were ended forcefully."), settings.diagnostics.text);
   }
