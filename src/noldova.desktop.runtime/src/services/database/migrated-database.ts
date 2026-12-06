@@ -66,9 +66,6 @@ export class MigratedDatabase implements Disposable {
     });
   }
 
-  // Runs a change that only has to outlive the runtime, not the system, such as a record of the boot it runs in: its
-  // commit isn't flushed to disk, though the write-ahead log keeps it when the runtime crashes. Inside a transaction,
-  // the transaction's commit flushes as usual.
   public runUnflushed(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
     return DatabaseIo.run(this.file, () => {
       const prepared = this.connection.prepare(statement);
