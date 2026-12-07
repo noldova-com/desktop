@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.39
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.68 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.68 and peers on it at `>=0.0.68 <0.1.0` (#591, #606).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A program the runtime starts no longer waits for the disk to record it, or to drop its record when it exits, which on Linux was most of a short program's cost (#608).
+  The record still outlives a crash of the runtime, and a crash of the system drops it at the next start, as before; `MigratedDatabase.runUnflushed` runs one statement that way.
+
 ## 0.0.38
 
 No module or app must act: the packages' API is unchanged.
