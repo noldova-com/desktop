@@ -39,6 +39,7 @@ export class MigratedDatabaseTests {
     "INSERT INTO levels SELECT synchronous FROM pragma_synchronous"
   ]);
   private static readonly LEVELS_AGAIN: Migration = new Migration("read-levels-again", ["INSERT INTO levels SELECT synchronous FROM pragma_synchronous"]);
+  private static readonly READ_LEVEL: string = "INSERT INTO levels SELECT synchronous FROM pragma_synchronous";
   private static readonly WAIT_LIMIT_MILLISECONDS: number = 5_000;
   private static readonly LARGE_TITLE_MARK: string = "reclaimed-note-534 ";
   private static readonly LARGE_TITLE: string = MigratedDatabaseTests.LARGE_TITLE_MARK.repeat(10_000);
@@ -88,6 +89,37 @@ export class MigratedDatabaseTests {
     Assert.areEqual("0,1", reopened.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
     Assert.areEqual("2", createdLevel);
     Assert.areEqual("2", String(reopened.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async runsAnUnflushedChangeWithoutFlushingItsCommitAndFlushesEachCommitAfterIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "levels", [MigratedDatabaseTests.LEVELS]);
+
+    database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+    const afterChange = String(database.read("PRAGMA synchronous")?.["synchronous"]);
+    Assert.throws(() => database.runUnflushed("INSERT INTO levels (level) VALUES (NULL)"), Error);
+    database.run(MigratedDatabaseTests.READ_LEVEL);
+
+    Assert.areEqual("0,1,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2", afterChange);
+    Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
+  public async runsAnUnflushedChangeInsideATransactionAsPartOfItAndLeavesItsCommitFlushed(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "levels", [MigratedDatabaseTests.LEVELS]);
+
+    const changes = database.transaction(() => Number(database.runUnflushed(MigratedDatabaseTests.READ_LEVEL).changes));
+    Assert.throws(() => database.transaction(() => {
+      database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+      throw new Error("rolled back");
+    }), Error);
+
+    Assert.areEqual(1, changes);
+    Assert.areEqual("0,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
   }
 
   @TestMethod

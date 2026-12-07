@@ -20,7 +20,7 @@ export class ProcessRecordStore {
   }
 
   public add(moduleId: string, processId: number, program: string, executable: string, boot: string, requested: number, started: number, clockOffset: number): ProcessRecord {
-    const result = this.database.run(Resources.insertOwnedProcessStatement, moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
+    const result = this.database.runUnflushed(Resources.insertOwnedProcessStatement, moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
     return new ProcessRecord(Number(result.lastInsertRowid), moduleId, processId, program, executable, boot, requested, started, started, clockOffset);
   }
 
@@ -32,7 +32,7 @@ export class ProcessRecordStore {
   }
 
   public remove(record: ProcessRecord): void {
-    this.database.run(Resources.deleteOwnedProcessStatement, record.id);
+    this.database.runUnflushed(Resources.deleteOwnedProcessStatement, record.id);
   }
 
   public readAll(): readonly ProcessRecord[] {

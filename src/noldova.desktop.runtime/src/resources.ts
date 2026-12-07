@@ -154,6 +154,7 @@ export class Resources {
   public static readonly creatingSynchronousStatement: string = "PRAGMA synchronous = OFF";
   public static readonly migratingSynchronousStatement: string = "PRAGMA synchronous = NORMAL";
   public static readonly openSynchronousStatement: string = "PRAGMA synchronous = FULL";
+  public static readonly unflushedSynchronousStatement: string = "PRAGMA synchronous = NORMAL";
   public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
   public static readonly readAutoVacuumStatement: string = "PRAGMA auto_vacuum";
   public static readonly autoVacuumColumn: string = "auto_vacuum";

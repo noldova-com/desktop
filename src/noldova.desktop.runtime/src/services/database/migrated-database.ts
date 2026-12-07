@@ -66,6 +66,22 @@ export class MigratedDatabase implements Disposable {
     });
   }
 
+  public runUnflushed(statement: string, ...values: SQLInputValue[]): StatementResultingChanges {
+    return DatabaseIo.run(this.file, () => {
+      const prepared = this.connection.prepare(statement);
+      this.flushNewFile();
+      if (this.connection.isTransaction)
+        return prepared.run(...values);
+      this.connection.exec(Resources.unflushedSynchronousStatement);
+      try {
+        return prepared.run(...values);
+      }
+      finally {
+        this.connection.exec(Resources.openSynchronousStatement);
+      }
+    });
+  }
+
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
     return DatabaseIo.run(this.file, () => {
       this.connection.exec(Resources.beginMigrationStatement);

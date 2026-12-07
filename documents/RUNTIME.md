@@ -275,6 +275,8 @@ SQLite holds every durable record.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
   Opening a database never waits for a flush to disk, so a busy disk can't hold the runtime's start: SQLite creates a new database without flushing (`synchronous` at OFF) and migrates an existing one flushing only at checkpoints (NORMAL).
   Once a database is open, every commit is flushed before it returns (FULL).
+  The one exception is `runUnflushed`, for a record that only matters within the system's current boot: its commit doesn't wait for the disk (NORMAL), and the write-ahead log keeps it through a crash of the runtime, though not always through a crash or power loss of the system, after which the next start drops such records anyway.
+  Each program's record is written that way, so starting and ending a program never waits for the disk.
   Every database opens with `secure_delete` on, so SQLite overwrites a deleted row's bytes with zeros, and with incremental `auto_vacuum`, so the pages a delete frees can go back to the file system.
   A file in another `auto_vacuum` mode, such as one an earlier version created, is converted once as it opens, after its migrations, with `VACUUM` outside any transaction, which rewrites the whole file, then a `TRUNCATE` checkpoint, so the log doesn't keep a copy of it; a file already in that mode opens without it.
   When the conversion fails, for example for want of disk space for its temporary copy or because another connection kept the file past the wait, the runtime writes why to its diagnostics and opens the file in its old mode, where `reclaimSpaceAsync` can't shrink it, and the next open tries again.
