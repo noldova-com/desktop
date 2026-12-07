@@ -70,6 +70,8 @@ export class MigratedDatabase implements Disposable {
     return DatabaseIo.run(this.file, () => {
       const prepared = this.connection.prepare(statement);
       this.flushNewFile();
+      if (this.connection.isTransaction)
+        return prepared.run(...values);
       this.connection.exec(Resources.unflushedSynchronousStatement);
       try {
         return prepared.run(...values);

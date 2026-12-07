@@ -107,6 +107,22 @@ export class MigratedDatabaseTests {
   }
 
   @TestMethod
+  public async runsAnUnflushedChangeInsideATransactionAsPartOfItAndLeavesItsCommitFlushed(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using database = await ModuleDatabase.openAsync(new DataDirectory(folder.path), "levels", [MigratedDatabaseTests.LEVELS]);
+
+    const changes = database.transaction(() => Number(database.runUnflushed(MigratedDatabaseTests.READ_LEVEL).changes));
+    Assert.throws(() => database.transaction(() => {
+      database.runUnflushed(MigratedDatabaseTests.READ_LEVEL);
+      throw new Error("rolled back");
+    }), Error);
+
+    Assert.areEqual(1, changes);
+    Assert.areEqual("0,2", database.readAll("SELECT level FROM levels").map(t => String(t["level"])).join(","));
+    Assert.areEqual("2", String(database.read("PRAGMA synchronous")?.["synchronous"]));
+  }
+
+  @TestMethod
   public async waitsForAnotherConnectionToLetGoRatherThanFailingBusy(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
