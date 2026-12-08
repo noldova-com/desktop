@@ -599,7 +599,7 @@ export class MainProcessFixture {
   }
 
   private recordAsync(processIds: readonly number[]): Promise<void> {
-    return this.processRecord.appendAsync(this.testInfo.workerIndex, { root: this.root, dataDirectory: this.dataDirectory, processIds });
+    return this.processRecord.appendAsync(this.testInfo.workerIndex, { root: this.root, dataDirectory: this.launchDirectory, processIds });
   }
 
   private async failIfRunningAsync(processIds: readonly number[]): Promise<void> {
@@ -866,7 +866,7 @@ export class MainProcessFixture {
 
   private async describeLaunchFailureAsync(reason: string, held: HeldLock | null, load: ProcessorLoadFixture): Promise<RuntimeNotStartedException> {
     const lock = Object.isNull(held) ? "never held" : `held from ${held.from / 1000} s to ${held.to / 1000} s`;
-    const naming = await ProcessListFixture.describeNamingAsync(this.dataDirectory).catch((error: unknown) => `unknown (${String(error)})`);
+    const naming = await ProcessListFixture.describeNamingAsync(this.launchDirectory).catch((error: unknown) => `unknown (${String(error)})`);
     return new RuntimeNotStartedException(reason, lock, naming, load.describe());
   }
 
