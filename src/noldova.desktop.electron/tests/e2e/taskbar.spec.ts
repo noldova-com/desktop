@@ -39,7 +39,7 @@ test.describe("the Windows taskbar", () => {
     const second = spawn(command, { cwd: os.tmpdir(), shell: true, stdio: "ignore", windowsHide: true });
     const exitCode = await new Promise<number | null>(resolve => second.once("exit", resolve));
 
-    expect(launch.profile).toBe(path.join(mainProcess.root, "profile"));
+    expect(launch.profile).toBe(mainProcess.instanceFolderOf(path.join(mainProcess.root, "profile")));
     expect(exitCode).toBe(0);
     await expect.poll(() => mainProcess.application.evaluate(() => globalThis.desktopSecondInstance)).toBe(true);
     await expect((await opened).locator("nol-empty-window")).toBeVisible();
