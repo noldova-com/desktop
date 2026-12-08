@@ -41,6 +41,7 @@ const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;d
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
+const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
 const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
 const linkPaintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntries().some(t => t.identifier === \"link\")) { observer.disconnect(); resolve(); } }).observe({ type: \"element\", buffered: true }))";
@@ -397,6 +398,10 @@ async function startServerAsync(): Promise<Server> {
     }
     if (request.url === "/link-frame") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(linkFramePage);
+      return;
+    }
+    if (request.url === "/press-frame") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(pressFramePage);
       return;
     }
     if (request.url?.startsWith("/framed?") === true) {
@@ -1800,6 +1805,43 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
 
       await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a person's middle click in a frame of another site counts as their recent input for both new windows its handler asks for, and as their press for the first", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const frameOrigin = `http://localhost:${portOf(server)}`;
+      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/press-frame`)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.title")).toEqual({ address: `${frameOrigin}/press-frame`, value: "Pressed" });
+      await expect(view(window, 0)).toHaveText("Framed");
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      const left = box.x + 60;
+      const top = box.y + 60;
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(left + moves % 2, top);
+        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
+
+      await window.mouse.click(left, top, { button: "middle" });
+
+      await expect(view(window, 0)).toHaveAttribute("data-requests", `${frameOrigin}/a true ${frameOrigin} foreground-tab true\n${frameOrigin}/b true ${frameOrigin} foreground-tab false\n`);
     }
     finally {
       await stopServerAsync(server);

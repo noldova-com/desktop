@@ -337,6 +337,7 @@ export class Resources {
   public static readonly dispatchTouchEventMethod: string = "Input.dispatchTouchEvent";
   public static readonly inputDomainPrefix: string = "Input.";
   public static readonly beforeInputEvent: "before-input-event" = "before-input-event";
+  public static readonly beforeMouseEvent: "before-mouse-event" = "before-mouse-event";
   public static readonly keyDownInputs: readonly string[] = ["keyDown", "rawKeyDown"];
   public static readonly codeField: string = "code";
   public static readonly modifiersField: string = "modifiers";
@@ -437,6 +438,7 @@ export class Resources {
   public static readonly newWindowRequest: string = "newWindow";
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
+  public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
   public static readonly buttonField: string = "button";
   public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
   public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
