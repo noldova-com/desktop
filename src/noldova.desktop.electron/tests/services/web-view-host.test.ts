@@ -2216,9 +2216,9 @@ export class WebViewHostTests {
     const ask = (): void => void contents.openWindow("https://example.com/next");
 
     ask();
-    contents.emit("input-event", {}, { type: "mouseUp" });
+    contents.inputInPage("mouseUp");
     ask();
-    contents.emit("input-event", {}, { type: "mouseDown" });
+    contents.inputInPage("mouseDown");
     electron.webViews.time += 4900;
     ask();
     electron.webViews.time += 200;

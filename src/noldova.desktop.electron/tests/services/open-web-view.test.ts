@@ -1127,7 +1127,7 @@ export class OpenWebViewTests {
 
     const refused = refusing.contents.openWindow("https://example.com/new", "https://example.com/page");
     const first = asking.contents.openWindow("https://example.com/new", "https://example.com/page");
-    asking.contents.emit("input-event", {}, { type: "mouseDown" });
+    asking.contents.inputInPage("mouseDown");
     asking.time = 4000;
     asking.contents.openWindow("https://example.com/other", String.empty, "background-tab");
     asking.contents.openWindow("https://example.com/third", String.empty, null);
@@ -1147,7 +1147,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     const other = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.emit("input-event", {}, { type: "rawKeyDown", key: "a" });
     harness.time = 100;
     const first = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a");
@@ -1156,7 +1156,7 @@ export class OpenWebViewTests {
     const inOtherView = await OpenWebViewTests.isFromPressAsync(other, "https://example.com/c");
     harness.time = 5101;
     const late = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/d");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.time = 10101;
     const atTheEdge = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/e");
 
@@ -1164,10 +1164,41 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async countsThePersonsClickInAFrameOfAnotherSiteAsTheirRecentInputAndPressButNotAClickItRelaysThere(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
+      harness.contents.mouseInFrame("mouseDown");
+      return Promise.resolve({});
+    });
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
+      harness.contents.mouseInFrame("mouseUp");
+      return Promise.resolve({});
+    });
+    await harness.open.sendAsync(2, OpenWebViewTests.MOUSE, { type: "mouseReleased", x: 4, y: 5 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    harness.contents.openWindow("https://example.com/relayed");
+    harness.time = 1000;
+    harness.contents.mouseInFrame("mouseDown");
+    harness.contents.mouseInFrame("mouseUp");
+    harness.time = 1100;
+    harness.contents.openWindow("https://example.com/a");
+    harness.contents.openWindow("https://example.com/b");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual([
+      "NewWindowRequested {\"address\":\"https://example.com/relayed\",\"hadRecentInput\":false,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":false,\"fromLink\":false}",
+      "NewWindowRequested {\"address\":\"https://example.com/a\",\"hadRecentInput\":true,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":true,\"fromLink\":false}",
+      "NewWindowRequested {\"address\":\"https://example.com/b\",\"hadRecentInput\":true,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":false,\"fromLink\":false}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("NewWindowRequested")).join("|"));
+  }
+
+  @TestMethod
   public async sendsAPressItsWindowCaughtStraightToItsBoundPageWhereItCountsAsThePersonsOnePress(): Promise<void> {
     const unbound = new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS);
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
-    harness.contents.onMouseEvent = event => harness.contents.emit("input-event", {}, { type: event.type });
+    harness.contents.onMouseEvent = event => harness.contents.inputInPage(event.type);
 
     unbound.open.deliverPress(OpenWebViewTests.press("mouseDown"));
     harness.open.deliverPress(OpenWebViewTests.press("mouseDown"));
@@ -1226,8 +1257,8 @@ export class OpenWebViewTests {
     kept.contents.isKeyboardOnHostValue = true;
 
     for (const harness of [moved, kept]) {
-      harness.contents.emit("input-event", {}, { type: "mouseDown" });
-      harness.contents.emit("input-event", {}, { type: "mouseUp" });
+      harness.contents.inputInPage("mouseDown");
+      harness.contents.inputInPage("mouseUp");
     }
     await Condition.waitAsync(() => kept.inputs.includes("Refocus"));
     await OpenWebViewTests.drainAsync();
@@ -1242,10 +1273,10 @@ export class OpenWebViewTests {
     harness.contents.isKeyboardOnHostValue = true;
 
     harness.open.deliverPress(OpenWebViewTests.press("mouseUp"));
-    harness.contents.emit("input-event", {}, { type: "mouseUp" });
+    harness.contents.inputInPage("mouseUp");
     await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
     await OpenWebViewTests.drainAsync();
-    harness.contents.emit("input-event", {}, { type: "mouseUp" });
+    harness.contents.inputInPage("mouseUp");
     await Condition.waitAsync(() => harness.inputs.filter(t => t === "Refocus").length === 2);
 
     Assert.areEqual(2, harness.contents.isolated.filter(t => t === "1999 0").length);
@@ -1265,8 +1296,8 @@ export class OpenWebViewTests {
     await harness.open.sendAsync(2, OpenWebViewTests.MOUSE, { type: "mouseReleased", x: 4, y: 5 }, 1000);
     await OpenWebViewTests.drainAsync();
     const afterRelay = harness.inputs.filter(t => t === "Refocus").length;
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
-    harness.contents.emit("input-event", {}, { type: "mouseUp" });
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.inputInPage("mouseUp");
     await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
 
     Assert.areEqual("0|1", [afterRelay, harness.inputs.filter(t => t === "Refocus").length].join("|"));
@@ -1282,12 +1313,12 @@ export class OpenWebViewTests {
     old.isKeyboardOnHostValue = true;
     fresh.isKeyboardOnHostValue = true;
 
-    old.emit("input-event", {}, { type: "mouseUp" });
+    old.inputInPage("mouseUp");
     await Condition.waitAsync(() => old.isolated.includes("1999 0"));
     old.destroyed = true;
     old.emit("destroyed");
     await harness.open.bindAsync(fresh);
-    fresh.emit("input-event", {}, { type: "mouseUp" });
+    fresh.inputInPage("mouseUp");
     await Condition.waitAsync(() => harness.inputs.includes("Refocus"));
     oldBarrier.resolve(0);
     await OpenWebViewTests.drainAsync();
@@ -1302,7 +1333,7 @@ export class OpenWebViewTests {
     harness.contents.onLink = code => Promise.resolve(code.includes("https://other.example.net/link"));
 
     const withoutPress = await OpenWebViewTests.isRefusedFromPressAsync(harness, "https://other.example.net/link");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     const script = await OpenWebViewTests.isRefusedFromPressAsync(harness, "https://other.example.net/script");
     const link = await OpenWebViewTests.isRefusedFromPressAsync(harness, "https://other.example.net/link");
     harness.time = 5001;
@@ -1322,7 +1353,7 @@ export class OpenWebViewTests {
     const record = Promise.withResolvers<unknown>();
     harness.contents.onLink = () => record.promise;
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.navigateFrame("https://other.example.net/link", true);
     const refused = await harness.open.allowsRequestAsync({ id: 1, url: "https://other.example.net/fetched", resourceType: "mainFrame" });
     await OpenWebViewTests.drainAsync();
@@ -1343,13 +1374,13 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.navigateFrame("https://example.com/frame", false);
     const afterFrame = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.navigateFrame("https://example.com/next", true);
     const afterAllowed = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/b");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     await OpenWebViewTests.isRefusedFromPressAsync(harness, "https://other.example.net/c");
     const afterRefused = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/d");
 
@@ -1362,7 +1393,7 @@ export class OpenWebViewTests {
     harness.contents.onLink = code => Promise.resolve(code.includes("https://example.com/link"));
 
     const withoutPress = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/link");
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     const script = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/script");
     const link = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/link");
     harness.time = 5001;
@@ -1379,13 +1410,13 @@ export class OpenWebViewTests {
   public async asksThePageForNoLinkAfterARelayedPressAndReadsAFailedRecordAsNoLink(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     harness.contents.onLink = () => Promise.resolve(true);
-    harness.contents.onInput = () => harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.onInput = () => harness.contents.inputInPage("mouseDown");
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
     const relayed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
     const asked = JSON.stringify(harness.contents.links);
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.onLink = () => Promise.reject(new Error("The page went away."));
     const failed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
 
@@ -1398,7 +1429,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     harness.contents.onLink = code => code.includes("noldovaForgetLink") ? Promise.reject(new Error("The page went away.")) : Promise.resolve(true);
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter" }, 1000);
     const relayed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
     const asked = JSON.stringify(harness.contents.links);
@@ -1414,7 +1445,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
     harness.contents.onLink = () => Promise.resolve(true);
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     await harness.open.sendAsync(1, "Input.synthesizeTapGesture", { x: 1, y: 1 }, 1000);
     const tapped = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
 
@@ -1482,7 +1513,7 @@ export class OpenWebViewTests {
     const take = Promise.withResolvers<unknown>();
     harness.contents.onLink = code => code.startsWith("globalThis.noldovaTakeLink") ? take.promise : Promise.resolve(undefined);
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.openWindow("https://example.com/a");
     await OpenWebViewTests.drainAsync();
     await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000);
@@ -1510,7 +1541,7 @@ export class OpenWebViewTests {
     const record = Promise.withResolvers<unknown>();
     harness.contents.onLink = () => record.promise;
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.openWindow("https://example.com/a");
     harness.time = 5001;
     harness.contents.openWindow("https://example.com/b");
@@ -1521,7 +1552,7 @@ export class OpenWebViewTests {
     const answered = harness.describe().split("|").map(t => t.slice(0, t.indexOf(",")));
     const gone = Promise.withResolvers<unknown>();
     harness.contents.onLink = () => gone.promise;
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     harness.contents.openWindow("https://example.com/c");
     harness.contents.destroyed = true;
     harness.contents.emit("destroyed");
@@ -1551,7 +1582,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
     const results: boolean[] = [];
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     results.push(await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a"));
     harness.contents.emit("input-event", {}, { type: "keyDown", key: "b" });
     results.push(await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/b"));
@@ -2071,7 +2102,7 @@ export class OpenWebViewTests {
       else if (step === "close")
         harness.open.close();
       else
-        fresh.emit("input-event", {}, { type: step });
+        fresh.inputInPage(step);
       finish();
       await OpenWebViewTests.drainAsync();
       results.push(`${fresh.isolated.join(",")}:${harness.logs.join(",")}`);
@@ -2687,7 +2718,7 @@ export class OpenWebViewTests {
       if (!isBoundFirst)
         await harness.open.bindAsync(fresh, true);
       await OpenWebViewTests.drainAsync();
-      fresh.emit("input-event", {}, { type: "mouseDown" });
+      fresh.inputInPage("mouseDown");
       results.push(`${OpenWebViewTests.describe(await answering)} ${harness.inputs.join(",")}`);
     }
 
@@ -2738,7 +2769,7 @@ export class OpenWebViewTests {
 
     const answering = harness.open.sendAsync(2, OpenWebViewTests.MOUSE, { type: "mouseMoved", x: 1, y: 1 }, 1000);
     await reached;
-    fresh.emit("input-event", {}, { type: "mouseDown" });
+    fresh.inputInPage("mouseDown");
     roundTrip(0);
     await answering;
 
@@ -2760,7 +2791,7 @@ export class OpenWebViewTests {
 
     await harness.open.bindAsync(fresh, true);
     await OpenWebViewTests.drainAsync();
-    fresh.emit("input-event", {}, { type: "mouseDown" });
+    fresh.inputInPage("mouseDown");
     const between = harness.inputs.join(",");
     OpenWebViewTests.destroy(harness);
     await OpenWebViewTests.drainAsync();
@@ -2774,19 +2805,19 @@ export class OpenWebViewTests {
     const roundTrips: ((value: unknown) => void)[] = [];
     harness.contents.onIsolated = () => new Promise(resolve => roundTrips.push(resolve));
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
-      harness.contents.emit("input-event", {}, { type: "mouseDown" });
+      harness.contents.inputInPage("mouseDown");
       return Promise.resolve({});
     });
 
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
     const answering = harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
     await Condition.waitAsync(() => roundTrips.length >= 1);
     for (const type of ["mouseDown", "mouseUp", "touchStart", "rawKeyDown"])
-      harness.contents.emit("input-event", {}, { type });
+      harness.contents.inputInPage(type);
     await Condition.waitAsync(() => roundTrips.length === 2);
     roundTrips.splice(0).forEach(t => t(0));
     await answering;
-    harness.contents.emit("input-event", {}, { type: "mouseDown" });
+    harness.contents.inputInPage("mouseDown");
 
     Assert.areEqual(JSON.stringify(["Start", "Press", "Press", "End"]), JSON.stringify(harness.inputs));
   }
@@ -2796,7 +2827,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const emit = (types: readonly string[]): void => {
       for (const type of types)
-        harness.contents.emit("input-event", {}, { type });
+        harness.contents.inputInPage(type);
     };
     const sendAsync = async (call: number, method: string, params: JsonObject, during: readonly string[], afterward: readonly string[] = []): Promise<void> => {
       harness.contents.debugger.replies.set(method, () => {
@@ -2827,7 +2858,7 @@ export class OpenWebViewTests {
     const reply = (method: string, types: readonly string[]): void => {
       harness.contents.debugger.replies.set(method, () => {
         for (const type of types)
-          harness.contents.emit("input-event", {}, { type });
+          harness.contents.inputInPage(type);
         return Promise.resolve({});
       });
     };
@@ -2849,7 +2880,7 @@ export class OpenWebViewTests {
     const sendAsync = async (call: number, type: string, touchPoints: readonly JsonObject[], during: readonly string[]): Promise<void> => {
       harness.contents.debugger.replies.set("Input.dispatchTouchEvent", () => {
         for (const event of during)
-          harness.contents.emit("input-event", {}, { type: event });
+          harness.contents.inputInPage(event);
         return Promise.resolve({});
       });
       await harness.open.sendAsync(call, "Input.dispatchTouchEvent", { type, touchPoints: [...touchPoints] }, 1000);

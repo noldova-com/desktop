@@ -4126,6 +4126,15 @@ export interface IWebViewContents {
   on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
 
   /**
+   * Listens for each mouse event before the engine sends it to the page's main frame or any of its frames, the person's and the debugger's alike.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event and the mouse event.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
+
+  /**
    * Listens for a site or a proxy asking for credentials, which the listener answers.
    *
    * @param event The event's name.

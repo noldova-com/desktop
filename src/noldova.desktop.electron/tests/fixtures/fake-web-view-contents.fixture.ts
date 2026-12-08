@@ -17,6 +17,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
   private static readonly LINK_WORLD: number = 1996;
+  private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private openHandler: ((details: IWindowOpenDetails) => WindowOpenHandlerResponse) | null = null;
@@ -182,6 +183,16 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public emit(event: string, ...values: unknown[]): void {
     this.listeners.emit(event, ...values);
+  }
+
+  public inputInPage(type: string): void {
+    if (FakeWebViewContents.MOUSE_TYPES.includes(type))
+      this.listeners.emit("before-mouse-event", {}, { type });
+    this.listeners.emit("input-event", {}, { type });
+  }
+
+  public mouseInFrame(type: string): void {
+    this.listeners.emit("before-mouse-event", {}, { type });
   }
 
   public prevent(event: string, ...values: unknown[]): boolean {
