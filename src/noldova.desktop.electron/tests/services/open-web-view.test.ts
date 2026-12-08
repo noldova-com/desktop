@@ -1682,6 +1682,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async reportsOneRefusalOfEachRequestAndOriginASecondHoweverManyThePageMakes(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.contents.url = "https://example.com/page";
+
+    for (let index = 0; index < 1000; index++)
+      harness.open.refuse("permission");
+    harness.open.refuse("download");
+    harness.contents.url = "https://example.net/page";
+    harness.open.refuse("permission");
+    harness.time = 999;
+    harness.open.refuse("permission");
+    harness.contents.url = "https://example.com/page";
+    harness.time = 1000;
+    harness.open.refuse("permission");
+    harness.open.refuse("permission");
+
+    Assert.areEqual([
+      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}",
+      "RequestRefused {\"request\":\"download\",\"origin\":\"https://example.com\"}",
+      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.net\"}",
+      "RequestRefused {\"request\":\"permission\",\"origin\":\"https://example.com\"}"
+    ].join("|"), harness.describe());
+  }
+
+  @TestMethod
   public async answersWithoutAPageThatNeedsOneAndLoadsTheLatestNavigationOnceOneBinds(): Promise<void> {
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
     harness.open.setAllowedOrigins(["https://example.com"]);
