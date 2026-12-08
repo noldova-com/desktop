@@ -1853,7 +1853,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a person's key in a frame of another site counts as their recent input and press for the new window its handler asks for", async ({ mainProcess }) => {
+  test("a person's key in a frame of another site counts as their recent input and press for the new window its handler asks for, and a key the runtime part relays doesn't count for one the frame asks for after it", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -1873,8 +1873,18 @@ test.describe("web views", () => {
         throw new Error("The page's view has no box.");
       await window.mouse.click(box.x + 60, box.y + 60);
       await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("f");
+      const relayed = `${frameOrigin}/r false ${frameOrigin} foreground-tab false\n`;
 
       await holdClockAsync(mainProcess, true, 6000);
+      try {
+        await requestAsync(window, "pages.press", { view: 0, key: "k", code: "KeyK", nativeKeyCode: 0 });
+        await mainProcess.readFrameInViewAtAsync(page, "void window.open(\"/r\")");
+        await expect(view(window, 0)).toHaveAttribute("data-requests", relayed);
+      }
+      finally {
+        await holdClockAsync(mainProcess, false);
+      }
+      await holdClockAsync(mainProcess, true, 12000);
       try {
         const pressed = await mainProcess.application.evaluate(async ({ webContents }) => {
           const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -1888,7 +1898,7 @@ test.describe("web views", () => {
         });
         expect(pressed).toBe(true);
 
-        await expect(view(window, 0)).toHaveAttribute("data-requests", `${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
+        await expect(view(window, 0)).toHaveAttribute("data-requests", `${relayed}${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
       }
       finally {
         await holdClockAsync(mainProcess, false);
