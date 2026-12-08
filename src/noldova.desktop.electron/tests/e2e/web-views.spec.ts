@@ -1914,12 +1914,11 @@ test.describe("web views", () => {
       await holdClockAsync(mainProcess, true, 4000);
       const burst = await runInFirstViewAsync(mainProcess, "for (let index = 0; index < 7; index++) window.open('/first?' + index)").finally(() => holdClockAsync(mainProcess, false));
       expect(burst).toBe(true);
-      const countAsync = async (): Promise<[number, number]> => [
-        ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4,
-        (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length
-      ];
-      await expect.poll(async () => (await countAsync()).reduce((sum, t) => sum + t, 0)).toBe(6);
-      expect(await countAsync()).toEqual([5, 1]);
+      const requestedAsync = async (): Promise<number> => ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4;
+      const refusedAsync = async (): Promise<number> => (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length;
+      await expect.poll(async () => await requestedAsync() + await refusedAsync()).toBe(6);
+      expect(await requestedAsync()).toBe(5);
+      expect(await refusedAsync()).toBe(1);
       expect(await readPlacesAsync(window)).toHaveLength(2);
     }
     finally {
