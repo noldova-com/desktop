@@ -1918,8 +1918,8 @@ test.describe("web views", () => {
         ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4,
         (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length
       ];
-      await expect.poll(async () => (await countAsync()).reduce((sum, t) => sum + t, 0)).toBe(7);
-      expect(await countAsync()).toEqual([5, 2]);
+      await expect.poll(async () => (await countAsync()).reduce((sum, t) => sum + t, 0)).toBe(6);
+      expect(await countAsync()).toEqual([5, 1]);
       expect(await readPlacesAsync(window)).toHaveLength(2);
     }
     finally {

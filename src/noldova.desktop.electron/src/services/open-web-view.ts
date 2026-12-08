@@ -73,6 +73,7 @@ export class OpenWebView {
   private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
+  private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
@@ -469,7 +470,14 @@ export class OpenWebView {
   public refuse(request: string): void {
     const guest = this.guest;
     const url = Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL();
-    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: OpenWebView.originOf(url) });
+    const origin = OpenWebView.originOf(url);
+    const now = this.now();
+    const key = JSON.stringify([request, origin]);
+    this.refusals = new Map([...this.refusals].filter(([, at]) => now - at < Resources.refusalMilliseconds));
+    if (this.refusals.has(key))
+      return;
+    this.refusals = new Map([...this.refusals, [key, now]]);
+    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
   }
 
   public clearProfile(): void {
