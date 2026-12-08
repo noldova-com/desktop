@@ -19,7 +19,7 @@ import { type ElectronApplication, type Page, type TestInfo, _electron, expect }
 import type { Rectangle } from "electron";
 
 import { SettingsSnapshot, StopPolicy } from "@noldova/desktop.protocol";
-import { DataDirectory, DiscoveryReader, Endpoint, OwnershipLock, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, DiscoveryReader, Endpoint, OwnershipLock, RuntimeBuild, RuntimeClient, type RuntimeDiscovery, WindowsElevation } from "@noldova/desktop.runtime";
 
 import { AnswerMissingException } from "../exceptions/answer-missing.exception.ts";
 import { AppNotRunningException } from "../exceptions/app-not-running.exception.ts";
@@ -77,6 +77,7 @@ export class MainProcessFixture {
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
+  private static readonly ELEVATED_TITLE_PREFIX: string = "Administrator: ";
   private static readonly RUNTIME_STOP_TIMEOUT: number = 15_000;
   private static readonly OWNERSHIP_INTERVAL: number = 50;
   private static readonly NO_SUCH_PROCESS: string = "ESRCH";
@@ -134,13 +135,13 @@ export class MainProcessFixture {
   private readonly mainProcessOutput: string[] = [];
   private isRuntimeEndAccepted: boolean = false;
   private isTraced: boolean = true;
-  private instanceDirectory: string;
 
   public readonly failures: string[] = [];
   public readonly diagnostics: string[] = [];
   public closeMilliseconds: number | null = null;
   public readonly root: string;
   public readonly launchDirectory: string;
+  public readonly dataDirectory: string;
   public readonly deviceDirectory: string;
 
   private constructor(
@@ -151,7 +152,7 @@ export class MainProcessFixture {
     this.viewport = placesWindow ? null : { width: MainProcessFixture.VIEWPORT_WIDTH, height: MainProcessFixture.VIEWPORT_HEIGHT };
     this.root = root;
     this.launchDirectory = TestRoots.dataDirectoryOf(root);
-    this.instanceDirectory = this.launchDirectory;
+    this.dataDirectory = (WindowsElevation.create()?.isElevated() ?? false) ? `${this.launchDirectory}${MainProcessFixture.ELEVATED_SUFFIX}` : this.launchDirectory;
     this.deviceDirectory = deviceDirectory ?? path.join(root, MainProcessFixture.DEVICE_FOLDER);
     this.environment = environment;
   }
@@ -169,7 +170,7 @@ export class MainProcessFixture {
     await fixture.recordAsync([]);
     await mkdir(fixture.launchDirectory);
     for (const [name, text] of Object.entries(dataFiles)) {
-      const file = path.join(fixture.launchDirectory, name);
+      const file = path.join(fixture.dataDirectory, name);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, text);
     }
@@ -226,10 +227,6 @@ export class MainProcessFixture {
     return [...this.recorded];
   }
 
-  public get dataDirectory(): string {
-    return this.instanceDirectory;
-  }
-
   public get application(): ElectronApplication {
     if (Object.isNull(this.electronApplication))
       throw new AppNotRunningException();
@@ -240,6 +237,10 @@ export class MainProcessFixture {
     if (Object.isNull(this.page))
       throw new AppNotRunningException();
     return this.page;
+  }
+
+  public async titleOfAsync(title: string): Promise<string> {
+    return await PageBridgeFixture.evaluateAsync(this.window, t => t.isElevated) ? `${MainProcessFixture.ELEVATED_TITLE_PREFIX}${title}` : title;
   }
 
   public readAllBoundsAsync(): Promise<Rectangle[]> {
@@ -780,7 +781,6 @@ export class MainProcessFixture {
     window.on("pageerror", t => this.failures.push(`renderer: ${t.message}`));
     this.page = window;
     await expect.poll(() => this.isVisibleAsync()).toBe(true);
-    this.instanceDirectory = await PageBridgeFixture.evaluateAsync(window, t => t.isElevated) ? `${this.launchDirectory}${MainProcessFixture.ELEVATED_SUFFIX}` : this.launchDirectory;
     await this.waitForRuntimeAsync();
     await MainProcessFixture.loadFontsAsync(window);
     await this.recordProcessesAsync();

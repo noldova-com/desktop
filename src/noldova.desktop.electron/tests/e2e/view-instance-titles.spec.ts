@@ -22,12 +22,14 @@ function readTitlesAsync(window: Page): Promise<string[]> {
   return window.locator("nol-tab[data-tab-key]").evaluateAll(t => t.map(u => `${u.getAttribute("data-tab-key")}: ${u.getAttribute("aria-label") ?? u.textContent?.trim() ?? ""}`));
 }
 
-async function expectTitledAsync(window: Page): Promise<void> {
+async function expectTitledAsync(mainProcess: MainProcessFixture): Promise<void> {
+  const window = mainProcess.window;
   for (const [key, title] of [...sessions, ...documents])
     await expect(window.locator(`nol-tab[data-tab-key="${key}"]`), await readTitlesAsync(window).then(t => t.join("\n"))).toContainText(title);
   const [shown, shownTitle] = documents[0] ?? [String.empty, String.empty];
   await window.locator(`nol-tab[data-tab-key="${shown}"]`).click();
-  await expect.poll(() => window.evaluate(() => document.title.split(" — ")[0] ?? "")).toBe(shownTitle);
+  const expected = await mainProcess.titleOfAsync(shownTitle);
+  await expect.poll(() => window.evaluate(() => document.title.split(" — ")[0] ?? "")).toBe(expected);
 }
 
 async function moveIntoDocumentsAsync(window: Page): Promise<void> {
@@ -49,7 +51,7 @@ test.describe("the titles of tabs a module opened", () => {
     await mainProcess.window.keyboard.press("ControlOrMeta+Alt+N");
     await expect(mainProcess.window.locator(`nol-tab[data-tab-key="${documents[2]?.[0]}"]`)).toBeVisible();
     await moveIntoDocumentsAsync(mainProcess.window);
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
   });
 
   test("stay through minimizing and restoring the window", async ({ mainProcess }) => {
@@ -64,7 +66,7 @@ test.describe("the titles of tabs a module opened", () => {
       description: "A minimized window's page stays visible at its full size in this harness, so this case checks the titles a frame after the restore, not what a hidden page does."
     });
 
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
   });
 
   test("stay after the window's page loads again", async ({ mainProcess }) => {
@@ -74,7 +76,7 @@ test.describe("the titles of tabs a module opened", () => {
     await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.reload());
     await expect.poll(() => mainProcess.window.evaluate(() => performance.timeOrigin).catch(() => origin)).not.toBe(origin);
 
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
   });
 
   test("stay after the runtime starts again", async ({ mainProcess }) => {
@@ -99,14 +101,14 @@ test.describe("the titles of tabs a module opened", () => {
     await expect(mainProcess.window.locator(".nol-window-reconnecting")).toHaveCount(0);
     await expect(mainProcess.window.locator("nol-workspace")).not.toHaveAttribute("inert");
 
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
   });
 
   test("stay after the app starts again with its tabs restored", async ({ mainProcess }) => {
     await mainProcess.reopenAsync();
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
 
     await mainProcess.restartAsync();
-    await expectTitledAsync(mainProcess.window);
+    await expectTitledAsync(mainProcess);
   });
 });

@@ -32,7 +32,7 @@ test.describe("data from before the shell", () => {
     await window.getByRole("button", { name: "Move aside" }).click();
 
     await expect(window.locator("nol-empty-window")).toHaveText(/Noldova Desktop Sample\s*No modules/);
-    const siblings = (await readdir(mainProcess.root)).filter(t => t !== "data" && t !== "device" && t !== TestRoots.MARKER);
+    const siblings = (await readdir(mainProcess.root)).filter(t => ![path.basename(mainProcess.launchDirectory), path.basename(mainProcess.dataDirectory), "device", TestRoots.MARKER].includes(t));
     expect(siblings.length).toBe(1);
     expect(existsSync(path.join(mainProcess.root, siblings[0] ?? String.empty, "conversations.json"))).toBe(true);
     expect(existsSync(path.join(mainProcess.dataDirectory, "conversations.json"))).toBe(false);
