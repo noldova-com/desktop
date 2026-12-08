@@ -1828,7 +1828,7 @@ test.describe("web views", () => {
       await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.title")).toEqual({ address: `${frameOrigin}/press-frame`, value: "Pressed" });
       await expect(view(window, 0)).toHaveText("Framed");
       const box = await readViewBoxAsync(window);
-      if (box === null)
+      if (Object.isNull(box))
         throw new Error("The page's view has no box.");
       const left = box.x + 60;
       const top = box.y + 60;
