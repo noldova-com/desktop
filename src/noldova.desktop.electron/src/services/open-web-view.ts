@@ -38,6 +38,7 @@ import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { EnabledDomain } from "../models/enabled-domain.js";
+import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -1315,9 +1316,9 @@ export class OpenWebView {
   }
 
   private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
-    let isPrevented = false;
-    this.judgeInput(guest, { preventDefault: () => { isPrevented = true; event.preventDefault(); } }, input);
-    if (!isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
+    const observed = new ObservedPreventableEvent(event);
+    this.judgeInput(guest, observed, input);
+    if (!observed.isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
   }
 
