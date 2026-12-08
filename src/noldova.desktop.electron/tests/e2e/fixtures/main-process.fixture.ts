@@ -76,6 +76,7 @@ export class MainProcessFixture {
   ];
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
+  private static readonly ELEVATED_SUFFIX: string = "-elevated";
   private static readonly RUNTIME_STOP_TIMEOUT: number = 15_000;
   private static readonly OWNERSHIP_INTERVAL: number = 50;
   private static readonly NO_SUCH_PROCESS: string = "ESRCH";
@@ -133,12 +134,13 @@ export class MainProcessFixture {
   private readonly mainProcessOutput: string[] = [];
   private isRuntimeEndAccepted: boolean = false;
   private isTraced: boolean = true;
+  private instanceDirectory: string;
 
   public readonly failures: string[] = [];
   public readonly diagnostics: string[] = [];
   public closeMilliseconds: number | null = null;
   public readonly root: string;
-  public readonly dataDirectory: string;
+  public readonly launchDirectory: string;
   public readonly deviceDirectory: string;
 
   private constructor(
@@ -148,7 +150,8 @@ export class MainProcessFixture {
     this.extraArguments = extraArguments;
     this.viewport = placesWindow ? null : { width: MainProcessFixture.VIEWPORT_WIDTH, height: MainProcessFixture.VIEWPORT_HEIGHT };
     this.root = root;
-    this.dataDirectory = TestRoots.dataDirectoryOf(root);
+    this.launchDirectory = TestRoots.dataDirectoryOf(root);
+    this.instanceDirectory = this.launchDirectory;
     this.deviceDirectory = deviceDirectory ?? path.join(root, MainProcessFixture.DEVICE_FOLDER);
     this.environment = environment;
   }
@@ -164,9 +167,9 @@ export class MainProcessFixture {
     const root = await TestRoots.createAsync(run, testInfo.parallelIndex);
     const fixture = new MainProcessFixture(testInfo, new RunRecords(testInfo.project.outputDir).recordOf(run), root, environment, extraArguments, placesWindow, deviceDirectory);
     await fixture.recordAsync([]);
-    await mkdir(fixture.dataDirectory);
+    await mkdir(fixture.launchDirectory);
     for (const [name, text] of Object.entries(dataFiles)) {
-      const file = path.join(fixture.dataDirectory, name);
+      const file = path.join(fixture.launchDirectory, name);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, text);
     }
@@ -221,6 +224,10 @@ export class MainProcessFixture {
 
   public get recordedProcessIds(): readonly number[] {
     return [...this.recorded];
+  }
+
+  public get dataDirectory(): string {
+    return this.instanceDirectory;
   }
 
   public get application(): ElectronApplication {
@@ -741,7 +748,7 @@ export class MainProcessFixture {
       executablePath: await readFile(MainProcessFixture.EXECUTABLE_RECORD, "utf8"),
       args: [
         MainProcessFixture.APP,
-        `--data-dir=${this.dataDirectory}`,
+        `--data-dir=${this.launchDirectory}`,
         `--device-dir=${this.deviceDirectory}`,
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
         ...this.extraArguments
@@ -773,6 +780,7 @@ export class MainProcessFixture {
     window.on("pageerror", t => this.failures.push(`renderer: ${t.message}`));
     this.page = window;
     await expect.poll(() => this.isVisibleAsync()).toBe(true);
+    this.instanceDirectory = await PageBridgeFixture.evaluateAsync(window, t => t.isElevated) ? `${this.launchDirectory}${MainProcessFixture.ELEVATED_SUFFIX}` : this.launchDirectory;
     await this.waitForRuntimeAsync();
     await MainProcessFixture.loadFontsAsync(window);
     await this.recordProcessesAsync();

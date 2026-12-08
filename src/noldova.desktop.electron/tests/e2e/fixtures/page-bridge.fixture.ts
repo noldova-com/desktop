@@ -21,6 +21,7 @@ export interface IStartupState {
 
 export interface IPageBridge {
   readonly windowKey: string;
+  readonly isElevated: boolean;
 
   request(method: string, payload: unknown): Promise<unknown>;
   readBuild(): Promise<unknown>;
