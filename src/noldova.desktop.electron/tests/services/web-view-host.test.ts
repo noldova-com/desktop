@@ -2207,7 +2207,7 @@ export class WebViewHostTests {
     const contents = WebViewHostTests.view(electron, 0).contents;
     const send = (fails: boolean): Promise<JsonObject> => {
       contents.onInput = () => {
-        contents.emit("input-event", {}, { type: "rawKeyDown" });
+        contents.inputInPage("rawKeyDown");
         if (fails)
           throw new Error("The page is gone.");
       };
@@ -2227,7 +2227,7 @@ export class WebViewHostTests {
     ask();
     await send(true);
     ask();
-    contents.emit("input-event", {}, { type: "keyDown" });
+    contents.inputInPage("keyDown");
     ask();
     await Condition.waitAsync(() => WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).length === 7);
 

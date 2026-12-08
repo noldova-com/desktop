@@ -624,8 +624,12 @@ export class OpenWebView {
     guest.on(Resources.didStartNavigationEvent, navigation => this.noteStart(guest, navigation));
     guest.on(Resources.willAttachWebviewEvent, event => this.prevent(guest, event, Resources.nestedViewRequest));
     guest.on(Resources.beforeInputEvent, (event, input) => {
-      if (this.isBound(guest))
-        this.judgeInput(guest, event, input);
+      if (!this.isBound(guest))
+        return;
+      let isPrevented = false;
+      this.judgeInput(guest, { preventDefault: () => { isPrevented = true; event.preventDefault(); } }, input);
+      if (!isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
+        this.noteInput(input);
     });
     guest.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
       this.prevent(guest, event, Resources.certificateRequest);
@@ -1164,7 +1168,7 @@ export class OpenWebView {
   }
 
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
-    if (!Resources.everyFrameMouseTypes.includes(input.type))
+    if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
     if (input.type !== Resources.mouseUpType)
       return;

@@ -1148,7 +1148,7 @@ export class OpenWebViewTests {
     const other = await new OpenWebViewHarness(OpenWebViewTests.NEW_WINDOWS).startAsync();
 
     harness.contents.inputInPage("mouseDown");
-    harness.contents.emit("input-event", {}, { type: "rawKeyDown", key: "a" });
+    harness.contents.inputInPage("rawKeyDown", "a");
     harness.time = 100;
     const first = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a");
     const twoPresses = [first, await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/b")];
@@ -1182,6 +1182,32 @@ export class OpenWebViewTests {
     harness.time = 1000;
     harness.contents.mouseInFrame("mouseDown");
     harness.contents.mouseInFrame("mouseUp");
+    harness.time = 1100;
+    harness.contents.openWindow("https://example.com/a");
+    harness.contents.openWindow("https://example.com/b");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual([
+      "NewWindowRequested {\"address\":\"https://example.com/relayed\",\"hadRecentInput\":false,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":false,\"fromLink\":false}",
+      "NewWindowRequested {\"address\":\"https://example.com/a\",\"hadRecentInput\":true,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":true,\"fromLink\":false}",
+      "NewWindowRequested {\"address\":\"https://example.com/b\",\"hadRecentInput\":true,\"origin\":null,\"disposition\":\"foreground-tab\",\"fromPress\":false,\"fromLink\":false}"
+    ].join("|"), harness.describe().split("|").filter(t => t.startsWith("NewWindowRequested")).join("|"));
+  }
+
+  @TestMethod
+  public async countsThePersonsKeyInAFrameOfAnotherSiteAsTheirRecentInputAndPressButNotAKeyItRelaysThere(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
+
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
+      harness.contents.keyInFrame("rawKeyDown", "k");
+      return Promise.resolve({});
+    });
+    await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" }, 1000);
+    await OpenWebViewTests.drainAsync();
+    harness.contents.openWindow("https://example.com/relayed");
+    harness.time = 1000;
+    harness.contents.keyInFrame("rawKeyDown", "k");
+    harness.contents.keyInFrame("keyUp", "k");
     harness.time = 1100;
     harness.contents.openWindow("https://example.com/a");
     harness.contents.openWindow("https://example.com/b");
@@ -1433,7 +1459,7 @@ export class OpenWebViewTests {
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter" }, 1000);
     const relayed = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/a");
     const asked = JSON.stringify(harness.contents.links);
-    harness.contents.emit("input-event", {}, { type: "rawKeyDown", key: "a" });
+    harness.contents.inputInPage("rawKeyDown", "a");
     const own = await OpenWebViewTests.isFromLinkAsync(harness, "https://example.com/b");
 
     Assert.areEqual("false,true", [relayed, own].join(","));
@@ -1584,7 +1610,7 @@ export class OpenWebViewTests {
 
     harness.contents.inputInPage("mouseDown");
     results.push(await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/a"));
-    harness.contents.emit("input-event", {}, { type: "keyDown", key: "b" });
+    harness.contents.inputInPage("keyDown", "b");
     results.push(await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/b"));
     results.push(await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/c"));
 
@@ -1599,7 +1625,7 @@ export class OpenWebViewTests {
     const keys = ["Escape", "Accel", "Alt", "AltGraph", "CapsLock", "Control", "Fn", "FnLock", "Hyper", "Meta", "NumLock", "ScrollLock", "Shift", "ShiftLevel5", "Super", "Symbol", "SymbolLock", "a"];
     for (const key of keys) {
       harness.time += 1000;
-      harness.contents.emit("input-event", {}, { type: "rawKeyDown", key });
+      harness.contents.inputInPage("rawKeyDown", key);
       results.push(`${key}:${await OpenWebViewTests.isFromPressAsync(harness, `https://example.com/${key}`)}`);
     }
 
