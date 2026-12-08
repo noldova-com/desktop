@@ -1198,10 +1198,7 @@ export class OpenWebViewTests {
   public async countsThePersonsKeyInAFrameOfAnotherSiteAsTheirRecentInputAndPressButNotAKeyItRelaysThere(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
 
-    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", () => {
-      harness.contents.keyInFrame("rawKeyDown", "k");
-      return Promise.resolve({});
-    });
+    harness.contents.onInput = event => harness.contents.keyInFrame(event.type, event.keyCode);
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK" }, 1000);
     await OpenWebViewTests.drainAsync();
     harness.contents.openWindow("https://example.com/relayed");
