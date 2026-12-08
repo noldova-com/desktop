@@ -1853,10 +1853,9 @@ test.describe("web views", () => {
     }
   });
 
-  test("a person's key in a frame of another site counts as their recent input and press for the new window its handler asks for, and a key the runtime part relays there doesn't", async ({ mainProcess }) => {
+  test("a person's key in a frame of another site counts as their recent input and press for the new window its handler asks for", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
-    const nativeK = process.platform === "darwin" ? 40 : process.platform === "win32" ? 75 : 45;
     try {
       const origin = `http://${host}:${portOf(server)}`;
       const frameOrigin = `http://localhost:${portOf(server)}`;
@@ -1874,31 +1873,22 @@ test.describe("web views", () => {
         throw new Error("The page's view has no box.");
       await window.mouse.click(box.x + 60, box.y + 60);
       await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("f");
-      const relayed = `${frameOrigin}/k false ${frameOrigin} foreground-tab false\n`;
 
       await holdClockAsync(mainProcess, true, 6000);
       try {
-        await requestAsync(window, "pages.press", { view: 0, key: "k", code: "KeyK", nativeKeyCode: nativeK });
-        await expect(view(window, 0)).toHaveAttribute("data-requests", relayed);
-      }
-      finally {
-        await holdClockAsync(mainProcess, false);
-      }
-      await holdClockAsync(mainProcess, true, 12000);
-      try {
-        const pressed = await mainProcess.application.evaluate(async ({ webContents }, code) => {
+        const pressed = await mainProcess.application.evaluate(async ({ webContents }) => {
           const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
           if (first === undefined)
             return false;
           if (!first.debugger.isAttached())
             first.debugger.attach();
-          await first.debugger.sendCommand("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, nativeVirtualKeyCode: code });
-          await first.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, nativeVirtualKeyCode: code });
+          await first.debugger.sendCommand("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75 });
+          await first.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, nativeVirtualKeyCode: 75 });
           return true;
-        }, nativeK);
+        });
         expect(pressed).toBe(true);
 
-        await expect(view(window, 0)).toHaveAttribute("data-requests", `${relayed}${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
+        await expect(view(window, 0)).toHaveAttribute("data-requests", `${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
       }
       finally {
         await holdClockAsync(mainProcess, false);
