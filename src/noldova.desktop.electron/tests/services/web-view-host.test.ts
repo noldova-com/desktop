@@ -87,6 +87,9 @@ export class WebViewHostTests {
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
 
     const answer = await WebViewHostTests.attachAsync(electron, "1", view.contents.id);
+    const permission = session.askPermission(view.contents.id, "media");
+    electron.webViews.time += 1000;
+    const displayMedia = session.askDisplayMedia(view.contents.id);
 
     Assert.areEqual(JSON.stringify({ isAttached: true }), JSON.stringify(answer));
     Assert.areEqual("1.3", view.contents.debugger.versions.join(","));
@@ -94,7 +97,7 @@ export class WebViewHostTests {
       JSON.stringify(view.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual("disable_non_proxied_udp", view.contents.rtcPolicy);
     Assert.areEqual(String.empty, view.contents.calls.join(","));
-    Assert.areEqual("false,true", [session.askPermission(view.contents.id, "media"), session.askDisplayMedia(view.contents.id)].join(","));
+    Assert.areEqual("false,true", [permission, displayMedia].join(","));
     Assert.areEqual(JSON.stringify([
       { module: "browser", view: "1", kind: "Opened", details: { pane: WebViewHostTests.PANE, profileKey: "workspace-1" } },
       { module: "browser", view: "1", kind: "RequestRefused", details: { request: "permission", origin: "null" } },
@@ -1423,7 +1426,7 @@ export class WebViewHostTests {
     Assert.areEqual("deny", popup?.action);
     Assert.areEqual("true,true,true,true,true,true,false", prevented.join(","));
     Assert.areEqual("false,2", `${String(certificate)},${calledBack}`);
-    Assert.areEqual("newWindow,download,certificate,certificate,authentication,nestedView,fileChooser",
+    Assert.areEqual("newWindow,download,certificate,authentication,nestedView,fileChooser",
       WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").map(t => WebViewHostTests.details(t)["request"]).join(","));
     Assert.areEqual("https://example.com", WebViewHostTests.details(WebViewHostTests.windowEvents(window).find(t => t["kind"] === "RequestRefused"))["origin"]);
   }
@@ -2195,7 +2198,7 @@ export class WebViewHostTests {
     contents.openWindow(`https://example.com/${"a".repeat(32768)}`);
 
     Assert.areEqual("0,1,2,3,4,7", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["address"]).slice(20)).join(","));
-    Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => ({ request: "newWindow", origin: "https://example.com" }))),
+    Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => ({ request: "newWindow", origin: "https://example.com" }))),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").map(t => t["details"])));
   }
 

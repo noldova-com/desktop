@@ -167,7 +167,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download`, `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked. |
+| `RequestRefused` | What the host refused without asking, `download`, `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A refused page navigation
@@ -371,6 +371,7 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
+| `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |
 | A refused page's name | At most 64 characters; the origin it names, at most 256; longer ones are cut. |

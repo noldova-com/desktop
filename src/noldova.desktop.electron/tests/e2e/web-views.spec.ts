@@ -38,7 +38,7 @@ const focusPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"
 const fieldPage = "<!doctype html><title>Field</title><body style=\"margin:0\"><input style=\"position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%\"><script>globalThis.pressed = false; globalThis.blurs = 0; addEventListener(\"mousedown\", event => { if (event.isTrusted) globalThis.pressed = true; }, true); addEventListener(\"blur\", event => { if (event.isTrusted && globalThis.pressed) globalThis.blurs += 1; }, true);</script></body>";
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
-const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
+const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
@@ -1833,7 +1833,7 @@ test.describe("web views", () => {
       await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.title")).toEqual({ address: `${frameOrigin}/press-frame`, value: "Pressed" });
       await expect(view(window, 0)).toHaveText("Framed");
       const box = await readViewBoxAsync(window);
-      if (box === null)
+      if (Object.isNull(box))
         throw new Error("The page's view has no box.");
       const left = box.x + 60;
       const top = box.y + 60;
@@ -1874,8 +1874,7 @@ test.describe("web views", () => {
         throw new Error("The page's view has no box.");
       await window.mouse.click(box.x + 60, box.y + 60);
       await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("f");
-      const relayed = `${frameOrigin}/k false ${frameOrigin} foreground-tab false
-`;
+      const relayed = `${frameOrigin}/k false ${frameOrigin} foreground-tab false\n`;
 
       await holdClockAsync(mainProcess, true, 6000);
       try {
@@ -1899,8 +1898,7 @@ test.describe("web views", () => {
         }, nativeK);
         expect(pressed).toBe(true);
 
-        await expect(view(window, 0)).toHaveAttribute("data-requests", `${relayed}${frameOrigin}/k true ${frameOrigin} foreground-tab true
-`);
+        await expect(view(window, 0)).toHaveAttribute("data-requests", `${relayed}${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
       }
       finally {
         await holdClockAsync(mainProcess, false);
@@ -2019,12 +2017,11 @@ test.describe("web views", () => {
       await holdClockAsync(mainProcess, true, 4000);
       const burst = await runInFirstViewAsync(mainProcess, "for (let index = 0; index < 7; index++) window.open('/first?' + index)").finally(() => holdClockAsync(mainProcess, false));
       expect(burst).toBe(true);
-      const countAsync = async (): Promise<[number, number]> => [
-        ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4,
-        (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length
-      ];
-      await expect.poll(async () => (await countAsync()).reduce((sum, t) => sum + t, 0)).toBe(7);
-      expect(await countAsync()).toEqual([5, 2]);
+      const requestedAsync = async (): Promise<number> => ((await view(window, 0).getAttribute("data-requests")) ?? String.empty).split("\n").filter(t => t.length > 0).length - 4;
+      const refusedAsync = async (): Promise<number> => (await eventsAsync(window)).filter(t => t === `${id} RequestRefused`).length;
+      await expect.poll(async () => await requestedAsync() + await refusedAsync()).toBe(6);
+      expect(await requestedAsync()).toBe(5);
+      expect(await refusedAsync()).toBe(1);
       expect(await readPlacesAsync(window)).toHaveLength(2);
     }
     finally {

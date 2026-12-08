@@ -464,6 +464,7 @@ export class Resources {
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
+  public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly authenticationRequest: string = "authentication";
