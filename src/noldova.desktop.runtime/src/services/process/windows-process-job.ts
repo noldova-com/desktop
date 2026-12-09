@@ -47,7 +47,7 @@ export class WindowsProcessJob {
   }
 
   public listProcessIds(): readonly number[] {
-    return this.api.listJobProcesses(this.handle);
+    return this.api.listJobProcesses(this.handle).filter(t => t !== this.processId || Object.isNull(this.process) || !this.api.hasExited(this.process));
   }
 
   public async readExitCodeAsync(milliseconds: number): Promise<number> {
