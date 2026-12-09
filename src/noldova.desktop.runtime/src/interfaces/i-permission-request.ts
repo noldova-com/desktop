@@ -20,4 +20,5 @@ export interface IPermissionRequest {
   readonly options: readonly PermissionOption[];
   readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
   readonly isRememberedOnly?: boolean | undefined;
+  readonly isSessionOwned?: boolean | undefined;
 }

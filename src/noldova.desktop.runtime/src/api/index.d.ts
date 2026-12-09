@@ -16299,6 +16299,13 @@ export interface IPermissionRequest {
    * When `true`, only a remembered answer decides, and without one the request is denied without asking anyone.
    */
   readonly isRememberedOnly?: boolean | undefined;
+
+  /**
+   * When `true`, the action happens in what the session owns: a resource the session opened itself, not one shared with it, at a place inside
+   * the session's working folder. A module sets it only when both hold, and an answerer may then treat the request as the agent's own work in
+   * its folder; it never lowers the risk or changes the options, and Noldova Desktop's own card and policy don't use it. Absent means `false`.
+   */
+  readonly isSessionOwned?: boolean | undefined;
 }
 
 /**

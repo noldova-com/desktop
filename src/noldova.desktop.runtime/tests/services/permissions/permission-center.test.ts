@@ -43,7 +43,7 @@ export class PermissionCenterTests {
       const answerer = new PermissionAnswererFixture();
       center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
       const details: IPermissionDetail[] = [{ label: "Note", kind: PermissionDetailKind.Text, value: "Plans" }];
-      const request = { ...PermissionCenterTests.REQUEST, details, isAsking: false };
+      const request = { ...PermissionCenterTests.REQUEST, details, isAsking: false, isSessionOwned: true };
 
       const outcome = await PermissionCenterTests.requestAsync(center, request);
       details.push({ label: "Later", kind: PermissionDetailKind.Text, value: "x" });
@@ -52,8 +52,8 @@ export class PermissionCenterTests {
       Assert.isDefined(question);
       Assert.areEqual("notes|session-1|conversation-1", `${question.module}|${question.session}|${question.scope}`);
       Assert.areEqual(JSON.stringify(request.details.slice(0, 1)), JSON.stringify(question.request.details));
-      Assert.areEqual(`${request.action}|${String(request.subject)}|${request.title}|${request.risk}|false|${request.options.join(",")}`,
-        `${question.request.action}|${String(question.request.subject)}|${question.request.title}|${question.request.risk}|${String(question.request.isAsking)}|${question.request.options.join(",")}`);
+      Assert.areEqual(`${request.action}|${String(request.subject)}|${request.title}|${request.risk}|false|true|${request.options.join(",")}`,
+        `${question.request.action}|${String(question.request.subject)}|${question.request.title}|${question.request.risk}|${String(question.request.isAsking)}|${String(question.request.isSessionOwned)}|${question.request.options.join(",")}`);
       PermissionCenterTests.assertOutcome(PermissionDecision.AllowedOnce, false, outcome);
       Assert.isTrue(outcome.isAllowed);
       Assert.areEqual(0, store.list().length);
@@ -229,8 +229,9 @@ export class PermissionCenterTests {
         [{ ...request, details: [text("x".repeat(80 * 1024))] }, details],
         [{ ...request, risk: ToolRisk.High }, "The risk must be Low, Medium or High, and at most the tool's maximum risk, Medium."],
         [{ ...request, risk: "Severe" }, "The risk must be Low, Medium or High, and at most the tool's maximum risk, Medium."],
-        [{ ...request, isAsking: "yes" }, "isAsking and isRememberedOnly, when present, must be true or false."],
-        [{ ...request, isRememberedOnly: 1 }, "isAsking and isRememberedOnly, when present, must be true or false."],
+        [{ ...request, isAsking: "yes" }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
+        [{ ...request, isRememberedOnly: 1 }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
+        [{ ...request, isSessionOwned: null }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
         [{ ...request, options: [] }, options],
         [{ ...request, options: [PermissionOption.Deny, PermissionOption.Deny] }, options],
         [{ ...request, options: ["Later"] }, options]

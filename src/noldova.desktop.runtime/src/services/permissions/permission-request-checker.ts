@@ -41,7 +41,8 @@ export class PermissionRequestChecker {
       return Resources.formatPermissionRiskInvalid(descriptor.risk.maximum);
     const isAsking = PermissionRequestChecker.readFlag(fields, Resources.permissionIsAskingField);
     const isRememberedOnly = PermissionRequestChecker.readFlag(fields, Resources.permissionIsRememberedOnlyField);
-    if (Object.isNull(isAsking) || Object.isNull(isRememberedOnly))
+    const isSessionOwned = PermissionRequestChecker.readFlag(fields, Resources.permissionIsSessionOwnedField);
+    if (Object.isNull(isAsking) || Object.isNull(isRememberedOnly) || Object.isNull(isSessionOwned))
       return Resources.permissionFlagsInvalid;
     const options = PermissionRequestChecker.readOptions(fields);
     if (Object.isUndefined(options))
@@ -49,7 +50,7 @@ export class PermissionRequestChecker {
     const labels = PermissionRequestChecker.readLabels(fields, options);
     if (Object.isNull(labels))
       return Resources.permissionLabelsInvalid;
-    const request: IPermissionRequest = { action, subject, title, details, risk, isAsking, options, labels, isRememberedOnly };
+    const request: IPermissionRequest = { action, subject, title, details, risk, isAsking, options, labels, isRememberedOnly, isSessionOwned };
     if (PermissionRequestChecker.isNamedHighRisk(request) && options.some(t => Resources.alwaysPermissionOptions.includes(t)))
       return Resources.permissionAlwaysAtHighRisk;
     if (options.includes(PermissionOption.TakeOver) && Object.isUndefined(labels?.[PermissionOption.TakeOver]))
@@ -73,6 +74,7 @@ export class PermissionRequestChecker {
       ...("risk" in input ? { risk: input.risk } : {}),
       ...("isAsking" in input ? { isAsking: input.isAsking } : {}),
       ...("isRememberedOnly" in input ? { isRememberedOnly: input.isRememberedOnly } : {}),
+      ...("isSessionOwned" in input ? { isSessionOwned: input.isSessionOwned } : {}),
       ...("options" in input ? { options: input.options } : {}),
       ...("labels" in input ? { labels: input.labels } : {})
     };
