@@ -93,6 +93,20 @@ export class SettingsServiceTests {
   }
 
   @TestMethod
+  public async readsTheDefaultForAStoredNullOfASettingThatMayNotBeUnlimited(): Promise<void> {
+    const volume = new SettingDefinition(QualifiedName.parse("chat.volume"), "Volume", "Sets the volume.", SettingType.number(0, 10, 1), 5, SettingLocality.Shared, [], "Chat", "Look");
+    const clear = new SettingDefinition(QualifiedName.parse("chat.clearHistory"), "Clear history", "Clears the history.", SettingType.action(QualifiedName.parse("chat.clear"), "Clear"), null,
+      SettingLocality.Shared, [], "Chat", "Look");
+    await using settings = await SettingsFixture.createAsync([volume, clear]);
+    for (const definition of [volume, clear])
+      settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, '', '', '', ?)", definition.name.text, "null");
+
+    const read = [volume, clear].map(t => settings.service.readEntry(new SettingKey(t.name)));
+
+    Assert.areEqual("[[5,false],[null,true]]", JSON.stringify(read.map(t => [t.value, t.isSet])));
+  }
+
+  @TestMethod
   public async treatsSettingTheDefaultAsAResetForEveryKindOfValue(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
     const changes: string[] = [];

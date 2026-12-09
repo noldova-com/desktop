@@ -391,6 +391,12 @@ describe("SettingRowComponent", () => {
     expect(changes).toEqual([4, 2]);
   });
 
+  it("shows the default for a null value of a number without the opt-in, as before Unlimited", () => {
+    const row = render(SettingsFixture.panelSize, null);
+
+    expect([DomFixture.oneOf(row, "input", HTMLInputElement).value, DomFixture.oneOf(row, "input", HTMLInputElement).disabled]).toEqual(["13", false]);
+  });
+
   it("disables a slider while its number is unlimited, and offers no Unlimited for a number without the opt-in", () => {
     const slider = render(SettingsFixture.define("clock.glow", "Glow", "How far the glow reaches.", SettingType.number(0, 1, 0.25, true, true), 0.5, "Clock", "Face"), null);
     const disabled = [DomFixture.one(slider, "[role=slider]").getAttribute("aria-disabled"), DomFixture.oneOf(slider, "nol-checkbox input", HTMLInputElement).checked];

@@ -150,7 +150,7 @@ export class SettingsService {
   }
 
   private static valueOf(definition: SettingDefinition, stored: StoredSetting | undefined): JsonValue {
-    return Object.isUndefined(stored) ? definition.defaultValue : stored.value;
+    return Object.isUndefined(stored) || (Object.isNull(stored.value) && !definition.type.isUnlimited) ? definition.defaultValue : stored.value;
   }
 
   private static requireListedScope(definition: SettingDefinition, key: SettingKey): void {
