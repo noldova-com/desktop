@@ -18,6 +18,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakeWebViewContents implements IWebViewContents {
   private static readonly LINK_WORLD: number = 1996;
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
+  private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
 
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private openHandler: ((details: IWindowOpenDetails) => WindowOpenHandlerResponse) | null = null;
@@ -185,14 +186,21 @@ export class FakeWebViewContents implements IWebViewContents {
     this.listeners.emit(event, ...values);
   }
 
-  public inputInPage(type: string): void {
+  public inputInPage(type: string, key: string = String.empty): void {
     if (FakeWebViewContents.MOUSE_TYPES.includes(type))
       this.listeners.emit("before-mouse-event", {}, { type });
-    this.listeners.emit("input-event", {}, { type });
+    if (FakeWebViewContents.KEY_TYPES.includes(type))
+      this.keyInFrame(type, key);
+    this.listeners.emit("input-event", {}, { type, key });
   }
 
   public mouseInFrame(type: string): void {
     this.listeners.emit("before-mouse-event", {}, { type });
+  }
+
+  public keyInFrame(type: string, key: string): void {
+    const reported = type === "rawKeyDown" ? "keyDown" : type;
+    this.listeners.emit("before-input-event", new FakePreventableEvent(), { type: reported, key, code: String.empty, isAutoRepeat: false, control: false, alt: false, shift: false, meta: false });
   }
 
   public prevent(event: string, ...values: unknown[]): boolean {

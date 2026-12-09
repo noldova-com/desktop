@@ -167,7 +167,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download`, `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked. |
+| `RequestRefused` | What the host refused without asking, `download`, `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A refused page navigation
@@ -218,7 +218,8 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host puts the record in each page when it commits and again when it stops loading, so a click before that, or one the page stops before the record's listener sees it, gives `false`, the safe side.
   The protocol accepts an event without it until 0.1.0, read as `false`.
 - `hadRecentInput` is the host's own judgement, not the engine's user activation: it is true when the person's own key, mouse button or touch reached that view in the last 5 seconds, and input the runtime part relayed to the view never counts.
-  A mouse button counts wherever it lands in the page, a frame of another site included, since the host hears it through Electron's `before-mouse-event`, which the engine raises for each of the page's frames; it hears a key or a touch through `input-event`, which the engine raises only for the page's own frame, so a key or touch in a frame of another site doesn't count, a stated limit.
+  A mouse button or a key counts wherever it lands in the page, a frame of another site included, since the host hears them through Electron's `before-mouse-event` and `before-input-event`, which the engine raises for each of the page's frames; a key the host keeps from the page, such as a shortcut it runs, doesn't count.
+  The host hears a touch only through `input-event`, which the engine raises only for the page's own frame, and Electron offers no event for a touch in another frame, so a touch in a frame of another site doesn't count, a stated limit.
   While an `Input.*` call the runtime part relayed is unanswered, the person's input to that view doesn't count either, so a call the engine never answers, even once the relay has timed it out, keeps `hadRecentInput` false for that view.
 - The module answers by opening the address in a view of its own, such as a new view in the same pane, with `openAsync` and `navigateAsync`, where the origin check runs as on every navigation.
 - The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it.
@@ -236,6 +237,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 - A module declares its methods and events in `webViews.json`, with bounds on any parameter a method needs held, such as an image's size; the build checks the file, and the host enforces it without running module code, as [webViews.json](#webviewsjson) says.
 - The host refuses a call that names a child target's session, and a key input whose keys are one of the app's shortcuts.
 - A key or text the relay sends, `Input.dispatchKeyEvent` or `Input.insertText`, goes straight to that view's page, whichever page has the person's focus, and the focus stays where it is: the page's focused field takes it and keeps its focus, so it gets no `blur`, and the person's own keys still go where the person's focus is; nothing switches the page's focus state on or off, and a key event that names no key or a type a page doesn't take, or text that is no string, fails as `Protocol`.
+  A key the relay sends reaches only the page's own frame, since the host gives it to the engine through Electron's `sendInputEvent`, which sends it to the page's own frame, so a field focused in a frame of another site doesn't get it, a stated limit (#622).
 - Any other call the relay sends reaches the page as sent, and the person's focus stays theirs.
   Before each such call, the host turns on `Emulation.setFocusEmulationEnabled` for the page, once until it is released, so the page keeps its focus state: it sees no `blur` when the focus leaves it, or between an agent's click and the typing after it, and its field keeps its focus.
   The page reads `document.hasFocus()` as true while the emulation is on.
@@ -370,6 +372,7 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
+| `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |
 | A refused page's name | At most 64 characters; the origin it names, at most 256; longer ones are cut. |

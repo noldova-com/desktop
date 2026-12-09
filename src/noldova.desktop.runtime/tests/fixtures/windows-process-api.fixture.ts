@@ -41,6 +41,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   public exitChecks: number = 0;
   public assignmentError: number = 0;
   public held: readonly number[] = [];
+  public listsExited: boolean = false;
   public readonly jobListings: number[] = [];
   public onAssign: () => void = () => undefined;
   public rest: () => string = () => String.empty;
@@ -156,7 +157,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
 
   public listJobProcesses(job: bigint): readonly number[] {
     this.jobListings.push(this.listings);
-    return [...this.jobs.get(job) ?? [], ...this.held].filter(t => this.isRunning(t));
+    return [...this.jobs.get(job) ?? [], ...this.held].filter(t => this.listsExited || this.isRunning(t));
   }
 
   public verifySignatureAsync(): Promise<IWindowsSignature> {

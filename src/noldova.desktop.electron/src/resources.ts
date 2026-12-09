@@ -439,6 +439,7 @@ export class Resources {
   public static readonly personInputTypes: readonly string[] = ["rawKeyDown", "keyDown", "mouseDown", "touchStart"];
   public static readonly personPressTypes: readonly string[] = ["mouseDown", "touchStart"];
   public static readonly everyFrameMouseTypes: readonly string[] = ["mouseDown", "mouseUp"];
+  public static readonly everyFrameKeyTypes: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
   public static readonly buttonField: string = "button";
   public static readonly mouseTypes: readonly IWebViewMouseEvent["type"][] = ["mouseDown", "mouseUp"];
   public static readonly mouseUpType: IWebViewMouseEvent["type"] = "mouseUp";
@@ -463,6 +464,7 @@ export class Resources {
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
+  public static readonly refusalMilliseconds: number = 1000;
   public static readonly permissionRequest: string = "permission";
   public static readonly fileChooserRequest: string = "fileChooser";
   public static readonly authenticationRequest: string = "authentication";

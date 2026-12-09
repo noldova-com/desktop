@@ -38,6 +38,7 @@ import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { EnabledDomain } from "../models/enabled-domain.js";
+import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -73,6 +74,7 @@ export class OpenWebView {
   private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
+  private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
@@ -469,7 +471,14 @@ export class OpenWebView {
   public refuse(request: string): void {
     const guest = this.guest;
     const url = Object.isNull(guest) || guest.isDestroyed() ? String.empty : guest.getURL();
-    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: OpenWebView.originOf(url) });
+    const origin = OpenWebView.originOf(url);
+    const now = this.now();
+    const key = JSON.stringify([request, origin]);
+    this.refusals = new Map([...this.refusals].filter(([, at]) => now - at < Resources.refusalMilliseconds));
+    if (this.refusals.has(key))
+      return;
+    this.refusals = new Map([...this.refusals, [key, now]]);
+    this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
   }
 
   public clearProfile(): void {
@@ -625,7 +634,7 @@ export class OpenWebView {
     guest.on(Resources.willAttachWebviewEvent, event => this.prevent(guest, event, Resources.nestedViewRequest));
     guest.on(Resources.beforeInputEvent, (event, input) => {
       if (this.isBound(guest))
-        this.judgeInput(guest, event, input);
+        this.hearKey(guest, event, input);
     });
     guest.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
       this.prevent(guest, event, Resources.certificateRequest);
@@ -1164,7 +1173,7 @@ export class OpenWebView {
   }
 
   private hearInput(guest: IWebViewContents, input: IWebViewInputEvent): void {
-    if (!Resources.everyFrameMouseTypes.includes(input.type))
+    if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
     if (input.type !== Resources.mouseUpType)
       return;
@@ -1304,6 +1313,13 @@ export class OpenWebView {
   private startsMainFrame(method: string, fields: JsonObject): boolean {
     return Resources.navigationStartEvents.includes(method) && !Object.isNull(this.mainFrameId) && fields[Resources.frameIdField] === this.mainFrameId
       && !Resources.sameDocumentNavigationTypes.includes(String(fields[Resources.navigationTypeField]));
+  }
+
+  private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
+    const observed = new ObservedPreventableEvent(event);
+    this.judgeInput(guest, observed, input);
+    if (!observed.isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
+      this.noteInput(input);
   }
 
   private judgeInput(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
