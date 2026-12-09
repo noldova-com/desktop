@@ -293,6 +293,7 @@ export class Resources {
   public static readonly modifiedLabel: string = "Modified";
   public static readonly modifiedGlyph: IconName = "circle";
   public static readonly resetLabel: string = "Reset";
+  public static readonly unlimitedLabel: string = "Unlimited";
   public static readonly generalPage: string = "General";
   public static readonly dateTimeGroup: string = "Date and time";
   public static readonly runtimeGroup: string = "Runtime";
@@ -1781,6 +1782,10 @@ export class Resources {
 
   public static formatSettingListItemSelector(item: number, control: string): string {
     return `[data-item="${item}"] ${control}`;
+  }
+
+  public static formatUnlimitedLabel(title: string): string {
+    return `Unlimited ${title}`;
   }
 
   public static formatNumberRange(minimum: number | null, maximum: number | null, step: number | null): string {

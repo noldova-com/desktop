@@ -42,7 +42,15 @@ export class SettingRowComponent {
   protected readonly noteId: string = `${Resources.settingNoteIdPrefix}${this.index}`;
   protected readonly kinds: typeof SettingKind = SettingKind;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly current: Signal<JsonValue> = computed(() => this.value() ?? this.definition().defaultValue);
+  protected readonly current: Signal<JsonValue> = computed(() => {
+    const value = this.value();
+    return Object.isUndefined(value) ? this.definition().defaultValue : value;
+  });
+  protected readonly isUnlimited: Signal<boolean> = computed(() => this.definition().type.isUnlimited && Object.isNull(this.current()));
+  protected readonly limited: Signal<number> = linkedSignal<JsonValue, number>({
+    source: this.current,
+    computation: (current, previous) => Object.isNumber(current) ? current : previous?.value ?? this.asNumber(this.definition().defaultValue)
+  });
   protected readonly error: WritableSignal<string | null> = linkedSignal<JsonValue, string | null>({ source: this.current, computation: () => null });
   protected readonly refusal: Signal<string | null> = computed(() => {
     const check = this.check();
@@ -107,6 +115,10 @@ export class SettingRowComponent {
   protected choose(value: JsonValue): void {
     this.error.set(null);
     this.changed.emit(value);
+  }
+
+  protected chooseUnlimited(isChecked: boolean): void {
+    this.choose(isChecked ? null : this.limited());
   }
 
   protected commitNumber(event: Event): void {

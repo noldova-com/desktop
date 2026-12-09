@@ -106,7 +106,7 @@ export class ModuleSettings {
     const kind = record?.get(Resources.kindField);
     const fields = kind === Resources.choiceType && record?.has(Resources.dynamicField) === true ? Resources.settingDynamicChoiceFields
       : kind === Resources.textType && record?.has(Resources.checkedField) === true ? Resources.settingCheckedTextFields
-        : kind === Resources.numberType && record?.has(Resources.displayField) === true ? Resources.settingSliderNumberFields
+        : kind === Resources.numberType ? [Resources.minimumField, Resources.maximumField, Resources.stepField, ...Resources.settingNumberOptionalFields.filter(t => record?.has(t) === true)]
           : kind === Resources.listType ? [Resources.maxLengthField, ...Resources.settingListOptionalFields.filter(t => record?.has(t) === true)]
             : Object.isString(kind) ? Resources.settingKindFields.get(kind) : undefined;
     if (Object.isNull(record) || Object.isUndefined(fields) || record.size !== fields.length + 1 || !fields.every(t => record.has(t)))
@@ -122,7 +122,10 @@ export class ModuleSettings {
       case Resources.numberType:
         if (record.has(Resources.displayField) && record.get(Resources.displayField) !== Resources.sliderDisplay)
           throw fail(Resources.settingNumberDisplayInvalid);
-        return ModuleSettings.readNumber(record.get(Resources.minimumField), record.get(Resources.maximumField), record.get(Resources.stepField), fail);
+        if (record.has(Resources.settingUnlimitedField) && record.get(Resources.settingUnlimitedField) !== true)
+          throw fail(Resources.settingNumberUnlimitedInvalid);
+        return ModuleSettings.readNumber(record.get(Resources.minimumField), record.get(Resources.maximumField), record.get(Resources.stepField),
+          record.has(Resources.settingUnlimitedField), fail);
       case Resources.textType: {
         const maxLength = record.get(Resources.maxLengthField);
         if (!Number.isInteger(maxLength) || Number(maxLength) <= 0)
@@ -156,10 +159,12 @@ export class ModuleSettings {
     return t => values.includes(t);
   }
 
-  private static readNumber(minimum: unknown, maximum: unknown, step: unknown, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
+  private static readNumber(minimum: unknown, maximum: unknown, step: unknown, isUnlimited: boolean, fail: (problem: string) => BuildException): (candidate: unknown) => boolean {
     if (![minimum, maximum, step].every(t => Object.isNumber(t) && Number.isFinite(t)) || Number(minimum) > Number(maximum) || Number(step) <= 0)
       throw fail(Resources.settingNumberInvalid);
     return t => {
+      if (Object.isNull(t))
+        return isUnlimited;
       const steps = (Number(t) - Number(minimum)) / Number(step);
       return Object.isNumber(t) && t >= Number(minimum) && t <= Number(maximum) && Math.abs(steps - Math.round(steps)) < Resources.settingStepTolerance;
 

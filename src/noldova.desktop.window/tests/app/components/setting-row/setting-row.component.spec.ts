@@ -30,6 +30,7 @@ describe("SettingRowComponent", () => {
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
   const opacity: SettingDefinition = SettingsFixture.define("clock.opacity", "Opacity", "How much of the face shows.", SettingType.number(0, 1, 0.25, true), 0.5, "Clock", "Face");
+  const handOffs: SettingDefinition = SettingsFixture.define("chat.handOffs", "Hand-offs", "How deep work passes.", SettingType.number(0, 100, 1, false, true), 4, "Chat", "Replies");
 
   function render(definition: SettingDefinition, value?: JsonValue, isSet: boolean = false, query: string = String.empty, theme = DefaultTheme.theme, mode = ThemeMode.Light,
     panelSize?: number): HTMLElement {
@@ -361,6 +362,44 @@ describe("SettingRowComponent", () => {
     expect([typed.querySelector("[role=slider]"), typed.querySelector("input")?.type]).toEqual([null, "number"]);
   });
 
+  it("offers Unlimited at the end of a number that may be unlimited, named with its title, saving null with it and the number shown before without it", async () => {
+    const row = render(handOffs, 7);
+    const field = DomFixture.oneOf(row, "input[type=number]", HTMLInputElement);
+    const box = page.getByRole("checkbox", { name: "Unlimited Hand-offs" });
+    const checkbox = DomFixture.oneOf(row, "nol-checkbox input", HTMLInputElement);
+    const before = [DomFixture.one(row, "nol-checkbox").textContent?.trim(), checkbox.checked, field.disabled, field.value];
+
+    await box.click();
+    fixture.componentRef.setInput("value", null);
+    fixture.detectChanges();
+    const unlimited = [checkbox.checked, field.disabled, field.value];
+    await box.click();
+
+    expect(before).toEqual(["Unlimited", false, false, "7"]);
+    expect(unlimited).toEqual([true, true, String.empty]);
+    expect(changes).toEqual([null, 7]);
+  });
+
+  it("goes back from Unlimited to the default when no number was shown, or to the minimum when the default is unlimited too", async () => {
+    const unlimitedByDefault = SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), null, "Chat", "Replies");
+
+    render(handOffs, null);
+    await page.getByRole("checkbox", { name: "Unlimited Hand-offs" }).click();
+    render(unlimitedByDefault);
+    await page.getByRole("checkbox", { name: "Unlimited Depth" }).click();
+
+    expect(changes).toEqual([4, 2]);
+  });
+
+  it("disables a slider while its number is unlimited, and offers no Unlimited for a number without the opt-in", () => {
+    const slider = render(SettingsFixture.define("clock.glow", "Glow", "How far the glow reaches.", SettingType.number(0, 1, 0.25, true, true), 0.5, "Clock", "Face"), null);
+    const disabled = [DomFixture.one(slider, "[role=slider]").getAttribute("aria-disabled"), DomFixture.oneOf(slider, "nol-checkbox input", HTMLInputElement).checked];
+    const typed = render(SettingsFixture.panelSize, 14);
+    const offered = [typed.querySelector("nol-checkbox"), DomFixture.oneOf(typed, "input", HTMLInputElement).disabled];
+
+    expect([disabled, offered]).toEqual([["true", true], [null, false]]);
+  });
+
   it("moves an opted-in number's slider by its declared step with the arrow, Page, Home and End keys, saving each new value once", async () => {
     const row = render(opacity, 0.5);
     DomFixture.oneOf(row, "[role=slider]", HTMLElement).focus();
@@ -625,6 +664,20 @@ describe("SettingRowComponent", () => {
         });
 
         expect(measured).toEqual([[12, 0, 0, true, true], [18, 0, 0, true, true]]);
+      });
+
+      it(`puts Unlimited the space-3 gap after its number's field, centred on it, and fades the field while Unlimited is on, in the ${theme.id} theme in ${mode} mode`, () => {
+        const measure = (value: JsonValue): readonly (number | string | boolean)[] => {
+          const row = render(handOffs, value, false, String.empty, theme, mode);
+          const control = DomFixture.one(row, ".nol-setting-row-control");
+          const field = DomFixture.oneOf(row, "input[type=number]", HTMLInputElement);
+          const fieldBox = field.getBoundingClientRect();
+          const box = DomFixture.one(row, "nol-checkbox").getBoundingClientRect();
+          return [Math.round(box.left - fieldBox.right - AppearanceFixture.measureLook("space-3")), Math.round(box.top + box.height / 2 - (fieldBox.top + fieldBox.height / 2)),
+            getComputedStyle(field).opacity, control.scrollWidth <= control.clientWidth];
+        };
+
+        expect([measure(4), measure(null)]).toEqual([[0, 0, "1", true], [0, 0, "0.5", true]]);
       });
 
       it(`draws an opted-in number's slider the select's width from its description's start, and within a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {

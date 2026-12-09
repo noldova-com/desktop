@@ -43,6 +43,7 @@ export class SettingsServiceTests {
       SettingLocality.Shared, [], "Chat", "Look"), "dark", "system"],
     [new SettingDefinition(QualifiedName.parse("chat.sounds"), "Sounds", "Plays sounds.", SettingType.boolean(), true, SettingLocality.Shared, [], "Chat", "Look"), false, true],
     [new SettingDefinition(QualifiedName.parse("chat.volume"), "Volume", "Sets the volume.", SettingType.number(0, 10, 1), 5, SettingLocality.Shared, [], "Chat", "Look"), 7, 5],
+    [new SettingDefinition(QualifiedName.parse("chat.limit"), "Limit", "Sets the limit.", SettingType.number(0, 10, 1, false, true), null, SettingLocality.Shared, [], "Chat", "Look"), 7, null],
     [new SettingDefinition(QualifiedName.parse("chat.nickname"), "Nickname", "Names you.", SettingType.text(20), "guest", SettingLocality.Shared, [], "Chat", "Look"), "ana", "guest"],
     [new SettingDefinition(QualifiedName.parse("chat.muted"), "Muted", "Lists modules.", SettingType.modules(), ["chat", "mail"], SettingLocality.Shared, [], "Chat", "Look"), ["chat"], ["chat", "mail"]],
     [new SettingDefinition(QualifiedName.parse("chat.keys"), "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Chat", "Look"),
@@ -69,6 +70,29 @@ export class SettingsServiceTests {
   }
 
   @TestMethod
+  public async readsAStoredUnlimitedAsNullAndNeverAsTheDefault(): Promise<void> {
+    const name = QualifiedName.parse("chat.handOffs");
+    const definition = new SettingDefinition(name, "Hand-offs", "Limits hand-offs.", SettingType.number(0, 100, 1, false, true), 4, SettingLocality.Shared,
+      [SettingsServiceTests.CONVERSATION], "Chat", "Replies");
+    await using settings = await SettingsFixture.createAsync([definition]);
+    const key = new SettingKey(name);
+    const scoped = new SettingKey(name, new SettingScope(SettingsServiceTests.CONVERSATION, "c1"));
+    const changes: string[] = [];
+    settings.service.onChanged(t => changes.push(JSON.stringify(t.toJson())));
+
+    settings.service.write(new SettingValue(key, null));
+    const entry = settings.service.readEntry(key);
+    const listed = settings.service.snapshot(null).entries.find(t => t.name.text === name.text);
+    const inherited = settings.service.readEntry(scoped);
+    settings.service.write(new SettingValue(scoped, 4));
+    const own = settings.service.read(scoped);
+
+    Assert.areEqual("[null,null,true,null,true,null,false,4]",
+      JSON.stringify([settings.service.read(key), entry.value, entry.isSet, listed?.value, listed?.isSet, inherited.value, inherited.isSet, own]));
+    Assert.areEqual("{\"name\":\"chat.handOffs\",\"value\":null,\"isSet\":true}", changes[0]);
+  }
+
+  @TestMethod
   public async treatsSettingTheDefaultAsAResetForEveryKindOfValue(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
     const changes: string[] = [];
@@ -87,7 +111,7 @@ export class SettingsServiceTests {
     }
     Assert.isFalse(settings.service.snapshot(null).entries.some(t => t.isSet));
     Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values").length);
-    Assert.areEqual(12, changes.length);
+    Assert.areEqual(14, changes.length);
 
     const mode = SettingsServiceTests.KINDS[0]?.[0];
     if (Object.isUndefined(mode))

@@ -315,6 +315,7 @@ export class Resources {
   public static readonly checkedField: string = "checked";
   public static readonly displayField: string = "display";
   public static readonly sliderDisplay: string = "slider";
+  public static readonly unlimitedField: string = "unlimited";
   public static readonly splitField: string = "split";
   public static readonly labelField: string = "label";
   public static readonly descriptionField: string = "description";
@@ -453,6 +454,7 @@ export class Resources {
   public static readonly settingRangeInvalid: string = "A number needs a finite minimum no greater than its finite maximum and a positive step.";
   public static readonly settingMaxLengthInvalid: string = "A text's maximum length must be a positive integer.";
   public static readonly settingDisplayInvalid: string = "A number that Settings draws as a slider has display set to \"slider\"; leave it out for a typed field.";
+  public static readonly settingUnlimitedInvalid: string = "A number that may be unlimited has unlimited set to true; leave it out otherwise.";
   public static readonly settingCheckedInvalid: string = "A text that its module checks has checked set to true; leave it out otherwise.";
   public static readonly settingSplitInvalid: string = "A list's split holds distinct, non-empty separators.";
   public static readonly settingLabelInvalid: string = "An action's label must not be blank.";

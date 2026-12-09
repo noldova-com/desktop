@@ -5418,6 +5418,15 @@ export declare class SettingType {
   public readonly isSlider: boolean;
 
   /**
+   * Whether a number may be unlimited: it also accepts `null`, which means
+   * no limit, and Settings offers Unlimited beside its field or slider;
+   * `false` for a number that holds only numbers, the default, and for the
+   * other kinds. A module asks for it with `"unlimited": true` in the
+   * number's type.
+   */
+  public readonly isUnlimited: boolean;
+
+  /**
    * A number's minimum; `null` for the other kinds.
    */
   public readonly minimum: number | null;
@@ -5512,6 +5521,9 @@ export declare class SettingType {
    * @param step The distance between values; finite and positive.
    * @param isSlider Whether Settings draws the number as a slider rather
    * than a typed field, the default; JSON gives it as `"display": "slider"`.
+   * @param isUnlimited Whether the number may also be `null`, unlimited,
+   * which Settings offers as Unlimited; `false` by default; JSON gives it as
+   * `"unlimited": true`.
    * @returns The number type.
    * @throws ArgumentException synchronously when a limit is not finite, the
    * maximum is below the minimum or the step is not positive.
@@ -5522,9 +5534,10 @@ export declare class SettingType {
    *
    * export const type: SettingType = SettingType.number(12, 18, 1);
    * export const opacity: SettingType = SettingType.number(0, 100, 5, true);
+   * export const limit: SettingType = SettingType.number(0, 100, 1, false, true);
    * ```
    */
-  public static number(minimum: number, maximum: number, step: number, isSlider?: boolean): SettingType;
+  public static number(minimum: number, maximum: number, step: number, isSlider?: boolean, isUnlimited?: boolean): SettingType;
 
   /**
    * Creates the type of a setting that holds a string up to a length.
@@ -5632,7 +5645,7 @@ export declare class SettingType {
   /**
    * Reads a type from its wire form: `kind` and the fields of that kind; a
    * choice has either `options` or `dynamic: true`, a number may have
-   * `display: "slider"`, a text may have `checked: true`, and a list has
+   * `display: "slider"` and `unlimited: true`, a text may have `checked: true`, and a list has
    * `maxLength` and may have
    * `checked: true` and `split`, its separators.
    *
@@ -5642,7 +5655,8 @@ export declare class SettingType {
    * @throws JsonException synchronously when the kind is unknown, a field of
    * the kind is missing or invalid, a choice has both `options` and
    * `dynamic` or a `dynamic` other than `true`, a number has a `display`
-   * other than `"slider"`, a text or a list has a `checked` other than
+   * other than `"slider"` or an `unlimited` other than `true`, a text or a
+   * list has a `checked` other than
    * `true`, a list's `split` holds an empty or
    * repeated separator, or a field of another kind is present.
    *
@@ -5657,7 +5671,8 @@ export declare class SettingType {
 
   /**
    * Tells whether a value fits the type: a boolean; one of the options'
-   * values, or any string for a dynamic choice; a number within the limits on a step; a string within the
+   * values, or any string for a dynamic choice; a number within the limits on a step, or `null`
+   * for a number that may be unlimited; a string within the
    * length; a list of distinct, non-blank strings; an object from
    * command names to `null` or a key `KeyChord.canBind` accepts for the
    * command; for an action, only `null`; or, for a list, an array of
