@@ -10,7 +10,9 @@ import { ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { DockSide } from "../../../src/app/enums/dock-side";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import type { Tab } from "../../../src/app/models/layout/tab";
@@ -458,13 +460,16 @@ describe("ViewInstancesService", () => {
     expect(results).toEqual([[true, DockSide.Right], [true, null], [true, DockSide.Right], [true, null]]);
   });
 
-  it("opens an instance the part closed among the documents there again once its group went", () => {
+  it("opens an instance the part closed among the documents in the current documents group once its own group went", () => {
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
-    layout.place(first, new TabDropTarget(layout.layout().documents.id, 0));
+    const documents = layout.layout().documents.id;
+    layout.place(first, new SplitDropTarget(documents, PanelEdge.Right));
+    const split = layout.layout().groupOf(first)?.id;
     instances.close("terminal.shell", "1");
+    const gone = layout.layout().group(split ?? -1);
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
 
-    expect([sideOf(first), layout.layout().documents.tabs]).toEqual([null, [first]]);
+    expect([split === documents, gone, sideOf(first), layout.layout().groupOf(first)?.id]).toEqual([false, null, null, documents]);
   });
 
   it("opens an instance the part closed in the group it names, in a group of its view's on the side it was on, and where it opens by default once the part's activation ends", () => {
