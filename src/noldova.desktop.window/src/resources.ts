@@ -783,6 +783,8 @@ export class Resources {
   public static readonly functionKey: string = "F10";
   public static readonly contextMenuKey: string = "ContextMenu";
   public static readonly ariaExpandedAttribute: string = "aria-expanded";
+  public static readonly ariaControlsAttribute: string = "aria-controls";
+  public static readonly idListPattern: RegExp = /\s+/;
   public static readonly trueValue: string = "true";
   public static readonly fileMenu: string = "desktop.file";
   public static readonly editMenu: string = "desktop.edit";
