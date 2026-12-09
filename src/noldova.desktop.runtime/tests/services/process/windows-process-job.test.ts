@@ -43,6 +43,26 @@ export class WindowsProcessJobTests {
   }
 
   @TestMethod
+  public leavesOutItsOwnProcessOnceItExitedThoughWindowsStillListsIt(): void {
+    using simulated = new SimulatedProcessesFixture();
+    const windows = new WindowsProcessApiFixture();
+    windows.listsExited = true;
+    windows.held = [900_407];
+    simulated.add(900_406, 0);
+    const job = WindowsProcessJob.open(windows, 900_406, true);
+
+    const running = job.listProcessIds().join(",");
+    simulated.remove(900_406);
+    const exited = job.listProcessIds().join(",");
+    job.close();
+
+    Assert.areEqual("900406,900407", running);
+    Assert.areEqual("900407", exited);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+  }
+
+  @TestMethod
   public opensAnEmptyJobThatHoldsAProcessThatEndedBeforeItsAssignment(): void {
     using simulated = new SimulatedProcessesFixture();
     const windows = new WindowsProcessApiFixture();
