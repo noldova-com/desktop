@@ -859,9 +859,13 @@ export interface IViewInstanceOptions {
   /**
    * The id of the group to open the tab in, as a command from the view's
    * {@link IViewOptions.tabRowPlace} gets it in `tabGroup`. Left out, or
-   * naming a group that is gone, the tab opens in
-   * the current group when it holds one of the view's tabs, else in the
-   * first group that holds one, else in the view's dock.
+   * naming a group that is gone, an instance the part closed with
+   * {@link IWindowPartContext.closeView} opens back where it was: in the
+   * group it left while that group is on the same side, else in a group on
+   * that side holding one of the view's tabs, else in that dock or among the
+   * documents. Any other tab opens in the current group when it holds one of
+   * the view's tabs, else in the first group that holds one, else in the
+   * view's dock.
    */
   readonly tabGroup?: string;
 
@@ -3006,8 +3010,10 @@ export interface IWindowPartContext {
   /**
    * Closes an instance's tab, such as after its terminal's process exits:
    * the next tab of its group shows, a view dialog showing it closes, and
-   * {@link onViewClosed} does not hear of it. Nothing happens when it is
-   * not open.
+   * {@link onViewClosed} does not hear of it. The tab's place is kept, so
+   * that an {@link openView} of the instance without `tabGroup` opens it
+   * there again, until the part's activation ends without keeping it.
+   * Nothing happens when it is not open.
    *
    * @param name The view's name.
    * @param instance The instance it opened with.

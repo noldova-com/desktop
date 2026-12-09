@@ -116,10 +116,10 @@ export class Layout {
     return !Object.isNull(this.groupOf(tab));
   }
 
-  public openView(tab: ViewTab, registry: ViewRegistry, isRevealing: boolean = true): Layout {
+  public openView(tab: ViewTab, registry: ViewRegistry, isRevealing: boolean = true, side: DockSide | null = null): Layout {
     if (this.isOpen(tab))
       return isRevealing ? this.activate(tab) : this.showInGroup(tab);
-    const dock = this.dock(registry.view(tab.name).defaultSide);
+    const dock = this.dock(side ?? registry.view(tab.name).defaultSide);
     const root = dock.root;
     const opened = Object.isNull(root) ? new TabGroup(this.nextId, [tab], tab) : root.withGroup(root.cornerGroup.insert(tab, root.cornerGroup.tabs.length));
     const placed = dock.withRoot(opened);

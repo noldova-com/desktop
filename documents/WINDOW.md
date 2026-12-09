@@ -197,6 +197,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The part can list the instances of a document whose tabs are open, so it can drop what it keeps for one with no tab; asked while it activates, the list comes once that activation ends, with the saved layout's tabs in place.
 - A view with instances, such as a terminal, opens one tab for each instance its window part opens, titled and labelled by the part, and never opens in a new layout.
   It opens in the group the part names, else the current group when it holds one of the view's tabs, else the first group that holds one, else the view's dock.
+  An instance the part closed itself and opens again, such as a terminal it hides while another chat shows, goes back where it was: to the group it left, while that group is still on the same side, else to a group of the view's on that side, else to that dock or the documents; a dock collapsed meanwhile stays collapsed when the part asks not to reveal it.
+  An instance the person closed, or one closed when the part's activation ends without keeping it, opens as before.
   The part may give an instance a breadcrumb, under the same rules as a document's.
   - Its activation ends when the promise its part's `activateAsync` returned resolves.
     Until then, an instance tab the saved layout holds takes the part's title and glyph where it is, without activating; the saved instance tabs the part has not reopened by then close quietly, and one it opens afterwards opens as new.
