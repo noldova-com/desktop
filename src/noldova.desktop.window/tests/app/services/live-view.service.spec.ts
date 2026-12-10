@@ -90,6 +90,7 @@ describe("LiveViewService", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    globalThis.desktopTabHoldLimit = undefined;
     for (const slot of slots)
       slot.remove();
     PreloadBridgeFixture.remove();
@@ -282,6 +283,21 @@ describe("LiveViewService", () => {
     vi.advanceTimersByTime(1);
 
     expect([before, stateOf(planned, plan), loading.isLoaded()]).toEqual([[true, true], [false, false], false]);
+  });
+
+  it("keeps the view as long as a test's hold limit says, in place of a second", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    globalThis.desktopTabHoldLimit = 5000;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    vi.advanceTimersByTime(4999);
+    const before = stateOf(planned, plan);
+    vi.advanceTimersByTime(1);
+
+    expect([before, stateOf(planned, plan)]).toEqual([[true, true], [false, false]]);
   });
 
   it("keeps a paint asked for a tab before it has a view, and paints the view once it is hidden behind another", async () => {

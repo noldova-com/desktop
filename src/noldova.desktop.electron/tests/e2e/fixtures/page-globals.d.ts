@@ -96,4 +96,5 @@ declare global {
   var nativePerformanceNow: (() => number) | undefined;
   var scrollReveals: WeakMap<Element, () => void> | undefined;
   var tabSwitchFrames: ITabSwitchRecorder | undefined;
+  var desktopTabHoldLimit: number | undefined;
 }

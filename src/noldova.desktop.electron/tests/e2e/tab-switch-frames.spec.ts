@@ -42,6 +42,7 @@ interface IRecorderPlace {
 }
 
 const SWITCHES: number = 10;
+const HOLD_LIMIT: number = 60_000;
 const host = "127.0.0.1";
 const stillPage = "<!doctype html><title>Still</title><body style=\"margin:0;background:rgb(32,96,160);color:white;font:48px sans-serif\">"
   + "<p style=\"margin:24px\">Still</p></body>";
@@ -199,6 +200,9 @@ test.describe("tab switch frames", () => {
       const box = await window.locator(`[data-tab-content="${pageKey}"]`).boundingBox();
       if (Object.isNull(box))
         throw new Error("The page's tab content has no box.");
+      await window.evaluate(limit => {
+        globalThis.desktopTabHoldLimit = limit;
+      }, HOLD_LIMIT);
       await startRecorderAsync(mainProcess, { url: window.url(), style: stillStyle });
       const placed: ITabSwitchArea = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
       await placeRecorderAsync(mainProcess, { placed, inner: await window.evaluate(() => innerWidth) });

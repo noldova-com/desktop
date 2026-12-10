@@ -17,6 +17,10 @@ import { LiveView } from "../models/live-view.js";
 import { LayoutService } from "./layout.service.js";
 import { Resources } from "../../resources.js";
 
+declare global {
+  var desktopTabHoldLimit: number | undefined;
+}
+
 @Injectable({ providedIn: "root" })
 export class LiveViewService {
   private readonly application: ApplicationRef = inject(ApplicationRef);
@@ -159,7 +163,7 @@ export class LiveViewService {
       if (!Object.isUndefined(before))
         this.release(slot, before);
       this.held.set(slot, kept);
-      this.limits.set(slot, setTimeout(() => this.release(slot, kept), Resources.tabHoldLimit));
+      this.limits.set(slot, setTimeout(() => this.release(slot, kept), LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
     else if (!Object.isUndefined(before))
@@ -187,6 +191,11 @@ export class LiveViewService {
     this.held.delete(slot);
     this.mark(kept.tab.key, false);
     this.cover(slot);
+  }
+
+  private static holdLimit(): number {
+    const limit = globalThis.desktopTabHoldLimit;
+    return Object.isUndefined(limit) ? Resources.tabHoldLimit : limit;
   }
 
   private static changesOf(view: LiveView): ChangeDetectorRef {
