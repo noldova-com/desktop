@@ -17,7 +17,7 @@ export class ElectronMainFixtureTests {
   private static readonly LIMIT: number = 1_000;
 
   @TestMethod
-  public async failsAtTheLimitSayingTheMainStillRanWithBothPipesOpenAndItsErrorsAsync(): Promise<void> {
+  public async failsAtTheLimitSayingTheMainStillRanWithBothPipesOpenItsErrorsAndOnMacOSItsProcessesAndCallGraphAsync(): Promise<void> {
     const started = ElectronMainFixture.start("endless-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless"]);
     try {
       const ready = Promise.withResolvers<boolean>();
@@ -34,6 +34,8 @@ export class ElectronMainFixtureTests {
       Assert.isTrue(failure.message.startsWith("The endless main did not end within 1 seconds: it still ran, its output pipe was still open, and its error pipe was still open. "), failure.message);
       Assert.isTrue(failure.message.includes(ElectronMainFixtureTests.READY), failure.message);
       Assert.isTrue(waited >= ElectronMainFixtureTests.LIMIT - 50, String(waited));
+      Assert.areEqual(process.platform === "darwin", failure.message.includes(`Electron's processes at the limit, the main one ${String(started.process.pid)}:`), failure.message);
+      Assert.areEqual(process.platform === "darwin", failure.message.includes(`sample of ${String(started.process.pid)} at the limit:\nCall graph:`), failure.message);
     }
     finally {
       started.process.kill("SIGKILL");
