@@ -214,6 +214,25 @@ export class ModuleSettingsTests {
   }
 
   @TestMethod
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":true}", "null")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":true}", "4")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"slider\",\"unlimited\":true}", "null")
+  public acceptsANumberThatMayBeUnlimited(type: string, defaultValue: string): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, ModuleSettingsTests.NO_PRODUCT);
+  }
+
+  @TestMethod
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":false}", "4", "a number type whose unlimited, if it has one, is true.")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":\"true\"}", "4", "a number type whose unlimited, if it has one, is true.")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1}", "null", "a default its type accepts.")
+  @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"unlimited\":true}", "\"\"",
+    "a type of kind Boolean, Choice, Number, Text, Modules, Action or List, with exactly that kind's fields, a choice either options or dynamic, a text optionally checked, "
+    + "and a list maxLength, optionally checked and split.")
+  public refusesAnUnlimitedThatIsntANumbersTrue(type: string, defaultValue: string, problem: string): Promise<void> {
+    return ModuleSettingsTests.assertOutputAsync(type, defaultValue, `${ModuleSettingsTests.SETTING}${problem}\n`);
+  }
+
+  @TestMethod
   public acceptsACheckedText(): Promise<void> {
     return ModuleSettingsTests.assertOutputAsync("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":true}", "\"github.com\"", ModuleSettingsTests.NO_PRODUCT);
   }

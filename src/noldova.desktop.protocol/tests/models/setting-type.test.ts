@@ -74,6 +74,19 @@ export class SettingTypeTests {
   }
 
   @TestMethod
+  public pinsTheWireFormOfANumberThatMayBeUnlimited(): void {
+    const unlimited = SettingType.number(0, 100, 1, false, true);
+    const read = SettingType.fromJson(unlimited.toJson());
+
+    Assert.areEqual("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":true}", JSON.stringify(unlimited.toJson()));
+    Assert.areEqual("true,false,false,false", [read.isUnlimited, read.isSlider, SettingType.number(0, 100, 1).isUnlimited, SettingType.text(200).isUnlimited].join(","));
+    Assert.areEqual("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"slider\",\"unlimited\":true}",
+      JSON.stringify(SettingType.fromJson(SettingType.number(0, 1, 0.05, true, true).toJson()).toJson()));
+    Assert.areEqual("true,true,true,false,false,false", [read.accepts(null), read.accepts(0), read.accepts(100), read.accepts(101), read.accepts(1.5), read.accepts("4")].join(","));
+    Assert.areEqual("false,false", [SettingType.number(0, 100, 1).accepts(null), SettingType.number(0, 100, 1, true).accepts(null)].join(","));
+  }
+
+  @TestMethod
   public pinsTheWireFormOfAList(): void {
     const list = SettingType.list(260, true, [";", "\n"]);
     const plain = SettingType.list(80);
@@ -166,6 +179,9 @@ export class SettingTypeTests {
   @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":\"field\"}", "$.display")
   @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":1,\"step\":0.05,\"display\":true}", "$.display")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"display\":\"slider\"}", "$.display")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":false}", "$.unlimited")
+  @TestData("{\"kind\":\"Number\",\"minimum\":0,\"maximum\":100,\"step\":1,\"unlimited\":\"true\"}", "$.unlimited")
+  @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"unlimited\":true}", "$.unlimited")
   @TestData("{\"kind\":\"Text\",\"maxLength\":-1}", "$.maxLength")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":false}", "$.checked")
   @TestData("{\"kind\":\"Text\",\"maxLength\":200,\"checked\":\"true\"}", "$.checked")

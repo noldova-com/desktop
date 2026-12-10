@@ -358,6 +358,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On a row too narrow for 10rem of note beside the field, the whole note goes under it.
 - A number setting whose type has `"display": "slider"` is the kit's slider, named by the setting's title, over its range: the arrow keys move it by the type's step, Page Up and Page Down by ten steps, and Home and End to its ends, and Settings saves each new value.
   It starts at the description's start and is the kit's `--nol-select-width` wide, or the row's width where that is narrower; any other number setting is a typed field.
+- A number setting whose type has `"unlimited": true` has an Unlimited checkbox the kit's `--nol-space-3` gap after its field or slider, centred on it and named "Unlimited" and the setting's title, such as "Unlimited Teammate hand-offs".
+  In a row too narrow for both, the checkbox goes under its field or slider, at the row's start, the kit's `--nol-space-2` gap below it.
+  Checking it saves `null`; the field, or the slider, is then disabled, and the field shows no number, so a stored `null` reads as Unlimited.
+  Unchecking it saves the last number the row showed, whether the checkbox, a reset or a new value turned Unlimited on, or, when it showed none, the default, or the minimum when the default is `null` too.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.

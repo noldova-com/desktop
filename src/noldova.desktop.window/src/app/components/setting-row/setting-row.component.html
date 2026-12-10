@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
 @if (definition().type.kind !== kinds.Boolean) {
   <div class="nol-setting-row-description" [id]="descriptionId"><nol-highlighted-text [text]="definition().description" [query]="query()" /></div>
 }
-<div class="nol-setting-row-control" [class.nol-setting-row-text]="definition().type.kind === kinds.Text">
+<div class="nol-setting-row-control" [class.nol-setting-row-text]="definition().type.kind === kinds.Text" [class.nol-setting-row-unlimited]="definition().type.isUnlimited">
   @switch (definition().type.kind) {
     @case (kinds.Boolean) {
       <nol-checkbox [checked]="current() === true" (checkedChange)="choose($event)">
@@ -38,11 +38,14 @@ LICENSE file in the root directory of this source tree.
     @case (kinds.Number) {
       @if (definition().type.isSlider) {
         <nol-slider class="nol-setting-row-slider" [label]="definition().title" [describedBy]="describedBy()" [min]="definition().type.minimum ?? undefined"
-          [max]="definition().type.maximum ?? undefined" [step]="definition().type.step ?? 1" [value]="asNumber(current())" (valueChange)="choose($event)" />
+          [max]="definition().type.maximum ?? undefined" [step]="definition().type.step ?? 1" [value]="asNumber(shownNumber())" [disabled]="isUnlimited()" (valueChange)="choose($event)" />
       } @else {
         <input nol-text-field type="number" class="nol-setting-row-number" [attr.aria-label]="definition().title" [min]="definition().type.minimum" [max]="definition().type.maximum"
-          [step]="definition().type.step" [value]="current()" [attr.aria-invalid]="error() ? true : null" [attr.aria-describedby]="describedBy()"
+          [step]="definition().type.step" [value]="shownNumber()" [disabled]="isUnlimited()" [attr.aria-invalid]="error() ? true : null" [attr.aria-describedby]="describedBy()"
           (change)="commitNumber($event)" (keydown.escape)="revertNumber($event)" />
+      }
+      @if (definition().type.isUnlimited) {
+        <nol-checkbox [checked]="isUnlimited()" [label]="resources.formatUnlimitedLabel(definition().title)" (checkedChange)="chooseUnlimited($event)">{{ resources.unlimitedLabel }}</nol-checkbox>
       }
     }
     @case (kinds.Text) {

@@ -74,13 +74,13 @@ export class SettingsService {
   public read(key: SettingKey): JsonValue {
     const definition = this.define(key.name);
     SettingsService.requireListedScope(definition, key);
-    return this.resolve(definition, key)?.value ?? definition.defaultValue;
+    return SettingsService.valueOf(definition, this.resolve(definition, key));
   }
 
   public readEntry(key: SettingKey): SettingEntry {
     const definition = this.define(key.name);
     const stored = this.resolve(definition, this.normalize(definition, key));
-    return new SettingEntry(definition.name, stored?.value ?? definition.defaultValue, stored?.isOwn === true);
+    return new SettingEntry(definition.name, SettingsService.valueOf(definition, stored), stored?.isOwn === true);
   }
 
   public readDevices(name: QualifiedName): ReadonlyMap<string, JsonValue> {
@@ -97,7 +97,7 @@ export class SettingsService {
     const definitions = [...this.definitions.values()];
     return new SettingsSnapshot(definitions, definitions.map(t => {
       const stored = this.resolve(t, new SettingKey(t.name, null, device));
-      return new SettingEntry(t.name, stored?.value ?? t.defaultValue, !Object.isUndefined(stored));
+      return new SettingEntry(t.name, SettingsService.valueOf(t, stored), !Object.isUndefined(stored));
     }));
   }
 
@@ -107,7 +107,7 @@ export class SettingsService {
     if (!definition.type.accepts(write.value))
       throw new SettingValueInvalidException(key.name.text);
 
-    if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(this.resolve(definition, key, true)?.value ?? definition.defaultValue, write.value)) {
+    if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), write.value)) {
       this.reset(key);
       return;
     }
@@ -147,6 +147,10 @@ export class SettingsService {
 
   private static columns(key: SettingKey): SettingColumns {
     return new SettingColumns(key.name.text, key.scope?.name.text ?? Resources.applicationScope, key.scope?.id ?? Resources.applicationScope, key.device ?? Resources.sharedDevice);
+  }
+
+  private static valueOf(definition: SettingDefinition, stored: StoredSetting | undefined): JsonValue {
+    return Object.isUndefined(stored) ? definition.defaultValue : stored.value;
   }
 
   private static requireListedScope(definition: SettingDefinition, key: SettingKey): void {

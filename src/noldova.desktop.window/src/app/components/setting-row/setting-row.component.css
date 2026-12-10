@@ -81,6 +81,11 @@
   overflow-wrap: anywhere;
 }
 
+.nol-setting-row-unlimited {
+  align-items: center;
+  gap: var(--nol-space-2) var(--nol-space-3);
+}
+
 .nol-setting-row-number {
   width: var(--nol-number-field-width);
 }

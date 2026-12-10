@@ -21,7 +21,7 @@ export class SettingType {
   private static readonly KIND_FIELDS: Readonly<Record<SettingKind, readonly string[]>> = {
     [SettingKind.Boolean]: [],
     [SettingKind.Choice]: [Resources.optionsField, Resources.dynamicField],
-    [SettingKind.Number]: [Resources.minimumField, Resources.maximumField, Resources.stepField, Resources.displayField],
+    [SettingKind.Number]: [Resources.minimumField, Resources.maximumField, Resources.stepField, Resources.displayField, Resources.unlimitedField],
     [SettingKind.Text]: [Resources.maxLengthField, Resources.checkedField],
     [SettingKind.Modules]: [],
     [SettingKind.KeyBindings]: [],
@@ -35,6 +35,7 @@ export class SettingType {
   public readonly isDynamic: boolean;
   public readonly isChecked: boolean;
   public readonly isSlider: boolean;
+  public readonly isUnlimited: boolean;
   public readonly minimum: number | null;
   public readonly maximum: number | null;
   public readonly step: number | null;
@@ -55,12 +56,14 @@ export class SettingType {
     isDynamic: boolean = false,
     isChecked: boolean = false,
     separators: readonly string[] = [],
-    isSlider: boolean = false) {
+    isSlider: boolean = false,
+    isUnlimited: boolean = false) {
     this.kind = kind;
     this.options = options;
     this.isDynamic = isDynamic;
     this.isChecked = isChecked;
     this.isSlider = isSlider;
+    this.isUnlimited = isUnlimited;
     this.minimum = minimum;
     this.maximum = maximum;
     this.step = step;
@@ -84,10 +87,10 @@ export class SettingType {
     return new SettingType(SettingKind.Choice, [], null, null, null, null, null, null, true);
   }
 
-  public static number(minimum: number, maximum: number, step: number, isSlider: boolean = false): SettingType {
+  public static number(minimum: number, maximum: number, step: number, isSlider: boolean = false, isUnlimited: boolean = false): SettingType {
     if (![minimum, maximum, step].every(t => Number.isFinite(t)) || minimum > maximum || step <= 0)
       throw new ArgumentException(Resources.settingRangeInvalid, Resources.minimumField);
-    return new SettingType(SettingKind.Number, [], minimum, maximum, step, null, null, null, false, false, [], isSlider);
+    return new SettingType(SettingKind.Number, [], minimum, maximum, step, null, null, null, false, false, [], isSlider, isUnlimited);
   }
 
   public static text(maxLength: number, isChecked: boolean = false): SettingType {
@@ -138,8 +141,10 @@ export class SettingType {
         case SettingKind.Number:
           if (reader.hasField(Resources.displayField) && reader.readString(Resources.displayField) !== Resources.sliderDisplay)
             throw new ArgumentException(Resources.settingDisplayInvalid, Resources.displayField);
+          if (reader.hasField(Resources.unlimitedField) && !reader.readBoolean(Resources.unlimitedField))
+            throw new ArgumentException(Resources.settingUnlimitedInvalid, Resources.unlimitedField);
           return SettingType.number(reader.readNumber(Resources.minimumField), reader.readNumber(Resources.maximumField), reader.readNumber(Resources.stepField),
-            reader.hasField(Resources.displayField));
+            reader.hasField(Resources.displayField), reader.hasField(Resources.unlimitedField));
         case SettingKind.Text:
           if (reader.hasField(Resources.checkedField) && !reader.readBoolean(Resources.checkedField))
             throw new ArgumentException(Resources.settingCheckedInvalid, Resources.checkedField);
@@ -170,7 +175,7 @@ export class SettingType {
       case SettingKind.Choice:
         return Object.isString(value) && (this.isDynamic || this.options.some(t => t.value === value));
       case SettingKind.Number:
-        return Object.isNumber(value) && this.isInRange(value);
+        return Object.isNull(value) ? this.isUnlimited : Object.isNumber(value) && this.isInRange(value);
       case SettingKind.Text:
         return Object.isString(value) && value.length <= Number(this.maxLength);
       case SettingKind.Modules:
@@ -194,7 +199,8 @@ export class SettingType {
         [Resources.minimumField]: this.minimum,
         [Resources.maximumField]: this.maximum,
         [Resources.stepField]: this.step,
-        ...this.isSlider ? { [Resources.displayField]: Resources.sliderDisplay } : {}
+        ...this.isSlider ? { [Resources.displayField]: Resources.sliderDisplay } : {},
+        ...this.isUnlimited ? { [Resources.unlimitedField]: true } : {}
       } : {},
       ...this.kind === SettingKind.Text ? { [Resources.maxLengthField]: this.maxLength, ...this.isChecked ? { [Resources.checkedField]: true } : {} } : {},
       ...this.kind === SettingKind.Action ? { [Resources.commandField]: String(this.command), [Resources.labelField]: this.label } : {},

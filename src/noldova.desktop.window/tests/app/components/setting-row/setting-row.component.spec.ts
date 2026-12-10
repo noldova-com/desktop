@@ -21,6 +21,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { UnlimitedPlacement } from "../../../fixtures/unlimited-placement";
 
 describe("SettingRowComponent", () => {
   let fixture: ComponentFixture<SettingRowComponent>;
@@ -30,6 +31,8 @@ describe("SettingRowComponent", () => {
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
   const opacity: SettingDefinition = SettingsFixture.define("clock.opacity", "Opacity", "How much of the face shows.", SettingType.number(0, 1, 0.25, true), 0.5, "Clock", "Face");
+  const handOffs: SettingDefinition = SettingsFixture.define("chat.handOffs", "Hand-offs", "How deep work passes.", SettingType.number(0, 100, 1, false, true), 4, "Chat", "Replies");
+  const glow: SettingDefinition = SettingsFixture.define("clock.glow", "Glow", "How far the glow reaches.", SettingType.number(0, 10, 1, true, true), 4, "Clock", "Face");
 
   function render(definition: SettingDefinition, value?: JsonValue, isSet: boolean = false, query: string = String.empty, theme = DefaultTheme.theme, mode = ThemeMode.Light,
     panelSize?: number): HTMLElement {
@@ -361,6 +364,75 @@ describe("SettingRowComponent", () => {
     expect([typed.querySelector("[role=slider]"), typed.querySelector("input")?.type]).toEqual([null, "number"]);
   });
 
+  it("offers Unlimited at the end of a number that may be unlimited, named with its title, saving null with it and the number shown before without it", async () => {
+    const row = render(handOffs, 7);
+    const field = DomFixture.oneOf(row, "input[type=number]", HTMLInputElement);
+    const box = page.getByRole("checkbox", { name: "Unlimited Hand-offs" });
+    const checkbox = DomFixture.oneOf(row, "nol-checkbox input", HTMLInputElement);
+    const before = [DomFixture.one(row, "nol-checkbox").textContent?.trim(), checkbox.checked, field.disabled, field.value];
+
+    await box.click();
+    fixture.componentRef.setInput("value", null);
+    fixture.detectChanges();
+    const unlimited = [checkbox.checked, field.disabled, field.value];
+    await box.click();
+
+    expect(before).toEqual(["Unlimited", false, false, "7"]);
+    expect(unlimited).toEqual([true, true, String.empty]);
+    expect(changes).toEqual([null, 7]);
+  });
+
+  it("goes back from Unlimited to the default when no number was shown, or to the minimum when the default is unlimited too", async () => {
+    const unlimitedByDefault = SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), null, "Chat", "Replies");
+
+    render(handOffs, null);
+    await page.getByRole("checkbox", { name: "Unlimited Hand-offs" }).click();
+    render(unlimitedByDefault);
+    await page.getByRole("checkbox", { name: "Unlimited Depth" }).click();
+
+    expect(changes).toEqual([4, 2]);
+  });
+
+  it("goes back from Unlimited to the number the row showed last, whether the box, a reset or a new value turned Unlimited on", async () => {
+    const depth = SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), null, "Chat", "Replies");
+    const row = render(depth, 7);
+    const box = page.getByRole("checkbox", { name: "Unlimited Depth" });
+    const field = DomFixture.oneOf(row, "input[type=number]", HTMLInputElement);
+    const shown = [20, undefined, 30, null];
+
+    await box.click();
+    fixture.componentRef.setInput("value", null);
+    fixture.detectChanges();
+    await box.click();
+    fixture.componentRef.setInput("value", 7);
+    fixture.detectChanges();
+    field.value = "20";
+    field.dispatchEvent(new Event("change"));
+    for (const value of shown) {
+      fixture.componentRef.setInput("value", value);
+      fixture.detectChanges();
+      if (!Object.isNumber(value))
+        await box.click();
+    }
+
+    expect(changes).toEqual([null, 7, 20, 20, 30]);
+  });
+
+  it("shows the default for a null value of a number without the opt-in, as before Unlimited", () => {
+    const row = render(SettingsFixture.panelSize, null);
+
+    expect([DomFixture.oneOf(row, "input", HTMLInputElement).value, DomFixture.oneOf(row, "input", HTMLInputElement).disabled]).toEqual(["13", false]);
+  });
+
+  it("disables a slider while its number is unlimited, and offers no Unlimited for a number without the opt-in", () => {
+    const slider = render(SettingsFixture.define("clock.glow", "Glow", "How far the glow reaches.", SettingType.number(0, 1, 0.25, true, true), 0.5, "Clock", "Face"), null);
+    const disabled = [DomFixture.one(slider, "[role=slider]").getAttribute("aria-disabled"), DomFixture.oneOf(slider, "nol-checkbox input", HTMLInputElement).checked];
+    const typed = render(SettingsFixture.panelSize, 14);
+    const offered = [typed.querySelector("nol-checkbox"), DomFixture.oneOf(typed, "input", HTMLInputElement).disabled];
+
+    expect([disabled, offered]).toEqual([["true", true], [null, false]]);
+  });
+
   it("moves an opted-in number's slider by its declared step with the arrow, Page, Home and End keys, saving each new value once", async () => {
     const row = render(opacity, 0.5);
     DomFixture.oneOf(row, "[role=slider]", HTMLElement).focus();
@@ -625,6 +697,27 @@ describe("SettingRowComponent", () => {
         });
 
         expect(measured).toEqual([[12, 0, 0, true, true], [18, 0, 0, true, true]]);
+      });
+
+      it(`puts Unlimited the space-3 gap after its number's field, centred on it, and fades the field while Unlimited is on, in the ${theme.id} theme in ${mode} mode`, () => {
+        const limited = UnlimitedPlacement.of(render(handOffs, 4, false, String.empty, theme, mode), "input[type=number]", "input[type=number]");
+        const unlimited = UnlimitedPlacement.of(render(handOffs, null, false, String.empty, theme, mode), "input[type=number]", "input[type=number]");
+        const gap = Math.round(AppearanceFixture.measureLook("space-3"));
+
+        expect([limited, unlimited]).toEqual([expect.objectContaining({ after: gap, centre: 0, opacity: "1", fits: true }),
+          expect.objectContaining({ after: gap, centre: 0, opacity: "0.5", fits: true })]);
+      });
+
+      it(`puts Unlimited the space-3 gap after its number's slider, centred on it, fading the slider while Unlimited is on, and under the slider at the row's start in a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {
+        const placed = [4, null].flatMap(value => ["40rem", "14rem"].map(width => {
+          const row = render(glow, value, false, String.empty, theme, mode);
+          row.style.width = width;
+          return UnlimitedPlacement.of(row, "nol-slider", ".nol-slider-track");
+        }));
+        const [after, below] = [Math.round(AppearanceFixture.measureLook("space-3")), Math.round(AppearanceFixture.measureLook("space-2"))];
+
+        expect(placed).toEqual([expect.objectContaining({ after, centre: 0, opacity: "1", fits: true }), expect.objectContaining({ below, start: 0, opacity: "1", fits: true }),
+          expect.objectContaining({ after, centre: 0, opacity: "0.5", fits: true }), expect.objectContaining({ below, start: 0, opacity: "0.5", fits: true })]);
       });
 
       it(`draws an opted-in number's slider the select's width from its description's start, and within a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {
