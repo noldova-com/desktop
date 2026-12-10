@@ -84,7 +84,7 @@ Each repository the App's installation includes that pins Noldova Desktop's pack
 Noldova Desktop ships no installers of its own: an app releases its installers by calling `.github/workflows/release-app.yml`, as [documents/BUILD.md](documents/BUILD.md) says, and CI packages Noldova Desktop's own app unsigned through `.github/workflows/package-app.yml`.
 A release builds each ARM64 target whose runner input is not empty; by default those are Linux, Windows and macOS arm64: the Windows and Linux x64 runners build Windows and Linux ARM64 too, and the organization's macOS ARM64 runner builds macOS ARM64, as the organization's `versions.yml` names them.
 A failed release runs again whole, as a new run, which builds and checks the archives again.
-A release keeps `desktop.build` as an artifact for 35 days, since an approval may wait up to 30; each target's release files, `release-<platform>-<architecture>`, and its package report, `report-<platform>-<architecture>`, for 1 day, so a release must publish within a day of its build; the internal update feed's files, `internal-feed`, for 1 day; and a failed smoke's virtual display log for 14 days.
+A release keeps `desktop.build` as an artifact for 35 days, since an approval may wait up to 30; each target's release files, `release-<platform>-<architecture>`, and its package report, `report-<platform>-<architecture>`, for 2 days, so a release must publish within 2 days of its build; the internal update feed's files, `internal-feed`, for 1 day; and a failed smoke's virtual display log for 14 days.
 
 ## Checks
 
