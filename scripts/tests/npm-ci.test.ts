@@ -13,6 +13,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { FolderCreation } from "../../src/noldova.desktop.build/src/services/files/folder-creation.ts";
+import { BuildDeadline } from "../build-deadline.ts";
 import { NpmCi } from "../npm-ci.ts";
 import { Resources } from "../resources.ts";
 import { NpmFakeRun } from "./fixtures/npm-fake-run.fixture.ts";
@@ -34,11 +35,12 @@ class NpmCiOutcome {
     this.waits = waits;
   }
 
-  public static async runAsync(plan: readonly NpmFakeRun[], ending: string = "\n", stall: number = 0): Promise<NpmCiOutcome> {
+  public static async runAsync(plan: readonly NpmFakeRun[], ending: string = "\n", stall: number = 0, minutes: number | null = null): Promise<NpmCiOutcome> {
     await using npm = await NpmFakeFixture.createAsync(plan, ending);
     const clock = new FakeClock(stall);
     const reports: string[] = [];
-    const status = NpmCi.run(npm.script, ARGUMENTS, npm.folder, t => reports.push(t), t => clock.wait(t), () => clock.now());
+    const deadline = new BuildDeadline(minutes, () => clock.now());
+    const status = NpmCi.run(npm.script, ARGUMENTS, npm.folder, t => reports.push(t), t => clock.wait(t), () => clock.now(), deadline);
     return new NpmCiOutcome(status, await npm.readCallsAsync(), reports, clock.waits);
   }
 }
@@ -150,6 +152,14 @@ describe("NpmCi", () => {
     assert.equal(result.calls.length, 3);
     assert.deepEqual(result.waits, [5000, 30000]);
     assert.equal(result.reports.at(-1), Resources.npmCiOutOfTime());
+  });
+
+  it("starts no more runs once the build's own time limit has passed while it waited", async () => {
+    const result = await NpmCiOutcome.runAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)], "\n", 60000, 1);
+
+    assert.equal(result.status, 196);
+    assert.equal(result.calls.length, 1);
+    assert.deepEqual(result.waits, [5000]);
   });
 
   it("fails at once on a timeout while connecting, as npm already retries those", async () => {
