@@ -492,6 +492,17 @@ describe("ViewInstancesService", () => {
     expect([named, joined, sideOf(first)]).toEqual([null, [DockSide.Right, DockSide.Bottom], DockSide.Bottom]);
   });
 
+  it("keeps the place of an instance the part closes again while it is hidden, as on each switch of what the part shows", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    instances.close("terminal.shell", "1");
+    instances.close("terminal.shell", "1");
+    instances.close("terminal.shell", "1", true);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null, false);
+
+    expect(sideOf(first)).toBe(DockSide.Right);
+  });
+
   it("opens an instance the part closed for good where it opens by default, and forgets the place it kept for one it closed for good while hidden", () => {
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
     instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
