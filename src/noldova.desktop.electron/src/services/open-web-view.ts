@@ -261,7 +261,7 @@ export class OpenWebView {
     this.listen(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
-    if (guest.getURL() !== String.empty)
+    if (![String.empty, Resources.blankPage].includes(guest.getURL()))
       this.emit(WebViewEventKind.State, details);
     this.restoreZoom();
     const count = this.navigationCount;
