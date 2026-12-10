@@ -206,6 +206,21 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async reportsTheStateOfAGuestItBindsOnlyWhenItIsAlreadyAtAPageWithoutALogLine(): Promise<void> {
+    const blank = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const shown = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    shown.contents.show("https://example.com/one", "One");
+
+    await blank.open.bindAsync(blank.contents);
+    await shown.open.bindAsync(shown.contents);
+
+    Assert.areEqual(String.empty, blank.describe());
+    Assert.areEqual("State {\"address\":\"https://example.com/one\",\"title\":\"One\",\"isLoading\":false,\"canGoBack\":false,\"canGoForward\":false}",
+      shown.describe());
+    Assert.areEqual(0, blank.logs.length + shown.logs.length);
+  }
+
+  @TestMethod
   public async answersADeclaredCommandWithTheEnginesReply(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.contents.debugger.replies.set(OpenWebViewTests.SCREENSHOT, () => Promise.resolve({ data: "AA==", size: { width: 2 } }));
