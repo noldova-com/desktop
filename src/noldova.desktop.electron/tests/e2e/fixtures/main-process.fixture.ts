@@ -252,8 +252,8 @@ export class MainProcessFixture {
     return MainProcessFixture.isElevated() ? `${MainProcessFixture.ELEVATED_FILE_PREFIX}${file}` : file;
   }
 
-  public async titleOfAsync(title: string): Promise<string> {
-    return await PageBridgeFixture.evaluateAsync(this.window, t => t.isElevated) ? `${MainProcessFixture.ELEVATED_TITLE_PREFIX}${title}` : title;
+  public titleOf(title: string): string {
+    return MainProcessFixture.isElevated() ? `${MainProcessFixture.ELEVATED_TITLE_PREFIX}${title}` : title;
   }
 
   public readAllBoundsAsync(): Promise<Rectangle[]> {

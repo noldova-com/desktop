@@ -28,7 +28,7 @@ async function expectTitledAsync(mainProcess: MainProcessFixture): Promise<void>
     await expect(window.locator(`nol-tab[data-tab-key="${key}"]`), await readTitlesAsync(window).then(t => t.join("\n"))).toContainText(title);
   const [shown, shownTitle] = documents[0] ?? [String.empty, String.empty];
   await window.locator(`nol-tab[data-tab-key="${shown}"]`).click();
-  const expected = await mainProcess.titleOfAsync(shownTitle);
+  const expected = mainProcess.titleOf(shownTitle);
   await expect.poll(() => window.evaluate(() => document.title.split(" — ")[0] ?? "")).toBe(expected);
 }
 

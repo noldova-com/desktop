@@ -26,7 +26,7 @@ async function readTitlesAsync(mainProcess: MainProcessFixture): Promise<string[
 
 async function expectTitledAsync(mainProcess: MainProcessFixture, title: string): Promise<void> {
   const product = await mainProcess.window.evaluate(() => document.title.split(" — ").at(-1) ?? "");
-  const expected = await mainProcess.titleOfAsync(`${title} — ${product}`);
+  const expected = mainProcess.titleOf(`${title} — ${product}`);
   await expect.poll(() => readTitlesAsync(mainProcess)).toEqual([expected, expected]);
 }
 
