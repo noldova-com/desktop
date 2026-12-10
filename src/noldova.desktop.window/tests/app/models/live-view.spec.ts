@@ -226,7 +226,7 @@ describe("LiveView", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("conceals itself in its slot, inert, and shows its scroll and focus again once revealed there", () => {
+  it("conceals itself in its slot, inert and hidden from role queries, and shows its scroll and focus again once revealed there", () => {
     const field = DomFixture.oneOf(element, "textarea", HTMLTextAreaElement);
     const list = DomFixture.one(element, ".list");
     view.enter(first);
@@ -235,13 +235,16 @@ describe("LiveView", () => {
     scroll(list, 120);
 
     view.conceal();
-    const concealed = [view.isConcealed, view.slot, element.parentElement, element.inert, element.classList.contains("nol-tab-content-concealed")];
+    const concealed = [view.isConcealed, view.slot, element.parentElement, element.inert, element.getAttribute("aria-hidden"),
+      element.classList.contains("nol-tab-content-concealed")];
     field.blur();
     view.reveal();
     view.restore();
+    const revealed = [view.isConcealed, element.parentElement, element.inert, element.hasAttribute("aria-hidden"),
+      element.classList.contains("nol-tab-content-concealed")];
 
-    expect(concealed).toEqual([true, first, first, true, true]);
-    expect([view.isConcealed, element.parentElement, element.inert, element.classList.contains("nol-tab-content-concealed")]).toEqual([false, first, false, false]);
+    expect(concealed).toEqual([true, first, first, true, "true", true]);
+    expect(revealed).toEqual([false, first, false, false, false]);
     expect([element.scrollTop, list.scrollTop, document.activeElement]).toEqual([80, 120, field]);
   });
 
@@ -256,11 +259,12 @@ describe("LiveView", () => {
     vi.runAllTimers();
 
     view.leave();
-    const left = [view.slot, view.isConcealed, element.isConnected, element.inert, element.classList.contains("nol-tab-content-concealed")];
+    const left = [view.slot, view.isConcealed, element.isConnected, element.inert, element.hasAttribute("aria-hidden"),
+      element.classList.contains("nol-tab-content-concealed")];
     view.enter(second);
     view.restore();
 
-    expect(left).toEqual([null, false, false, false, false]);
+    expect(left).toEqual([null, false, false, false, false, false]);
     expect([element.parentElement, element.scrollTop, document.activeElement]).toEqual([second, 80, field]);
   });
 

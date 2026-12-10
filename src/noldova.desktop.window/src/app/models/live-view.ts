@@ -49,6 +49,7 @@ export class LiveView {
   public conceal(): void {
     this.keepPlace();
     this.element.inert = true;
+    this.element.ariaHidden = Resources.trueValue;
     this.element.classList.add(Resources.concealedTabContentClass);
     this.isConcealedValue = true;
   }
@@ -68,6 +69,7 @@ export class LiveView {
 
   public reveal(): void {
     this.element.inert = false;
+    this.element.ariaHidden = null;
     this.element.classList.remove(Resources.concealedTabContentClass);
     this.isConcealedValue = false;
   }
