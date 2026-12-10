@@ -259,7 +259,10 @@ export class OpenWebView {
     if (!Object.isNull(previous) && !previous.isDestroyed() && previous.debugger.isAttached())
       previous.debugger.detach();
     this.listen(guest);
-    this.state = JSON.stringify(this.readState(guest));
+    const details = this.readState(guest);
+    this.state = JSON.stringify(details);
+    if (![String.empty, Resources.blankPage].includes(guest.getURL()))
+      this.emit(WebViewEventKind.State, details);
     this.restoreZoom();
     const count = this.navigationCount;
     const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startAsync(guest, true, count) : null]);

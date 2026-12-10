@@ -206,6 +206,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async reportsTheStateOfAGuestItBindsOnlyWhenItIsAlreadyAtAPageOnceAndThenOnlyItsChangesWithoutALogLine(): Promise<void> {
+    const blank = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const empty = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const shown = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    empty.contents.show("about:blank");
+    shown.contents.show("https://example.com/one", "One");
+
+    await blank.open.bindAsync(blank.contents);
+    await empty.open.bindAsync(empty.contents);
+    await shown.open.bindAsync(shown.contents);
+    shown.contents.emit("did-stop-loading");
+    shown.contents.show("https://example.com/two", "Two");
+
+    Assert.areEqual(String.empty, blank.describe() + empty.describe());
+    Assert.areEqual(JSON.stringify([
+      "State {\"address\":\"https://example.com/one\",\"title\":\"One\",\"isLoading\":false,\"canGoBack\":false,\"canGoForward\":false}",
+      "State {\"address\":\"https://example.com/two\",\"title\":\"Two\",\"isLoading\":false,\"canGoBack\":true,\"canGoForward\":false}"
+    ]), JSON.stringify(shown.describe().split("|").filter(t => t.startsWith("State "))));
+    Assert.areEqual(0, blank.logs.length + empty.logs.length + shown.logs.length);
+  }
+
+  @TestMethod
   public async answersADeclaredCommandWithTheEnginesReply(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.contents.debugger.replies.set(OpenWebViewTests.SCREENSHOT, () => Promise.resolve({ data: "AA==", size: { width: 2 } }));
