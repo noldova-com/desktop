@@ -587,8 +587,10 @@ export class ProcessSupervisor {
     this.watch();
     try {
       const ended = await this.ender.endAfterExitAsync(record, isClean);
-      if (ended instanceof KeptProgram)
+      if (ended instanceof KeptProgram) {
         this.kept.set(ended, started);
+        this.track(record.moduleId, this.releaseAsync(ended));
+      }
       else
         this.finishAll(ended);
     }
@@ -597,6 +599,19 @@ export class ProcessSupervisor {
       this.report(record, error);
     }
     this.publish();
+  }
+
+  private async releaseAsync(kept: KeptProgram): Promise<void> {
+    try {
+      const endings = await this.ender.releaseKeptAsync(kept);
+      if (Object.isNull(endings) || !this.kept.delete(kept))
+        return;
+      this.finishAll(endings);
+      this.publish();
+    }
+    catch (error) {
+      this.report(kept.record, error);
+    }
   }
 
   private async endAsync(running: readonly RunningProcess[], kept: readonly KeptProgram[]): Promise<readonly ProcessEnding[] | null> {

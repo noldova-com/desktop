@@ -42,6 +42,7 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   public assignmentError: number = 0;
   public held: readonly number[] = [];
   public listsExited: boolean = false;
+  public jobListingFailure: Error | null = null;
   public readonly jobListings: number[] = [];
   public onAssign: () => void = () => undefined;
   public rest: () => string = () => String.empty;
@@ -156,6 +157,8 @@ export class WindowsProcessApiFixture implements IWindowsProcessApi {
   }
 
   public listJobProcesses(job: bigint): readonly number[] {
+    if (!Object.isNull(this.jobListingFailure))
+      throw this.jobListingFailure;
     this.jobListings.push(this.listings);
     return [...this.jobs.get(job) ?? [], ...this.held].filter(t => this.listsExited || this.isRunning(t));
   }

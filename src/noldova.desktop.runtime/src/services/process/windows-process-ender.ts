@@ -116,6 +116,14 @@ export class WindowsProcessEnder implements IProcessEnder {
     }
   }
 
+  public async releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null> {
+    const isHeld = (): boolean => [...this.jobs].some(([record, job]) => record === kept.record && job.listProcessIds().length > 0);
+    if (!await ProcessSignals.waitAsync(() => !isHeld(), this.settings.endMilliseconds))
+      return null;
+    this.close(kept.record);
+    return [new ProcessEnding(kept.record)];
+  }
+
   public async endLeftoversAsync(records: readonly ProcessRecord[]): Promise<readonly ProcessEnding[]> {
     const table = await this.reader.readAsync();
     return await this.killTreesAsync(records.map(t => WindowsProcessEnder.findLeftovers(table, t)));
