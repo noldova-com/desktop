@@ -17,6 +17,7 @@ import "@noldova/context.core";
 import { Resources } from "../resources.ts";
 import { CommandFakesFixture } from "./fixtures/command-fakes.fixture.ts";
 import { SessionBusRun } from "./fixtures/session-bus-run.ts";
+import { TrayHostRun } from "./fixtures/tray-host-run.ts";
 
 const IS_POSIX = process.platform !== "win32";
 const LIVE_BUS = "trap 'echo stopped >> \"$FAKES/bus.log\"; exit 0' TERM; echo $$ > \"$FAKES/bus.pid\"; echo unix:path=/tmp/fake-bus >&3; while :; do sleep 0.1; done";
@@ -38,6 +39,28 @@ async function runAsync(bus: string, command: string, startSeconds?: string, com
   const busProcess = await readFile(path.join(fakes.folder, "bus.pid"), "utf8").then(t => Number(t.trim()), () => null);
   const busLog = await readFile(path.join(fakes.folder, "bus.log"), "utf8").catch(() => "");
   return new SessionBusRun(status, output, errors, await fakes.readCallsAsync(), busProcess, busLog);
+}
+
+const HOST_SCRIPT = "/tmp/tray-host.py";
+const GIO_CHECK = "python3 -c import gi; gi.require_version(\"Gio\", \"2.0\"); from gi.repository import Gio";
+const OWNED = "The tray host owns org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus.\n";
+const WAITS = ["gdbus wait --session --timeout 5 org.kde.StatusNotifierWatcher", "gdbus wait --session --timeout 5 org.freedesktop.Notifications"];
+const HOST = "if [ \"$1\" = -c ]; then exit \"${GIO:-0}\"; fi; trap 'echo stopped >> \"$FAKES/host.log\"; exit 0' TERM; echo $$ > \"$FAKES/host.pid\"; "
+  + "while :; do sleep 0.1; done";
+
+async function runTrayHostAsync(gdbus: string, command: string, gio: string = "0"): Promise<TrayHostRun> {
+  await using fakes = await CommandFakesFixture.createAsync({ python3: HOST, gdbus });
+  const child = spawn(Resources.uiWorkflowsCiSessionBus, [...Resources.uiWorkflowsCiTrayHostArguments, HOST_SCRIPT, "sh", "-c", command], {
+    env: { ...process.env, PATH: `${fakes.bin}${path.delimiter}${process.env["PATH"] ?? ""}`, FAKES: fakes.folder, GIO: gio }
+  });
+  let output = "";
+  let errors = "";
+  child.stdout.on("data", (t: Buffer) => output += t.toString());
+  child.stderr.on("data", (t: Buffer) => errors += t.toString());
+  const status = await new Promise<number | null>(resolve => child.once("close", resolve));
+  const hostProcess = await readFile(path.join(fakes.folder, "host.pid"), "utf8").then(t => Number(t.trim()), () => null);
+  const hostLog = await readFile(path.join(fakes.folder, "host.log"), "utf8").catch(() => "");
+  return new TrayHostRun(status, output, errors, await fakes.readCallsAsync(), hostProcess, hostLog);
 }
 
 function isRunning(processId: number): boolean {
@@ -94,5 +117,40 @@ describe("test:ui:ci's session bus", { skip: !IS_POSIX }, () => {
     assert.equal(result.status, 1);
     assert.equal(result.output, "");
     assert.equal(result.errors, "The session bus did not start.\n");
+  });
+});
+
+describe("test:ui:ci's tray host", { skip: !IS_POSIX }, () => {
+  it("starts the tray host, says once it owns both names, and runs the specs, then stops the host before returning their exit code", async () => {
+    const result = await runTrayHostAsync("exit 0", "echo ran; exit 3");
+
+    assert.equal(result.status, 3);
+    assert.equal(result.output, `${OWNED}ran\n`);
+    assert.equal(result.errors, "");
+    assert.deepEqual(result.calls, [GIO_CHECK, `python3 ${HOST_SCRIPT}`, ...WAITS]);
+    assert.equal(result.hostLog, "stopped\n");
+    assert.notEqual(result.hostProcess, null);
+    assert.equal(isRunning(Number(result.hostProcess)), false);
+  });
+
+  it("fails without running the specs, and stops the host, when the host doesn't take both names within 5 seconds each", async () => {
+    const result = await runTrayHostAsync("exit 1", "echo ran");
+
+    assert.equal(result.status, 1);
+    assert.equal(result.output, "");
+    assert.equal(result.errors,
+      "The tray host did not take org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus within 5 seconds each.\n");
+    assert.equal(result.hostLog, "stopped\n");
+    assert.equal(isRunning(Number(result.hostProcess)), false);
+  });
+
+  it("fails naming python3-gi, without starting the host or running the specs, when python3 has no Gio", async () => {
+    const result = await runTrayHostAsync("exit 0", "echo ran", "1");
+
+    assert.equal(result.status, 1);
+    assert.equal(result.output, "");
+    assert.equal(result.errors, "The tray host needs python3 with GObject's Gio, which the python3-gi package gives.\n");
+    assert.deepEqual(result.calls, [GIO_CHECK]);
+    assert.equal(result.hostProcess, null);
   });
 });

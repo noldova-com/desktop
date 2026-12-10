@@ -53,5 +53,7 @@ Seven files are left out of coverage, each with its reason in `package.json`'s `
 The end-to-end workflows under `tests/e2e/` start the test build in Electron through Playwright, with `npm run test:ui`, and in CI with `npm run test:ui:ci`, which on Linux runs them under `xvfb-run` inside a `dbus-daemon --session` of their own, ended and waited for once they end, so they have a session bus and a display of their own and leave no bus behind.
 
 - **One worker:** the workflows run one at a time, since they share what a machine has one of: the system clipboard, foreground focus and the pointer, and Windows' notification history, which the tray workflow counts.
-- **Tray host:** the two tray-quit workflows that close the last window into the tray need a tray, which a Linux session has only with a StatusNotifier host; each skips itself, with its reason, when the session bus has none, as the CI session bus on Linux has none.
+- **Tray host:** the two tray-quit workflows that close the last window into the tray need a tray, which a Linux session has only with a StatusNotifier host; each skips itself, with its reason, when the session bus has none.
+  `test:ui:ci` starts one on Linux, so they run there.
+  Closing into the tray shows a hint through the notification server; in a session with a tray host but none, the hint is refused and libnotify warns that it failed to connect, and the spec accepts both.
   The tray workflow that runs everywhere checks that the main process reports a tray exactly where the session bus has a host.

@@ -121,6 +121,19 @@ export class Resources {
   public static readonly uiWorkflowsCiScript: readonly string[] = ["scripts", "ui-workflows.ts"];
   public static readonly uiWorkflowsCiSessionBus: string = "sh";
   public static readonly uiWorkflowsCiSessionBusArguments: readonly string[] = ["-c", "stop() { { kill \"$bus\"; for tick in 1 2 3 4 5 6 7 8 9 10; do ps -o stat= -p \"$bus\" | grep -qv '^Z' || break; sleep 0.5; done; kill -KILL \"$bus\"; wait \"$bus\"; } 2>/dev/null; }; folder=$(mktemp -d) || exit 1; mkfifo \"$folder/bus\" || { rm -rf \"$folder\"; exit 1; }; dbus-daemon --session --nofork --print-address=3 3> \"$folder/bus\" & bus=$!; (trap 'kill \"$sleeper\"; exit 0' TERM; sleep \"${NOLDOVA_SESSION_BUS_START_SECONDS:-30}\" & sleeper=$!; wait \"$sleeper\" && kill \"$bus\") < /dev/null > /dev/null 2>&1 & watchdog=$!; if ! read -r DBUS_SESSION_BUS_ADDRESS < \"$folder/bus\"; then echo \"The session bus did not start.\" >&2; { kill \"$watchdog\"; wait \"$watchdog\"; kill \"$bus\"; wait \"$bus\"; } 2>/dev/null; rm -rf \"$folder\"; exit 1; fi; kill \"$watchdog\" 2>/dev/null; wait \"$watchdog\"; export DBUS_SESSION_BUS_ADDRESS; status=0; \"$@\" || status=$?; stop; rm -rf \"$folder\"; exit \"$status\"", "sh"];
+  public static readonly uiWorkflowsCiTrayHost: readonly string[] = ["scripts", "tray-host.py"];
+  public static readonly uiWorkflowsCiTrayHostArguments: readonly string[] = ["-c",
+    "script=$1; shift; python3 -c 'import gi; gi.require_version(\"Gio\", \"2.0\"); "
+    + "from gi.repository import Gio' 2>/dev/null "
+    + "|| { echo \"The tray host needs python3 with GObject's Gio, which the python3-gi package gives.\" >&2; "
+    + "exit 1; }; python3 \"$script\" & host=$!; stop() { { kill \"$host\"; wait \"$host\"; } 2>/dev/null; }; "
+    + "{ gdbus wait --session --timeout 5 org.kde.StatusNotifierWatcher && gdbus wait --session --timeout 5 org.freedesktop.Notifications; "
+    + "} > /dev/null 2>&1 || { echo \"The tray host did not take org.kde.StatusNotifierWatcher and org.freedesktop.Notifications"
+    + " on the session bus within 5 seconds each.\" >&2; "
+    + "stop; exit 1; }; "
+    + "echo \"The tray host owns org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus.\"; status=0; "
+    + "\"$@\" || status=$?; stop; exit \"$status\"",
+    "sh"];
   public static readonly uiWorkflowsCiVirtualDisplay: string = "xvfb-run";
   public static readonly uiWorkflowsCiVirtualDisplayArguments: readonly string[] = ["--auto-servernum", "--server-args=-screen 0 2560x1440x24"];
   public static readonly carryDocsUsage: string = "Usage: node scripts/carry-docs.ts <Angular project file> <compiled package folder> <entry file>..., run from the repository's root\n";
