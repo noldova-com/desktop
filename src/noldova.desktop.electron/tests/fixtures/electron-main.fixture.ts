@@ -27,6 +27,7 @@ export class MainProcessText {
 export class StartedMainProcess {
   private static readonly STALL_LIMIT_MILLISECONDS: number = 15_000;
   private static readonly SAMPLE_SECONDS: string = "1";
+  private static readonly SAMPLE_LIMIT_MILLISECONDS: number = 60_000;
   private static readonly SAMPLE_FOLDER_PREFIX: string = "electron-stall-";
   private static readonly SAMPLE_FILE: string = "sample.txt";
   private static readonly OUTPUT_LIMIT_BYTES: number = 64 * 1024 * 1024;
@@ -78,9 +79,9 @@ export class StartedMainProcess {
     }
   }
 
-  private static runAsync(file: string, commandArguments: readonly string[]): Promise<string> {
+  private static runAsync(file: string, commandArguments: readonly string[], limit: number = StartedMainProcess.STALL_LIMIT_MILLISECONDS): Promise<string> {
     return new Promise(resolve => {
-      execFile(file, commandArguments, { encoding: "utf8", timeout: StartedMainProcess.STALL_LIMIT_MILLISECONDS, killSignal: "SIGKILL", maxBuffer: StartedMainProcess.OUTPUT_LIMIT_BYTES }, (error, stdout, stderr) =>
+      execFile(file, commandArguments, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", maxBuffer: StartedMainProcess.OUTPUT_LIMIT_BYTES }, (error, stdout, stderr) =>
         resolve(Object.isNull(error) ? stdout : `${String(error)}\n${stderr}`));
     });
   }
@@ -97,7 +98,8 @@ export class StartedMainProcess {
     const folder = await mkdtemp(path.join(tmpdir(), StartedMainProcess.SAMPLE_FOLDER_PREFIX));
     try {
       const file = path.join(folder, StartedMainProcess.SAMPLE_FILE);
-      const ran = await StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", file]);
+      const ran = await StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", file],
+        StartedMainProcess.SAMPLE_LIMIT_MILLISECONDS);
       return existsSync(file) ? await readFile(file, "utf8") : ran;
     }
     finally {
