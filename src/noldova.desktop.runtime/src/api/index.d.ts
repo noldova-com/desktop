@@ -16299,6 +16299,16 @@ export interface IPermissionRequest {
    * When `true`, only a remembered answer decides, and without one the request is denied without asking anyone.
    */
   readonly isRememberedOnly?: boolean | undefined;
+
+  /**
+   * When `true`, the request's resource is one the session opened itself, not one shared with it, and the place where that resource acts when
+   * the request is raised, such as a terminal's current folder at that moment, lies inside the folder the app bound to the session through the
+   * binding the module's document names; a module that can't tell either leaves the flag out. The flag says only where the resource is, never
+   * what the action may read or change: a command run from inside that folder can still reach anything outside it, so an answerer must not take
+   * the flag as the action staying inside the folder. It never lowers the risk or changes the options, and Noldova Desktop's own card and
+   * policy don't use it. Absent means `false`.
+   */
+  readonly isSessionOwned?: boolean | undefined;
 }
 
 /**

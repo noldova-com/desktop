@@ -52,7 +52,7 @@ export class PermissionRequestCheckerTests {
     const options: PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways];
     const labels: Partial<Record<PermissionOption.AllowAlways, string>> = { [PermissionOption.AllowAlways]: "Allow this note" };
 
-    const copy = PermissionRequestCheckerTests.read({ ...PermissionRequestCheckerTests.REQUEST, details, options, labels, isAsking: true, isRememberedOnly: false });
+    const copy = PermissionRequestCheckerTests.read({ ...PermissionRequestCheckerTests.REQUEST, details, options, labels, isAsking: true, isRememberedOnly: false, isSessionOwned: true });
     details.push({ label: "Later", kind: PermissionDetailKind.Text, value: "x" });
     options.push(PermissionOption.Deny);
     labels[PermissionOption.AllowAlways] = "Later";
@@ -60,8 +60,8 @@ export class PermissionRequestCheckerTests {
     Assert.areEqual(JSON.stringify([{ label: "Note", kind: PermissionDetailKind.Text, value: "Plans" }]), JSON.stringify(copy.details));
     Assert.areEqual([PermissionOption.AllowOnce, PermissionOption.AllowAlways].join(","), copy.options.join(","));
     Assert.areEqual(JSON.stringify({ AllowAlways: "Allow this note" }), JSON.stringify(copy.labels));
-    Assert.areEqual("notes.deleteItem|item-1|Delete the note Plans|Medium|true|false",
-      `${copy.action}|${String(copy.subject)}|${copy.title}|${copy.risk}|${String(copy.isAsking)}|${String(copy.isRememberedOnly)}`);
+    Assert.areEqual("notes.deleteItem|item-1|Delete the note Plans|Medium|true|false|true",
+      `${copy.action}|${String(copy.subject)}|${copy.title}|${copy.risk}|${String(copy.isAsking)}|${String(copy.isRememberedOnly)}|${String(copy.isSessionOwned)}`);
   }
 
   @TestMethod
@@ -70,7 +70,8 @@ export class PermissionRequestCheckerTests {
 
     Assert.areEqual("The action must be notes, a dot and a camelCase name.", PermissionRequestCheckerTests.check({ ...request, action: 7 }));
     Assert.areEqual("The subject, when there is one, must be a string of at most 1,024 characters.", PermissionRequestCheckerTests.check({ ...request, subject: null }));
-    Assert.areEqual("isAsking and isRememberedOnly, when present, must be true or false.", PermissionRequestCheckerTests.check({ ...request, isAsking: "yes" }));
+    Assert.areEqual("isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false.", PermissionRequestCheckerTests.check({ ...request, isAsking: "yes" }));
+    Assert.areEqual("isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false.", PermissionRequestCheckerTests.check({ ...request, isSessionOwned: "yes" }));
     Assert.areEqual(
       "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.",
       PermissionRequestCheckerTests.check({ ...request, labels: null }));
