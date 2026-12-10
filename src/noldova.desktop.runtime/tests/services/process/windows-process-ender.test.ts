@@ -594,6 +594,47 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async keepsAProgramWhoseJobStillHoldsAProcessAfterTheEndWaitUntilItsPartStopsOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_311}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\helper.exe`;
+    const windows = new WindowsProcessApiFixture([rows, rows]);
+    windows.held = [900_311];
+    simulated.add(900_311, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    let isPastEndWait = false;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      windows.onJobListing = () => {
+        if (!isPastEndWait)
+          mock.timers.tick(ProcessSupervisorFixture.HANG_GUARD_LIMITS.endMilliseconds);
+        isPastEndWait = true;
+      };
+      await ProcessSupervisorFixture.waitForAsync(() => isPastEndWait);
+    }
+    finally {
+      windows.onJobListing = () => undefined;
+      mock.timers.reset();
+    }
+    const kept = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.areEqual(`${owned.processId} true`, kept);
+    Assert.areEqual(1, records);
+    Assert.areEqual("900311 SIGKILL", simulated.signals.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
   public async reportsAKeptProgramWhoseJobItCannotListWhileItWaitsForTheJobToEmptyOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
