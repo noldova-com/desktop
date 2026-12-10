@@ -20,6 +20,7 @@ Nothing else needs a module or app to act: every other change to the packages' A
 - A view raises at most one `RequestRefused` a second for the same request and origin, and refuses the rest without the event (#620).
 - On Windows, a program that exited cleanly no longer counts as a process its own job still holds, which kept its record until its part stopped; its record now goes when it exits (#625).
 - An Escape right after a band control's menu closes leaves the band, rather than staying in it until the window redraws (#632).
+- The end-to-end specs run on a Windows machine where the app runs as administrator: they seed the elevated instance's folder and expect "Administrator: " in a title only there; the packages are unchanged (#624).
 
 ## 0.0.39
 
