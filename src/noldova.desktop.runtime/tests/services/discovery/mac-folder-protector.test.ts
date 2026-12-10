@@ -43,6 +43,7 @@ export class MacFolderProtectorTests {
   private static readonly REFUSAL_LIMIT_MILLISECONDS: number = 2_000;
   private static readonly HOLDERS_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly STALL_LIMIT_MILLISECONDS: number = 5_000;
+  private static readonly EXPIRED: unique symbol = Symbol("expired");
   private static readonly SAMPLE_SECONDS: string = "1";
   private static readonly IMAGE_TOOL: string = "/usr/bin/hdiutil";
   private static readonly SAMPLING_TOOLS: readonly string[] = ["/usr/bin/sudo", "/usr/bin/sample"];
@@ -64,13 +65,13 @@ export class MacFolderProtectorTests {
     readStall: () => Promise<string> = () => Promise.resolve(String.empty)): Promise<T> {
     const started = performance.now();
     const timer = new AbortController();
-    const finished = await Promise.race([action().then(t => ({ value: t })), setTimeout(limit, null, { signal: timer.signal })]).finally(() => timer.abort());
+    const finished = await Promise.race([action(), setTimeout(limit, MacFolderProtectorTests.EXPIRED, { signal: timer.signal })]).finally(() => timer.abort());
     steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
-    if (Object.isNull(finished)) {
+    if (finished === MacFolderProtectorTests.EXPIRED) {
       const stall = await readStall();
       throw new Error(`The volume test was still ${step} after ${limit} ms; ${steps.length === 1 ? "no step finished before it" : `the steps before it took ${steps.slice(0, -1).join(", ")}`}.${details.map(t => `\n${t}`).join("")}${stall}`);
     }
-    return finished.value;
+    return finished;
   }
 
   private static async createAsync(image: string, limit: number): Promise<void> {
