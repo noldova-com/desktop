@@ -693,7 +693,7 @@ jobs:
             ${{ inputs.app-folder }}/_build/package/out/${{ steps.product.outputs.name }}-*.deb
             ${{ inputs.app-folder }}/_build/package/out/${{ steps.product.outputs.name }}-*.sha256
             ${{ inputs.app-folder }}/_build/package/out/latest-*.yml
-          retention-days: &retention ${{ inputs.revision == '' && 1 || 14 }}
+          retention-days: &retention 1
           if-no-files-found: error
           overwrite: true
 
