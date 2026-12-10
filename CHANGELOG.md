@@ -15,6 +15,8 @@ Nothing else needs a module or app to act: every other change to the packages' A
   A stored `null` reads as `null` only for such a setting; every other setting reads a stored `null` as before.
 - `IPermissionRequest` gains the optional `isSessionOwned`: `true` when the request's resource is one the session opened itself, acting inside the folder the app bound to the session (#629).
   It says only where the resource is, never lowers the risk or changes the options, and Noldova Desktop's own card and policy don't use it.
+- A view instance its part closes with `IWindowPartContext.closeView` keeps its tab's place, so an `openView` of it without `tabGroup` opens it there again, in its group or dock, while the part's activation lasts (#630).
+  `closeView` takes the new `IViewCloseOptions`: a close for good, such as after a terminal's process exits, passes `keepPlace: false` and keeps no place; a close the person makes keeps none either.
 - A person's click or key in a frame of another site now counts as their recent input, so that frame's new-window requests carry `hadRecentInput` and `fromPress` as one in the page's own frame does (#617, #621).
   A touch there still doesn't, since Electron raises no event for it.
 - A view raises at most one `RequestRefused` a second for the same request and origin, and refuses the rest without the event (#620).
