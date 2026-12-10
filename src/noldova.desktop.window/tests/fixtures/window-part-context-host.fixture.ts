@@ -156,8 +156,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`updateView ${moduleId} ${name} ${instance} ${title ?? "-"} ${icon ?? "-"} ${Object.isNull(breadcrumb) ? "-" : `[${breadcrumb.join(", ")}]`}${Object.isNull(breadcrumbIcon) ? String.empty : ` ${breadcrumbIcon}`}`);
   }
 
-  public closeView(moduleId: string, name: string, instance: string): void {
-    this.calls.push(`closeView ${moduleId} ${name} ${instance}`);
+  public closeView(moduleId: string, name: string, instance: string, keepPlace: boolean): void {
+    this.calls.push(`closeView ${moduleId} ${name} ${instance}${keepPlace ? "" : " forget"}`);
   }
 
   public returnView(moduleId: string, name: string, instance: string): void {

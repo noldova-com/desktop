@@ -399,8 +399,8 @@ export class WindowPartHostService implements IWindowPartHost {
     this.changeView(new PendingViewChange(moduleId, this.activatingModules.has(moduleId), null, () => this.instances.update(name, instance, title, icon, breadcrumb, breadcrumbIcon)));
   }
 
-  public closeView(moduleId: string, name: string, instance: string): void {
-    this.changeView(new PendingViewChange(moduleId, this.activatingModules.has(moduleId), null, () => this.instances.close(name, instance)));
+  public closeView(moduleId: string, name: string, instance: string, keepPlace: boolean = true): void {
+    this.changeView(new PendingViewChange(moduleId, this.activatingModules.has(moduleId), null, () => this.instances.close(name, instance, keepPlace)));
   }
 
   public returnView(moduleId: string, name: string, instance: string): void {

@@ -87,10 +87,11 @@ export class ViewInstancesService {
       this.labels.setIcon(tab, icon);
   }
 
-  public close(name: string, instance: string): void {
+  public close(name: string, instance: string, keepPlace: boolean = true): void {
     const tab = new ViewTab(name, instance);
     const group = this.layout.layout().groupOf(tab);
-    if (!Object.isNull(group))
+    this.places.delete(tab.key);
+    if (keepPlace && !Object.isNull(group))
       this.places.set(tab.key, new ViewPlace(name, group.id, this.layout.layout().sideOf(group.id)));
     this.closeQuietly(tab);
   }

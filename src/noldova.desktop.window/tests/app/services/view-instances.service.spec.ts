@@ -492,6 +492,20 @@ describe("ViewInstancesService", () => {
     expect([named, joined, sideOf(first)]).toEqual([null, [DockSide.Right, DockSide.Bottom], DockSide.Bottom]);
   });
 
+  it("opens an instance the part closed for good where it opens by default, and forgets the place it kept for one it closed for good while hidden", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    layout.place(second, new SideDropTarget(DockSide.Left));
+    instances.close("terminal.shell", "1", false);
+    instances.close("terminal.shell", "2");
+    instances.close("terminal.shell", "2", false);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+
+    expect([sideOf(first), sideOf(second)]).toEqual([DockSide.Bottom, DockSide.Bottom]);
+  });
+
   it("opens an instance the person closed where it opens by default", () => {
     instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
     layout.place(first, new SideDropTarget(DockSide.Right));

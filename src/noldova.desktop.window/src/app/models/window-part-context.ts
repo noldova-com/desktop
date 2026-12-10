@@ -39,6 +39,7 @@ import type { INamedContribution } from "../interfaces/i-named-contribution.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
 import type { IViewDialogOptions } from "../interfaces/i-view-dialog-options.js";
+import type { IViewCloseOptions } from "../interfaces/i-view-close-options.js";
 import type { IViewInstanceOptions } from "../interfaces/i-view-instance-options.js";
 import type { IViewUpdate } from "../interfaces/i-view-update.js";
 import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
@@ -603,11 +604,11 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public closeView(name: string, instance: string): void {
+  public closeView(name: string, instance: string, options: IViewCloseOptions = {}): void {
     return untracked(() => {
       this.requireInstance(name, instance);
       if (!this.isWithdrawn)
-        this.host.closeView(this.moduleId, name, instance);
+        this.host.closeView(this.moduleId, name, instance, options.keepPlace ?? true);
     });
   }
 
