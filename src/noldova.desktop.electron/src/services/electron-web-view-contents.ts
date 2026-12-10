@@ -18,6 +18,7 @@ import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
+import { Resources } from "../resources.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
@@ -135,6 +136,19 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     return this.page.executeJavaScriptInIsolatedWorld(worldId, scripts);
+  }
+
+  public async executeJavaScriptInMainFrame(code: string): Promise<unknown> {
+    return await this.page.mainFrame.executeJavaScript(code);
+  }
+
+  public async executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
+    const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
+    const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,
+      { [Resources.frameIdField]: tree.frameTree.frame.id, [Resources.worldNameField]: worldName });
+    const evaluated = await this.page.debugger.sendCommand(Resources.evaluateMethod,
+      { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true });
+    return evaluated.result.value;
   }
 
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {

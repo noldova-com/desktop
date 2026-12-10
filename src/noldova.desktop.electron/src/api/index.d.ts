@@ -4014,6 +4014,25 @@ export interface IWebViewContents {
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
 
   /**
+   * Runs a script in the main world of the page's current main frame at once, even while the page still loads, which
+   * `executeJavaScriptInIsolatedWorld` waits for.
+   *
+   * @param code The script to run.
+   * @returns A promise that settles with the script's result once the page's renderer has run it.
+   */
+  executeJavaScriptInMainFrame(code: string): Promise<unknown>;
+
+  /**
+   * Runs a script in the isolated world of the page's current main frame that has the name, through the protocol, at once, even while
+   * the page still loads. The world with a name is the frame's same world each time, and the page's own scripts can't reach it.
+   *
+   * @param worldName The isolated world's name.
+   * @param code The script to run.
+   * @returns A promise that settles with the script's result, by value, once the page's renderer has run it.
+   */
+  executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
+
+  /**
    * Listens for a frame about to navigate, which the listener may cancel.
    *
    * @param event The event's name.

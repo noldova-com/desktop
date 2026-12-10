@@ -1309,7 +1309,7 @@ export class OpenWebViewTests {
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual("0|1|1,1", [moved.inputs.filter(t => t === "Refocus").length, kept.inputs.filter(t => t === "Refocus").length,
-      [moved, kept].map(t => t.contents.isolated.filter(u => u === "1999 0").length).join(",")].join("|"));
+      [moved, kept].map(t => t.contents.isolated.filter(u => u === "main 0").length).join(",")].join("|"));
   }
 
   @TestMethod
@@ -1324,7 +1324,7 @@ export class OpenWebViewTests {
     harness.contents.inputInPage("mouseUp");
     await Condition.waitAsync(() => harness.inputs.filter(t => t === "Refocus").length === 2);
 
-    Assert.areEqual(2, harness.contents.isolated.filter(t => t === "1999 0").length);
+    Assert.areEqual(2, harness.contents.isolated.filter(t => t === "main 0").length);
   }
 
   @TestMethod
@@ -1359,7 +1359,7 @@ export class OpenWebViewTests {
     fresh.isKeyboardOnHostValue = true;
 
     old.inputInPage("mouseUp");
-    await Condition.waitAsync(() => old.isolated.includes("1999 0"));
+    await Condition.waitAsync(() => old.isolated.includes("main 0"));
     old.destroyed = true;
     old.emit("destroyed");
     await harness.open.bindAsync(fresh);
@@ -1368,7 +1368,7 @@ export class OpenWebViewTests {
     oldBarrier.resolve(0);
     await OpenWebViewTests.drainAsync();
 
-    Assert.areEqual("1|1", [fresh.isolated.filter(t => t === "1999 0").length, harness.inputs.filter(t => t === "Refocus").length].join("|"));
+    Assert.areEqual("1|1", [fresh.isolated.filter(t => t === "main 0").length, harness.inputs.filter(t => t === "Refocus").length].join("|"));
   }
 
   @TestMethod
@@ -2439,7 +2439,7 @@ export class OpenWebViewTests {
 
     Assert.areEqual("[\"Start\"]", JSON.stringify(whileSending));
     Assert.areEqual(JSON.stringify([`${OpenWebViewTests.FOCUS_EMULATION} {"enabled":true}`, `${OpenWebViewTests.MOUSE} {"type":"mousePressed","x":4,"y":5}`]), JSON.stringify(order));
-    Assert.areEqual(JSON.stringify([["Start"], ["1999 0"], false]), JSON.stringify(whileRoundTrip));
+    Assert.areEqual(JSON.stringify([["Start"], ["main 0"], false]), JSON.stringify(whileRoundTrip));
     Assert.areEqual("1 {} none", OpenWebViewTests.describe(answer));
     Assert.areEqual("[\"Start\",\"End\"]", JSON.stringify(harness.inputs));
   }
