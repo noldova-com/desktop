@@ -37,7 +37,7 @@ async function keepsRunningAsync(mainProcess: MainProcessFixture): Promise<boole
 }
 
 async function closeIntoTheTrayAsync(mainProcess: MainProcessFixture): Promise<string> {
-  const hints = path.join(mainProcess.root, "device", "device-state.json");
+  const hints = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("device-state.json"));
   const expected = process.platform === "darwin" ? "none" : await SessionBusFixture.hasNotificationsAsync() ? "shown" : "refused";
   await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await expect.poll(() => mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
@@ -103,7 +103,7 @@ test.describe("closing and quitting beside the tray icon", () => {
     const runtime = await mainProcess.readRuntimeProcessIdAsync() ?? 0;
     const child = mainProcess.application.process();
     const exited = new Promise<number | null>(resolve => child.once("exit", resolve));
-    const hints = path.join(mainProcess.root, "device", "device-state.json");
+    const hints = path.join(mainProcess.root, "device", mainProcess.instanceFileOf("device-state.json"));
     const keepsRunning = await keepsRunningAsync(mainProcess);
     const appId = process.platform === "win32" ? await readAppIdAsync(mainProcess) : null;
     const earlierToasts = Object.isNull(appId) ? [] : await readToastTagsAsync(appId);

@@ -25,7 +25,7 @@ test.describe("the empty window", () => {
   test("Noldova Desktop Sample starts with no module and shows the empty window @smoke", async ({ mainProcess }) => {
     const window = mainProcess.window;
 
-    await expect(window).toHaveTitle("Noldova Desktop Sample");
+    await expect(window).toHaveTitle(mainProcess.titleOf("Noldova Desktop Sample"));
     await expect(window.locator("nol-panel-card")).toHaveCount(1);
     await expect(window.locator("nol-empty-window")).toHaveText(/Noldova Desktop Sample\s*No modules/);
     expect(await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);

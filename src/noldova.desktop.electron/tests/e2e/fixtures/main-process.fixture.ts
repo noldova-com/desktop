@@ -19,7 +19,7 @@ import { type ElectronApplication, type Page, type TestInfo, _electron, expect }
 import type { Rectangle } from "electron";
 
 import { SettingsSnapshot, StopPolicy } from "@noldova/desktop.protocol";
-import { DataDirectory, DiscoveryReader, Endpoint, OwnershipLock, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { DataDirectory, DiscoveryReader, Endpoint, OwnershipLock, RuntimeBuild, RuntimeClient, type RuntimeDiscovery, WindowsElevation } from "@noldova/desktop.runtime";
 
 import { AnswerMissingException } from "../exceptions/answer-missing.exception.ts";
 import { AppNotRunningException } from "../exceptions/app-not-running.exception.ts";
@@ -76,6 +76,9 @@ export class MainProcessFixture {
   ];
   private static readonly PLATFORM_LOG_ANNOTATION: string = "platform-log";
   private static readonly DEVICE_FOLDER: string = "device";
+  private static readonly ELEVATED_SUFFIX: string = "-elevated";
+  private static readonly ELEVATED_TITLE_PREFIX: string = "Administrator: ";
+  private static readonly ELEVATED_FILE_PREFIX: string = "elevated-";
   private static readonly RUNTIME_STOP_TIMEOUT: number = 15_000;
   private static readonly OWNERSHIP_INTERVAL: number = 50;
   private static readonly NO_SUCH_PROCESS: string = "ESRCH";
@@ -138,6 +141,7 @@ export class MainProcessFixture {
   public readonly diagnostics: string[] = [];
   public closeMilliseconds: number | null = null;
   public readonly root: string;
+  public readonly launchDirectory: string;
   public readonly dataDirectory: string;
   public readonly deviceDirectory: string;
 
@@ -148,7 +152,8 @@ export class MainProcessFixture {
     this.extraArguments = extraArguments;
     this.viewport = placesWindow ? null : { width: MainProcessFixture.VIEWPORT_WIDTH, height: MainProcessFixture.VIEWPORT_HEIGHT };
     this.root = root;
-    this.dataDirectory = TestRoots.dataDirectoryOf(root);
+    this.launchDirectory = TestRoots.dataDirectoryOf(root);
+    this.dataDirectory = this.instanceFolderOf(this.launchDirectory);
     this.deviceDirectory = deviceDirectory ?? path.join(root, MainProcessFixture.DEVICE_FOLDER);
     this.environment = environment;
   }
@@ -164,7 +169,7 @@ export class MainProcessFixture {
     const root = await TestRoots.createAsync(run, testInfo.parallelIndex);
     const fixture = new MainProcessFixture(testInfo, new RunRecords(testInfo.project.outputDir).recordOf(run), root, environment, extraArguments, placesWindow, deviceDirectory);
     await fixture.recordAsync([]);
-    await mkdir(fixture.dataDirectory);
+    await mkdir(fixture.launchDirectory);
     for (const [name, text] of Object.entries(dataFiles)) {
       const file = path.join(fixture.dataDirectory, name);
       await mkdir(path.dirname(file), { recursive: true });
@@ -205,6 +210,10 @@ export class MainProcessFixture {
       `the ended runtime to release ${dataDirectory}, or a runtime started again to publish its discovery`, MainProcessFixture.RUNTIME_STOP_TIMEOUT, MainProcessFixture.OWNERSHIP_INTERVAL);
   }
 
+  public static isElevated(): boolean {
+    return WindowsElevation.create()?.isElevated() ?? false;
+  }
+
   public static isAlive(processId: number): boolean {
     try {
       process.kill(processId, 0);
@@ -233,6 +242,18 @@ export class MainProcessFixture {
     if (Object.isNull(this.page))
       throw new AppNotRunningException();
     return this.page;
+  }
+
+  public instanceFolderOf(folder: string): string {
+    return MainProcessFixture.isElevated() ? `${folder}${MainProcessFixture.ELEVATED_SUFFIX}` : folder;
+  }
+
+  public instanceFileOf(file: string): string {
+    return MainProcessFixture.isElevated() ? `${MainProcessFixture.ELEVATED_FILE_PREFIX}${file}` : file;
+  }
+
+  public titleOf(title: string): string {
+    return MainProcessFixture.isElevated() ? `${MainProcessFixture.ELEVATED_TITLE_PREFIX}${title}` : title;
   }
 
   public readAllBoundsAsync(): Promise<Rectangle[]> {
@@ -578,7 +599,7 @@ export class MainProcessFixture {
   }
 
   private recordAsync(processIds: readonly number[]): Promise<void> {
-    return this.processRecord.appendAsync(this.testInfo.workerIndex, { root: this.root, dataDirectory: this.dataDirectory, processIds });
+    return this.processRecord.appendAsync(this.testInfo.workerIndex, { root: this.root, dataDirectory: this.launchDirectory, processIds });
   }
 
   private async failIfRunningAsync(processIds: readonly number[]): Promise<void> {
@@ -741,7 +762,7 @@ export class MainProcessFixture {
       executablePath: await readFile(MainProcessFixture.EXECUTABLE_RECORD, "utf8"),
       args: [
         MainProcessFixture.APP,
-        `--data-dir=${this.dataDirectory}`,
+        `--data-dir=${this.launchDirectory}`,
         `--device-dir=${this.deviceDirectory}`,
         ...MainProcessFixture.LAUNCH_ARGUMENTS,
         ...this.extraArguments
@@ -845,7 +866,7 @@ export class MainProcessFixture {
 
   private async describeLaunchFailureAsync(reason: string, held: HeldLock | null, load: ProcessorLoadFixture): Promise<RuntimeNotStartedException> {
     const lock = Object.isNull(held) ? "never held" : `held from ${held.from / 1000} s to ${held.to / 1000} s`;
-    const naming = await ProcessListFixture.describeNamingAsync(this.dataDirectory).catch((error: unknown) => `unknown (${String(error)})`);
+    const naming = await ProcessListFixture.describeNamingAsync(this.launchDirectory).catch((error: unknown) => `unknown (${String(error)})`);
     return new RuntimeNotStartedException(reason, lock, naming, load.describe());
   }
 

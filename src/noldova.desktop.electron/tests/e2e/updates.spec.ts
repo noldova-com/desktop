@@ -33,6 +33,8 @@ const VERSION = "999.0.0";
 const SENT_HEADERS: readonly string[] = ["user-agent", "accept", "range", "cache-control", "host", "connection", "accept-encoding"];
 const NOT_AN_APP_IMAGE = "This copy of Noldova Desktop Sample doesn't run from an AppImage, so it can't install the update.";
 
+test.skip(MainProcessFixture.isElevated(), "An app that runs as administrator turns updates off, and the person's own instance checks for them.");
+
 const withReadyUpdateAsync = async (
   testInfo: TestInfo, run: (update: IReadyUpdate) => Promise<void>, options: { readonly isReady?: boolean; readonly isAppImage?: boolean } = {}): Promise<void> => {
   const folder = await FolderCreation.createTemporaryAsync("desktop-updates-");
