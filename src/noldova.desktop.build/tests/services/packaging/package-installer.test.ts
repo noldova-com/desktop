@@ -303,6 +303,22 @@ export class PackageInstallerTests {
   }
 
   @TestMethod
+  public async waitsASecondOnTheSystemClockBeforeHoldingTheProgramAgain(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
+      const refused = new ProcessResult(3, "The process cannot access the file.\r\n", String.empty);
+      const held = new ProcessResult(0, "2 28015\r\n", String.empty);
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length < 2 ? refused : held));
+      const started = performance.now();
+
+      const elapsed = await installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder);
+
+      Assert.areEqual(28015, elapsed);
+      Assert.areEqual(2, runner.calls.length);
+      Assert.isTrue(performance.now() - started >= 990, String(performance.now() - started));
+    });
+  }
+
+  @TestMethod
   public async namesWhatKeepsTheProgramOpenLongerThanTheHoldWaits(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async (folder, installFolder, installer) => {
       const program = path.join(installFolder, "Sample App.exe");
