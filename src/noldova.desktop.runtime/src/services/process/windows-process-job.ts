@@ -50,6 +50,10 @@ export class WindowsProcessJob {
     return this.api.listJobProcesses(this.handle).filter(t => t !== this.processId || Object.isNull(this.process) || !this.api.hasExited(this.process));
   }
 
+  public async waitForExitAsync(milliseconds: number): Promise<void> {
+    await ProcessSignals.waitAsync(() => Object.isNull(this.process) || this.api.hasExited(this.process), milliseconds);
+  }
+
   public async readExitCodeAsync(milliseconds: number): Promise<number> {
     const hasEnded = await ProcessSignals.waitAsync(() => Object.isNull(this.process) || this.api.hasExited(this.process), milliseconds);
     if (Object.isNull(this.process))

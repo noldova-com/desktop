@@ -34,6 +34,7 @@ export class ProcessSupervisorFixture {
   public static readonly LIMITS: ProcessSettings = SettingsFixture.PROCESS_LIMITS;
   public static readonly SIMULATED_LIMITS: ProcessSettings = new ProcessSettings(300, 500);
   public static readonly CLEAN_EXIT_LIMITS: ProcessSettings = new ProcessSettings(3_500, 500);
+  public static readonly HANG_GUARD_LIMITS: ProcessSettings = new ProcessSettings(300, 60_000);
   public static readonly SYSTEM_ROOT: string = process.env["SystemRoot"] ?? "C:\\Windows";
   public static readonly LINUX: ProcessClock = new ProcessClockFixture(24 * ProcessSupervisorFixture.HOUR, "boot", true);
   public static readonly WINDOWS: ProcessClock = ProcessClock.create("win32");

@@ -63,6 +63,10 @@ export class PosixProcessEnder implements IProcessEnder {
     return new KeptProgram(record, (await this.reader.readAsync()).listGroup(record.processId));
   }
 
+  public releaseKeptAsync(): Promise<readonly ProcessEnding[] | null> {
+    return Promise.resolve(null);
+  }
+
   public async endLeftoversAsync(records: readonly ProcessRecord[]): Promise<readonly ProcessEnding[]> {
     if (records.every(t => !ProcessSignals.isRunning(-t.processId) && !ProcessSignals.isRunning(t.processId)))
       return records.map(t => new ProcessEnding(t));

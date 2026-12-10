@@ -100,6 +100,7 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   public async endAfterExitAsync(record: ProcessRecord, isClean: boolean): Promise<readonly ProcessEnding[] | KeptProgram> {
     const job = this.jobs.get(record);
+    await job?.waitForExitAsync(this.settings.endMilliseconds);
     const members = Object.isUndefined(job) || job.listProcessIds().length === 0 ? [] : this.addMembers(await this.reader.readAsync(), record, []);
     if (members.length === 0) {
       this.close(record);
@@ -113,6 +114,14 @@ export class WindowsProcessEnder implements IProcessEnder {
     finally {
       this.close(record);
     }
+  }
+
+  public async releaseKeptAsync(kept: KeptProgram): Promise<readonly ProcessEnding[] | null> {
+    const isHeld = (): boolean => [...this.jobs].some(([record, job]) => record === kept.record && job.listProcessIds().length > 0);
+    if (!await ProcessSignals.waitAsync(() => !isHeld(), this.settings.endMilliseconds))
+      return null;
+    this.close(kept.record);
+    return [new ProcessEnding(kept.record)];
   }
 
   public async endLeftoversAsync(records: readonly ProcessRecord[]): Promise<readonly ProcessEnding[]> {

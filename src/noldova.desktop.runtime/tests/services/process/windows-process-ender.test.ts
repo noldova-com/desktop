@@ -408,6 +408,30 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async removesTheRecordOfAProgramWhoseExitWindowsReportsJustAfterNodesWhileItsJobStillListsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const windows = new WindowsProcessApiFixture();
+    windows.listsExited = true;
+    let processId = 0;
+    windows.rest = () => `${processId}\t${process.pid}\t${ProcessSupervisorFixture.WINDOWS.now()}\t${program}`;
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    processId = owned.processId;
+    windows.unseenExits.set(processId, 2);
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.unseenExits.get(processId));
+    Assert.areEqual(0, windows.listings);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsOnlyTheLeftoversRunByTheirRecordedProgramOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
@@ -510,6 +534,131 @@ export class WindowsProcessEnderTests {
     Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900303 were ended forcefully."), settings.diagnostics.text);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
+  public async releasesAKeptProgramAndRemovesItsRecordOnceWhatItsJobHeldEndsWithinTheEndWaitOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_308}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\Windows\\System32\\conhost.exe`;
+    const windows = new WindowsProcessApiFixture([rows]);
+    windows.held = [900_308];
+    simulated.add(900_308, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    simulated.remove(900_308);
+    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+
+    Assert.areEqual(`${owned.processId} true`, listed);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(String.empty, simulated.signals.join(","));
+    Assert.areEqual(1, windows.listings);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async endsAKeptProgramOnAStopWithoutWaitingForItsJobToEmptyOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_310}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\helper.exe`;
+    const windows = new WindowsProcessApiFixture([rows, rows]);
+    windows.held = [900_310];
+    simulated.add(900_310, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    let isStopped = false;
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE).then(() => {
+      isStopped = true;
+    });
+    await ProcessSupervisorFixture.waitForAsync(() => isStopped, () => "The stop waited for the kept program's release.");
+    await stopping;
+
+    Assert.areEqual("900310 SIGKILL", simulated.signals.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900310 were ended forcefully."), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async keepsAProgramWhoseJobStillHoldsAProcessAfterTheEndWaitUntilItsPartStopsOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_311}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\helper.exe`;
+    const windows = new WindowsProcessApiFixture([rows, rows]);
+    windows.held = [900_311];
+    simulated.add(900_311, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    let isPastEndWait = false;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      windows.onJobListing = () => {
+        if (!isPastEndWait)
+          mock.timers.tick(ProcessSupervisorFixture.HANG_GUARD_LIMITS.endMilliseconds);
+        isPastEndWait = true;
+      };
+      await ProcessSupervisorFixture.waitForAsync(() => isPastEndWait);
+    }
+    finally {
+      windows.onJobListing = () => undefined;
+      mock.timers.reset();
+    }
+    const kept = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.areEqual(`${owned.processId} true`, kept);
+    Assert.areEqual(1, records);
+    Assert.areEqual("900311 SIGKILL", simulated.signals.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
+  public async reportsAKeptProgramWhoseJobItCannotListWhileItWaitsForTheJobToEmptyOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_309}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\helper.exe`;
+    const windows = new WindowsProcessApiFixture([rows, rows]);
+    windows.held = [900_309];
+    simulated.add(900_309, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    windows.jobListingFailure = new Error("The job could not be listed.");
+    await ProcessSupervisorFixture.waitForAsync(() => settings.diagnostics.text.includes("The job could not be listed."));
+    windows.jobListingFailure = null;
+    const listed = processes.programs.map(t => `${t.processId} ${t.hasExited}`).join(",");
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.areEqual(`${owned.processId} true`, listed);
+    Assert.areEqual("900309 SIGKILL", simulated.signals.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
   }
 
