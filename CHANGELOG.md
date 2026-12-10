@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.42
+
+Nothing needs a module or app to act: the packages' API doesn't change.
+
+- A tab held in sight while the next tab's content loads, and a tab hidden behind another, is `aria-hidden` as well as inert, so neither assistive technology nor a test's role query reaches its fields (#664).
+- A web view's page that is already at an address when it binds reports its `State` then, so a module's pane for a restored page shows it (#656).
+- On Windows, the package smoke's held uninstall waits out a brief hold on the program from outside, such as a scan of the just-installed file: it tries again every second for up to 30 s, then fails with the last refusal and names the programs that hold the file (#650).
+
 ## 0.0.41
 
 Nothing needs a module or app to act: the one change to the packages' API is additive.
