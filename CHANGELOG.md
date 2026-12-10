@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.43
+
+Apps and modules must act on one point:
+- An app moves its own Angular packages, `@angular/cdk`, `@angular/common`, `@angular/compiler`, `@angular/compiler-cli`, `@angular/core`, `@angular/forms` and `@angular/platform-browser`, to exactly 22.3.3, and `@noldova/ui.components.angular` to 0.0.71 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes `@angular/common`, `@angular/core` and `@angular/platform-browser` at exactly 22.3.3 and the kit from 0.0.71, which names Angular 22.3.3 exactly; a module's window package that names Angular's packages as peers moves them to 22.3.3 too (#671).
+  `@noldova/desktop.window` still peers on `@angular/cdk` at `>=22.3.2 <22.4.0`.
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A web view's relayed calls and the new windows its links open are answered while its page still loads, so a module's tool call on a loading page, such as Browser's, no longer waits for the load to end (#667).
+  `@noldova/desktop.electron`'s `IWebViewContents` gains `executeJavaScriptInMainFrame(code)` and `executeJavaScriptInNamedWorld(worldName, code)`.
+
 ## 0.0.42
 
 Nothing needs a module or app to act: the packages' API doesn't change.
