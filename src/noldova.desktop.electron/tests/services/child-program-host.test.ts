@@ -197,33 +197,15 @@ export class ChildProgramHostTests {
   @TestData(PosixAddonVariantFixture.NO_SYS_NUMBER)
   @TestData(PosixAddonVariantFixture.NO_NUMBERS)
   @TestData(PosixAddonVariantFixture.ENOSYS)
-  public startsADetachedProgramFromAnElectronMainProcessOnLinuxWithoutTheDescriptorsChromiumOwns(build: string): Promise<void> {
-    return ChildProgramHostTests.startInElectronAsync(build, ["--no-sandbox"]);
+  public async startsADetachedProgramFromAnElectronMainProcessOnLinuxWithoutTheDescriptorsChromiumOwns(build: string): Promise<void> {
+    await ChildProgramHostTests.startInElectronAsync(build, ["--no-sandbox"]);
   }
 
   @PlatformFixture.linuxOnly()
   @TestMethod
   public async startsADetachedProgramFromAnElectronMainProcessWithChromiumsSandboxOrOnlyThroughItsFallbackOnLinux(): Promise<void> {
-    if (spawnSync("unshare", ["-Ur", "true"]).status === 0) {
-      await ChildProgramHostTests.startInElectronAsync(PosixAddonVariantFixture.BUILT, []);
-      return;
-    }
-    const folder = await FolderCreation.createTemporaryAsync("cp-");
-    try {
-      const addon = await PosixAddonVariantFixture.buildAsync(PosixAddonVariantFixture.BUILT, folder);
-      const mainProcess = ElectronMainFixture.start("posix-start-main.fixture.js", ["--ozone-platform=headless", addon, path.join(folder, "descriptors")]);
-      try {
-        Assert.areNotEqual(0, await mainProcess.exited, mainProcess.text.errors);
-        Assert.isTrue(mainProcess.text.errors.includes(ChildProgramHostTests.SANDBOX_HELPER_REFUSED), mainProcess.text.errors);
-      }
-      finally {
-        mainProcess.process.kill();
-      }
-    }
-    finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-    await ChildProgramHostTests.startInElectronAsync(PosixAddonVariantFixture.BUILT, ["--no-sandbox"]);
+    if (!await ChildProgramHostTests.startInElectronAsync(PosixAddonVariantFixture.BUILT, [], spawnSync("unshare", ["-Ur", "true"]).status !== 0))
+      await ChildProgramHostTests.startInElectronAsync(PosixAddonVariantFixture.BUILT, ["--no-sandbox"]);
   }
 
   @PlatformFixture.macOnly()
@@ -263,7 +245,7 @@ export class ChildProgramHostTests {
     }
   }
 
-  private static async startInElectronAsync(build: string, switches: readonly string[]): Promise<void> {
+  private static async startInElectronAsync(build: string, switches: readonly string[], mayBeRefused: boolean = false): Promise<boolean> {
     const folder = await FolderCreation.createTemporaryAsync("cp-");
     const file = path.join(folder, "descriptors");
     const environment = { ...process.env };
@@ -274,10 +256,16 @@ export class ChildProgramHostTests {
       Assert.isTrue((await PosixAddonVariantFixture.readImportsAsync(addon)).includes("syscall"), "the addon calls close_range through syscall");
       const mainProcess = ElectronMainFixture.start("posix-start-main.fixture.js", [...switches, "--ozone-platform=headless", addon, file], environment);
       try {
-        Assert.areEqual(0, await mainProcess.exited, mainProcess.text.errors);
+        const code = await mainProcess.exited;
+        if (mayBeRefused && code !== 0) {
+          Assert.isTrue(mainProcess.text.errors.includes(ChildProgramHostTests.SANDBOX_HELPER_REFUSED), mainProcess.text.errors);
+          return false;
+        }
+        Assert.areEqual(0, code, mainProcess.text.errors);
         await WaitFixture.untilAsync(() => existsSync(file), "the program to list its descriptors", 10_000, 5);
 
         Assert.areEqual("0,1,2,3", readFileSync(file, "utf8").trim().split(/\s+/).map(Number).sort((u, v) => u - v).join(","), "only the standard descriptors and the one ls opens itself remain");
+        return true;
       }
       finally {
         mainProcess.process.kill();
