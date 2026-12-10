@@ -161,6 +161,19 @@ export class ModuleContextTests {
   }
 
   @TestMethod
+  public async keepsAnAskToStayAwakeWithNoTrackerGivenUntilItIsDisposed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+
+    const replying = context.keepAwake("Replying");
+    const open = replying.signal.aborted;
+    context[Symbol.dispose]();
+
+    Assert.isFalse(open);
+    Assert.isTrue(replying.signal.aborted);
+  }
+
+  @TestMethod
   public async startsTheModulesProgramsInTheRuntimesName(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

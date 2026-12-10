@@ -442,6 +442,24 @@ export class ModuleHostTests {
     Assert.isTrue(diagnostics.text.startsWith(`notes: Opened ${path.join("~", "notes")}\n`), diagnostics.text);
   }
 
+  @TestMethod
+  public async givesPartsAsksToStayAwakeWithNoTrackerGivenAndEndsThemWhenTheModuleDeactivates(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const signals: AbortSignal[] = [];
+    const parts = new Map<string, IRuntimePart>([["notes-runtime", new RuntimePartFixture("notes", [], t => {
+      signals.push(t.keepAwake("Syncing the notes").signal);
+    })]]);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], parts, new MethodRegistry(), new TextOutputFixture(),
+      path.resolve("noldova-desktop-data"));
+
+    await host.activateAsync(settings.service, settings.processes);
+    const active = signals.map(t => t.aborted).join(",");
+    await host.deactivateAsync();
+
+    Assert.areEqual("false", active);
+    Assert.areEqual("true", signals.map(t => t.aborted).join(","));
+  }
+
   private static describe(host: ModuleHost): string {
     return host.report.modules.map(t => [t.id, t.state, t.cause, t.blockedBy].filter(u => !Object.isNull(u)).join(" ")).join(",");
   }

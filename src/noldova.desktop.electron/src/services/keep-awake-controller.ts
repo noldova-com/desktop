@@ -27,10 +27,6 @@ export class KeepAwakeController {
     this.log = log;
   }
 
-  public get isHeld(): boolean {
-    return !Object.isNull(this.block);
-  }
-
   public async refreshAsync(): Promise<void> {
     const epoch = this.epoch;
     const response = await this.runtime.callAsync(ShellMethods.awake, null);
