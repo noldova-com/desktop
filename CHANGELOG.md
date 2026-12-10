@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.40
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.70 or later, below 0.1.0, with this version: `@noldova/desktop.window` takes the kit from 0.0.70 and peers on it at `>=0.0.70 <0.1.0` (#614).
+
+Nothing else needs a module or app to act: every other change to the packages' API is additive.
+
+- A Number setting may offer Unlimited: its type takes `"unlimited": true` and accepts `null`, which means Unlimited, and Settings draws an Unlimited checkbox after its field or slider (#631).
+  A stored `null` reads as `null` only for such a setting; every other setting reads a stored `null` as before.
+- `IPermissionRequest` gains the optional `isSessionOwned`: `true` when the request's resource is one the session opened itself, acting inside the folder the app bound to the session (#629).
+  It says only where the resource is, never lowers the risk or changes the options, and Noldova Desktop's own card and policy don't use it.
+- A view instance its part closes with `IWindowPartContext.closeView` keeps its tab's place, so an `openView` of it without `tabGroup` opens it there again, in its group or dock, while the part's activation lasts (#630).
+  `closeView` takes the new `IViewCloseOptions`: a close for good, such as after a terminal's process exits, passes `keepPlace: false` and keeps no place; a close the person makes keeps none either.
+- A person's click or key in a frame of another site now counts as their recent input, so that frame's new-window requests carry `hadRecentInput` and `fromPress` as one in the page's own frame does (#617, #621).
+  A touch there still doesn't, since Electron raises no event for it.
+- A view raises at most one `RequestRefused` a second for the same request and origin, and refuses the rest without the event (#620).
+- On Windows, a program that exited cleanly no longer counts as a process its own job still holds, which kept its record until its part stopped; its record now goes when it exits (#625).
+- An Escape right after a band control's menu closes leaves the band, rather than staying in it until the window redraws (#632).
+- The end-to-end specs run on a Windows machine where the app runs as administrator: they seed the elevated instance's folder and expect "Administrator: " in a title only there; the packages are unchanged (#624).
+
 ## 0.0.39
 
 An app must act on one point:
