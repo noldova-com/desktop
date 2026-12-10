@@ -35,7 +35,6 @@ export class SettingRowComponent {
   private static count: number = 0;
 
   private readonly index: number = SettingRowComponent.count++;
-  private limited: number | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly errorId: string = `${Resources.settingErrorIdPrefix}${this.index}`;
@@ -48,6 +47,14 @@ export class SettingRowComponent {
     return Object.isUndefined(value) || (Object.isNull(value) && !this.definition().type.isUnlimited) ? this.definition().defaultValue : value;
   });
   protected readonly isUnlimited: Signal<boolean> = computed(() => this.definition().type.isUnlimited && Object.isNull(this.current()));
+  protected readonly kept: Signal<number | null> = linkedSignal<JsonValue, number | null>({
+    source: this.current,
+    computation: (value, previous) => Object.isNumber(value) ? value : previous?.value ?? null
+  });
+  protected readonly shownNumber: Signal<number | null> = computed(() => {
+    const kept = this.kept();
+    return this.isUnlimited() ? null : kept;
+  });
   protected readonly error: WritableSignal<string | null> = linkedSignal<JsonValue, string | null>({ source: this.current, computation: () => null });
   protected readonly refusal: Signal<string | null> = computed(() => {
     const check = this.check();
@@ -116,11 +123,10 @@ export class SettingRowComponent {
 
   protected chooseUnlimited(isChecked: boolean): void {
     if (isChecked) {
-      this.limited = this.asNumber(this.current());
       this.choose(null);
       return;
     }
-    this.choose(this.limited ?? this.asNumber(this.definition().defaultValue));
+    this.choose(this.kept() ?? this.asNumber(this.definition().defaultValue));
   }
 
   protected commitNumber(event: Event): void {
