@@ -8,8 +8,9 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
-import { chmod, mkdir, realpath, stat } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout } from "node:timers/promises";
@@ -43,7 +44,11 @@ export class MacFolderProtectorTests {
   private static readonly HOLDERS_LIMIT_MILLISECONDS: number = 8_000;
   private static readonly STALL_LIMIT_MILLISECONDS: number = 5_000;
   private static readonly SAMPLE_SECONDS: string = "1";
-  private static readonly SAMPLED_PROCESSES: readonly string[] = ["hdiutil", "diskimagesiond", "diskimages-helper"];
+  private static readonly IMAGE_TOOL: string = "/usr/bin/hdiutil";
+  private static readonly SAMPLING_TOOLS: readonly string[] = ["/usr/bin/sudo", "/usr/bin/sample"];
+  private static readonly SAMPLE_FOLDER_PREFIX: string = "image-stall-";
+  private static readonly SAMPLE_FILE: string = "sample.txt";
+  private static readonly SAMPLED_PROCESSES: readonly string[] = ["hdiutil", "diskimagesiond", "diskimages-helper", "hdiejectd", "diskarbitrationd"];
   private static readonly CALL_GRAPH_LINES: number = 120;
   private static readonly CALL_GRAPH_START: string = "Call graph:";
   private static readonly CALL_GRAPH_END: RegExp = /^(Total number in stack|Binary Images:)/u;
@@ -59,16 +64,13 @@ export class MacFolderProtectorTests {
     readStall: () => Promise<string> = () => Promise.resolve(String.empty)): Promise<T> {
     const started = performance.now();
     const timer = new AbortController();
-    const expired = setTimeout(limit, undefined, { signal: timer.signal }).then(async (): Promise<never> => {
+    const finished = await Promise.race([action().then(t => ({ value: t })), setTimeout(limit, null, { signal: timer.signal })]).finally(() => timer.abort());
+    steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
+    if (Object.isNull(finished)) {
       const stall = await readStall();
-      throw new Error(`The volume test was still ${step} after ${limit} ms; ${steps.length === 0 ? "no step finished before it" : `the steps before it took ${steps.join(", ")}`}.${details.map(t => `\n${t}`).join("")}${stall}`);
-    });
-    try {
-      return await Promise.race([action(), expired]);
-    } finally {
-      timer.abort();
-      steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
+      throw new Error(`The volume test was still ${step} after ${limit} ms; ${steps.length === 1 ? "no step finished before it" : `the steps before it took ${steps.slice(0, -1).join(", ")}`}.${details.map(t => `\n${t}`).join("")}${stall}`);
     }
+    return finished.value;
   }
 
   private static async createAsync(image: string, limit: number): Promise<void> {
@@ -177,14 +179,21 @@ export class MacFolderProtectorTests {
   private static async readImageStallAsync(): Promise<string> {
     const limit = MacFolderProtectorTests.STALL_LIMIT_MILLISECONDS;
     const sampleAsync = async (name: string): Promise<string> => {
-      const sampling = ["/usr/bin/sample", name, MacFolderProtectorTests.SAMPLE_SECONDS, "-mayDie", "-file", "/dev/stdout"];
-      const asRoot = await MacFolderProtectorTests.runAsync("/usr/bin/sudo", ["-n", ...sampling], limit);
-      const sampled = asRoot.text.includes("sudo:") ? await MacFolderProtectorTests.runAsync("/usr/bin/sample", sampling.slice(1), limit) : asRoot;
-      return sampled.status === 0 ? `sample ${name}:\n${MacFolderProtectorTests.callGraph(sampled.output)}` : `sample ${name}: ${sampled.text}`;
+      const folder = await mkdtemp(path.join(tmpdir(), MacFolderProtectorTests.SAMPLE_FOLDER_PREFIX));
+      try {
+        const file = path.join(folder, MacFolderProtectorTests.SAMPLE_FILE);
+        const sampling = ["/usr/bin/sample", name, MacFolderProtectorTests.SAMPLE_SECONDS, "-mayDie", "-file", file];
+        const asRoot = await MacFolderProtectorTests.runAsync("/usr/bin/sudo", ["-n", ...sampling], limit);
+        const sampled = asRoot.text.includes("sudo:") ? await MacFolderProtectorTests.runAsync("/usr/bin/sample", sampling.slice(1), limit) : asRoot;
+        return sampled.status === 0 ? `sample ${name}:\n${MacFolderProtectorTests.callGraph(await readFile(file, "utf8").catch((error: unknown) => String(error)))}` : `sample ${name}: ${sampled.text}`;
+      }
+      finally {
+        await rm(folder, { recursive: true, force: true });
+      }
     };
-    const listing = MacFolderProtectorTests.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"], limit);
-    const samples = await Promise.all(MacFolderProtectorTests.SAMPLED_PROCESSES.map(t => sampleAsync(t)));
-    const processes = await listing;
+    const processes = await MacFolderProtectorTests.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"], limit);
+    const helpers = processes.status === 0 ? MacFolderProtectorTests.selectChildren(processes.output, MacFolderProtectorTests.IMAGE_TOOL) : [];
+    const samples = await Promise.all([...MacFolderProtectorTests.SAMPLED_PROCESSES, ...helpers].map(t => sampleAsync(t)));
     return ["\nThe disk image processes at the limit:", processes.status === 0 ? MacFolderProtectorTests.selectHolders(processes.output) : `ps: ${processes.text}`, ...samples].join("\n");
   }
 
@@ -193,6 +202,12 @@ export class MacFolderProtectorTests {
     const from = lines.slice(Math.max(0, lines.findIndex(t => t.startsWith(MacFolderProtectorTests.CALL_GRAPH_START))));
     const end = from.findIndex(t => MacFolderProtectorTests.CALL_GRAPH_END.test(t));
     return from.slice(0, end < 0 ? from.length : end).slice(0, MacFolderProtectorTests.CALL_GRAPH_LINES).join("\n");
+  }
+
+  private static selectChildren(listing: string, parent: string): readonly string[] {
+    const rows = listing.split("\n").map(t => t.trim().split(/\s+/u));
+    const parents = new Set(rows.filter(t => t[5] === parent).map(t => t[0]));
+    return rows.filter(t => parents.has(t[1]) && !MacFolderProtectorTests.SAMPLING_TOOLS.includes(t[5] ?? String.empty)).map(t => t[0] ?? String.empty);
   }
 
   private static selectHolders(listing: string): string {

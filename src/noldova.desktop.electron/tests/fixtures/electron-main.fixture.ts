@@ -9,6 +9,8 @@
 import { type ChildProcessByStdio, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Readable } from "node:stream";
@@ -25,6 +27,8 @@ export class MainProcessText {
 export class StartedMainProcess {
   private static readonly STALL_LIMIT_MILLISECONDS: number = 15_000;
   private static readonly SAMPLE_SECONDS: string = "1";
+  private static readonly SAMPLE_FOLDER_PREFIX: string = "electron-stall-";
+  private static readonly SAMPLE_FILE: string = "sample.txt";
   private static readonly OUTPUT_LIMIT_BYTES: number = 64 * 1024 * 1024;
   private static readonly CALL_GRAPH_LINES: number = 200;
   private static readonly CALL_GRAPH_START: string = "Call graph:";
@@ -89,13 +93,25 @@ export class StartedMainProcess {
     return from.slice(0, end < 0 ? from.length : end).slice(0, StartedMainProcess.CALL_GRAPH_LINES).join("\n");
   }
 
+  private static async sampleAsync(pid: number): Promise<string> {
+    const folder = await mkdtemp(path.join(tmpdir(), StartedMainProcess.SAMPLE_FOLDER_PREFIX));
+    try {
+      const file = path.join(folder, StartedMainProcess.SAMPLE_FILE);
+      const ran = await StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", file]);
+      return existsSync(file) ? await readFile(file, "utf8") : ran;
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
   private async readStallAsync(isExited: boolean): Promise<string> {
     const pid = this.process.pid;
     if (process.platform !== "darwin" || Object.isUndefined(pid))
       return String.empty;
     const [listing, report] = await Promise.all([
       StartedMainProcess.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"]),
-      isExited ? Promise.resolve(null) : StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", "/dev/stdout"])
+      isExited ? Promise.resolve(null) : StartedMainProcess.sampleAsync(pid)
     ]);
     const rows = listing.split("\n").filter((t, i) => i === 0 || t.includes(this.app));
     const sampled = Object.isNull(report) ? String.empty : `\nsample of ${String(pid)} at the limit:\n${StartedMainProcess.callGraph(report)}`;
