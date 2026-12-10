@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { chmod, copyFile, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import timers from "node:timers/promises";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
@@ -19,6 +20,7 @@ import type { ProcessRunner } from "../processes/process-runner.ts";
 import { AppleSignatureCheck } from "./apple-signature-check.ts";
 import { ProcessTimeoutException } from "../../exceptions/process-timeout.exception.ts";
 import { FileHolders } from "./file-holders.ts";
+import type { IRetryClock } from "../../interfaces/i-retry-clock.ts";
 import { InstalledPackage } from "../../models/packaging/installed-package.ts";
 import { LeftEntries } from "../../models/packaging/left-entries.ts";
 import { PackageLayout } from "./package-layout.ts";
@@ -30,6 +32,8 @@ import { FolderCreation } from "../files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 
 export class PackageInstaller {
+  private static readonly systemClock: IRetryClock = { now: () => Date.now(), pauseAsync: t => timers.setTimeout(t) };
+
   private readonly root: string;
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
@@ -67,14 +71,25 @@ export class PackageInstaller {
     return this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.smokeOtherUserCommandLimit, environment);
   }
 
-  public async uninstallWhileHeldAsync(product: ProductIdentity, folder: string): Promise<number> {
+  public async uninstallWhileHeldAsync(product: ProductIdentity, folder: string, clock: IRetryClock = PackageInstaller.systemClock): Promise<number> {
     const installFolder = this.locateWindowsFolder(product);
+    const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
     const environment = this.createInstallerEnvironment();
-    environment[Resources.heldProgramVariable] = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
+    environment[Resources.heldProgramVariable] = program;
     environment[Resources.uninstallerVariable] = PackageInstaller.locateUninstaller(installFolder, product);
     environment[Resources.uninstallFolderVariable] = installFolder;
-    const command = Buffer.from(Resources.heldUninstallScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
-    const held = await this.runner.captureAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, command], folder, Resources.installerTimeout, environment);
+    const script = Buffer.from(Resources.heldUninstallScript, Resources.powershellScriptEncoding).toString(Resources.powershellCommandEncoding);
+    const command = [...Resources.powershellOptions, script];
+    const deadline = clock.now() + Resources.heldOpenRetryLimit;
+    let held = await this.runner.captureAsync(Resources.windowsPowershellCommand, command, folder, Resources.installerTimeout, environment);
+    while (held.exitCode === Resources.heldOpenRefusedExitCode && clock.now() < deadline) {
+      await clock.pauseAsync(Resources.heldOpenRetryDelay);
+      held = await this.runner.captureAsync(Resources.windowsPowershellCommand, command, folder, Resources.installerTimeout, environment);
+    }
+    if (held.exitCode === Resources.heldOpenRefusedExitCode) {
+      const holders = await new FileHolders(this.runner, folder, environment).describeAsync([program], installFolder);
+      throw new BuildException(Resources.formatHeldProgramNotOpened(program, held.text, holders));
+    }
     const [exitCode = Number.NaN, elapsed = Number.NaN] = held.output.trim().split(Resources.heldUninstallSeparator).map(Number);
     if (!held.isSuccessful || !Number.isSafeInteger(exitCode) || !Number.isSafeInteger(elapsed))
       throw new BuildException(Resources.formatHeldUninstallUnread(held.exitCode, held.text));

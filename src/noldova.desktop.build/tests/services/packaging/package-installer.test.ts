@@ -28,6 +28,7 @@ import { UserPath } from "../../../src/services/packaging/user-path.js";
 import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
 import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
+import { RetryClockFixture } from "../../fixtures/retry-clock.fixture.js";
 
 class ScriptedRunner extends ProcessRunner {
   private readonly answer: (command: string, commandArguments: readonly string[]) => Promise<ProcessResult>;
@@ -282,6 +283,56 @@ export class PackageInstallerTests {
       Assert.areEqual(path.join(installFolder, "Sample App.exe"), runner.environment?.["NOLDOVA_DESKTOP_HELD_PROGRAM"]);
       Assert.areEqual(path.join(installFolder, "Uninstall Sample App.exe"), runner.environment?.["NOLDOVA_DESKTOP_UNINSTALLER"]);
       Assert.areEqual(installFolder, runner.environment?.["NOLDOVA_DESKTOP_UNINSTALL_FOLDER"]);
+    });
+  }
+
+  @TestMethod
+  public async holdsTheProgramOnceWhatBrieflyKeptItOpenAfterTheInstallLetsGo(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
+      const refused = new ProcessResult(3, "Exception calling \"Open\" with \"4\" argument(s): \"The process cannot access the file.\"\r\n", String.empty);
+      const held = new ProcessResult(0, "2 28015\r\n", String.empty);
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length < 3 ? refused : held));
+      const clock = new RetryClockFixture();
+
+      const elapsed = await installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder, clock);
+
+      Assert.areEqual(28015, elapsed);
+      Assert.areEqual(3, runner.calls.length);
+      Assert.areEqual(JSON.stringify([1000, 1000]), JSON.stringify(clock.pauses));
+    });
+  }
+
+  @TestMethod
+  public async waitsASecondOnTheSystemClockBeforeHoldingTheProgramAgain(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
+      const refused = new ProcessResult(3, "The process cannot access the file.\r\n", String.empty);
+      const held = new ProcessResult(0, "2 28015\r\n", String.empty);
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length < 2 ? refused : held));
+      const started = performance.now();
+
+      const elapsed = await installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder);
+
+      Assert.areEqual(28015, elapsed);
+      Assert.areEqual(2, runner.calls.length);
+      Assert.isTrue(performance.now() - started >= 990, String(performance.now() - started));
+    });
+  }
+
+  @TestMethod
+  public async namesWhatKeepsTheProgramOpenLongerThanTheHoldWaits(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, installFolder, installer) => {
+      const program = path.join(installFolder, "Sample App.exe");
+      const refused = new ProcessResult(3, "The process cannot access the file.\r\n", String.empty);
+      const holders = new ProcessResult(0, `${program}: MsMpEng.exe (4321).\n`, String.empty);
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length <= 31 ? refused : holders));
+      const clock = new RetryClockFixture();
+
+      const error = await Assert.throwsAsync(() => installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder, clock), BuildException);
+
+      Assert.areEqual(`The smoke could not hold ${program} for the uninstall: something else kept it open for 30 s.\nThe process cannot access the file.\n`
+        + `What holds them now:\n${program}: MsMpEng.exe (4321).`, error.message);
+      Assert.areEqual(32, runner.calls.length);
+      Assert.areEqual(30, clock.pauses.length);
     });
   }
 

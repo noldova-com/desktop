@@ -534,9 +534,18 @@ export class Resources {
     "exit $uninstall.ExitCode"
   ].join(Resources.lineSeparator);
   public static readonly heldProgramVariable: string = "NOLDOVA_DESKTOP_HELD_PROGRAM";
+  public static readonly heldOpenRefusedExitCode: number = 3;
+  public static readonly heldOpenRetryLimit: number = 30_000;
+  public static readonly heldOpenRetryDelay: number = 1000;
   public static readonly heldUninstallScript: string = [
     Resources.powershellStopLine,
-    `$handle = [System.IO.File]::Open($env:${Resources.heldProgramVariable}, 'Open', 'Read', 'None')`,
+    "try {",
+    `  $handle = [System.IO.File]::Open($env:${Resources.heldProgramVariable}, 'Open', 'Read', 'None')`,
+    "}",
+    "catch {",
+    "  $_.Exception.Message",
+    `  exit ${String(Resources.heldOpenRefusedExitCode)}`,
+    "}",
     "try {",
     "  $watch = [System.Diagnostics.Stopwatch]::StartNew()",
     `  $uninstall = Microsoft.PowerShell.Management\\Start-Process -FilePath $env:${Resources.uninstallerVariable} -ArgumentList @('/S', "_?=$env:${Resources.uninstallFolderVariable}") -Wait -PassThru`,
@@ -2326,6 +2335,11 @@ export class Resources {
 
   public static formatHeldUninstallUnread(exitCode: number | null, output: string): string {
     return `The uninstall while the program was held could not be read: ${Resources.windowsPowershellCommand} exited with ${String(exitCode)}:\n${output}`;
+  }
+
+  public static formatHeldProgramNotOpened(program: string, output: string, holders: string): string {
+    const limit = Resources.heldOpenRetryLimit / Resources.millisecondsPerSecond;
+    return `The smoke could not hold ${program} for the uninstall: something else kept it open for ${String(limit)} s.\n${output.trim()}\n${holders}`;
   }
 
   public static formatHeldUninstallNotRefused(exitCode: number, elapsed: number): string {
