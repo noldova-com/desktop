@@ -69,6 +69,7 @@ import { DeviceState } from "./device-state.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
+import { KeepAwakeController } from "./keep-awake-controller.js";
 import { LaunchPath } from "./launch-path.js";
 import { LauncherEntries } from "./launcher-entries.js";
 import { LayoutKeeper } from "./layout-keeper.js";
@@ -123,6 +124,7 @@ export class MainProcess {
   private readonly trays: MainProcessTray;
   private readonly surface: AppSurfaceFeed;
   private readonly agents: AgentController;
+  private readonly awake: KeepAwakeController;
   private readonly updates: MainProcessUpdates;
   private readonly webViews: WebViewBridge;
   private readonly services: MainProcessServices;
@@ -203,6 +205,7 @@ export class MainProcess {
     const keyBindings = new DeviceSettingFollower(ShellSettings.keyBindings, {}, t => this.runtime.callAsync(ShellMethods.readSetting, t.toJson()),
       t => this.followKeyBindings(t), t => log.write(t));
     this.agents = new AgentController(this.runtime, this.trays.stopKey, this.trays.tray, keyBindings, t => log.write(t));
+    this.awake = new KeepAwakeController(electron.powerSaveBlocker, this.runtime, t => log.write(t));
     this.updates = new MainProcessUpdates(options, {
       host: updateHost,
       startup: this.startup,
@@ -248,6 +251,7 @@ export class MainProcess {
       tray: this.trays.tray,
       quit: this.quits.coordinator,
       agents: this.agents,
+      awake: this.awake,
       secrets: this.services.secrets,
       trayIcon: this.trays.icon,
       hideDock: this.trays.hideDock,
@@ -694,6 +698,7 @@ export class MainProcess {
       this.trays.connect();
       this.updates.connect();
       void this.agents.refreshAsync();
+      void this.awake.refreshAsync();
       this.surface.connect();
       void this.webViews.connectAsync();
       void this.sendWindowKeysAsync();
@@ -702,6 +707,7 @@ export class MainProcess {
       this.webViews.disconnect();
       this.surface.disconnect();
       this.agents.disconnect();
+      this.awake.disconnect();
       this.trays.disconnect();
       this.updates.disconnect();
     }
@@ -783,6 +789,7 @@ export class MainProcess {
     this.isReleased = true;
     this.updates.stop();
     this.trays.release();
+    this.awake.disconnect();
   }
 
   private followKeyBindings(value: JsonValue): void {

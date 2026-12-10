@@ -14,6 +14,7 @@ export class ShellMethods {
   public static readonly moveAside: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.moveAsideMember);
   public static readonly modules: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.modulesMember);
   public static readonly work: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.workMember);
+  public static readonly awake: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.awakeMember);
   public static readonly programs: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.programsMember);
   public static readonly update: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.updateMember);
   public static readonly updateSaved: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.updateSavedMember);

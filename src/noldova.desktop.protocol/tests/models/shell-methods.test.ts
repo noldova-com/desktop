@@ -26,6 +26,12 @@ export class ShellMethodsTests {
   }
 
   @TestMethod
+  public namesTheAwakeMethod(): void {
+    Assert.areEqual("desktop.awake", ShellMethods.awake.text);
+    Assert.isTrue(ShellMethods.awake.isShell);
+  }
+
+  @TestMethod
   public namesTheProgramsMethod(): void {
     Assert.areEqual("desktop.programs", ShellMethods.programs.text);
     Assert.isTrue(ShellMethods.programs.isShell);

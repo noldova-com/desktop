@@ -157,6 +157,7 @@ export class RuntimeHost implements IIdleParticipant {
   private isStopping: boolean = false;
   private notificationSettings: NotificationSettings = new NotificationSettings(null);
   private readonly workEvent: EventChannel;
+  private readonly awakeEvent: EventChannel;
   private readonly programsEvent: EventChannel;
   private readonly serverSettings: ServerSettings;
   private readonly installationFolder: string | null;
@@ -173,6 +174,7 @@ export class RuntimeHost implements IIdleParticipant {
 
   public readonly identity: BuildIdentity;
   public readonly work: WorkTracker;
+  public readonly awake: WorkTracker;
   public readonly methods: MethodRegistry = new MethodRegistry();
   public readonly commands: CommandRegistry;
   public readonly events: EventRegistry;
@@ -201,6 +203,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.database = database;
     this.identity = RuntimeBuild.identity;
     this.work = new WorkTracker(() => this.workChanged());
+    this.awake = new WorkTracker(() => this.awakeEvent.publish(this.awake.report.toJson()));
     this.server = new RuntimeServer(
       this.identity,
       this.token,
@@ -215,6 +218,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
     this.unreached = new IdleMonitor(options.launchTimeoutMilliseconds, new UnreachedStop(() => this.requestStop(Resources.stoppedByUnreached)));
     this.workEvent = this.events.declare(ShellEvents.work);
+    this.awakeEvent = this.events.declare(ShellEvents.awake);
     const commandsChanged = this.events.declare(ShellEvents.commandsChanged);
     this.programsEvent = this.events.declare(ShellEvents.programsChanged);
     this.commands = new CommandRegistry(t => commandsChanged.publish(t.toJson()));
@@ -228,13 +232,14 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
     this.methods.register(ShellMethods.work, new WorkMethod(this.work));
+    this.methods.register(ShellMethods.awake, new WorkMethod(this.awake));
     this.methods.register(ShellMethods.windowClosed, new WindowClosedMethod(this.server));
     this.methods.register(ShellMethods.windowKeys, new WindowKeysMethod(this.server.windowKeys));
     this.methods.register(ShellMethods.appWindowsChanged, new AppWindowsChangedMethod(appSurface));

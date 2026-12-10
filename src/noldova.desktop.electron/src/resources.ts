@@ -18,6 +18,7 @@ import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js"
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
 export class Resources {
+  public static readonly preventAppSuspension: "prevent-app-suspension" = "prevent-app-suspension";
   public static readonly folderSeparator: string = "/";
   public static readonly restartErrorFile: string = "update-restart.log";
   public static readonly installerErrorFile: string = "update-installer.log";
@@ -1871,6 +1872,10 @@ export class Resources {
 
   public static formatAppSurfaceNotSent(method: string, reason: string): string {
     return `The runtime was not told ${method}, so it is sent again at the next change: ${reason}`;
+  }
+
+  public static formatAwakeNotRead(reason: string): string {
+    return `The runtime's asks to keep the computer awake could not be read, so the block waits for their next change: ${reason}`;
   }
 
   public static formatAgentControlNotRead(reason: string): string {

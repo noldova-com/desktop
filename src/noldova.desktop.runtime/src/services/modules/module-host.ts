@@ -42,7 +42,7 @@ import type { SettingsService } from "../settings/settings.service.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
-import type { WorkTracker } from "../work/work-tracker.js";
+import { WorkTracker } from "../work/work-tracker.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleContext } from "./module-context.js";
@@ -57,6 +57,7 @@ export class ModuleHost {
   private readonly loader: IRuntimePartLoader;
   private readonly diagnostics: Writable;
   private readonly work: WorkTracker;
+  private readonly awake: WorkTracker;
   private readonly redactor: DiagnosticRedactor;
   private readonly closures: ClientClosures;
   private readonly windowKeys: WindowKeys;
@@ -97,7 +98,8 @@ export class ModuleHost {
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
     platform: string = process.platform,
     noldovaDesktop: string | null = null,
-    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
+    awake: WorkTracker = new WorkTracker(() => undefined)) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.dataDirectory = dataDirectory;
@@ -109,6 +111,7 @@ export class ModuleHost {
     this.loader = loader;
     this.diagnostics = diagnostics;
     this.work = work;
+    this.awake = awake;
     this.redactor = redactor;
     this.closures = closures;
     this.windowKeys = windowKeys;
@@ -319,7 +322,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys);
+      this.appSurface, this.windowKeys, this.awake);
     try {
       await part.activateAsync(context);
     }

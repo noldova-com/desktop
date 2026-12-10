@@ -65,7 +65,8 @@ export class TrayFixture {
   }
 
   public send(name: string, payload: JsonObject): void {
-    const event = name === "work" ? ShellEvents.work : name === "notifications" ? ShellEvents.notifications : name === "agentControl" ? ShellEvents.agentControlChanged : ShellEvents.settingsChanged;
+    const event = name === "work" ? ShellEvents.work : name === "notifications" ? ShellEvents.notifications : name === "agentControl" ? ShellEvents.agentControlChanged
+      : name === "awake" ? ShellEvents.awake : ShellEvents.settingsChanged;
     this.launcher.listener?.onEvent(new Event(event, payload));
   }
 

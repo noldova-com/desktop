@@ -49,6 +49,10 @@ export class RuntimeEvents {
       this.receiveWork(event);
     if (event.name.text === ShellEvents.agentControlChanged.text)
       this.owners.agents.receiveChange(event.payload);
+    if (event.name.text === ShellEvents.awake.text) {
+      this.owners.awake.receive(event.payload);
+      return;
+    }
     const payload = event.name.text === ShellEvents.notifications.text ? this.readStateForDevice(event)
       : event.name.text === ShellEvents.settingsChanged.text ? this.readSettingForDevice(event)
         : event.name.text === ShellEvents.recentCommandsChanged.text ? this.readRecentCommandsForDevice(event) : event.payload;

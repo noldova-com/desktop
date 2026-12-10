@@ -52,10 +52,11 @@ export class ModuleContextFixture {
     declaration: ModuleDeclaration = ModuleContextFixture.NOTES,
     dependencyStates?: DependencyStates,
     appSurface?: AppSurface,
-    windowKeys?: WindowKeys): ModuleContext {
+    windowKeys?: WindowKeys,
+    awake?: WorkTracker): ModuleContext {
     return new ModuleContext(
       declaration, new DataDirectory(root), methods, events, commands,
       notifications, new NotificationPolicy([declaration], () => true), services, tools,
-      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface, windowKeys);
+      settings.service, work, settings.processes, diagnostics, new DiagnosticRedactor(ModuleContextFixture.HOME), undefined, closures, webViews, undefined, dependencyStates, undefined, appSurface, windowKeys, awake);
   }
 }

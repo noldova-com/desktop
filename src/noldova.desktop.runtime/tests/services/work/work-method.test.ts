@@ -39,4 +39,30 @@ export class WorkMethodTests {
       Assert.areEqual("request", await host.waitForStopAsync());
     });
   }
+
+  @TestMethod
+  public listsAndPublishesTheAsksToStayAwakeApartFromTheWork(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync();
+      const { connection } = await fixture.handshakeAsync("cli", RuntimeBuild.identity);
+
+      connection.sendMessages(new Request("cli:1", ShellMethods.awake, null));
+      const asleep = await connection.readTextAsync();
+      const ask = host.awake.begin("Replying");
+      const began = await connection.readTextAsync();
+      connection.sendMessages(new Request("cli:2", ShellMethods.awake, null), new Request("cli:3", ShellMethods.work, null));
+      const awake = await connection.readTextAsync();
+      const work = await connection.readTextAsync();
+      ask[Symbol.dispose]();
+      const ended = await connection.readTextAsync();
+      connection.sendMessages(new Request("cli:4", ShellMethods.stop, new StopRequest(StopPolicy.IfIdle).toJson()));
+
+      Assert.areEqual("{\"kind\":\"Response\",\"id\":\"cli:1\",\"payload\":{\"descriptions\":[],\"sequence\":0}}", asleep);
+      Assert.areEqual("{\"kind\":\"Event\",\"name\":\"desktop.awake\",\"payload\":{\"descriptions\":[\"Replying\"],\"sequence\":1}}", began);
+      Assert.areEqual("{\"kind\":\"Response\",\"id\":\"cli:2\",\"payload\":{\"descriptions\":[\"Replying\"],\"sequence\":1}}", awake);
+      Assert.areEqual("{\"kind\":\"Response\",\"id\":\"cli:3\",\"payload\":{\"descriptions\":[],\"sequence\":0}}", work);
+      Assert.areEqual("{\"kind\":\"Event\",\"name\":\"desktop.awake\",\"payload\":{\"descriptions\":[],\"sequence\":2}}", ended);
+      Assert.areEqual("request", await host.waitForStopAsync());
+    });
+  }
 }

@@ -24,6 +24,7 @@ export class RuntimePart implements IRuntimePart {
   private ticks: number = 0;
   private isPaused: boolean = false;
   private readonly work: WorkItem[] = [];
+  private readonly awake: WorkItem[] = [];
   private readonly programs: (OwnedProcess | PseudoTerminal)[] = [];
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -101,6 +102,19 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async () => {
         for (const work of this.work.splice(0))
           work[Symbol.dispose]();
+        return null;
+      }
+    }));
+    context.registerCommand(new RuntimeCommand(Resources.keepAwakeCommand, Resources.keepAwakeTitle, null, null, {
+      handleAsync: async () => {
+        this.awake.push(context.keepAwake(Resources.awakeReason));
+        return null;
+      }
+    }));
+    context.registerCommand(new RuntimeCommand(Resources.letSleepCommand, Resources.letSleepTitle, null, null, {
+      handleAsync: async () => {
+        for (const awake of this.awake.splice(0))
+          awake[Symbol.dispose]();
         return null;
       }
     }));

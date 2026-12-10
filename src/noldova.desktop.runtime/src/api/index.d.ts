@@ -8503,6 +8503,30 @@ export interface IRuntimePartContext {
   beginWork(description: string): WorkItem;
 
   /**
+   * Keeps the computer from sleeping while idle until the returned item is
+   * disposed. Noldova Desktop holds the system's idle-sleep block while any
+   * module's ask is open, lists the open asks' reasons in `desktop.awake`,
+   * and releases the block the moment the last one ends. The display may
+   * still turn off, and closing a laptop's lid still sleeps it.
+   *
+   * @param reason Why the computer stays awake, as the person reads it.
+   * @returns The ask: disposing it ends it. Asks still open end when the part
+   * deactivates; once it has deactivated, the item it returns has already
+   * ended.
+   * @throws {ArgumentException} When the reason is empty or whitespace.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export async function syncAsync(context: IRuntimePartContext, sync: () => Promise<void>): Promise<void> {
+   *   using awake = context.keepAwake("Syncing the notes");
+   *   await sync();
+   * }
+   * ```
+   */
+  keepAwake(reason: string): WorkItem;
+
+  /**
    * Reads the person's current environment, as a new terminal would see it,
    * for a program the module starts, such as through {@link startProcessAsync}
    * with the variables as the request's environment. On Windows it is the
@@ -12605,6 +12629,12 @@ export declare class RuntimeHost implements IIdleParticipant {
   public readonly work: WorkTracker;
 
   /**
+   * The modules' open asks to keep the computer awake, which `desktop.awake`
+   * lists and announces.
+   */
+  public readonly awake: WorkTracker;
+
+  /**
    * The registry requests are routed through; `desktop.stop` is registered, and `desktop.moveAside` when the runtime started refusing.
    */
   public readonly methods: MethodRegistry;
@@ -12765,6 +12795,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * by default.
    * @param windowKeys The live window keys its `onWindowKeys` hears; a set no
    * main process sends to, so the listener is never called, by default.
+   * @param awake The runtime's open asks to keep the computer awake, which the
+   * module's `keepAwake` asks join; a tracker no one hears by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -12806,7 +12838,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     dependencyStates?: DependencyStates,
     secrets?: ISecretBackend,
     appSurface?: AppSurface,
-    windowKeys?: WindowKeys);
+    windowKeys?: WindowKeys,
+    awake?: WorkTracker);
 
   /**
    * The module's id.
@@ -12896,6 +12929,23 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public beginWork(description: string): WorkItem;
+
+  /**
+   * See {@link IRuntimePartContext.keepAwake}.
+   *
+   * @param reason Why the computer stays awake, as the person reads it.
+   * @returns The ask.
+   * @throws {ArgumentException} When the reason is empty or whitespace.
+   * @example
+   * ```ts
+   * import type { ModuleContext, WorkItem } from "@noldova/desktop.runtime";
+   *
+   * export function keepAwakeWhileSyncing(context: ModuleContext): WorkItem {
+   *   return context.keepAwake("Syncing the notes");
+   * }
+   * ```
+   */
+  public keepAwake(reason: string): WorkItem;
 
   /**
    * See {@link IRuntimePartContext.readEnvironmentAsync}.
@@ -13830,6 +13880,8 @@ export declare class ModuleHost {
    * by default, which only a module that names no `noldovaDesktop` accepts.
    * @param windowKeys The live window keys every module's `onWindowKeys` hears, which the runtime's main process sends;
    * a set no main process sends to, so no part hears it, by default.
+   * @param awake The runtime's open asks to keep the computer awake, which every module's `keepAwake` joins; a tracker no
+   * one hears by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -13866,7 +13918,8 @@ export declare class ModuleHost {
     appSurface?: AppSurface,
     platform?: string,
     noldovaDesktop?: string | null,
-    windowKeys?: WindowKeys);
+    windowKeys?: WindowKeys,
+    awake?: WorkTracker);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`

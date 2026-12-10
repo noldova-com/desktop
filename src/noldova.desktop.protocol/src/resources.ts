@@ -270,6 +270,7 @@ export class Resources {
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";
   public static readonly workMember: string = "work";
+  public static readonly awakeMember: string = "awake";
   public static readonly programsMember: string = "programs";
   public static readonly updateMember: string = "update";
   public static readonly updateSavedMember: string = "updateSaved";

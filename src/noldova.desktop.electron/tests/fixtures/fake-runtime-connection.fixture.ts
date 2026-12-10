@@ -54,7 +54,7 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
     const answer = this.answers.get(method.text);
     if (!Object.isUndefined(answer))
       return Promise.resolve(answer);
-    if (method.text === ShellMethods.work.text)
+    if (method.text === ShellMethods.work.text || method.text === ShellMethods.awake.text)
       return Promise.resolve(Response.success("r", { descriptions: [], sequence: 0 }));
     if ([ShellMethods.stop, ShellMethods.updateSaved, ShellMethods.quitAnswered, ShellMethods.windowClosed, ShellMethods.windowKeys, ShellMethods.webViewAnswered, ShellMethods.webViewEvents, ShellMethods.runCommand,
       ShellMethods.secretAnswered, ShellMethods.grantFile, ShellMethods.endFileGrants, ShellMethods.discardFileGrants, ShellMethods.appWindowsChanged,

@@ -37,6 +37,7 @@ export class FakeRuntimePartContextTests {
     shortcuts: ["fake", t => t.shortcuts],
     getWorkFolderAsync: ["answered", t => t.getWorkFolderAsync()],
     beginWork: ["answered", t => t.beginWork("Saving the notes")],
+    keepAwake: ["answered", t => t.keepAwake("Syncing the notes")],
     readEnvironmentAsync: ["answered", t => t.readEnvironmentAsync()],
     startProcessAsync: ["answered", t => t.startProcessAsync(new ProcessRequest("git", ["status"], FakeRuntimePartContextTests.FOLDER))],
     startPseudoTerminalAsync: ["answered", t => t.startPseudoTerminalAsync(new PseudoTerminalRequest(new PseudoTerminalLibraryFixture(), "bash", [], FakeRuntimePartContextTests.FOLDER, 80, 24, {}))],
