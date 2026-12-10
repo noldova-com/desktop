@@ -12,7 +12,10 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
+import { KeepAwakeController } from "../../src/services/keep-awake-controller.js";
+import { RuntimeCaller } from "../../src/services/runtime-caller.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakePowerSaveHost } from "../fixtures/fake-power-save-host.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { TrayFixture } from "../fixtures/tray.fixture.js";
 
@@ -64,6 +67,23 @@ export class KeepAwakeControllerTests {
 
     Assert.areEqual("start prevent-app-suspension 1", kept);
     Assert.areEqual("start prevent-app-suspension 1,stop 1", fixture.electron.powerSaveBlocker.steps.join(","));
+  }
+
+  @TestMethod
+  public takesTheNextRuntimesAsksFromItsOwnFirstSequenceOnceTheRuntimeWentAway(): void {
+    const host = new FakePowerSaveHost();
+    const logged: string[] = [];
+    const controller = new KeepAwakeController(host, new RuntimeCaller(() => null), t => logged.push(t));
+    controller.receive({ descriptions: ["Replying"], sequence: 5 });
+    controller.disconnect();
+
+    controller.receive({ descriptions: ["Replying"], sequence: 1 });
+    const held = host.steps.join(",");
+    controller.receive({ descriptions: [], sequence: 2 });
+
+    Assert.areEqual("start prevent-app-suspension 1,stop 1,start prevent-app-suspension 2", held);
+    Assert.areEqual("start prevent-app-suspension 1,stop 1,start prevent-app-suspension 2,stop 2", host.steps.join(","));
+    Assert.areEqual(0, logged.length);
   }
 
   @TestMethod
