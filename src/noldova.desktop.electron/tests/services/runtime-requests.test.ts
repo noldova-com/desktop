@@ -132,7 +132,7 @@ export class RuntimeRequestsTests {
 
     Assert.areEqual(JSON.stringify(["Unauthorized", "InvalidMessage", "InvalidMessage", "InvalidMessage", "Unauthorized", "Unauthorized"]),
       JSON.stringify([fromAnotherSender, numberAsMethod, methodWithoutModule, functionInPayload, runtimeStop, layoutWrite].map(t => String(t.failure?.code))));
-    Assert.areEqual(JSON.stringify(["desktop.readWindowBounds"]), JSON.stringify(connection.calls.filter(t => !["desktop.work", "desktop.notifications", "desktop.readSetting", "desktop.agentControl", "desktop.appWindowsChanged",
+    Assert.areEqual(JSON.stringify(["desktop.readWindowBounds"]), JSON.stringify(connection.calls.filter(t => !["desktop.work", "desktop.awake", "desktop.notifications", "desktop.readSetting", "desktop.agentControl", "desktop.appWindowsChanged",
       "desktop.appShortcutsChanged", "desktop.mainWindowChanged", "desktop.readWebViewBlockedPorts", "desktop.webViewPortsBlocked", "desktop.windowKeys"].includes(t))));
   }
 

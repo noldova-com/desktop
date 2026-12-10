@@ -13,6 +13,7 @@ export class ShellEvents {
   public static readonly notifications: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.notificationsMember);
   public static readonly settingsChanged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.settingsChangedMember);
   public static readonly work: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.workMember);
+  public static readonly awake: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.awakeMember);
   public static readonly updating: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.updatingMember);
   public static readonly updateEnded: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.updateEndedMember);
   public static readonly quitting: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.quittingMember);

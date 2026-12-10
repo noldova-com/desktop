@@ -10,6 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 
 import type { AgentController } from "../services/agent-controller.js";
 import type { DeviceSettingFollower } from "../services/device-setting-follower.js";
+import type { KeepAwakeController } from "../services/keep-awake-controller.js";
 import type { QuitCoordinator } from "../services/quit-coordinator.js";
 import type { SecretAnswerer } from "../services/secret-answerer.js";
 import type { SystemNotifier } from "../services/system-notifier.js";
@@ -20,6 +21,7 @@ export interface IRuntimeEventOwners {
   readonly tray: TrayController;
   readonly quit: QuitCoordinator;
   readonly agents: AgentController;
+  readonly awake: KeepAwakeController;
   readonly secrets: SecretAnswerer;
   readonly trayIcon: DeviceSettingFollower;
   readonly hideDock: DeviceSettingFollower;

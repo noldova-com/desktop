@@ -10,7 +10,7 @@
   "contributes": {
     "methods": ["clock.time", "clock.record"],
     "events": ["clock.ticked"],
-    "commands": ["clock.tick", "clock.pause", "clock.beginWork", "clock.finishWork", "clock.startProgram", "clock.attachProgram", "clock.stopProgram", "clock.showFace", "clock.hideFace"],
+    "commands": ["clock.tick", "clock.pause", "clock.beginWork", "clock.finishWork", "clock.keepAwake", "clock.letSleep", "clock.startProgram", "clock.attachProgram", "clock.stopProgram", "clock.showFace", "clock.hideFace"],
     "notifications": ["clock.alarm", "clock.sync"],
     "views": ["clock.face"],
     "statusBarItems": ["clock.ticks"],

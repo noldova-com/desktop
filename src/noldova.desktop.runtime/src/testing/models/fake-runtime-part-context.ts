@@ -42,6 +42,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly shortcuts: FakeAppShortcuts = new FakeAppShortcuts();
   public readonly getWorkFolderAsync: IRuntimePartContext["getWorkFolderAsync"] = (...args) => this.respondAsync("getWorkFolderAsync", args, this.answers.getWorkFolderAsync);
   public readonly beginWork: IRuntimePartContext["beginWork"] = (...args) => this.ask("beginWork", args, this.answers.beginWork);
+  public readonly keepAwake: IRuntimePartContext["keepAwake"] = (...args) => this.ask("keepAwake", args, this.answers.keepAwake);
   public readonly readEnvironmentAsync: IRuntimePartContext["readEnvironmentAsync"] = (...args) => this.respondAsync("readEnvironmentAsync", args, this.answers.readEnvironmentAsync);
   public readonly startProcessAsync: IRuntimePartContext["startProcessAsync"] = (...args) => this.respondAsync("startProcessAsync", args, this.answers.startProcessAsync);
   public readonly startPseudoTerminalAsync: IRuntimePartContext["startPseudoTerminalAsync"] = (...args) => this.respondAsync("startPseudoTerminalAsync", args, this.answers.startPseudoTerminalAsync);

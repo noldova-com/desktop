@@ -5245,6 +5245,44 @@ export interface INotificationHost {
 }
 
 /**
+ * The operating system's sleep blocks, as Electron's `powerSaveBlocker` provides them.
+ */
+export interface IPowerSaveHost {
+  /**
+   * Keeps the computer from sleeping while idle until the block stops; the
+   * display may still turn off.
+   *
+   * @param type `prevent-app-suspension`, the only kind Noldova Desktop holds.
+   * @returns The block's id, for stopping it.
+   * @example
+   * ```ts
+   * import type { IPowerSaveHost } from "@noldova/desktop.electron";
+   *
+   * export function stayAwake(host: IPowerSaveHost): number {
+   *   return host.start("prevent-app-suspension");
+   * }
+   * ```
+   */
+  start(type: "prevent-app-suspension"): number;
+
+  /**
+   * Stops a block, letting the computer sleep while idle again unless
+   * another block holds it.
+   *
+   * @param id The id `start` returned.
+   * @example
+   * ```ts
+   * import type { IPowerSaveHost } from "@noldova/desktop.electron";
+   *
+   * export function letSleep(host: IPowerSaveHost, id: number): void {
+   *   host.stop(id);
+   * }
+   * ```
+   */
+  stop(id: number): void;
+}
+
+/**
  * Native dialogs, as Electron's `dialog` provides them: message boxes, which the main process uses only when its window's
  * page cannot draw, and the folder chooser and save dialog a window part asks for.
  */
@@ -6307,6 +6345,12 @@ export interface IElectron {
    * Electron's `safeStorage`, for encrypting the runtime's secrets with the system's keyring.
    */
   readonly safeStorage: ISecretStorageHost;
+
+  /**
+   * Electron's `powerSaveBlocker`, which keeps the computer awake while a
+   * module asks for it.
+   */
+  readonly powerSaveBlocker: IPowerSaveHost;
 
   /**
    * The displays, for placing a window on one that shows it.

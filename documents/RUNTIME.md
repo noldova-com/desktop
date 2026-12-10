@@ -400,6 +400,10 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
 
 - A runtime part reports the work it has in progress through its context, and ends it when the work is done; stopping the work aborts it.
 - The runtime lists the work with `desktop.work` and announces each change with an event of the same name.
+- A runtime part asks to keep the computer awake through its context's `keepAwake`, with a reason, and ends the ask by disposing it; asks still open end when the part deactivates.
+  The runtime lists the open asks' reasons with `desktop.awake` and announces each change with an event of the same name; an ask is not work, so it never holds a quit or a stop.
+  The main process holds Electron's `powerSaveBlocker` with `prevent-app-suspension` while any ask is open, reading the asks when it connects to a runtime and following each change, and stops it the moment the last ask ends, the runtime disconnects or the app quits.
+  The block keeps the computer from sleeping while idle only: the display may still turn off, and closing a laptop's lid still sleeps it.
 - Before an app quits, restarts for an update or stops for a newer build while work is in progress, it asks the person whether to wait for the work or stop it, and never interrupts work without that choice.
   A newer build that waits for an older runtime's work asks it again every 2 seconds to stop if idle: a runtime sends events only to clients of its own build, and an older build already installed can't be changed to send its work to a newer one, so there is no event to wait for.
 - Quitting first has every window save, as [WINDOW.md](WINDOW.md#closing-and-quitting) says, then asks the runtime to stop only if idle and only while no other client uses it.

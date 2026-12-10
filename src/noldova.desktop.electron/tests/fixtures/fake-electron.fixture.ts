@@ -19,6 +19,7 @@ import { FakeIpcHost } from "./fake-ipc-host.fixture.js";
 import { FakeMenuHost } from "./fake-menu-host.fixture.js";
 import { FakeNativeUpdater } from "./fake-native-updater.fixture.js";
 import { FakeNotificationHost } from "./fake-notification-host.fixture.js";
+import { FakePowerSaveHost } from "./fake-power-save-host.fixture.js";
 import { FakeSchemeRegistry } from "./fake-scheme-registry.fixture.js";
 import { FakeSecretStorageHost } from "./fake-secret-storage-host.fixture.js";
 import { FakeSession } from "./fake-session.fixture.js";
@@ -48,6 +49,7 @@ export class FakeElectron implements IElectron {
   public readonly nativeUpdater: FakeNativeUpdater = new FakeNativeUpdater();
   public readonly webViews: FakeWebViewEngine = new FakeWebViewEngine();
   public readonly safeStorage: FakeSecretStorageHost = new FakeSecretStorageHost();
+  public readonly powerSaveBlocker: FakePowerSaveHost = new FakePowerSaveHost();
   public readonly windows: FakeMainProcessWindow[] = [];
   public windowIdOffset: number = 0;
   public answersCloseAsks: boolean = true;

@@ -28,6 +28,11 @@ export class ShellEventsTests {
   }
 
   @TestMethod
+  public namesTheAwakeEvent(): void {
+    Assert.areEqual("desktop.awake", ShellEvents.awake.text);
+  }
+
+  @TestMethod
   public namesTheUpdateEvents(): void {
     Assert.areEqual("desktop.updating|desktop.updateEnded", [ShellEvents.updating.text, ShellEvents.updateEnded.text].join("|"));
   }

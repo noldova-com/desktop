@@ -75,7 +75,7 @@ import { ModuleTools } from "../tools/module-tools.js";
 import type { ToolRegistry } from "../tools/tool-registry.js";
 import { ModuleWebViews } from "../web-views/module-web-views.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
-import type { WorkTracker } from "../work/work-tracker.js";
+import { WorkTracker } from "../work/work-tracker.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleLog } from "./module-log.js";
 
@@ -88,6 +88,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   private readonly notificationPolicy: NotificationPolicy;
   private readonly services: ServiceRegistry;
   private readonly work: WorkTracker;
+  private readonly awake: WorkTracker;
   private readonly processes: ProcessSupervisor;
   private readonly workFolder: string;
   private readonly registrations: Disposable[] = [];
@@ -131,7 +132,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     dependencyStates: DependencyStates = new DependencyStates(() => undefined),
     secrets: ISecretBackend = new MachineSecretBackend(),
     appSurface: AppSurface = new AppSurface(closures, process.platform, diagnostics),
-    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics)) {
+    windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
+    awake: WorkTracker = new WorkTracker(() => undefined)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -142,6 +144,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.notificationPolicy = notificationPolicy;
     this.services = services;
     this.work = work;
+    this.awake = awake;
     this.processes = processes;
     this.closures = closures;
     this.windowKeys = windowKeys;
@@ -179,6 +182,12 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return ModuleContext.ended(description);
     return this.work.begin(description, this.declaration.id);
+  }
+
+  public keepAwake(reason: string): WorkItem {
+    if (this.stopping.signal.aborted)
+      return ModuleContext.ended(reason);
+    return this.awake.begin(reason, this.declaration.id);
   }
 
   public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>> {
@@ -328,6 +337,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
       registration[Symbol.dispose]();
     this.notifications.dismissOwnedBy(this.declaration.id);
     this.work.endOwnedBy(this.declaration.id);
+    this.awake.endOwnedBy(this.declaration.id);
   }
 
   private static ended(description: string): WorkItem {

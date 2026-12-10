@@ -4815,6 +4815,13 @@ export declare class ShellEvents {
   public static readonly work: QualifiedName;
 
   /**
+   * `desktop.awake`: a module's ask to keep the computer awake began or
+   * ended; its payload is a `WorkReport` whose descriptions are the reasons
+   * of the asks now open.
+   */
+  public static readonly awake: QualifiedName;
+
+  /**
    * `desktop.updating`: the runtime is preparing for an update. Every client
    * answers with `desktop.updateSaved`: a main process once its windows have saved,
    * the command line at once. It has no payload.
@@ -4988,6 +4995,12 @@ export declare class ShellMethods {
    * stopping anything; it answers with a `WorkReport`.
    */
   public static readonly work: QualifiedName;
+
+  /**
+   * `desktop.awake`: asks the runtime which modules want the computer kept
+   * awake; it answers with a `WorkReport` of the open asks' reasons.
+   */
+  public static readonly awake: QualifiedName;
 
   /**
    * `desktop.programs`: asks the runtime for the programs its modules run; it

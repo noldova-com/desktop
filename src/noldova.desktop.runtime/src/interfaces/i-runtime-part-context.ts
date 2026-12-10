@@ -58,6 +58,8 @@ export interface IRuntimePartContext {
 
   beginWork(description: string): WorkItem;
 
+  keepAwake(reason: string): WorkItem;
+
   readEnvironmentAsync(): Promise<Readonly<Record<string, string>>>;
 
   startProcessAsync(request: ProcessRequest): Promise<OwnedProcess>;
