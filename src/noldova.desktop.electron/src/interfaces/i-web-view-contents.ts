@@ -52,6 +52,8 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
   insertText(text: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
+  executeJavaScriptInMainFrame(code: string): Promise<unknown>;
+  executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;

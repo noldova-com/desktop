@@ -359,7 +359,6 @@ export class Resources {
   public static readonly insertTextMethod: string = "Input.insertText";
   public static readonly focusEmulationMethod: string = "Emulation.setFocusEmulationEnabled";
   public static readonly enabledParameter: string = "enabled";
-  public static readonly focusBarrierWorld: number = 1999;
   public static readonly focusBarrierScript: string = "0";
   public static readonly layoutMetricsMethod: string = "Page.getLayoutMetrics";
   public static readonly layoutViewportField: string = "cssLayoutViewport";
@@ -459,7 +458,7 @@ export class Resources {
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
-  public static readonly linkRecordWorld: number = 1996;
+  public static readonly linkRecordWorld: string = "noldova.linkRecord";
   public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";

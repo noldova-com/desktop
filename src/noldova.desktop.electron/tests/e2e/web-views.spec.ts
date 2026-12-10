@@ -260,7 +260,9 @@ function runInFirstViewLinkWorldAsync(mainProcess: MainProcessFixture, script: s
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     if (first === undefined)
       return false;
-    await first.executeJavaScriptInIsolatedWorld(1996, [{ code }]);
+    const tree = await first.debugger.sendCommand("Page.getFrameTree", {});
+    const world = await first.debugger.sendCommand("Page.createIsolatedWorld", { frameId: tree.frameTree.frame.id, worldName: "noldova.linkRecord" });
+    await first.debugger.sendCommand("Runtime.evaluate", { contextId: world.executionContextId, expression: code });
     return true;
   }, script);
 }
@@ -387,6 +389,10 @@ async function startServerAsync(): Promise<Server> {
     }
     if (request.url === "/links") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(linksPage);
+      return;
+    }
+    if (request.url === "/links-loading") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).write(linksPage);
       return;
     }
     if (request.url === "/presses") {
@@ -1687,6 +1693,31 @@ test.describe("web views", () => {
     }
   });
 
+  test("a module's web view marks the person's middle click on a link while its page still loads as a new window from the link", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links-loading` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Links");
+
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25, "middle")).toBe(true);
+
+      await expect.poll(() => windowsAsync(window)).toEqual([`${id} ${origin}/first true`]);
+      expect(await isFirstViewLoadingAsync(mainProcess)).toBe(true);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view refuses a page whose response came from a loopback address its allowed public name may not reach, judged by the address the engine reports for the response, after its server saw the request", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -1981,6 +2012,31 @@ test.describe("web views", () => {
 
       expect(await view(window, 0).getAttribute("data-event")).toBe("Crashed");
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view answers the runtime part's relayed calls while its page still loads, the first call and the next", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/loading` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Loading page");
+
+      expect(await requestAsync(window, "pages.runtime", { view: 0, isEnabled: true }), "The first relayed call wasn't answered while the page loads.")
+        .toBeNull();
+      expect(await requestAsync(window, "pages.runtime", { view: 0, isEnabled: false }), "The next relayed call wasn't answered while the page loads.")
+        .toBeNull();
+      expect(await isFirstViewLoadingAsync(mainProcess)).toBe(true);
     }
     finally {
       await stopServerAsync(server);

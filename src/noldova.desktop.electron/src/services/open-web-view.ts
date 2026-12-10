@@ -1119,16 +1119,16 @@ export class OpenWebView {
 
   private async takeLinkAsync(guest: IWebViewContents, address: string): Promise<boolean> {
     const relays = this.relays;
-    const taken = await guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.formatTakeLinkScript(address) }]).catch(() => false);
+    const taken = await guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.formatTakeLinkScript(address)).catch(() => false);
     return taken === true && this.relays === relays;
   }
 
   private static expectKeys(guest: IWebViewContents): void {
-    void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.expectKeysScript }]).catch(() => undefined);
+    void guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.expectKeysScript).catch(() => undefined);
   }
 
   private watchLinks(guest: IWebViewContents): void {
-    void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.linkRecordScript }]).catch(() => undefined);
+    void guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.linkRecordScript).catch(() => undefined);
   }
 
   private takePress(now: number): boolean {
@@ -1144,7 +1144,7 @@ export class OpenWebView {
     if (isUncounted)
       this.uncountedInputs -= 1;
     if (!guest.isDestroyed())
-      void guest.executeJavaScriptInIsolatedWorld(Resources.linkRecordWorld, [{ code: Resources.forgetLinkScript }]).catch(() => undefined);
+      void guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.forgetLinkScript).catch(() => undefined);
   }
 
   private async holdFocusAsync(guest: IWebViewContents): Promise<void> {
@@ -1439,7 +1439,7 @@ export class OpenWebView {
   }
 
   private static afterRendererAsync(guest: IWebViewContents, sent: Promise<unknown>): Promise<unknown> {
-    return sent.finally(() => guest.executeJavaScriptInIsolatedWorld(Resources.focusBarrierWorld, [{ code: Resources.focusBarrierScript }]).catch(() => undefined));
+    return sent.finally(() => guest.executeJavaScriptInMainFrame(Resources.focusBarrierScript).catch(() => undefined));
   }
 
   private async takeAccessKeyAsync(guest: IWebViewContents): Promise<void> {

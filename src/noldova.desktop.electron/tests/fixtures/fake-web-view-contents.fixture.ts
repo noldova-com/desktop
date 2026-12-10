@@ -16,7 +16,8 @@ import { FakeWebViewDebugger } from "./fake-web-view-debugger.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
-  private static readonly LINK_WORLD: number = 1996;
+  public static readonly MAIN_FRAME: string = "main";
+  private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
 
@@ -168,12 +169,21 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
-    const code = scripts.map(t => t.code).join(";");
-    if (worldId === FakeWebViewContents.LINK_WORLD) {
+    this.isolated.push(`${worldId} ${scripts.map(t => t.code).join(";")}`);
+    return this.onIsolated();
+  }
+
+  public executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
+    if (worldName === FakeWebViewContents.LINK_WORLD) {
       this.links.push(code);
       return this.onLink(code);
     }
-    this.isolated.push(`${worldId} ${code}`);
+    this.isolated.push(`${worldName} ${code}`);
+    return this.onIsolated();
+  }
+
+  public executeJavaScriptInMainFrame(code: string): Promise<unknown> {
+    this.isolated.push(`${FakeWebViewContents.MAIN_FRAME} ${code}`);
     return this.onIsolated();
   }
 
