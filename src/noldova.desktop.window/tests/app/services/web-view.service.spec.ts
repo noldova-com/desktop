@@ -95,7 +95,11 @@ describe("WebViewService", () => {
     host = document.createElement("div");
     Object.assign(host.style, { position: "fixed", left: "1.5rem", top: "2rem", width: "20rem", height: "12.5rem" });
     document.body.append(host);
-    liveViews.show(plan, slot, false);
+    const todos = liveViews.show(todo, slot, false);
+    await vi.waitFor(() => expect(todos.isLoaded()).toBe(true));
+    liveViews.hide(todo, slot);
+    const plans = liveViews.show(plan, slot, false);
+    await vi.waitFor(() => expect(plans.isLoaded()).toBe(true));
     TestBed.tick();
     bridge.webViewCalls.length = 0;
   });

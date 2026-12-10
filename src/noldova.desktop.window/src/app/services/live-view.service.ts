@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, ChangeDetectorRef, DestroyRef, EnvironmentInjector, Injectable, type Signal, type WritableSignal, afterNextRender, createComponent, effect, inject, signal,
-  untracked } from "@angular/core";
+import { ApplicationRef, ChangeDetectorRef, DestroyRef, EnvironmentInjector, Injectable, type Signal, type WritableSignal, afterNextRender,
+  afterRenderEffect, createComponent, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -26,6 +26,8 @@ export class LiveViewService {
   private readonly leaveListeners: Set<(tab: Tab) => void> = new Set();
   private readonly enterListeners: Set<(tab: Tab, element: HTMLElement) => void> = new Set();
   private readonly painted: Set<string> = new Set();
+  private readonly held: Map<HTMLElement, LiveView> = new Map();
+  private readonly left: Map<HTMLElement, LiveView> = new Map();
   private readonly destroyedValue: WritableSignal<number> = signal(0);
   private readonly shownValue: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
@@ -66,6 +68,7 @@ export class LiveViewService {
     if (view.slot === slot && !view.isConcealed)
       return view.ref.instance;
     const from = view.slot;
+    this.forget(view);
     if (view.isConcealed)
       LiveViewService.changesOf(view).reattach();
     if (view.slot === slot)
@@ -79,11 +82,11 @@ export class LiveViewService {
         listener(tab, view.element);
       view.enter(slot);
     }
-    this.cover(slot);
     if (from !== slot)
       this.cover(from);
     view.ref.setInput(Resources.shownInput, true);
     this.mark(tab.key, true);
+    this.hold(slot, view);
     view.ref.changeDetectorRef.markForCheck();
     afterNextRender(() => view.restore(), { injector: this.environment });
     return view.ref.instance;
@@ -98,8 +101,15 @@ export class LiveViewService {
     this.mark(tab.key, false);
     view.ref.setInput(Resources.shownInput, false);
     LiveViewService.changesOf(view).detach();
-    if (!this.layout.layout().isOpen(tab))
+    if (!this.layout.layout().isOpen(tab)) {
       this.remove(view);
+      return;
+    }
+    this.left.set(slot, view);
+    afterNextRender(() => {
+      if (this.left.get(slot) === view)
+        this.left.delete(slot);
+    }, { injector: this.environment });
   }
 
   public paint(key: string, isPainted: boolean): void {
@@ -128,7 +138,46 @@ export class LiveViewService {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     this.views.set(tab.key, view);
     this.application.attachView(view.ref.hostView);
+    const load = afterRenderEffect({
+      write: () => {
+        if (view.ref.instance.isLoaded())
+          untracked(() => {
+            for (const [slot, kept] of [...this.held])
+              this.settle(slot, kept);
+          });
+      }
+    }, { injector: this.environment });
+    view.ref.onDestroy(() => load.destroy());
     return view;
+  }
+
+  private hold(slot: HTMLElement, view: LiveView): void {
+    const kept = this.left.get(slot);
+    const before = this.held.get(slot);
+    if (!view.ref.instance.isLoaded() && !Object.isUndefined(kept)) {
+      if (!Object.isUndefined(before))
+        this.mark(before.tab.key, false);
+      this.held.set(slot, kept);
+      this.mark(kept.tab.key, true);
+    }
+    else if (!Object.isUndefined(before))
+      this.settle(slot, before);
+    this.cover(slot);
+  }
+
+  private forget(view: LiveView): void {
+    for (const kept of [this.held, this.left])
+      for (const [place, other] of kept)
+        if (other === view)
+          kept.delete(place);
+  }
+
+  private settle(slot: HTMLElement, kept: LiveView): void {
+    if ([...this.views.values()].some(t => t.slot === slot && !t.isConcealed && !t.ref.instance.isLoaded()))
+      return;
+    this.held.delete(slot);
+    this.mark(kept.tab.key, false);
+    this.cover(slot);
   }
 
   private static changesOf(view: LiveView): ChangeDetectorRef {
@@ -151,8 +200,9 @@ export class LiveViewService {
       return;
     const views = [...this.views.values()].filter(t => t.slot === slot);
     const isPainting = views.some(t => t.isConcealed && this.painted.has(t.tab.key));
+    const kept = this.held.get(slot);
     for (const view of views) {
-      view.element.classList.toggle(Resources.paintedTabContentClass, view.isConcealed && this.painted.has(view.tab.key));
+      view.element.classList.toggle(Resources.paintedTabContentClass, view.isConcealed && (this.painted.has(view.tab.key) || view === kept));
       view.element.classList.toggle(Resources.coveringTabContentClass, !view.isConcealed && isPainting);
     }
   }
@@ -160,6 +210,7 @@ export class LiveViewService {
   private remove(view: LiveView): void {
     const slot = view.slot;
     this.views.delete(view.tab.key);
+    this.forget(view);
     this.mark(view.tab.key, false);
     view.dispose();
     view.element.remove();
