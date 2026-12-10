@@ -700,21 +700,21 @@ describe("SettingRowComponent", () => {
       });
 
       it(`puts Unlimited the space-3 gap after its number's field, centred on it, and fades the field while Unlimited is on, in the ${theme.id} theme in ${mode} mode`, () => {
-        const gap = Math.round(AppearanceFixture.measureLook("space-3"));
         const limited = UnlimitedPlacement.of(render(handOffs, 4, false, String.empty, theme, mode), "input[type=number]", "input[type=number]");
         const unlimited = UnlimitedPlacement.of(render(handOffs, null, false, String.empty, theme, mode), "input[type=number]", "input[type=number]");
+        const gap = Math.round(AppearanceFixture.measureLook("space-3"));
 
         expect([limited, unlimited]).toEqual([expect.objectContaining({ after: gap, centre: 0, opacity: "1", fits: true }),
           expect.objectContaining({ after: gap, centre: 0, opacity: "0.5", fits: true })]);
       });
 
       it(`puts Unlimited the space-3 gap after its number's slider, centred on it, fading the slider while Unlimited is on, and under the slider at the row's start in a narrow row, in the ${theme.id} theme in ${mode} mode`, () => {
-        const [after, below] = [Math.round(AppearanceFixture.measureLook("space-3")), Math.round(AppearanceFixture.measureLook("space-2"))];
         const placed = [4, null].flatMap(value => ["40rem", "14rem"].map(width => {
           const row = render(glow, value, false, String.empty, theme, mode);
           row.style.width = width;
           return UnlimitedPlacement.of(row, "nol-slider", ".nol-slider-track");
         }));
+        const [after, below] = [Math.round(AppearanceFixture.measureLook("space-3")), Math.round(AppearanceFixture.measureLook("space-2"))];
 
         expect(placed).toEqual([expect.objectContaining({ after, centre: 0, opacity: "1", fits: true }), expect.objectContaining({ below, start: 0, opacity: "1", fits: true }),
           expect.objectContaining({ after, centre: 0, opacity: "0.5", fits: true }), expect.objectContaining({ below, start: 0, opacity: "0.5", fits: true })]);
