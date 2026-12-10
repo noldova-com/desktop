@@ -234,6 +234,17 @@ describe("LiveViewService", () => {
     expect([...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, true]);
   });
 
+  it("keeps a paint asked for a tab before it has a view, and paints the view once it is hidden behind another", async () => {
+    views.paint(todo.key, true);
+    const todos = await showAsync(todo, 0);
+    const shown = todos.element.classList.contains("nol-tab-content-painted");
+
+    views.hide(todo, slot(0));
+    await showAsync(plan, 0);
+
+    expect([shown, todos.element.classList.contains("nol-tab-content-painted")]).toEqual([false, true]);
+  });
+
   it("moves a view hidden in one slot into sight in another", async () => {
     const content = await showAsync(plan, 0);
     views.hide(plan, slot(0));
