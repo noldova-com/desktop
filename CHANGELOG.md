@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.41
+
+Nothing needs a module or app to act: the one change to the packages' API is additive.
+
+- A runtime part can keep the computer from idle sleep with `IRuntimePartContext.keepAwake(reason)`, which returns a `WorkItem` to dispose when the work ends (#655).
+  Noldova Desktop holds one power save blocker while any ask is open and ends it with the runtime; closing the lid still sleeps, and the asks never hold up a quit or a stop.
+- A tab chosen for the first time keeps the tab left in sight, its web view included, until its own content renders, so a document group no longer shows a frame with neither tab between them (#643).
+- On Windows, a program whose exit Node reports a few milliseconds before Windows does no longer keeps its record until its part stops: the runtime waits for Windows to report the exit before it reads the program's job (#638).
+
 ## 0.0.40
 
 An app must act on one point:
