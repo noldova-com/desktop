@@ -290,7 +290,8 @@ export class PackageInstallerTests {
   public async holdsTheProgramOnceWhatBrieflyKeptItOpenAfterTheInstallLetsGo(): Promise<void> {
     await PackageInstallerTests.withFolderAsync(async (folder, _, installer) => {
       const refused = new ProcessResult(3, "Exception calling \"Open\" with \"4\" argument(s): \"The process cannot access the file.\"\r\n", String.empty);
-      const runner = new ScriptedRunner(() => Promise.resolve(runner.calls.length < 3 ? refused : new ProcessResult(0, "2 28015\r\n", String.empty)));
+      const held = new ProcessResult(0, "2 28015\r\n", String.empty);
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length < 3 ? refused : held));
       const clock = new RetryClockFixture();
 
       const elapsed = await installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder, clock);
@@ -307,7 +308,7 @@ export class PackageInstallerTests {
       const program = path.join(installFolder, "Sample App.exe");
       const refused = new ProcessResult(3, "The process cannot access the file.\r\n", String.empty);
       const holders = new ProcessResult(0, `${program}: MsMpEng.exe (4321).\n`, String.empty);
-      const runner = new ScriptedRunner(() => Promise.resolve(runner.calls.length <= 31 ? refused : holders));
+      const runner: ScriptedRunner = new ScriptedRunner((): Promise<ProcessResult> => Promise.resolve(runner.calls.length <= 31 ? refused : holders));
       const clock = new RetryClockFixture();
 
       const error = await Assert.throwsAsync(() => installer(runner).uninstallWhileHeldAsync(PackageInstallerTests.PRODUCT, folder, clock), BuildException);
