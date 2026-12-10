@@ -131,7 +131,7 @@ export class TabContentComponent {
   private leaveBand(event: KeyboardEvent): void {
     const target = event.target;
     if (event.key !== Resources.escapeKey || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !(target instanceof HTMLElement)
-      || !TabContentComponent.isInBand(target) || target.getAttribute(Resources.ariaExpandedAttribute) === Resources.trueValue)
+      || !TabContentComponent.isInBand(target) || TabContentComponent.isExpanded(target))
       return;
     event.preventDefault();
     const before = this.beforeBand;
@@ -146,6 +146,13 @@ export class TabContentComponent {
       this.tabFocus.focus(this.tab());
     else
       first.focus({ preventScroll: true });
+  }
+
+  private static isExpanded(element: Element): boolean {
+    if (element.getAttribute(Resources.ariaExpandedAttribute) !== Resources.trueValue)
+      return false;
+    const controlled = (element.getAttribute(Resources.ariaControlsAttribute) ?? String.empty).split(Resources.idListPattern).filter(id => id.length > 0);
+    return controlled.length === 0 || controlled.some(id => !Object.isNull(element.ownerDocument.getElementById(id)));
   }
 
   private static isInBand(element: Element): boolean {

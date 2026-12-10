@@ -535,6 +535,33 @@ describe("TabContentComponent", () => {
     expect([isTaken, document.activeElement === page.button]).toEqual([false, true]);
   });
 
+  it("leaves Escape to a band control whose menu, one of those its aria-controls names, is in the document", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    const menu = document.createElement("div");
+    menu.id = "band-menu";
+    page.button.after(menu);
+    page.button.setAttribute("aria-expanded", "true");
+    page.button.setAttribute("aria-controls", " gone-menu  band-menu ");
+
+    page.second.focus();
+    page.button.focus();
+    const isTaken = !BandPageFixture.escape(page.button);
+
+    expect([isTaken, document.activeElement === page.button]).toEqual([false, true]);
+  });
+
+  it("gives the focus back on Escape from a band control still drawn as expanded whose menu has already left the document", async () => {
+    const page = await BandPageFixture.renderFieldsAsync(host);
+    page.button.setAttribute("aria-expanded", "true");
+    page.button.setAttribute("aria-controls", "band-menu");
+
+    page.second.focus();
+    page.button.focus();
+    const isTaken = !BandPageFixture.escape(page.button);
+
+    expect([isTaken, document.activeElement === page.second]).toEqual([true, true]);
+  });
+
   it("tells its page whether the page is shown", async () => {
     const tab = new ViewTab("notes.list");
     host.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default));

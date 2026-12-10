@@ -135,9 +135,30 @@ test.describe("view toolbar bands", () => {
     await window.keyboard.press("Escape");
     await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
     await expect.poll(() => ViewToolbarsFixture.isInBandAsync(window)).toBe(true);
-    await expect.poll(() => window.evaluate(() => document.activeElement?.getAttribute("aria-expanded") ?? "none")).not.toBe("true");
     await window.keyboard.press("Escape");
 
     await expect(field).toBeFocused();
+  });
+
+  test("an Escape right after the one that closes a menu opened from a control of a view's band leaves the band, before the band is drawn again", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const field = window.getByRole("textbox", { name: "Board filter" });
+    await ViewToolbarsFixture.enterBandAsync(window, field);
+    await window.keyboard.press("Shift+F10");
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(1);
+
+    const between = await window.evaluate(() => {
+      const press = (): void => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      };
+      press();
+      const shown = [document.activeElement?.closest("nol-view-toolbar-band") !== null, document.activeElement?.getAttribute("aria-expanded")];
+      press();
+      return shown;
+    });
+
+    expect(between).toEqual([true, "true"]);
+    await expect(field).toBeFocused();
+    await expect(window.locator(".cdk-overlay-container nol-menu")).toHaveCount(0);
   });
 });
