@@ -100,6 +100,7 @@ export class WindowsProcessEnder implements IProcessEnder {
 
   public async endAfterExitAsync(record: ProcessRecord, isClean: boolean): Promise<readonly ProcessEnding[] | KeptProgram> {
     const job = this.jobs.get(record);
+    await job?.waitForExitAsync(this.settings.endMilliseconds);
     const members = Object.isUndefined(job) || job.listProcessIds().length === 0 ? [] : this.addMembers(await this.reader.readAsync(), record, []);
     if (members.length === 0) {
       this.close(record);

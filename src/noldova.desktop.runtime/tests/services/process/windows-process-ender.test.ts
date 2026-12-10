@@ -408,6 +408,30 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async removesTheRecordOfAProgramWhoseExitWindowsReportsJustAfterNodesWhileItsJobStillListsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const windows = new WindowsProcessApiFixture();
+    windows.listsExited = true;
+    let processId = 0;
+    windows.rest = () => `${processId}\t${process.pid}\t${ProcessSupervisorFixture.WINDOWS.now()}\t${program}`;
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+    processId = owned.processId;
+    windows.unseenExits.set(processId, 2);
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0);
+
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.unseenExits.get(processId));
+    Assert.areEqual(0, windows.listings);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async endsOnlyTheLeftoversRunByTheirRecordedProgramOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
