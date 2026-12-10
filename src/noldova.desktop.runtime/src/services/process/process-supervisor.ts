@@ -589,7 +589,7 @@ export class ProcessSupervisor {
       const ended = await this.ender.endAfterExitAsync(record, isClean);
       if (ended instanceof KeptProgram) {
         this.kept.set(ended, started);
-        this.track(record.moduleId, this.releaseAsync(ended));
+        void this.releaseAsync(ended);
       }
       else
         this.finishAll(ended);

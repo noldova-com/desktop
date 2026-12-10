@@ -416,7 +416,7 @@ export class WindowsProcessEnderTests {
     windows.listsExited = true;
     let processId = 0;
     windows.rest = () => `${processId}\t${process.pid}\t${ProcessSupervisorFixture.WINDOWS.now()}\t${program}`;
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
     processId = owned.processId;
     windows.unseenExits.set(processId, 2);
@@ -547,7 +547,7 @@ export class WindowsProcessEnderTests {
     const windows = new WindowsProcessApiFixture([rows]);
     windows.held = [900_308];
     simulated.add(900_308, 0);
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
@@ -565,6 +565,35 @@ export class WindowsProcessEnderTests {
   }
 
   @TestMethod
+  public async endsAKeptProgramOnAStopWithoutWaitingForItsJobToEmptyOnWindows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const program = await ProgramFixture.locateWindowsProgramAsync(folder.path);
+    const rows = `${900_310}\t${900_399}\t${ProcessSupervisorFixture.WINDOWS.now()}\tC:\\helper.exe`;
+    const windows = new WindowsProcessApiFixture([rows, rows]);
+    windows.held = [900_310];
+    simulated.add(900_310, 0);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
+
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => processes.programs.some(t => t.hasExited));
+    let isStopped = false;
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE).then(() => {
+      isStopped = true;
+    });
+    await ProcessSupervisorFixture.waitForAsync(() => isStopped, () => "The stop waited for the kept program's release.");
+    await stopping;
+
+    Assert.areEqual("900310 SIGKILL", simulated.signals.join(","));
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, windows.openHandles);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+    Assert.areEqual(ProcessSupervisorFixture.line(owned, "It did not end within the grace period, so processes 900310 were ended forcefully."), settings.diagnostics.text);
+  }
+
+  @TestMethod
   public async reportsAKeptProgramWhoseJobItCannotListWhileItWaitsForTheJobToEmptyOnWindows(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
@@ -574,7 +603,7 @@ export class WindowsProcessEnderTests {
     const windows = new WindowsProcessApiFixture([rows, rows]);
     windows.held = [900_309];
     simulated.add(900_309, 0);
-    const processes = ProcessSupervisorFixture.createWindows(settings, windows);
+    const processes = ProcessSupervisorFixture.createWindows(settings, windows, undefined, ProcessSupervisorFixture.HANG_GUARD_LIMITS);
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.EXIT, "0"], undefined, program));
 
     await owned.exited;
