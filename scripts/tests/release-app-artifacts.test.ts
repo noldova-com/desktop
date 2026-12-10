@@ -26,8 +26,8 @@ const UPLOAD: string = "uses: actions/upload-artifact@";
 const TAKE_ALIAS: string = "- *take";
 const DECIDED: Readonly<Record<string, IKeep>> = {
   "desktop.build": { withRevision: 35, withoutRevision: 35 },
-  "release-*": { withRevision: 14, withoutRevision: 1 },
-  "report-*": { withRevision: 14, withoutRevision: 1 }
+  "release-*": { withRevision: 2, withoutRevision: 1 },
+  "report-*": { withRevision: 2, withoutRevision: 1 }
 };
 
 function readLines(workflow: string): readonly string[] {
@@ -138,6 +138,6 @@ describe("release-app.yml's artifacts", () => {
     const result = await checkKeptAsync("linux-x64,windows-x64,macos-arm64", ["windows-x64"]);
 
     assert.equal(result.status, 1);
-    assert.equal(result.output, "::error::The release files expired after 14 days, so this run has none for linux-x64, macos-arm64; start a new release with a new version.\n");
+    assert.equal(result.output, "::error::The release files expired after 2 days, so this run has none for linux-x64, macos-arm64; start a new release with a new version.\n");
   });
 });

@@ -563,7 +563,7 @@ jobs:
             fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::The release files expired after 14 days, so this run has none for $missing; start a new release with a new version."
+            echo "::error::The release files expired after 2 days, so this run has none for $missing; start a new release with a new version."
             exit 1
           fi
 
