@@ -28,6 +28,7 @@ export class LiveViewService {
   private readonly painted: Set<string> = new Set();
   private readonly held: Map<HTMLElement, LiveView> = new Map();
   private readonly left: Map<HTMLElement, LiveView> = new Map();
+  private readonly limits: Map<HTMLElement, ReturnType<typeof setTimeout>> = new Map();
   private readonly destroyedValue: WritableSignal<number> = signal(0);
   private readonly shownValue: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
@@ -156,8 +157,9 @@ export class LiveViewService {
     const before = this.held.get(slot);
     if (!view.ref.instance.isLoaded() && !Object.isUndefined(kept)) {
       if (!Object.isUndefined(before))
-        this.mark(before.tab.key, false);
+        this.release(slot, before);
       this.held.set(slot, kept);
+      this.limits.set(slot, setTimeout(() => this.release(slot, kept), Resources.tabHoldLimit));
       this.mark(kept.tab.key, true);
     }
     else if (!Object.isUndefined(before))
@@ -166,15 +168,22 @@ export class LiveViewService {
   }
 
   private forget(view: LiveView): void {
-    for (const kept of [this.held, this.left])
-      for (const [place, other] of kept)
-        if (other === view)
-          kept.delete(place);
+    for (const [place, other] of [...this.held])
+      if (other === view)
+        this.release(place, other);
+    for (const [place, other] of [...this.left])
+      if (other === view)
+        this.left.delete(place);
   }
 
   private settle(slot: HTMLElement, kept: LiveView): void {
-    if ([...this.views.values()].some(t => t.slot === slot && !t.isConcealed && !t.ref.instance.isLoaded()))
-      return;
+    if (![...this.views.values()].some(t => t.slot === slot && !t.isConcealed && !t.ref.instance.isLoaded()))
+      this.release(slot, kept);
+  }
+
+  private release(slot: HTMLElement, kept: LiveView): void {
+    clearTimeout(this.limits.get(slot));
+    this.limits.delete(slot);
     this.held.delete(slot);
     this.mark(kept.tab.key, false);
     this.cover(slot);

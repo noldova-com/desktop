@@ -89,6 +89,7 @@ describe("LiveViewService", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     for (const slot of slots)
       slot.remove();
     PreloadBridgeFixture.remove();
@@ -232,6 +233,55 @@ describe("LiveViewService", () => {
     expect(moved).toEqual([false, false, true, true]);
     expect(stillKept).toEqual([true, true]);
     expect([...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, true]);
+  });
+
+  it("drops the view it keeps when that view's tab closes during the hold, leaving nothing painted in the slot", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+    const held = stateOf(planned, plan);
+
+    TestBed.inject(LayoutService).close(plan);
+    application.tick();
+
+    expect(held).toEqual([true, true]);
+    expect([planned.element.isConnected, views.shownTabs().has(plan.key), slot(0).querySelectorAll(".nol-tab-content-painted").length])
+      .toEqual([false, false, 0]);
+  });
+
+  it("releases the view it keeps when the loading tab closes and a loaded tab shows in its slot", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    await showAsync(todo, 1);
+    views.hide(todo, slot(1));
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+
+    TestBed.inject(LayoutService).close(firstNote);
+    views.hide(firstNote, slot(0));
+    const stillKept = stateOf(planned, plan);
+    views.show(todo, slot(0), false);
+    application.tick();
+
+    expect(stillKept).toEqual([true, true]);
+    expect(stateOf(planned, plan)).toEqual([false, false]);
+  });
+
+  it("hides the view it keeps after a second while the next view's content still loads, leaving the slot to that view", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    views.hide(plan, slot(0));
+    const loading = views.show(firstNote, slot(0), false);
+    vi.advanceTimersByTime(999);
+    const before = stateOf(planned, plan);
+    vi.advanceTimersByTime(1);
+
+    expect([before, stateOf(planned, plan), loading.isLoaded()]).toEqual([[true, true], [false, false], false]);
   });
 
   it("keeps a paint asked for a tab before it has a view, and paints the view once it is hidden behind another", async () => {

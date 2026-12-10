@@ -163,13 +163,15 @@ function imageOf(record: ITabSwitchRecord, index: number): Buffer {
   return Buffer.from(image, "base64");
 }
 
-async function switchAsync(window: Page, mainProcess: MainProcessFixture, name: string, key: string, switches: ISwitch[]): Promise<void> {
+async function switchAsync(window: Page, mainProcess: MainProcessFixture, name: string, key: string, content: string, switches: ISwitch[]): Promise<void> {
   const address = window.url();
   const start = await nowAsync(mainProcess);
   const tab = TabDragFixture.tab(window, key);
   await tab.dispatchEvent("click");
   await expect(tab).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => settledAsync(mainProcess, address, { key: name, from: start }), { message: `the window presents ${name} at rest`, timeout: 30_000 })
+  await expect(window.locator(`[data-tab-content="${key}"] [data-fixture-content=${content}]`)).toBeVisible();
+  const drawn = await nowAsync(mainProcess);
+  await expect.poll(() => settledAsync(mainProcess, address, { key: name, from: drawn }), { message: `the window presents ${name} at rest`, timeout: 30_000 })
     .toBe(true);
   switches.push({ name, start, end: await nowAsync(mainProcess) });
 }
@@ -204,12 +206,11 @@ test.describe("tab switch frames", () => {
       await expect.poll(() => settledAsync(mainProcess, window.url(), { key: "page", from: since }),
         { message: "the window presents the page at rest", timeout: 30_000 }).toBe(true);
 
-      await switchAsync(window, mainProcess, "lazy", lazyKey, switches);
-      await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
-      await switchAsync(window, mainProcess, "page", pageKey, switches);
+      await switchAsync(window, mainProcess, "lazy", lazyKey, "notes-note-1", switches);
+      await switchAsync(window, mainProcess, "page", pageKey, "pages-view-0", switches);
       for (let index = 0; index < SWITCHES; index++) {
-        await switchAsync(window, mainProcess, "note", noteKey, switches);
-        await switchAsync(window, mainProcess, "page", pageKey, switches);
+        await switchAsync(window, mainProcess, "note", noteKey, "notes-note-2", switches);
+        await switchAsync(window, mainProcess, "page", pageKey, "pages-view-0", switches);
       }
     }
     finally {
@@ -227,10 +228,16 @@ test.describe("tab switch frames", () => {
     const timelines = switches.map(t => `${t.name}: ${record.frames.filter(f => f.at >= t.start && f.at <= t.end)
       .map(f => `${String(Math.round(f.at - t.start))} ms frame-${String(f.index)}`).join(", ")}`);
     await writeFile(testInfo.outputPath("switches.txt"), [...rests, ...timelines].join("\n"));
+    await testInfo.attach("switches.txt", { path: testInfo.outputPath("switches.txt"), contentType: "text/plain" });
+    const first = switches.at(0);
+    const last = switches.at(-1);
+    if (Object.isUndefined(first) || Object.isUndefined(last))
+      throw new Error("The test made no switch.");
 
-    expect(record.atRest.map(t => t.name).sort()).toEqual(["lazy", "note", "page"]);
+    expect([record.atRest.map(t => t.name).sort(), restIndexes.size]).toEqual([["lazy", "note", "page"], 3]);
     expect(switches.map(t => `${t.name}: ${String(record.frames.filter(f => f.at >= t.start && f.at <= t.end && !restIndexes.has(f.index)).length)} `
       + "frames of neither tab"))
       .toEqual(switches.map(t => `${t.name}: 0 frames of neither tab`));
+    expect(record.frames.filter(t => t.at >= first.start && t.at <= last.end && !restIndexes.has(t.index)).length).toBe(0);
   });
 });

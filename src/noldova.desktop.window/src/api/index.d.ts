@@ -1261,7 +1261,7 @@ export interface IWebViewHandle {
 
   /**
    * Hides the view at once. A view on a tab the person leaves needs no call: it goes with its tab, in the frame that draws the next tab, and
-   * stays while that tab's content first loads, so no frame shows neither tab.
+   * stays while that tab's content first loads, for up to a second, so no frame shows neither tab.
    *
    * @example
    * ```ts
