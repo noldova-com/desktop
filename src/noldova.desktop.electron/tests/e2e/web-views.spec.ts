@@ -42,7 +42,7 @@ const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
-const keyFramePage = "<!doctype html><title>Keyed</title><body style=\"margin:0\"><input id=\"f\" style=\"width:300px;height:150px\"><script>addEventListener(\"keydown\", () => window.open(\"/k\"));</script></body>";
+const keyFramePage = "<!doctype html><title>Keyed</title><body style=\"margin:0\"><input id=\"f\" style=\"width:300px;height:150px\"><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); addEventListener(\"keydown\", () => window.open(\"/k\"));</script></body>";
 const openerPage = "<!doctype html><title>Loading</title><a href=\"/first\" target=\"_blank\" style=\"display:block;font-size:40px\">First</a><script>new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Opener\"; } }).observe({ type: \"paint\", buffered: true });</script>";
 const paintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); resolve(); } }).observe({ type: \"paint\", buffered: true }))";
 const linkPaintedScript = "new Promise(resolve => new PerformanceObserver((list, observer) => { if (list.getEntries().some(t => t.identifier === \"link\")) { observer.disconnect(); resolve(); } }).observe({ type: \"element\", buffered: true }))";
@@ -1868,10 +1868,19 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.allow", [origin, frameOrigin]);
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
       await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.title")).toEqual({ address: `${frameOrigin}/key-frame`, value: "Keyed" });
+      await expect(view(window, 0)).toHaveText("Framed");
       const box = await readViewBoxAsync(window);
       if (Object.isNull(box))
         throw new Error("The page's view has no box.");
-      await window.mouse.click(box.x + 60, box.y + 60);
+      const left = box.x + 60;
+      const top = box.y + 60;
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(left + moves % 2, top);
+        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
+      await window.mouse.click(left, top);
       await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.activeElement?.id"))?.value).toBe("f");
       const relayed = `${frameOrigin}/r false ${frameOrigin} foreground-tab false\n`;
 
