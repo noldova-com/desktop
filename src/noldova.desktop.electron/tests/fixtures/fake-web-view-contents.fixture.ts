@@ -16,8 +16,8 @@ import { FakeWebViewDebugger } from "./fake-web-view-debugger.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
-  private static readonly LINK_WORLD: string = "noldova.linkRecord";
   public static readonly MAIN_FRAME: string = "main";
+  private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
 
