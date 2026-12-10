@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, AssertFailedException, TestClass, TestMethod } from "@noldova/context.testing";
 
-import { ElectronMainFixture } from "./electron-main.fixture.js";
+import { ElectronMainFixture, StartedMainProcess } from "./electron-main.fixture.js";
 
 @TestClass
 export class ElectronMainFixtureTests {
@@ -35,7 +35,8 @@ export class ElectronMainFixtureTests {
       Assert.isTrue(failure.message.includes(ElectronMainFixtureTests.READY), failure.message);
       Assert.isTrue(waited >= ElectronMainFixtureTests.LIMIT - 50, String(waited));
       Assert.areEqual(process.platform === "darwin", failure.message.includes(`Electron's processes at the limit, the main one ${String(started.process.pid)}:`), failure.message);
-      Assert.areEqual(process.platform === "darwin", failure.message.includes(`sample of ${String(started.process.pid)} at the limit:\nCall graph:`), failure.message);
+      Assert.areEqual(process.platform === "darwin" && !StartedMainProcess.isHosted, failure.message.includes(`sample of ${String(started.process.pid)} at the limit:\nCall graph:`), failure.message);
+      Assert.areEqual(process.platform === "darwin" && StartedMainProcess.isHosted, failure.message.includes(StartedMainProcess.SAMPLE_SKIPPED), failure.message);
     }
     finally {
       started.process.kill("SIGKILL");

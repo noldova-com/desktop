@@ -25,9 +25,11 @@ export class MainProcessText {
 }
 
 export class StartedMainProcess {
+  public static readonly SAMPLE_SKIPPED: string = "No sample on a GitHub-hosted runner: reading Electron's symbols there takes 25 to over 40 seconds.";
   private static readonly STALL_LIMIT_MILLISECONDS: number = 15_000;
   private static readonly SAMPLE_SECONDS: string = "1";
-  private static readonly SAMPLE_LIMIT_MILLISECONDS: number = 60_000;
+  private static readonly RUNNER_ENVIRONMENT: string = "RUNNER_ENVIRONMENT";
+  private static readonly HOSTED_RUNNER: string = "github-hosted";
   private static readonly SAMPLE_FOLDER_PREFIX: string = "electron-stall-";
   private static readonly SAMPLE_FILE: string = "sample.txt";
   private static readonly OUTPUT_LIMIT_BYTES: number = 64 * 1024 * 1024;
@@ -79,9 +81,9 @@ export class StartedMainProcess {
     }
   }
 
-  private static runAsync(file: string, commandArguments: readonly string[], limit: number = StartedMainProcess.STALL_LIMIT_MILLISECONDS): Promise<string> {
+  private static runAsync(file: string, commandArguments: readonly string[]): Promise<string> {
     return new Promise(resolve => {
-      execFile(file, commandArguments, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", maxBuffer: StartedMainProcess.OUTPUT_LIMIT_BYTES }, (error, stdout, stderr) =>
+      execFile(file, commandArguments, { encoding: "utf8", timeout: StartedMainProcess.STALL_LIMIT_MILLISECONDS, killSignal: "SIGKILL", maxBuffer: StartedMainProcess.OUTPUT_LIMIT_BYTES }, (error, stdout, stderr) =>
         resolve(Object.isNull(error) ? stdout : `${String(error)}\n${stderr}`));
     });
   }
@@ -94,12 +96,15 @@ export class StartedMainProcess {
     return from.slice(0, end < 0 ? from.length : end).slice(0, StartedMainProcess.CALL_GRAPH_LINES).join("\n");
   }
 
+  public static get isHosted(): boolean {
+    return process.env[StartedMainProcess.RUNNER_ENVIRONMENT] === StartedMainProcess.HOSTED_RUNNER;
+  }
+
   private static async sampleAsync(pid: number): Promise<string> {
     const folder = await mkdtemp(path.join(tmpdir(), StartedMainProcess.SAMPLE_FOLDER_PREFIX));
     try {
       const file = path.join(folder, StartedMainProcess.SAMPLE_FILE);
-      const ran = await StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", file],
-        StartedMainProcess.SAMPLE_LIMIT_MILLISECONDS);
+      const ran = await StartedMainProcess.runAsync("/usr/bin/sample", [String(pid), StartedMainProcess.SAMPLE_SECONDS, "-mayDie", "-file", file]);
       return existsSync(file) ? await readFile(file, "utf8") : ran;
     }
     finally {
@@ -113,10 +118,11 @@ export class StartedMainProcess {
       return String.empty;
     const [listing, report] = await Promise.all([
       StartedMainProcess.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"]),
-      isExited ? Promise.resolve(null) : StartedMainProcess.sampleAsync(pid)
+      isExited || StartedMainProcess.isHosted ? Promise.resolve(null) : StartedMainProcess.sampleAsync(pid)
     ]);
     const rows = listing.split("\n").filter((t, i) => i === 0 || t.includes(this.app));
-    const sampled = Object.isNull(report) ? String.empty : `\nsample of ${String(pid)} at the limit:\n${StartedMainProcess.callGraph(report)}`;
+    const sampled = !isExited && StartedMainProcess.isHosted ? `\n${StartedMainProcess.SAMPLE_SKIPPED}`
+      : Object.isNull(report) ? String.empty : `\nsample of ${String(pid)} at the limit:\n${StartedMainProcess.callGraph(report)}`;
     return `\nElectron's processes at the limit, the main one ${String(pid)}:\n${rows.join("\n")}${sampled}`;
   }
 }
