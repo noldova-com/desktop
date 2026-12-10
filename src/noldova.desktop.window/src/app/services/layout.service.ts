@@ -180,8 +180,8 @@ export class LayoutService {
       this.reveal(tab);
   }
 
-  public openView(tab: ViewTab, isRevealing: boolean = true): void {
-    this.update(this.layoutState().openView(tab, this.registryState(), isRevealing));
+  public openView(tab: ViewTab, isRevealing: boolean = true, side: DockSide | null = null): void {
+    this.update(this.layoutState().openView(tab, this.registryState(), isRevealing, side));
   }
 
   public moveTab(tab: Tab, groupId: number, index: number, isRevealing: boolean): void {

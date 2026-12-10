@@ -10,7 +10,9 @@ import { ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { DockSide } from "../../../src/app/enums/dock-side";
+import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
+import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import type { Tab } from "../../../src/app/models/layout/tab";
@@ -34,6 +36,7 @@ describe("ViewInstancesService", () => {
   const third = new ViewTab("terminal.shell", "3");
   const files = new ViewTab("files.tree");
   const panel = new ViewTab("terminal.panel");
+  const page = new ViewTab("notes.page", "1");
   let errors: unknown[];
   let closed: string[];
   let stopListening: () => void;
@@ -59,7 +62,7 @@ describe("ViewInstancesService", () => {
     layout = TestBed.inject(LayoutService);
     labels = TestBed.inject(TabLabelService);
     layout.setRegistry(new ViewRegistry([new ViewType("terminal.shell", DockSide.Bottom, false, true, "terminal.tabRow"), new ViewType("files.tree", DockSide.Left, true),
-      new ViewType("terminal.panel", DockSide.Bottom, false)], ["notes.note"]));
+      new ViewType("terminal.panel", DockSide.Bottom, false), new ViewType("notes.page", DockSide.Left, false, true)], ["notes.note"]));
     stopListening = instances.onClosed("terminal.shell", t => closed.push(`terminal.shell ${t}`));
   });
 
@@ -418,6 +421,109 @@ describe("ViewInstancesService", () => {
       [DockSide.Right, [false, 2.75], [false, 2.75], [true, 10], [false, 2.75], [true, 25]],
       [DockSide.Bottom, [false, 2.75], [false, 2.75], [true, 7], [false, 2.75], [true, 16.25]]
     ]);
+  });
+
+  it("opens an instance the part closed alone in another dock back in that dock, left collapsed when the person collapsed it, for each view", () => {
+    measure(120, 60);
+    const results = [first, page].map(tab => {
+      instances.openInstance(tab.name, "1", new DocumentHeading("Tab"), null, null);
+      layout.place(tab, new SideDropTarget(DockSide.Right));
+      instances.hideDock(tab);
+      instances.close(tab.name, "1");
+      const closedHere = layout.layout().isOpen(tab);
+      layout.place(panel, new SideDropTarget(DockSide.Left));
+      instances.openInstance(tab.name, "1", new DocumentHeading("Tab"), null, null, false);
+      const reopened = [closedHere, sideOf(tab), isShown(DockSide.Right), layout.layout().groupOf(tab)?.active];
+      instances.close(tab.name, "1");
+      layout.close(panel);
+      return reopened;
+    });
+
+    expect(results).toEqual([[false, DockSide.Right, false, first], [false, DockSide.Right, false, page]]);
+  });
+
+  it("opens an instance the part closed back in the group it was in, in a dock or among the documents, for each view", () => {
+    measure(120, 60);
+    const results = [first, page].flatMap(tab => [new SideDropTarget(DockSide.Right), new TabDropTarget(layout.layout().documents.id, 0)].map(target => {
+      instances.openInstance(tab.name, "1", new DocumentHeading("Tab"), null, null);
+      layout.place(panel, target);
+      const group = layout.layout().groupOf(panel)?.id ?? -1;
+      layout.moveTab(tab, group, 0, true);
+      instances.close(tab.name, "1");
+      instances.openInstance(tab.name, "1", new DocumentHeading("Tab"), null, null, false);
+      const reopened = [layout.layout().groupOf(tab)?.id === group, layout.layout().sideOf(group)];
+      instances.close(tab.name, "1");
+      layout.close(panel);
+      return reopened;
+    }));
+
+    expect(results).toEqual([[true, DockSide.Right], [true, null], [true, DockSide.Right], [true, null]]);
+  });
+
+  it("opens an instance the part closed among the documents in the current documents group once its own group went", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    const documents = layout.layout().documents.id;
+    layout.place(first, new SplitDropTarget(documents, PanelEdge.Right));
+    const split = layout.layout().groupOf(first)?.id;
+    instances.close("terminal.shell", "1");
+    const gone = layout.layout().group(split ?? -1);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+
+    expect([split === documents, gone, sideOf(first), layout.layout().groupOf(first)?.id]).toEqual([false, null, null, documents]);
+  });
+
+  it("opens an instance the part closed in the group it names, in a group of its view's on the side it was on, and where it opens by default once the part's activation ends", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    layout.place(second, new SideDropTarget(DockSide.Right));
+    instances.close("terminal.shell", "1");
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, layout.layout().documents.id.toString());
+    const named = sideOf(first);
+    instances.close("terminal.shell", "1");
+    instances.close("terminal.shell", "2");
+    instances.openInstance("terminal.shell", "3", new DocumentHeading("zsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+    const joined = [sideOf(second), sideOf(third)];
+    instances.close("terminal.shell", "2");
+    instances.reconcile(new Set(["terminal.shell"]), new Set([third.key]));
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+
+    expect([named, joined, sideOf(first)]).toEqual([null, [DockSide.Right, DockSide.Bottom], DockSide.Bottom]);
+  });
+
+  it("keeps the place of an instance the part closes again while it is hidden, as on each switch of what the part shows", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    instances.close("terminal.shell", "1");
+    instances.close("terminal.shell", "1");
+    instances.close("terminal.shell", "1", true);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null, false);
+
+    expect(sideOf(first)).toBe(DockSide.Right);
+  });
+
+  it("opens an instance the part closed for good where it opens by default, and forgets the place it kept for one it closed for good while hidden", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    layout.place(second, new SideDropTarget(DockSide.Left));
+    instances.close("terminal.shell", "1", false);
+    instances.close("terminal.shell", "2");
+    instances.close("terminal.shell", "2", false);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    instances.openInstance("terminal.shell", "2", new DocumentHeading("bash"), null, null);
+
+    expect([sideOf(first), sideOf(second)]).toEqual([DockSide.Bottom, DockSide.Bottom]);
+  });
+
+  it("opens an instance the person closed where it opens by default", () => {
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+    layout.place(first, new SideDropTarget(DockSide.Right));
+    layout.close(first);
+    instances.openInstance("terminal.shell", "1", new DocumentHeading("pwsh"), null, null);
+
+    expect(sideOf(first)).toBe(DockSide.Bottom);
   });
 
   it("gives a group's front back to the tab that was in front before the part's open brought its instance forward, whether it opened the instance or showed it again, without moving the focus", () => {

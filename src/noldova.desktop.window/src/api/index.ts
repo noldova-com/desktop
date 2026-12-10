@@ -46,6 +46,7 @@ export type { IStatusBarItemOptions } from "../app/interfaces/i-status-bar-item-
 export type { ITopBarActionOptions } from "../app/interfaces/i-top-bar-action-options.js";
 export type { IUndoProvider } from "../app/interfaces/i-undo-provider.js";
 export type { IViewDialogOptions } from "../app/interfaces/i-view-dialog-options.js";
+export type { IViewCloseOptions } from "../app/interfaces/i-view-close-options.js";
 export type { IViewInstanceOptions } from "../app/interfaces/i-view-instance-options.js";
 export type { IViewOptions } from "../app/interfaces/i-view-options.js";
 export type { IViewUpdate } from "../app/interfaces/i-view-update.js";

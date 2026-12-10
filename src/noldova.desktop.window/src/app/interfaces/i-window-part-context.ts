@@ -43,6 +43,7 @@ import type { ILinkOpenOptions } from "./i-link-open-options.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IViewDialogOptions } from "./i-view-dialog-options.js";
+import type { IViewCloseOptions } from "./i-view-close-options.js";
 import type { IViewInstanceOptions } from "./i-view-instance-options.js";
 import type { IViewUpdate } from "./i-view-update.js";
 import type { IWindowPalette } from "./i-window-palette.js";
@@ -98,7 +99,7 @@ export interface IWindowPartContext {
   listOpenDocumentsAsync(name: string): Promise<readonly string[] | null>;
   openView(name: string, instance: string, title: string, options?: IViewInstanceOptions): void;
   updateView(name: string, instance: string, update: IViewUpdate): void;
-  closeView(name: string, instance: string): void;
+  closeView(name: string, instance: string, options?: IViewCloseOptions): void;
   returnView(name: string, instance: string): void;
   closeDialog(name: string, instance?: string): void;
   showView(name: string): void;

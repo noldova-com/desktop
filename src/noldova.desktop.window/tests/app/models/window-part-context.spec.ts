@@ -567,12 +567,14 @@ describe("WindowPartContext", () => {
     context.updateView("notes.list", "1", { breadcrumb: ["Accounts"], breadcrumbIcon: "person" });
     context.returnView("notes.list", "2");
     context.closeView("notes.list", "2");
+    context.closeView("notes.list", "3", { keepPlace: true });
+    context.closeView("notes.list", "4", { keepPlace: false });
 
     expect(host.calls).toEqual(["refresh", "openView notes notes.list 1 Inbox - -", "openView notes notes.list 2 Mail / 2026 / Archive inbox archive 3",
       "openView notes notes.list 3 Drafts - - quiet", "openView notes notes.list 4 Sent - -", "updateView notes notes.list 1 Mail - -",
       "updateView notes notes.list 1 - mail -", "updateView notes notes.list 1 - - [Accounts, Work]", "updateView notes notes.list 1 - - []", "updateView notes notes.list 1 - - -",
       "updateView notes notes.list 1 - - [Accounts] person",
-      "returnView notes notes.list 2", "closeView notes notes.list 2"]);
+      "returnView notes notes.list 2", "closeView notes notes.list 2", "closeView notes notes.list 3", "closeView notes notes.list 4 forget"]);
   });
 
   it("refuses instances of another module's view, of a view it has not registered and of one without instances", () => {

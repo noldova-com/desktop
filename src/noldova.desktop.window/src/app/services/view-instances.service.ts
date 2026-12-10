@@ -16,6 +16,7 @@ import { ClosedTabs } from "../models/layout/closed-tabs.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { TabGroup } from "../models/layout/tab-group.js";
 import { ViewFront } from "../models/layout/view-front.js";
+import { ViewPlace } from "../models/layout/view-place.js";
 import { ViewTab } from "../models/layout/view-tab.js";
 import { LayoutService } from "./layout.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
@@ -30,6 +31,7 @@ export class ViewInstancesService {
   private readonly viewDialogs: ViewDialogService = inject(ViewDialogService);
   private readonly closed: ClosedTabs = new ClosedTabs(ViewTab, inject(ErrorHandler));
   private readonly fronts: Map<string, ViewFront> = new Map();
+  private readonly places: Map<string, ViewPlace> = new Map();
 
   public constructor() {
     inject(DestroyRef).onDestroy(this.layout.onChange((_from, to) => this.keepFronts(to)));
@@ -42,13 +44,17 @@ export class ViewInstancesService {
   public openInstance(name: string, instance: string, heading: DocumentHeading, icon: string | null, tabGroup: string | null, revealDock: boolean = true): void {
     const tab = this.label(name, instance, heading, icon);
     this.closed.reopen(tab);
+    const place = this.places.get(tab.key) ?? null;
+    this.places.delete(tab.key);
     const before = this.layout.layout();
     if (!before.isOpen(tab)) {
-      const group = this.groupFor(tab, tabGroup);
-      if (Object.isNull(group))
-        this.layout.openView(tab, revealDock);
-      else
+      const group = this.groupFor(tab, tabGroup, place);
+      if (!Object.isNull(group))
         this.layout.moveTab(tab, group.id, group.tabs.length, revealDock);
+      else if (!Object.isNull(place) && Object.isNull(place.side))
+        this.layout.moveTab(tab, before.documents.id, before.documents.tabs.length, revealDock);
+      else
+        this.layout.openView(tab, revealDock, place?.side ?? null);
     }
     if (revealDock)
       this.layout.activate(tab);
@@ -81,11 +87,20 @@ export class ViewInstancesService {
       this.labels.setIcon(tab, icon);
   }
 
-  public close(name: string, instance: string): void {
-    this.closeQuietly(new ViewTab(name, instance));
+  public close(name: string, instance: string, keepPlace: boolean = true): void {
+    const tab = new ViewTab(name, instance);
+    const group = this.layout.layout().groupOf(tab);
+    if (!keepPlace)
+      this.places.delete(tab.key);
+    else if (!Object.isNull(group))
+      this.places.set(tab.key, new ViewPlace(name, group.id, this.layout.layout().sideOf(group.id)));
+    this.closeQuietly(tab);
   }
 
   public reconcile(names: ReadonlySet<string>, kept: ReadonlySet<string>): void {
+    for (const [key, place] of [...this.places])
+      if (names.has(place.name) && !kept.has(key))
+        this.places.delete(key);
     for (const tab of this.layout.layout().groups.flatMap(t => t.tabs))
       if (tab instanceof ViewTab && names.has(tab.name) && !kept.has(tab.key))
         this.closeQuietly(tab);
@@ -152,12 +167,13 @@ export class ViewInstancesService {
     return Object.isNull(group) ? null : this.layout.layout().sideOf(group.id);
   }
 
-  private groupFor(tab: ViewTab, tabGroup: string | null): TabGroup | null {
+  private groupFor(tab: ViewTab, tabGroup: string | null, place: ViewPlace | null): TabGroup | null {
     const layout = this.layout.layout();
-    const given = layout.groups.find(t => t.id.toString() === tabGroup);
-    if (!Object.isUndefined(given))
+    const given = layout.groups.find(t => t.id.toString() === tabGroup) ?? place?.groupIn(layout) ?? null;
+    if (!Object.isNull(given))
       return given;
-    const holders = layout.groups.filter(t => t.tabs.some(u => u instanceof ViewTab && u.name === tab.name));
+    const holders = layout.groups.filter(t => t.tabs.some(u => u instanceof ViewTab && u.name === tab.name) &&
+      (Object.isNull(place) || layout.sideOf(t.id) === place.side));
     const current = this.layout.currentGroup();
     return holders.find(t => t.id === current.id) ?? holders[0] ?? null;
   }
