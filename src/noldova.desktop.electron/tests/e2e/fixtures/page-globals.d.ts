@@ -33,6 +33,39 @@ export interface IInertRecord {
   wasInert: boolean;
 }
 
+export interface ITabSwitchFrame {
+  readonly at: number;
+  readonly index: number;
+}
+
+export interface ITabSwitchArea {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ITabSwitchRest {
+  readonly name: string;
+  readonly index: number;
+}
+
+export interface ITabSwitchRecord {
+  readonly frames: readonly ITabSwitchFrame[];
+  readonly atRest: readonly ITabSwitchRest[];
+  readonly images: readonly string[];
+}
+
+export interface ITabSwitchRecorder {
+  area: ITabSwitchArea | null;
+  width: number;
+  tick: number;
+  readonly distinct: Buffer[];
+  readonly images: (() => Buffer)[];
+  readonly frames: ITabSwitchFrame[];
+  readonly atRest: Map<string, number>;
+}
+
 export interface IWindowControlsOverlay {
   readonly visible: boolean;
   getTitlebarAreaRect(): DOMRect;
@@ -62,4 +95,6 @@ declare global {
   var desktopAskedBoxes: string[] | undefined;
   var nativePerformanceNow: (() => number) | undefined;
   var scrollReveals: WeakMap<Element, () => void> | undefined;
+  var tabSwitchFrames: ITabSwitchRecorder | undefined;
+  var desktopTabHoldLimit: number | undefined;
 }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, Component, DestroyRef, type WritableSignal, inject, signal } from "@angular/core";
+import { ApplicationRef, Component, DestroyRef, type Type, type WritableSignal, inject, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import type { TabContentComponent } from "../../../src/app/components/tab-content/tab-content.component";
@@ -43,9 +43,29 @@ class TestPageComponent {
   }
 }
 
+class TestGate {
+  private open: ((type: Type<unknown>) => void) | null = null;
+
+  public readonly loaded: Promise<Type<unknown>>;
+
+  public constructor() {
+    this.loaded = new Promise(resolve => {
+      this.open = resolve;
+    });
+  }
+
+  public release(): void {
+    if (Object.isNull(this.open))
+      throw new Error("The gate has no waiting load.");
+    this.open(TestPageComponent);
+  }
+}
+
 describe("LiveViewService", () => {
   const { plan, todo } = LayoutFixture;
   const notes = Array.from({ length: 10 }, (_, index) => new DocumentTab("notes.note", `${index + 1}`));
+  const firstNote = new DocumentTab("notes.note", "1");
+  const secondNote = new DocumentTab("notes.note", "2");
   let host: WindowPartHostFixture;
   let views: LiveViewService;
   let application: ApplicationRef;
@@ -69,6 +89,8 @@ describe("LiveViewService", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    globalThis.desktopTabHoldLimit = undefined;
     for (const slot of slots)
       slot.remove();
     PreloadBridgeFixture.remove();
@@ -86,6 +108,16 @@ describe("LiveViewService", () => {
 
   function textOf(content: TabContentComponent): string | undefined {
     return content.element.querySelector(".text")?.textContent;
+  }
+
+  function gateOf(tab: Tab): TestGate {
+    const gate = new TestGate();
+    host.contributions.set(tab.key, new ContributionMatch(() => gate.loaded, null, ContentPadding.Default));
+    return gate;
+  }
+
+  function stateOf(content: TabContentComponent, tab: Tab): boolean[] {
+    return [content.element.classList.contains("nol-tab-content-painted"), views.shownTabs().has(tab.key)];
   }
 
   it("creates one view for a tab and moves it between slots, keeping what was typed", async () => {
@@ -144,6 +176,139 @@ describe("LiveViewService", () => {
     expect(shown).toBe(content);
     expect([content.element.parentElement, content.element.inert, content.element.classList.contains("nol-tab-content-concealed"), content.isShown(),
       views.shownTabs().has(plan.key), DomFixture.oneOf(content.element, "textarea", HTMLTextAreaElement).value]).toEqual([slot(0), false, false, true, true, "draft"]);
+  });
+
+  it("keeps the view it hides painted and shown under its slot's next view while that content loads, and hides it once the content renders", async () => {
+    const gate = gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+
+    views.hide(plan, slot(0));
+    const loading = views.show(firstNote, slot(0), false);
+    application.tick();
+    const held = [...stateOf(planned, plan), planned.element.inert, loading.isLoaded()];
+    gate.release();
+    await application.whenStable();
+
+    expect(held).toEqual([true, true, true, false]);
+    expect([...stateOf(planned, plan), loading.isLoaded(), textOf(loading)]).toEqual([false, false, true, "first"]);
+  });
+
+  it("hides a kept view at once when a loaded view shows in its slot, and never keeps a view hidden before the last render", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    const todos = await showAsync(todo, 1);
+    views.hide(todo, slot(1));
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+
+    views.hide(firstNote, slot(0));
+    views.show(todo, slot(0), false);
+    application.tick();
+    const released = stateOf(planned, plan);
+    views.hide(todo, slot(0));
+    application.tick();
+    views.show(secondNote, slot(0), false);
+    application.tick();
+
+    expect(released).toEqual([false, false]);
+    expect([...stateOf(todos, todo), todos.element.parentElement]).toEqual([false, false, slot(0)]);
+  });
+
+  it("keeps only the last view it hid under loading views, and hides it once the shown one renders, even when the kept one loads first", async () => {
+    const [first, second] = [gateOf(firstNote), gateOf(secondNote)];
+    const planned = await showAsync(plan, 0);
+
+    views.hide(plan, slot(0));
+    const kept = views.show(firstNote, slot(0), false);
+    views.hide(firstNote, slot(0));
+    const shown = views.show(secondNote, slot(0), false);
+    application.tick();
+    const moved = [...stateOf(planned, plan), ...stateOf(kept, firstNote)];
+    first.release();
+    await vi.waitFor(() => expect(kept.isLoaded()).toBe(true));
+    application.tick();
+    const stillKept = stateOf(kept, firstNote);
+    second.release();
+    await application.whenStable();
+
+    expect(moved).toEqual([false, false, true, true]);
+    expect(stillKept).toEqual([true, true]);
+    expect([...stateOf(kept, firstNote), shown.isLoaded()]).toEqual([false, false, true]);
+  });
+
+  it("drops the view it keeps when that view's tab closes during the hold, leaving nothing painted in the slot", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+    const held = stateOf(planned, plan);
+
+    TestBed.inject(LayoutService).close(plan);
+    application.tick();
+
+    expect(held).toEqual([true, true]);
+    expect([planned.element.isConnected, views.shownTabs().has(plan.key), slot(0).querySelectorAll(".nol-tab-content-painted").length])
+      .toEqual([false, false, 0]);
+  });
+
+  it("releases the view it keeps when the loading tab closes and a loaded tab shows in its slot", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    await showAsync(todo, 1);
+    views.hide(todo, slot(1));
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    application.tick();
+
+    TestBed.inject(LayoutService).close(firstNote);
+    views.hide(firstNote, slot(0));
+    const stillKept = stateOf(planned, plan);
+    views.show(todo, slot(0), false);
+    application.tick();
+
+    expect(stillKept).toEqual([true, true]);
+    expect(stateOf(planned, plan)).toEqual([false, false]);
+  });
+
+  it("hides the view it keeps after a second while the next view's content still loads, leaving the slot to that view", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    views.hide(plan, slot(0));
+    const loading = views.show(firstNote, slot(0), false);
+    vi.advanceTimersByTime(999);
+    const before = stateOf(planned, plan);
+    vi.advanceTimersByTime(1);
+
+    expect([before, stateOf(planned, plan), loading.isLoaded()]).toEqual([[true, true], [false, false], false]);
+  });
+
+  it("keeps the view as long as a test's hold limit says, in place of a second", async () => {
+    gateOf(firstNote);
+    const planned = await showAsync(plan, 0);
+    globalThis.desktopTabHoldLimit = 5000;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    views.hide(plan, slot(0));
+    views.show(firstNote, slot(0), false);
+    vi.advanceTimersByTime(4999);
+    const before = stateOf(planned, plan);
+    vi.advanceTimersByTime(1);
+
+    expect([before, stateOf(planned, plan)]).toEqual([[true, true], [false, false]]);
+  });
+
+  it("keeps a paint asked for a tab before it has a view, and paints the view once it is hidden behind another", async () => {
+    views.paint(todo.key, true);
+    const todos = await showAsync(todo, 0);
+    const shown = todos.element.classList.contains("nol-tab-content-painted");
+
+    views.hide(todo, slot(0));
+    await showAsync(plan, 0);
+
+    expect([shown, todos.element.classList.contains("nol-tab-content-painted")]).toEqual([false, true]);
   });
 
   it("moves a view hidden in one slot into sight in another", async () => {
