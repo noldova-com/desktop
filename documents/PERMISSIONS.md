@@ -68,6 +68,9 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 - Disposing the answerer's registration denies the requests waiting for it, and the requesting module's log says why.
 - Without one, the request is `denied`, and the requesting module's log says why; Noldova Desktop's own card is still to come, as [Open points](#open-points) says.
 - The answerer gets the request only when no remembered answer matches it.
+- An answerer that shows a request to the person shows each invisible character in a detail's value as its code point, such as `\u{202E}`, rather than letting it act, so a command or a commit message can't read differently from what it does: the C0 and C1 controls but the line break, every default-ignorable code point (`\p{Default_Ignorable_Code_Point}`) and format character (`\p{Cf}`), the bidirectional marks, embeddings, overrides and isolates among them, the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, the line and paragraph separators, and a lone surrogate.
+  A variation selector, U+FE00 to U+FE0F or U+E0100 to U+E01EF, shows as its code point too, except U+FE0E or U+FE0F right after an emoji, such as a keycap's `1` U+FE0F U+20E3, and any of them right after a CJK ideograph.
+  A value isn't refused for holding them, since right-to-left prose and emoji use them; a detail's label and the title refuse control and bidirectional control characters instead, as [Raising a request](#raising-a-request) says.
 
 ## Remembered answers
 
