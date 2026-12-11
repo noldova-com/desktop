@@ -2334,6 +2334,10 @@ export class Resources {
     return `It was no longer running, and nothing showed that processes ${processIds.join(", ")} were what it started, so they were left running.`;
   }
 
+  public static formatSecretInputSpent(program: string): string {
+    return `${program} was given a secret input that an earlier start already took; a secret input serves one start, so create a new one for each.`;
+  }
+
   public static formatSecretInputRefused(program: string): string {
     return `${program} was given a secret input, which a program gets on its file descriptor 3 only on macOS and Linux; `
       + "on Windows, hand the secret over another way.";

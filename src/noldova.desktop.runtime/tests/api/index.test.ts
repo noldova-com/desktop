@@ -152,6 +152,7 @@ export class RuntimeApiTests {
       "PseudoTerminalsUndeclaredException",
       "UpdatePreparingException",
       "SecretInputRefusedException",
+      "SecretInputSpentException",
       "VerbatimBatchRefusedException",
       "ProcessSupervisor",
       "ProductFileException",

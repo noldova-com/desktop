@@ -7,8 +7,6 @@
  */
 
 import path from "node:path";
-import { PassThrough, Readable } from "node:stream";
-import { text } from "node:stream/consumers";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
@@ -19,40 +17,6 @@ import { ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
 @TestClass
 export class SecretInputTests {
   private static readonly VALUE: string = "sk-test-0123";
-
-  @TestMethod
-  public async writesItsValueAndALineBreakAndEndsTheStream(): Promise<void> {
-    const stream = new PassThrough();
-    const errors: Error[] = [];
-
-    new SecretInput(SecretInputTests.VALUE).writeTo(stream, t => errors.push(t));
-    const written = await text(stream);
-
-    Assert.areEqual(`${SecretInputTests.VALUE}\n`, written);
-    Assert.isTrue(stream.writableEnded);
-    Assert.areEqual(0, errors.length);
-  }
-
-  @TestMethod
-  public reportsTheStreamsError(): void {
-    const stream = new PassThrough();
-    const errors: Error[] = [];
-    const broken = new Error("EPIPE");
-    new SecretInput(SecretInputTests.VALUE).writeTo(stream, t => errors.push(t));
-
-    stream.emit("error", broken);
-
-    Assert.areEqual(broken, errors[0]);
-  }
-
-  @TestMethod
-  public refusesAStreamThatIsNotWritable(): void {
-    const secret = new SecretInput(SecretInputTests.VALUE);
-
-    Assert.areEqual("stream", Assert.throws(() => secret.writeTo(null, () => undefined), ArgumentException).parameterName);
-    Assert.areEqual("stream", Assert.throws(() => secret.writeTo(undefined, () => undefined), ArgumentException).parameterName);
-    Assert.areEqual("stream", Assert.throws(() => secret.writeTo(Readable.from([]), () => undefined), ArgumentException).parameterName);
-  }
 
   @TestMethod
   public refusesAnEmptyValueALineBreakAndANullCharacter(): void {
@@ -73,5 +37,16 @@ export class SecretInputTests {
     Assert.isFalse(JSON.stringify(request).includes(SecretInputTests.VALUE));
     Assert.isTrue(JSON.stringify(request).includes("\"secretInput\":\"[secret input]\""));
     Assert.isFalse(inspect(request, { depth: 10, showHidden: true }).includes(SecretInputTests.VALUE));
+  }
+
+  @TestMethod
+  public keepsItsValueOutOfTheObjectAndItsClass(): void {
+    const secret = new SecretInput(SecretInputTests.VALUE);
+    const deep = { depth: Infinity, showHidden: true, customInspect: false };
+
+    Assert.areEqual(0, Reflect.ownKeys(secret).length);
+    Assert.isFalse(inspect(secret, deep).includes(SecretInputTests.VALUE));
+    Assert.isFalse(inspect(SecretInput, deep).includes(SecretInputTests.VALUE));
+    Assert.isFalse(Reflect.ownKeys(SecretInput).some(t => inspect(Reflect.get(SecretInput, t), deep).includes(SecretInputTests.VALUE)));
   }
 }

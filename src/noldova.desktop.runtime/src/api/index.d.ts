@@ -3780,7 +3780,8 @@ export declare class AddonUnexpectedValueException extends AddonLoadException {
  * catch it to handle any of them. Its subclasses are `ProgramNotFoundException`, `ProgramPathRelativeException`,
  * `ProcessStartFailedException`, `ModuleStoppingException`, `UpdatePreparingException`,
  * `PseudoTerminalsUndeclaredException`, `BatchSystemRootMissingException`, `BatchArgumentRefusedException`,
- * `VerbatimBatchRefusedException`, `SecretInputRefusedException`, `PseudoTerminalCommandLineRefusedException`,
+ * `VerbatimBatchRefusedException`, `SecretInputRefusedException`, `SecretInputSpentException`,
+ * `PseudoTerminalCommandLineRefusedException`,
  * `PseudoTerminalCommandLineWithArgumentsException`, `PseudoTerminalCommandLineBatchRefusedException` and
  * `PseudoTerminalBatchRefusedException`.
  */
@@ -4115,6 +4116,31 @@ export declare class SecretInputRefusedException extends ProcessStartException {
    *
    * export function fail(): never {
    *   throw new SecretInputRefusedException("claude");
+   * }
+   * ```
+   */
+  public constructor(program: string);
+}
+
+/**
+ * The exception thrown when a process request's secret input was already taken by an earlier start.
+ */
+export declare class SecretInputSpentException extends ProcessStartException {
+  /**
+   * The program the request names.
+   */
+  public readonly program: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program the request names.
+   * @example
+   * ```ts
+   * import { SecretInputSpentException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new SecretInputSpentException("claude");
    * }
    * ```
    */
@@ -8604,8 +8630,8 @@ export interface IRuntimePartContext {
    * @throws {ProcessStartException} Rejected when the program is a relative
    * path, is not found or cannot start, when a batch file's argument holds
    * a line break or a null character, when a batch file is asked for
-   * verbatim arguments on Windows, when a secret input is given on Windows,
-   * or once the part is deactivating.
+   * verbatim arguments on Windows, when a secret input is given on Windows
+   * or was taken by an earlier start, or once the part is deactivating.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -10595,10 +10621,16 @@ export declare class ProcessRequest {
 /**
  * A secret, such as an API key, that a started program reads on its file descriptor 3 on macOS and Linux, so it
  * never sits in the program's environment or arguments, which the programs it starts would inherit. The runtime
- * writes it with a line break once the program has started and then ends the pipe, so the program reads it once.
- * Programs that read a descriptor from a variable, such as Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`,
- * take it from there, once the module sets that variable in the request's environment. The runtime never records, logs or returns it, and it shows
- * as `[secret input]` in JSON and in Node.js's inspection.
+ * takes the secret when the start begins, so a secret input serves one start, and writes it with a line break
+ * once the program has started, unless the start was aborted or the module or runtime began to stop by then; it
+ * then ends the pipe. Programs that read a descriptor from a variable, such as Claude Code's
+ * `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, take it from there, once the module sets that variable in the request's
+ * environment.
+ *
+ * The program must read descriptor 3 to its end and close it before it starts any program of its own: the runtime
+ * can't take back a descriptor the program has already passed on, and a program it starts first could read the
+ * secret. Give a secret input only to a program known to do that. The object holds no field with the secret, the
+ * runtime never records, logs or returns it, and it shows as `[secret input]` in JSON and in Node.js's inspection.
  */
 export declare class SecretInput {
   /**
@@ -10617,25 +10649,6 @@ export declare class SecretInput {
    * ```
    */
   public constructor(value: string);
-
-  /**
-   * Writes the secret and a line break to a program's stream and ends it.
-   *
-   * @param stream The program's stream.
-   * @param report Gets an error the stream reports, such as a program that ended before reading.
-   * @throws {ArgumentException} When the stream isn't writable.
-   * @example
-   * ```ts
-   * import type { ChildProcess } from "node:child_process";
-   *
-   * import { SecretInput } from "@noldova/desktop.runtime";
-   *
-   * export function give(child: ChildProcess, key: string): void {
-   *   new SecretInput(key).writeTo(child.stdio[3], t => console.error(t.message));
-   * }
-   * ```
-   */
-  public writeTo(stream: Readable | Writable | null | undefined, report: (error: Error) => void): void;
 
   /**
    * Hides the secret from JSON.

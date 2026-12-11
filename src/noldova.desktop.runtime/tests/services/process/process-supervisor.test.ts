@@ -21,7 +21,7 @@ import {
   DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, ProcessRequest, ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
-  SecretInputRefusedException, ShellDatabase, ShellMigrations, UpdatePreparingException
+  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException
 } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -203,6 +203,84 @@ export class ProcessSupervisorTests {
     Assert.isTrue(refused instanceof ProcessStartException);
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
+  public async refusesASecretInputThatAnEarlierStartTookBeforeStartingAnything(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const secret = new SecretInput("sk-test");
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false, secret);
+    const first = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    await first.exited;
+
+    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), SecretInputSpentException);
+    const programs = processes.programs.map(t => t.processId);
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.areEqual(process.execPath, refused.program);
+    Assert.isTrue(programs.every(t => t === first.processId), programs.join(","));
+  }
+
+  @TestMethod
+  public async startsARequestMadeWithoutTheSecretInputFieldAsOneWithout(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const request = ProgramFixture.request(folder.path, [ProgramFixture.WAIT]);
+    Reflect.deleteProperty(request, "secretInput");
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    const ready = await ProgramFixture.readLineAsync(owned);
+    await owned.stopAsync();
+
+    Assert.isFalse("secretInput" in request);
+    Assert.areEqual(ProgramFixture.READY, ready);
+  }
+
+  @TestMethod
+  public async writesNoSecretToAProgramWhoseStartWasAbortedWhileItStarted(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const controller = new AbortController();
+    const secret = "k".repeat(8 * 1024 * 1024);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], controller.signal, false,
+      new SecretInput(secret));
+
+    const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    controller.abort();
+    const owned = await starting;
+    await owned.exited;
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.isFalse(/EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), settings.diagnostics.text.slice(0, 2_000));
+    Assert.isFalse(settings.diagnostics.text.includes("kkkk"));
+    Assert.isTrue(simulated.signals.every(t => !t.includes("kkkk")));
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async writesNoSecretToAProgramWhoseModuleBeganToStopWhileItStartedAndEndsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const secret = "sk-test-secret-0123";
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    const owned = await starting;
+    const output = ProgramFixture.readAllAsync(owned);
+    await stopping;
+    const read = await output;
+
+    Assert.isFalse(read.includes(secret), read);
+    Assert.isTrue(owned.hasExited);
+    Assert.areEqual(0, processes.programs.length);
   }
 
   @TestMethod

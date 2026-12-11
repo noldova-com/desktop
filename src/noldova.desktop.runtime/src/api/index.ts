@@ -115,6 +115,7 @@ export { RuntimeExitedWithoutReasonException } from "../exceptions/runtime-exite
 export { RuntimeHandoverException } from "../exceptions/runtime-handover.exception.js";
 export { RuntimeUnreachableException } from "../exceptions/runtime-unreachable.exception.js";
 export { SecretInputRefusedException } from "../exceptions/secret-input-refused.exception.js";
+export { SecretInputSpentException } from "../exceptions/secret-input-spent.exception.js";
 export { SecretNotOwnedException } from "../exceptions/secret-not-owned.exception.js";
 export { ServiceAccessException } from "../exceptions/service-access.exception.js";
 export { ServiceMissingException } from "../exceptions/service-missing.exception.js";
