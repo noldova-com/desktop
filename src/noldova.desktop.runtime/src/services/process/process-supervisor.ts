@@ -25,8 +25,6 @@ import { PseudoTerminalCommandLineBatchRefusedException } from "../../exceptions
 import { PseudoTerminalCommandLineRefusedException } from "../../exceptions/pseudo-terminal-command-line-refused.exception.js";
 import { PseudoTerminalCommandLineWithArgumentsException } from "../../exceptions/pseudo-terminal-command-line-with-arguments.exception.js";
 import { UpdatePreparingException } from "../../exceptions/update-preparing.exception.js";
-import { SecretInputRefusedException } from "../../exceptions/secret-input-refused.exception.js";
-import { SecretInputSpentException } from "../../exceptions/secret-input-spent.exception.js";
 import { VerbatimBatchRefusedException } from "../../exceptions/verbatim-batch-refused.exception.js";
 import type { IPosixProcessTableApi } from "../../interfaces/i-posix-process-table-api.js";
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
@@ -283,7 +281,7 @@ export class ProcessSupervisor {
 
   private async launchAsync(moduleId: string, request: ProcessRequest): Promise<OwnedProcess> {
     this.checkStart(moduleId, request.program, request.signal);
-    const secret = this.takeSecret(request);
+    const secret = SecretInputVault.takeFrom(request, this.platform);
     const environment = ProcessEnvironment.create(this.platform, this.environment, request);
     const program = await this.locator.locateAsync(request.program, environment);
     if (request.isVerbatim && this.platform === Resources.windowsPlatform && Resources.batchExtensions.includes(path.extname(program).toLowerCase()))
@@ -320,9 +318,19 @@ export class ProcessSupervisor {
       const listener = addAbortListener(request.signal, () => void owned.stopAsync());
       void exited.then(() => listener[Symbol.dispose]());
     }
-    if (!Object.isNull(secret))
-      this.deliver(moduleId, request.signal, child, secret, record);
     void exited.then(t => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean)));
+    if (Object.isNull(secret))
+      return owned;
+    const stream = child.stdio[Resources.secretInputDescriptor];
+    const isWanted = !this.isStopping && !this.stopping.has(moduleId) && (Object.isUndefined(request.signal) || !request.signal.aborted);
+    try {
+      SecretInputVault.deliver(secret, stream, isWanted, (error: Error) => this.report(record, error));
+    }
+    catch (error) {
+      SecretInputVault.close(stream);
+      void owned.stopAsync();
+      throw new ProcessStartFailedException(program, new ExceptionOptions(error));
+    }
     return owned;
   }
 
@@ -444,25 +452,6 @@ export class ProcessSupervisor {
       throw error;
     }
     return true;
-  }
-
-  private takeSecret(request: ProcessRequest): string | null {
-    if (Object.isNullOrUndefined(request.secretInput))
-      return null;
-    if (this.platform === Resources.windowsPlatform)
-      throw new SecretInputRefusedException(request.program);
-    const secret = SecretInputVault.take(request.secretInput);
-    if (Object.isNull(secret))
-      throw new SecretInputSpentException(request.program);
-    return secret;
-  }
-
-  private deliver(moduleId: string, signal: AbortSignal | undefined, child: ChildProcessWithoutNullStreams, secret: string, record: ProcessRecord): void {
-    const stream = child.stdio[Resources.secretInputDescriptor];
-    if (this.isStopping || this.stopping.has(moduleId) || (!Object.isUndefined(signal) && signal.aborted))
-      stream?.destroy();
-    else
-      SecretInputVault.write(secret, stream, (error: Error) => this.report(record, error));
   }
 
   private checkStart(moduleId: string, program: string, signal: AbortSignal | undefined): void {

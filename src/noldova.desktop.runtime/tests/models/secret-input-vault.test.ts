@@ -62,4 +62,32 @@ export class SecretInputVaultTests {
       Assert.areEqual("stream",
         Assert.throws(() => SecretInputVault.write(SecretInputVaultTests.VALUE, stream, () => undefined), ArgumentException).parameterName);
   }
+
+  @TestMethod
+  public async deliversTheValueToAStartStillWanted(): Promise<void> {
+    const stream = new PassThrough();
+
+    SecretInputVault.deliver(SecretInputVaultTests.VALUE, stream, true, () => undefined);
+    const written = await text(stream);
+
+    Assert.areEqual(`${SecretInputVaultTests.VALUE}\n`, written);
+  }
+
+  @TestMethod
+  public closesTheStreamUnwrittenForAStartNoLongerWanted(): void {
+    const stream = new PassThrough();
+    const chunks: unknown[] = [];
+    stream.on("data", t => chunks.push(t));
+
+    SecretInputVault.deliver(SecretInputVaultTests.VALUE, stream, false, () => undefined);
+
+    Assert.isTrue(stream.destroyed);
+    Assert.areEqual(0, chunks.length);
+  }
+
+  @TestMethod
+  public closesNothingWithoutAStream(): void {
+    for (const stream of [null, undefined])
+      Assert.doesNotThrow(() => SecretInputVault.close(stream));
+  }
 }

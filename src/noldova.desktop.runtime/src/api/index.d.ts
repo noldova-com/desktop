@@ -10578,9 +10578,10 @@ export declare class ProcessRequest {
   public readonly isVerbatim: boolean;
 
   /**
-   * The secret the program reads on its file descriptor 3, or `null`, the default, for none.
+   * The secret the program reads on its file descriptor 3, or `null`, the default, for none, as for a request
+   * object made without the field.
    */
-  public readonly secretInput: SecretInput | null;
+  public readonly secretInput?: SecretInput | null;
 
   /**
    * Creates the request.

@@ -33,6 +33,7 @@ import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
+import { SecretInputVault } from "../../../src/models/secret-input-vault.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -224,12 +225,15 @@ export class ProcessSupervisorTests {
   }
 
   @TestMethod
-  public async startsARequestMadeWithoutTheSecretInputFieldAsOneWithout(): Promise<void> {
+  public async startsARequestObjectMadeWithoutTheSecretInputFieldAsOneWithout(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const request = ProgramFixture.request(folder.path, [ProgramFixture.WAIT]);
-    Reflect.deleteProperty(request, "secretInput");
+    const made = ProgramFixture.request(folder.path, [ProgramFixture.WAIT]);
+    const request: ProcessRequest = {
+      program: made.program, arguments: made.arguments, workingFolder: made.workingFolder, environment: made.environment, inherit: made.inherit,
+      signal: made.signal, isVerbatim: made.isVerbatim
+    };
 
     const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
     const ready = await ProgramFixture.readLineAsync(owned);
@@ -237,6 +241,35 @@ export class ProcessSupervisorTests {
 
     Assert.isFalse("secretInput" in request);
     Assert.areEqual(ProgramFixture.READY, ready);
+  }
+
+  @TestMethod
+  public async stopsAProgramWhoseSecretInputItCouldNotWriteAndFailsTheStart(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
+      new SecretInput("sk-test-secret-0123"));
+    const writing = mock.method(SecretInputVault, "write", () => {
+      throw new RangeError("no pipe");
+    });
+
+    try {
+      const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
+      await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0,
+        () => JSON.stringify(settings.database.readAll(ProcessSupervisorFixture.RECORDS)));
+
+      Assert.areEqual(process.execPath, failed.program);
+      Assert.isTrue(failed.cause instanceof RangeError);
+      Assert.areEqual(1, writing.mock.callCount());
+      Assert.areEqual(0, processes.programs.length);
+      Assert.isTrue(simulated.signals.some(t => t.endsWith(" SIGTERM")), simulated.signals.join(","));
+      Assert.isFalse(settings.diagnostics.text.includes("sk-test-secret-0123"), settings.diagnostics.text);
+    }
+    finally {
+      writing.mock.restore();
+    }
   }
 
   @TestMethod

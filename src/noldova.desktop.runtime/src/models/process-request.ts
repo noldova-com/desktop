@@ -22,7 +22,7 @@ export class ProcessRequest {
   public readonly inherit: readonly string[];
   public readonly signal: AbortSignal | undefined;
   public readonly isVerbatim: boolean;
-  public readonly secretInput: SecretInput | null;
+  public readonly secretInput?: SecretInput | null;
 
   public constructor(
     program: string,
