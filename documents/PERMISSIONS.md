@@ -68,6 +68,12 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 - Disposing the answerer's registration denies the requests waiting for it, and the requesting module's log says why.
 - Without one, the request is `denied`, and the requesting module's log says why; Noldova Desktop's own card is still to come, as [Open points](#open-points) says.
 - The answerer gets the request only when no remembered answer matches it.
+- An answerer that shows a request to the person shows a detail's value so that no invisible character in it acts unseen, and a command or a commit message can't read differently from what it does.
+  Every control character shows, C0 (U+0000 to U+001F), DEL (U+007F) and C1 (U+0080 to U+009F): the answerer may keep a line break as a line break where the value is text that spans lines, may show the line break, the tab and the carriage return as the named escapes `\n`, `\t` and `\r`, and shows every other control as its code point, such as `\u{0007}`.
+  Two examples follow the rule in different ways: TeamRun's card keeps U+000A as a line break, turns CRLF into one line break and shows a tab or a lone carriage return as `\t` or `\r`; the Terminal module, which escapes text before it puts it in a request, refuses a command that holds a control character, so none reaches a request, shows a key sequence with `\t`, `\r` and `\n`, and shows a terminal's title or folder with its line break as `\u{000A}`.
+  The answerer also shows as its code point, such as `\u{202E}`, every default-ignorable code point (`\p{Default_Ignorable_Code_Point}`) and format character (`\p{Cf}`), the bidirectional marks, embeddings, overrides and isolates among them, the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, the line and paragraph separators, and a lone surrogate.
+  A variation selector, U+FE00 to U+FE0F or U+E0100 to U+E01EF, shows as its code point too, except U+FE0E or U+FE0F right after an emoji (`\p{Emoji}`), such as a keycap's `1` U+FE0F U+20E3, and any of them right after an ideograph (`\p{Ideographic}`).
+  Noldova Desktop doesn't refuse a value for holding them, since right-to-left prose and emoji use them, though a module may refuse its own, as the Terminal module refuses a command with a control character; a detail's label and the title refuse control and bidirectional control characters instead, as [Raising a request](#raising-a-request) says.
 
 ## Remembered answers
 
