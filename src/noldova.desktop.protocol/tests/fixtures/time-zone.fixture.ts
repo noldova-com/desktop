@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/// <reference types="node" />
-
 import "@noldova/context.core";
 
 export class TimeZoneFixture implements Disposable {
