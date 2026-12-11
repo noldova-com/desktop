@@ -316,7 +316,7 @@ SQLite holds every durable record.
   The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
   Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
   While a backup still holds the guard, it removes nothing and says so in the log.
-  The one to keep is the backup this start made for that database when its record matches it, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
+  The one to keep is the backup this start made for that database when its record matches it, even for a module whose migration or activation then failed, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.

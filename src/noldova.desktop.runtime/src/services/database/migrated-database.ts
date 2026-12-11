@@ -140,7 +140,8 @@ export class MigratedDatabase implements Disposable {
     backupsFolder: string,
     backupOwner: string,
     moment: Date,
-    diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
+    diagnostics: Writable,
+    made: string[]): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
@@ -154,8 +155,9 @@ export class MigratedDatabase implements Disposable {
       const pending = migrations.slice(applied.length);
       if (applied.length > 0 && pending.length > 0) {
         const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
-        MigratedDatabase.backups.set(connection,
-          await DatabaseBackup.createAsync(connection, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, null, diagnostics));
+        const created = await DatabaseBackup.createAsync(connection, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, null, diagnostics);
+        MigratedDatabase.backups.set(connection, created);
+        made.push(created);
       }
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);

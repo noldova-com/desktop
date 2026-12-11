@@ -1628,7 +1628,8 @@ export declare class MigratedDatabase implements Disposable {
    * export class ReportsDatabase extends MigratedDatabase {
    *   public static async openAsync(file: string, backups: string): Promise<ReportsDatabase> {
    *     const migrations = [new Migration("create-reports", ["CREATE TABLE reports (id TEXT PRIMARY KEY) STRICT"])];
-   *     const [connection, applied] = await MigratedDatabase.migrateAsync(file, "reports database", migrations, backups, "reports", new Date(), process.stderr);
+   *     const [connection, applied] = await MigratedDatabase.migrateAsync(
+   *       file, "reports database", migrations, backups, "reports", new Date(), process.stderr, []);
    *     return new ReportsDatabase(connection, applied);
    *   }
    * }
@@ -1815,6 +1816,7 @@ export declare class MigratedDatabase implements Disposable {
    * @param backupOwner The backup names' prefix: `desktop` or the module's id.
    * @param moment The time that names a backup.
    * @param diagnostics Where it writes the leftovers and older backups it left.
+   * @param made The list it adds the backup it publishes to, also when a migration then fails.
    * @returns A promise of the open connection and the applied migrations' ids.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
@@ -1827,7 +1829,8 @@ export declare class MigratedDatabase implements Disposable {
    * export class ReportsDatabase extends MigratedDatabase {
    *   public static async openAsync(file: string, backups: string): Promise<ReportsDatabase> {
    *     const migrations = [new Migration("create-reports", ["CREATE TABLE reports (id TEXT PRIMARY KEY) STRICT"])];
-   *     const [connection, applied] = await MigratedDatabase.migrateAsync(file, "reports database", migrations, backups, "reports", new Date(), process.stderr);
+   *     const [connection, applied] = await MigratedDatabase.migrateAsync(
+   *       file, "reports database", migrations, backups, "reports", new Date(), process.stderr, []);
    *     return new ReportsDatabase(connection, applied);
    *   }
    * }
@@ -1840,7 +1843,8 @@ export declare class MigratedDatabase implements Disposable {
     backupsFolder: string,
     backupOwner: string,
     moment: Date,
-    diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]>;
+    diagnostics: Writable,
+    made: string[]): Promise<[DatabaseSync, readonly string[]]>;
 }
 
 /**
@@ -1922,6 +1926,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @param migrations Every migration the module's runtime part declares, in order.
    * @param moment The time that names a backup; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it left; the process's standard error by default.
+   * @param made The list it adds the backup it publishes to, also when a migration then fails; a new list by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
@@ -1937,7 +1942,8 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * }
    * ```
    */
-  public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable): Promise<ModuleDatabase>;
+  public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
+    made?: string[]): Promise<ModuleDatabase>;
 }
 
 /**
@@ -14078,8 +14084,8 @@ export declare class ModuleHost {
   public get activeModuleIds(): ReadonlySet<string>;
 
   /**
-   * The backups the active modules' databases published before their migrations when they opened; see
-   * {@link MigratedDatabase.backup}.
+   * The backups the modules' databases published before their migrations when they opened, also those of modules whose
+   * migrations or activation then failed; see {@link MigratedDatabase.migrateAsync}.
    */
   public get backups(): readonly string[];
 

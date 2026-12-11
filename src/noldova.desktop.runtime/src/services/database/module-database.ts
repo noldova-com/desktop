@@ -24,7 +24,8 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
     moduleId: string,
     migrations: readonly Migration[],
     moment: Date = new Date(),
-    diagnostics: Writable = process.stderr): Promise<ModuleDatabase> {
+    diagnostics: Writable = process.stderr,
+    made: string[] = []): Promise<ModuleDatabase> {
     const file = directory.locateModuleDatabase(moduleId);
     await FolderCreation.createAsync(path.dirname(file));
     const [connection, applied] = await MigratedDatabase.migrateAsync(
@@ -34,7 +35,8 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
       directory.backupsFolder,
       moduleId,
       moment,
-      diagnostics);
+      diagnostics,
+      made);
     return new ModuleDatabase(connection, applied);
   }
 }

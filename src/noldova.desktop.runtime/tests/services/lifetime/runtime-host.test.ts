@@ -18,8 +18,8 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings,
-  ShellDatabase, ShellMigrations
+  AppImageCopyRecord, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, Migration, ModuleDatabase,
+  OwnershipLock, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeOptions, ServerSettings, ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -81,6 +81,34 @@ export class RuntimeHostTests {
       await fixture.startAsync();
 
       Assert.areEqual([".backup-guard", ...kept, ...kept.map(t => `${t}-record`)].sort().join(","), (await readdir(folder)).sort().join(","));
+    });
+  }
+
+  @TestMethod
+  public keepsTheBackupAModuleThatFailedMadeAtThisStartOverOlderOnesDatedAfterIt(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const first = await fixture.startAsync();
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      (await ModuleDatabase.openAsync(fixture.dataDirectory, "notes", [new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"])])).close();
+      const folder = fixture.dataDirectory.backupsFolder;
+      await mkdir(folder, { recursive: true });
+      const moment = Date.now();
+      const older = [0, 1, 2, 3, 4, 5].map(t => `notes-before-migration-3-${new Date(moment + t * 1000).toISOString().replace(/[-:]|\.\d+/g, "")}.sqlite`);
+      for (const name of older) {
+        await writeFile(path.join(folder, name), `SQLite format 3\u0000${name}`);
+        await BackupRecord.writeAsync(path.join(folder, name), new TextOutputFixture());
+      }
+
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createFailingMigrationPart())]);
+      const second = await fixture.startAsync(30_000, declarations);
+      const active = [...second.modules.activeModuleIds].join(",");
+      second.requestStop("test");
+      await second.waitForStopAsync();
+
+      Assert.areEqual(String.empty, active);
+      const made = (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-2-"));
+      Assert.areEqual(2, made.length, made.join(","));
     });
   }
 
@@ -613,6 +641,27 @@ export class RuntimeHostTests {
       "export class RuntimePart {",
       "  async activateAsync(context) {",
       `    await context.startProcessAsync(new ProcessRequest(${JSON.stringify(process.execPath)}, [${JSON.stringify(ProgramFixture.file)}, "wait"], ${JSON.stringify(path.dirname(ProgramFixture.file))}));`,
+      "  }",
+      String.empty,
+      "  async deactivateAsync() {",
+      "  }",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static createFailingMigrationPart(): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      String.empty,
+      "export class RuntimePart {",
+      "  migrations = [",
+      "    new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"]),",
+      "    new Migration(\"create-items-again\", [\"CREATE TABLE items (name TEXT) STRICT\"])",
+      "  ];",
+      String.empty,
+      "  async activateAsync() {",
       "  }",
       String.empty,
       "  async deactivateAsync() {",
