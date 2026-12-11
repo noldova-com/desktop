@@ -146,7 +146,7 @@ export class WebViewDeclarationTests {
     Assert.areEqual("watchedKeys", refused([watched("pan", "Space"), watched("drag", "Space")]));
     Assert.areEqual("watchedKeys", refused(five));
     Assert.areEqual(4, new WebViewDeclaration([], [], [taken], false, [stop], five.slice(0, 4)).watchedKeys.length);
-    Assert.areEqual("$.watchedKeys.0.keys", Assert.throws(() => WebViewDeclaration.fromJson({ watchedKeys: [{ name: "pan", keys: ["KeyA"] }] }), JsonException).path);
+    Assert.areEqual("$.watchedKeys.0.keys", Assert.throws(() => WebViewDeclaration.fromJson({ watchedKeys: [{ name: "pan", keys: ["A"] }] }), JsonException).path);
   }
 
   @TestMethod

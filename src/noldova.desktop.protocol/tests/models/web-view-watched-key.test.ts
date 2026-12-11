@@ -41,8 +41,8 @@ export class WebViewWatchedKeyTests {
   @TestData("Shift+Space")
   @TestData("Mod+Space")
   @TestData("Alt+F1")
-  @TestData("KeyA")
-  @TestData("Digit1")
+  @TestData("A")
+  @TestData("1")
   @TestData("Comma")
   @TestData("Enter")
   public refusesAKeyWithAModifierOrATypingKeyOtherThanSpace(text: string): void {
@@ -58,7 +58,7 @@ export class WebViewWatchedKeyTests {
     Assert.areEqual("keys", Assert.throws(() => new WebViewWatchedKey("pan", chords), ArgumentException).parameterName);
     Assert.areEqual("keys", Assert.throws(() => new WebViewWatchedKey("pan", [KeyChord.parse("Space"), KeyChord.parse("Space")]), ArgumentException).parameterName);
     Assert.areEqual(4, new WebViewWatchedKey("pan", chords.slice(0, 4)).keys.length);
-    Assert.areEqual("$.w.keys", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["KeyA"] }, "$.w"), JsonException).path);
-    Assert.areEqual("$.w", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], macKeys: ["Space"] }, "$.w"), JsonException).path);
+    Assert.areEqual("$.w.keys", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["A"] }, "$.w"), JsonException).path);
+    Assert.areEqual("$.w.macKeys", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], macKeys: ["Space"] }, "$.w"), JsonException).path);
   }
 }
