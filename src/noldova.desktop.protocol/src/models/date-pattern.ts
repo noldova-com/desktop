@@ -9,10 +9,10 @@
 import { Resources } from "../resources.js";
 
 export class DatePattern {
-  private static readonly longMonth: Intl.DateTimeFormat = new Intl.DateTimeFormat(Resources.dateLocale, Resources.longMonthFormat);
-  private static readonly shortMonth: Intl.DateTimeFormat = new Intl.DateTimeFormat(Resources.dateLocale, Resources.shortMonthFormat);
-  private static readonly longWeekday: Intl.DateTimeFormat = new Intl.DateTimeFormat(Resources.dateLocale, Resources.longWeekdayFormat);
-  private static readonly shortWeekday: Intl.DateTimeFormat = new Intl.DateTimeFormat(Resources.dateLocale, Resources.shortWeekdayFormat);
+  private static readonly longMonth: Intl.DateTimeFormat = DatePattern.namesIn(Resources.longMonthFormat);
+  private static readonly shortMonth: Intl.DateTimeFormat = DatePattern.namesIn(Resources.shortMonthFormat);
+  private static readonly longWeekday: Intl.DateTimeFormat = DatePattern.namesIn(Resources.longWeekdayFormat);
+  private static readonly shortWeekday: Intl.DateTimeFormat = DatePattern.namesIn(Resources.shortWeekdayFormat);
 
   public static format(date: Date, pattern: string): string {
     return pattern.replace(Resources.datePatternTokens, t => DatePattern.token(date, t));
@@ -31,9 +31,9 @@ export class DatePattern {
       case Resources.shortYearToken:
         return DatePattern.pad(date.getFullYear() % Resources.yearsPerCentury);
       case Resources.longMonthToken:
-        return DatePattern.longMonth.format(date);
+        return DatePattern.monthName(DatePattern.longMonth, date);
       case Resources.shortMonthToken:
-        return DatePattern.shortMonth.format(date);
+        return DatePattern.monthName(DatePattern.shortMonth, date);
       case Resources.paddedMonthToken:
         return DatePattern.pad(date.getMonth() + 1);
       case Resources.monthToken:
@@ -43,9 +43,9 @@ export class DatePattern {
       case Resources.dayToken:
         return String(date.getDate());
       case Resources.longWeekdayToken:
-        return DatePattern.longWeekday.format(date);
+        return DatePattern.weekdayName(DatePattern.longWeekday, date);
       case Resources.shortWeekdayToken:
-        return DatePattern.shortWeekday.format(date);
+        return DatePattern.weekdayName(DatePattern.shortWeekday, date);
       case Resources.paddedHourToken:
         return DatePattern.pad(date.getHours());
       case Resources.hourToken:
@@ -61,6 +61,18 @@ export class DatePattern {
       default:
         return date.getHours() < Resources.hoursPerHalfDay ? Resources.morningMarker : Resources.afternoonMarker;
     }
+  }
+
+  private static namesIn(options: Readonly<Intl.DateTimeFormatOptions>): Intl.DateTimeFormat {
+    return new Intl.DateTimeFormat(Resources.dateLocale, { ...options, timeZone: Resources.dateNamesZone });
+  }
+
+  private static monthName(names: Intl.DateTimeFormat, date: Date): string {
+    return names.format(Date.UTC(Resources.dateNamesYear, date.getMonth(), Resources.dateNamesMonthDay));
+  }
+
+  private static weekdayName(names: Intl.DateTimeFormat, date: Date): string {
+    return names.format(Date.UTC(Resources.dateNamesYear, 0, Resources.dateNamesFirstSunday + date.getDay()));
   }
 
   private static twelveHour(date: Date): number {
