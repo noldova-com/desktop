@@ -8,7 +8,8 @@
 
 import assert from "node:assert/strict";
 import { mkdirSync, statSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
@@ -160,6 +161,34 @@ describe("NpmCi", () => {
     assert.equal(result.status, 196);
     assert.equal(result.calls.length, 1);
     assert.deepEqual(result.waits, [5000]);
+  });
+
+  it("neither reports nor waits for another run when the build's limit passed during a run whose log looks retriable", async () => {
+    await using npm = await NpmFakeFixture.createAsync([new NpmFakeRun(196, NpmLogsFixture.STALLED), new NpmFakeRun(0, NpmLogsFixture.REQUESTS)], "\n");
+    const times = [0, 0];
+    const deadline = new BuildDeadline(1, () => times.shift() ?? Resources.millisecondsPerMinute);
+    const reports: string[] = [];
+    const waits: number[] = [];
+
+    const status = NpmCi.run(npm.script, ARGUMENTS, npm.folder, t => reports.push(t), t => waits.push(t), () => 0, deadline);
+
+    assert.deepEqual([status, (await npm.readCallsAsync()).length, reports, waits], [196, 1, [], []]);
+  });
+
+  it("stops an npm ci run still going at the build's limit and fails the install", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "npm-ci-hung-"));
+    try {
+      const hung = path.join(folder, "hung.cjs");
+      await writeFile(hung, "setInterval(() => {}, 1 << 30);");
+      const reports: string[] = [];
+
+      const status = NpmCi.run(hung, ARGUMENTS, folder, t => reports.push(t), () => undefined, Date.now, new BuildDeadline(1 / 60));
+
+      assert.deepEqual([status, reports], [Resources.failedExitCode, []]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 
   it("fails at once on a timeout while connecting, as npm already retries those", async () => {

@@ -16,11 +16,14 @@ export class BuildStep {
   private readonly deadline: BuildDeadline;
   private readonly report: (text: string) => void;
   private readonly platform: string;
+  private readonly startTimer: (stop: () => void, milliseconds: number | undefined) => () => void;
 
-  public constructor(deadline: BuildDeadline, report: (text: string) => void, platform: string = process.platform) {
+  public constructor(deadline: BuildDeadline, report: (text: string) => void, platform: string = process.platform,
+    startTimer: (stop: () => void, milliseconds: number | undefined) => () => void = BuildStep.startTimer) {
     this.deadline = deadline;
     this.report = report;
     this.platform = platform;
+    this.startTimer = startTimer;
   }
 
   public async runAsync(commandArguments: readonly string[], cwd: string): Promise<number> {
@@ -30,15 +33,15 @@ export class BuildStep {
     const child = spawn(process.execPath, commandArguments, { cwd, stdio: Resources.buildStdio, detached: minutes !== null && !this.isWindows() });
     const closed = once(child, Resources.closeEvent);
     let stopped = false;
-    const timer = minutes === null ? undefined : setTimeout(() => {
+    const cancel = minutes === null ? BuildStep.noTimer : this.startTimer(() => {
       stopped = true;
       this.stopTree(child);
     }, this.deadline.remaining());
     const [code] = await closed.catch(() => [null]);
-    clearTimeout(timer);
+    cancel();
     if (stopped && minutes !== null)
       return this.outOfTime(minutes);
-    return typeof code === "number" ? code : Resources.failedExitCode;
+    return Number.isInteger(code) ? Number(code) : Resources.failedExitCode;
   }
 
   private outOfTime(minutes: number): number {
@@ -57,6 +60,15 @@ export class BuildStep {
       spawnSync(Resources.taskkillCommand, [...Resources.taskkillTreeArguments, String(child.pid)], { stdio: Resources.ignoreStdio, windowsHide: true });
     else
       BuildStep.signalGroup(child.pid);
+  }
+
+  private static startTimer(stop: () => void, milliseconds: number | undefined): () => void {
+    const timer = setTimeout(stop, milliseconds);
+    return () => clearTimeout(timer);
+  }
+
+  private static noTimer(): void {
+    return;
   }
 
   private static signalGroup(groupId: number): void {
