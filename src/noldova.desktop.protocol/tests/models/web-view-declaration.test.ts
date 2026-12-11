@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { KeyChord, WebViewDeclaration, WebViewKey, WebViewMethod } from "@noldova/desktop.protocol";
+import { KeyChord, WebViewDeclaration, WebViewKey, WebViewMethod, WebViewWatchedKey } from "@noldova/desktop.protocol";
 
 @TestClass
 export class WebViewDeclarationTests {
@@ -116,6 +116,37 @@ export class WebViewDeclarationTests {
     Assert.areEqual("keys", Assert.throws(() => new WebViewDeclaration([], [], many), ArgumentException).parameterName);
     Assert.areEqual(32, new WebViewDeclaration([], [], many.slice(0, 32)).keys.length);
     Assert.areEqual(2, new WebViewDeclaration([], [], [key("reload", ["Mod+R"]), key("refresh", ["F5"], ["Ctrl+R"])]).keys.length);
+  }
+
+  @TestMethod
+  public findsAWatchedKeyAndPinsItsWireForm(): void {
+    const declaration = WebViewDeclaration.fromJson({ keys: [{ name: "reload", keys: ["F5"] }], watchedKeys: [{ name: "pan", keys: ["Space"] }] });
+    const space = { key: " ", code: "Space", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+
+    Assert.areEqual("pan", declaration.findWatchedKey(space, "linux")?.name);
+    Assert.isNull(declaration.findWatchedKey({ ...space, key: "F5", code: "F5" }, "linux"));
+    Assert.areEqual("[{\"name\":\"pan\",\"keys\":[\"Space\"]}]", JSON.stringify(declaration.toJson()["watchedKeys"]));
+    Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "watchedKeys"));
+  }
+
+  @TestMethod
+  public refusesAWatchedKeyThatRepeatsANameOrATakenKeyAndMoreThanFour(): void {
+    const watched = (name: string, text: string): WebViewWatchedKey => new WebViewWatchedKey(name, [KeyChord.parse(text)]);
+    const taken = new WebViewKey("reload", [KeyChord.parse("F5")], [KeyChord.parse("F6")]);
+    const stop = new WebViewKey("stop", [KeyChord.parse("F7")], undefined, true);
+    const five = ["F1", "F2", "F3", "F4", "F8"].map((t, index) => watched(`key${index}`, t));
+    const refused = (keys: readonly WebViewWatchedKey[]): string | undefined =>
+      Assert.throws(() => new WebViewDeclaration([], [], [taken], false, [stop], keys), ArgumentException).parameterName;
+
+    Assert.areEqual("watchedKeys", refused([watched("reload", "Space")]));
+    Assert.areEqual("watchedKeys", refused([watched("pan", "F5")]));
+    Assert.areEqual("watchedKeys", refused([watched("pan", "F6")]));
+    Assert.areEqual("watchedKeys", refused([watched("pan", "F7")]));
+    Assert.areEqual("watchedKeys", refused([watched("pan", "Space"), watched("pan", "F1")]));
+    Assert.areEqual("watchedKeys", refused([watched("pan", "Space"), watched("drag", "Space")]));
+    Assert.areEqual("watchedKeys", refused(five));
+    Assert.areEqual(4, new WebViewDeclaration([], [], [taken], false, [stop], five.slice(0, 4)).watchedKeys.length);
+    Assert.areEqual("$.watchedKeys.0.keys", Assert.throws(() => WebViewDeclaration.fromJson({ watchedKeys: [{ name: "pan", keys: ["A"] }] }), JsonException).path);
   }
 
   @TestMethod

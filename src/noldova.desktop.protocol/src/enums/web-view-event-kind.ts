@@ -20,6 +20,7 @@ export enum WebViewEventKind {
   Protocol = "Protocol",
   Dropped = "Dropped",
   Key = "Key",
+  WatchedKey = "WatchedKey",
   Zoom = "Zoom",
   Found = "Found",
   Favicon = "Favicon",

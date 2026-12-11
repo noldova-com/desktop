@@ -69,6 +69,7 @@ class OpenWebViewHarness {
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
   public onInput: () => void = () => undefined;
+  public onReport: (event: WebViewEvent) => void = () => undefined;
 
   private markLost: () => void = () => undefined;
 
@@ -103,6 +104,7 @@ class OpenWebViewHarness {
 
   private report(event: WebViewEvent): void {
     this.events.push(event);
+    this.onReport(event);
   }
 
   private press(key: string, answer: (hasRun: boolean) => void): void {
@@ -131,6 +133,10 @@ export class OpenWebViewTests {
   private static readonly KEYS: WebViewDeclaration = WebViewDeclaration.fromJson({
     ...OpenWebViewTests.DECLARATION.toJson(),
     keys: [{ name: "reload", keys: ["Mod+R"] }]
+  });
+  private static readonly WATCHED: WebViewDeclaration = WebViewDeclaration.fromJson({
+    ...OpenWebViewTests.DECLARATION.toJson(),
+    watchedKeys: [{ name: "pan", keys: ["Space"] }]
   });
   private static readonly TEXT: WebViewDeclaration = WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }] });
   private static readonly SCREENSHOT: string = "Page.captureScreenshot";
@@ -3075,6 +3081,23 @@ export class OpenWebViewTests {
   private static destroy(harness: OpenWebViewHarness): void {
     harness.contents.destroyed = true;
     harness.contents.emit("destroyed");
+  }
+
+  @TestMethod
+  public async keepsTellingAWatchedKeyAfterItsReportFailed(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.WATCHED).startAsync();
+    harness.onReport = () => {
+      throw new Error("The window is gone.");
+    };
+
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input(" ", "Space", false, "keyDown"));
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input(" ", "Space", false, "keyUp"));
+    await Condition.waitAsync(() => harness.events.length === 2);
+    harness.onReport = () => undefined;
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input(" ", "Space", false, "keyDown"));
+    await Condition.waitAsync(() => harness.events.length === 3);
+
+    Assert.areEqual([true, false, true].map(t => `WatchedKey ${JSON.stringify({ name: "pan", isDown: t })}`).join("|"), harness.describe());
   }
 
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {

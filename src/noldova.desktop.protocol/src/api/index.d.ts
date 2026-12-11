@@ -613,6 +613,8 @@ export declare enum WebViewEventKind {
    * The person pressed a key the module declares in the view; its details are the key's `name`. Only the window part gets it.
    */
   Key = "Key",
+  /** A watched key went down or up outside a text field: its `name` and `isDown`. */
+  WatchedKey = "WatchedKey",
 
   /**
    * The view's zoom changed, by the window part's call, the person's keys or the mouse wheel; its details are the `factor`, 1 for 100%. Only the window part gets it.
@@ -2917,6 +2919,113 @@ export declare class WebViewKey {
 }
 
 /**
+ * A key a module's pane watches in its web views without taking it: the page
+ * still gets the key, and Desktop reports it going down and up as
+ * `WatchedKey` events, except while a text field has focus.
+ */
+export declare class WebViewWatchedKey {
+  /**
+   * The name the `WatchedKey` event holds: a lowercase letter followed by
+   * letters and digits.
+   */
+  public readonly name: string;
+
+  /**
+   * Its keys, the same on every platform: `Space` or a function key, with no
+   * modifier.
+   */
+  public readonly keys: readonly KeyChord[];
+
+  /**
+   * Creates the watched key.
+   *
+   * @param name The key's name.
+   * @param keys One to four keys.
+   * @throws ArgumentException synchronously when the name is not a lowercase
+   * letter followed by letters and digits, there are no keys or more than
+   * four, a key repeats, or a key is not `Space` or a function key with no
+   * modifier, or the operating system or Desktop holds it.
+   *
+   * @example
+   * ```ts
+   * import { KeyChord, WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export const pan: WebViewWatchedKey = new WebViewWatchedKey("pan", [KeyChord.parse("Space")]);
+   * ```
+   */
+  public constructor(name: string, keys: readonly KeyChord[]);
+
+  /**
+   * Reads a watched key from its wire form.
+   *
+   * @param value The parsed JSON value, with `name` and `keys`.
+   * @param path The JSON path to report a malformed field at.
+   * @returns The watched key.
+   * @throws JsonException synchronously when a field is missing, unknown or
+   * malformed, at its JSON path.
+   *
+   * @example
+   * ```ts
+   * import { WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export const pan: WebViewWatchedKey = WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewWatchedKey;
+
+  /**
+   * Whether a press is one of the key's keys.
+   *
+   * @param stroke The press.
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns True when one of its keys matches it.
+   *
+   * @example
+   * ```ts
+   * import type { IKeyStroke, WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export function isPressed(key: WebViewWatchedKey, stroke: IKeyStroke): boolean {
+   *   return key.matches(stroke, "linux");
+   * }
+   * ```
+   */
+  public matches(stroke: IKeyStroke, platform: string): boolean;
+
+  /**
+   * Whether one of its keys is one of the given keys on a platform.
+   *
+   * @param chords The keys to compare.
+   * @param platform The platform, as Node.js names it, such as `darwin`.
+   * @returns True when they share a key.
+   *
+   * @example
+   * ```ts
+   * import type { WebViewKey, WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export function isTakenToo(watched: WebViewWatchedKey, taken: WebViewKey): boolean {
+   *   return watched.overlaps(taken.keysOn("darwin"), "darwin");
+   * }
+   * ```
+   */
+  public overlaps(chords: readonly KeyChord[], platform: string): boolean;
+
+  /**
+   * Writes the watched key in its wire form.
+   *
+   * @returns The key's JSON object, with `name` and `keys`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"] }).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's `webViews.json`: the debugging calls its runtime part may send
  * its web views, the events it reads from them, and the keys its pane takes
  * from them. Only a module that declares it opens web views.
@@ -2952,6 +3061,12 @@ export declare class WebViewDeclaration {
   public readonly loadingKeys: readonly WebViewKey[];
 
   /**
+   * The keys the module's pane watches in its views without taking them, at
+   * most four, none of them also in `keys` or `loadingKeys`.
+   */
+  public readonly watchedKeys: readonly WebViewWatchedKey[];
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -2960,10 +3075,13 @@ export declare class WebViewDeclaration {
    * @param newWindows Whether the module takes new-window requests; `false`
    * by default.
    * @param loadingKeys The loading keys; none by default.
+   * @param watchedKeys The watched keys; none by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
-   * them, `keys` holds a loading key, or there are more than 32 keys in all.
+   * them, `keys` holds a loading key, there are more than 32 keys in all, or
+   * a watched key shares a name or a key with another key, or there are more
+   * than four watched keys.
    *
    * @example
    * ```ts
@@ -2972,7 +3090,8 @@ export declare class WebViewDeclaration {
    * export const declaration: WebViewDeclaration = new WebViewDeclaration([new WebViewMethod("Page.enable")], ["Page.loadEventFired"]);
    * ```
    */
-  public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[]);
+  public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
+    watchedKeys?: readonly WebViewWatchedKey[]);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -3047,6 +3166,24 @@ export declare class WebViewDeclaration {
    * ```
    */
   public findKey(stroke: IKeyStroke, platform: string, isLoading?: boolean): string | null;
+
+  /**
+   * Finds the watched key a press is one of.
+   *
+   * @param stroke The press.
+   * @param platform The platform, as Node.js names it, such as `win32`.
+   * @returns The watched key, or null when the press is none of them.
+   *
+   * @example
+   * ```ts
+   * import type { IKeyStroke, WebViewDeclaration, WebViewWatchedKey } from "@noldova/desktop.protocol";
+   *
+   * export function watched(declaration: WebViewDeclaration, stroke: IKeyStroke): WebViewWatchedKey | null {
+   *   return declaration.findWatchedKey(stroke, "linux");
+   * }
+   * ```
+   */
+  public findWatchedKey(stroke: IKeyStroke, platform: string): WebViewWatchedKey | null;
 
   /**
    * Writes the declaration in its wire form.

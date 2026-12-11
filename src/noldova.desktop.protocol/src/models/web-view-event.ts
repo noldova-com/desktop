@@ -51,6 +51,7 @@ export class WebViewEvent {
     [WebViewEventKind.Protocol]: new Map([[Resources.methodField, WebViewEvent.TEXT], [Resources.paramsField, WebViewEvent.OBJECT], [Resources.isCutField, WebViewEvent.FLAG]]),
     [WebViewEventKind.Dropped]: new Map([[Resources.countField, WebViewEvent.WHOLE]]),
     [WebViewEventKind.Key]: new Map([[Resources.nameField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.WatchedKey]: new Map([[Resources.nameField, WebViewEvent.TEXT], [Resources.isDownField, WebViewEvent.FLAG]]),
     [WebViewEventKind.Zoom]: new Map([[Resources.factorField, WebViewEvent.FACTOR]]),
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),

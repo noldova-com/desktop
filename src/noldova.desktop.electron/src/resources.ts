@@ -365,6 +365,12 @@ export class Resources {
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
   public static readonly scrollBackWorld: number = 1998;
+  public static readonly isDownField: string = "isDown";
+  public static readonly blurEvent: "blur" = "blur";
+  public static readonly editableFocusScript: string = "(() => { const element = document.activeElement; "
+    + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
+    + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
+    + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
   public static readonly webViewScrollReadTimeout: number = 500;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
