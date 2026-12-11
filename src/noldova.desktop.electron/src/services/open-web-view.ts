@@ -642,10 +642,7 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.hearKey(guest, event, input);
     });
-    guest.on(Resources.blurEvent, () => {
-      if (this.isBound(guest))
-        this.releaseWatchedKeys();
-    });
+    guest.on(Resources.blurEvent, () => this.releaseWatchedKeysOf(guest));
     guest.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
       this.prevent(guest, event, Resources.certificateRequest);
       callback(false);
@@ -1402,6 +1399,11 @@ export class OpenWebView {
 
   private releaseWatchedKeys(): void {
     for (const [watched, guest] of [...this.watchedDown.values()])
+      this.tellWatched(guest, watched, false, Promise.resolve(false));
+  }
+
+  private releaseWatchedKeysOf(guest: IWebViewContents): void {
+    for (const [watched] of [...this.watchedDown.values()].filter(t => t[1] === guest))
       this.tellWatched(guest, watched, false, Promise.resolve(false));
   }
 
