@@ -13,33 +13,21 @@ import { Resources } from "../../../src/resources";
 
 describe("FontWarmUpService", () => {
   const added: FontFace[] = [];
+  const idle: IdleRequestCallback[] = [];
+  const deadline: IdleDeadline = { didTimeout: false, timeRemaining: () => 50 };
+
+  beforeEach(() => {
+    vi.spyOn(window, "requestIdleCallback").mockImplementation(t => idle.push(t));
+  });
 
   afterEach(() => {
     for (const face of added.splice(0))
       document.fonts.delete(face);
+    idle.splice(0);
     vi.restoreAllMocks();
   });
 
-  it("warms the fonts once the window is first idle, and stopping cancels the wait", () => {
-    const idle: IdleRequestCallback[] = [];
-    vi.spyOn(window, "requestIdleCallback").mockImplementation(t => {
-      idle.push(t);
-      return 7;
-    });
-    const cancel = vi.spyOn(window, "cancelIdleCallback").mockImplementation(() => undefined);
-    const fonts = TestBed.inject(FontWarmUpService);
-    const warm = vi.spyOn(fonts, "warmAsync").mockResolvedValue(undefined);
-
-    const stop = fonts.listen();
-
-    expect(warm).not.toHaveBeenCalled();
-    idle.at(0)?.({ didTimeout: false, timeRemaining: () => 50 });
-    expect(warm).toHaveBeenCalledTimes(1);
-    stop();
-    expect(cancel).toHaveBeenCalledWith(7);
-  });
-
-  it("loads every face the page declares that hasn't loaded, even when one of them fails", async () => {
+  it("loads every face that hasn't loaded at the first idle, even when one fails, and lays out the hidden line at the next idle", async () => {
     const failing = new FontFace("Warm Failing Face", "url(missing-warm-face.woff2)");
     const waiting = new FontFace("Warm Waiting Face", "url(missing-warm-face.woff2)");
     added.push(failing, waiting);
@@ -47,19 +35,19 @@ describe("FontWarmUpService", () => {
     document.fonts.add(waiting);
     const failed = vi.spyOn(failing, "load").mockRejectedValue(new Error("The face's file is missing."));
     const loaded = vi.spyOn(waiting, "load").mockResolvedValue(waiting);
-
-    await TestBed.inject(FontWarmUpService).warmAsync();
-
-    expect(failed).toHaveBeenCalledTimes(1);
-    expect(loaded).toHaveBeenCalledTimes(1);
-  });
-
-  it("lays out one hidden line of text in the system's fallback fonts, then removes it", async () => {
     const append = vi.spyOn(document.body, "append");
     const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     const children = document.body.childElementCount;
+    const stop = TestBed.inject(FontWarmUpService).listen();
 
-    await TestBed.inject(FontWarmUpService).warmAsync();
+    expect(failed).not.toHaveBeenCalled();
+    idle.at(0)?.(deadline);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(loaded).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(idle).toHaveLength(2));
+    expect(append).not.toHaveBeenCalled();
+    idle.at(1)?.(deadline);
+    stop();
 
     const appended = append.mock.calls.at(0)?.at(0);
     const line = appended instanceof HTMLSpanElement ? appended : null;
@@ -69,5 +57,49 @@ describe("FontWarmUpService", () => {
     expect(line?.getAttribute("aria-hidden")).toBe("true");
     expect(line?.isConnected).toBe(false);
     expect(document.body.childElementCount).toBe(children);
+  });
+
+  it("cancels the first idle wait when the window closes before it", () => {
+    const cancel = vi.spyOn(window, "cancelIdleCallback");
+    const face = new FontFace("Warm Closed Face", "url(missing-warm-face.woff2)");
+    added.push(face);
+    document.fonts.add(face);
+    const load = vi.spyOn(face, "load").mockResolvedValue(face);
+
+    TestBed.inject(FontWarmUpService).listen()();
+
+    expect(cancel).toHaveBeenCalledWith(1);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hidden line when the window closes between the two idle waits", async () => {
+    const cancel = vi.spyOn(window, "cancelIdleCallback");
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const stop = TestBed.inject(FontWarmUpService).listen();
+
+    idle.at(0)?.(deadline);
+    await vi.waitFor(() => expect(idle).toHaveLength(2));
+    stop();
+
+    expect(cancel).toHaveBeenCalledWith(2);
+    expect(measure).not.toHaveBeenCalled();
+  });
+
+  it("still loads the faces but lays out no line when the person interacts before the line's idle wait", async () => {
+    const face = new FontFace("Warm Pressed Face", "url(missing-warm-face.woff2)");
+    added.push(face);
+    document.fonts.add(face);
+    const load = vi.spyOn(face, "load").mockResolvedValue(face);
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const stop = TestBed.inject(FontWarmUpService).listen();
+
+    document.dispatchEvent(new KeyboardEvent(Resources.keyDownEvent, { key: "a" }));
+    idle.at(0)?.(deadline);
+    await new Promise<void>(t => setTimeout(t, 0));
+    stop();
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(idle).toHaveLength(1);
+    expect(measure).not.toHaveBeenCalled();
   });
 });
