@@ -1,6 +1,6 @@
 {
   "name": "@noldova/desktop",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "desktop": {
     "protocolVersion": 1,
     "modules": [],

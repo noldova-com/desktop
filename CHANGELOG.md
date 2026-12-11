@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.45
+
+Nothing needs a module or app to act: the packages' API doesn't change.
+
+- A program that ends while the event loop is busy, or whose exit node-pty reports only once its output closes, keeps the exit code node-pty reports: the runtime waits one more turn of the event loop after the report window, then closes the output and waits again, and ends the program without a code only when the closed output brings no report either (#687).
+- `DatePattern` makes its month and weekday name formatters once instead of on every call, and the names still follow the time zone in force when it formats (#691).
+- The window's bridge resolves a runtime answer that is a plain JSON object without a failure with its payload as it came, without copying it; an answer it can't check that way is copied and checked as before (#693).
+
 ## 0.0.44
 
 Apps and modules must act on one point:
