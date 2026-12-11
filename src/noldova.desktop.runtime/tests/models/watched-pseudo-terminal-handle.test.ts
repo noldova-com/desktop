@@ -165,14 +165,13 @@ export class WatchedPseudoTerminalHandleTests {
   public async keepsAnExitTheLibraryQueuedWhileTheEventLoopWasBusyPastTheReportWindow(): Promise<void> {
     const handle = new PseudoTerminalHandleFixture(4_235);
     let probes = 0;
-    const busy = (): void => {
-      stat(process.cwd(), () => handle.exit({ exitCode: 0, signal: 1 }));
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, WatchedPseudoTerminalHandleTests.REPORT_MILLISECONDS * 2);
-    };
     using kill = new ProcessKillFixture(processId => {
       if (processId !== handle.pid || ++probes < 2)
         return true;
-      setImmediate(busy);
+      setImmediate(() => {
+        stat(process.cwd(), () => handle.exit({ exitCode: 0, signal: 1 }));
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, WatchedPseudoTerminalHandleTests.REPORT_MILLISECONDS * 2);
+      });
       return false;
     });
     PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
