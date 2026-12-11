@@ -15,17 +15,14 @@ import { ElectronMainFixture, StartedMainProcess } from "./electron-main.fixture
 export class ElectronMainFixtureTests {
   private static readonly READY: string = "endless main ready";
   private static readonly LIMIT: number = 1_000;
+  private static readonly READY_LIMIT: number = 20_000;
+  private static readonly NEVER_PRINTED: string = "never printed";
 
   @TestMethod
   public async failsAtTheLimitSayingTheMainStillRanWithBothPipesOpenItsErrorsAndOnMacOSItsProcessesAndASampleAsync(): Promise<void> {
     const started = ElectronMainFixture.start("endless-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless"]);
     try {
-      const ready = Promise.withResolvers<boolean>();
-      started.process.stderr.on("data", () => {
-        if (started.text.errors.includes(ElectronMainFixtureTests.READY))
-          ready.resolve(true);
-      });
-      Assert.isTrue(await Promise.race([ready.promise, started.exited.then(() => false)]), started.text.errors);
+      await started.waitForErrorsAsync(ElectronMainFixtureTests.READY, ElectronMainFixtureTests.READY_LIMIT, "The endless main");
       const begun = Date.now();
 
       const failure = await Assert.throwsAsync(() => started.endAsync(ElectronMainFixtureTests.LIMIT, "The endless main"), AssertFailedException);
@@ -37,6 +34,41 @@ export class ElectronMainFixtureTests {
       Assert.areEqual(process.platform === "darwin", failure.message.includes(`Electron's processes at the limit, the main one ${String(started.process.pid)}:`), failure.message);
       Assert.areEqual(process.platform === "darwin" && !StartedMainProcess.isHosted, failure.message.includes(`sample of ${String(started.process.pid)} at the limit:\n`), failure.message);
       Assert.areEqual(process.platform === "darwin" && StartedMainProcess.isHosted, failure.message.includes(StartedMainProcess.SAMPLE_SKIPPED), failure.message);
+    }
+    finally {
+      started.process.kill("SIGKILL");
+    }
+  }
+
+  @TestMethod
+  public async failsWaitingForErrorsAtTheLimitSayingTheMainStillRanWithItsErrorsAndOnMacOSItsProcessesAsync(): Promise<void> {
+    const started = ElectronMainFixture.start("endless-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless"]);
+    try {
+      const begun = Date.now();
+
+      const failure = await Assert.throwsAsync(() => started.waitForErrorsAsync(ElectronMainFixtureTests.NEVER_PRINTED, ElectronMainFixtureTests.LIMIT, "The endless main"), AssertFailedException);
+      const waited = Date.now() - begun;
+
+      Assert.isTrue(failure.message.startsWith(`The endless main did not print "${ElectronMainFixtureTests.NEVER_PRINTED}" within 1 seconds: it still ran. `), failure.message);
+      Assert.isTrue(waited >= ElectronMainFixtureTests.LIMIT - 50, String(waited));
+      Assert.areEqual(process.platform === "darwin", failure.message.includes(`Electron's processes at the limit, the main one ${String(started.process.pid)}:`), failure.message);
+    }
+    finally {
+      started.process.kill("SIGKILL");
+    }
+  }
+
+  @TestMethod
+  public async waitsForErrorsAlreadyPrintedWithoutWaitingAsync(): Promise<void> {
+    const started = ElectronMainFixture.start("endless-main.fixture.js", ["--no-sandbox", "--ozone-platform=headless"]);
+    try {
+      await started.waitForErrorsAsync(ElectronMainFixtureTests.READY, ElectronMainFixtureTests.READY_LIMIT, "The endless main");
+      const begun = Date.now();
+
+      await started.waitForErrorsAsync(ElectronMainFixtureTests.READY, ElectronMainFixtureTests.LIMIT, "The endless main");
+      const waited = Date.now() - begun;
+
+      Assert.isTrue(waited < ElectronMainFixtureTests.LIMIT, String(waited));
     }
     finally {
       started.process.kill("SIGKILL");

@@ -53,6 +53,31 @@ export class StartedMainProcess {
     this.exited = exited;
   }
 
+  public async waitForErrorsAsync(text: string, limit: number, name: string): Promise<void> {
+    let isExited = false;
+    const printed = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => printed.resolve(false), limit);
+    try {
+      this.process.stderr.on("data", () => {
+        if (this.text.errors.includes(text))
+          printed.resolve(true);
+      });
+      void this.exited.then(() => {
+        isExited = true;
+        printed.resolve(this.text.errors.includes(text));
+      });
+      if (this.text.errors.includes(text))
+        printed.resolve(true);
+      if (!await printed.promise) {
+        const stall = await this.readStallAsync(isExited);
+        Assert.fail(`${name} did not print "${text}" within ${String(limit / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}. ${this.text.errors}${stall}`);
+      }
+    }
+    finally {
+      clearTimeout(timer);
+    }
+  }
+
   public async endAsync(limit: number, name: string): Promise<unknown> {
     let isExited = false;
     let isEnded = false;
