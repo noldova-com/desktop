@@ -104,4 +104,23 @@ describe("FontWarmUpService", () => {
     expect(pressed).toEqual([[2]]);
     expect(measure).not.toHaveBeenCalled();
   });
+
+  it("lays out no line and asks for no second idle wait when the person presses a key before the faces have loaded", async () => {
+    const face = new FontFace("Warm Early Face", "url(missing-warm-face.woff2)");
+    added.push(face);
+    document.fonts.add(face);
+    const loads = [...document.fonts].filter(t => t.status === Resources.unloadedFontStatus).map(t => vi.spyOn(t, "load"));
+    vi.mocked(face.load).mockResolvedValue(face);
+    const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const stop = TestBed.inject(FontWarmUpService).listen();
+
+    document.dispatchEvent(new KeyboardEvent(Resources.keyDownEvent, { key: "a" }));
+    idle.at(0)?.(deadline);
+    await Promise.allSettled(loads.flatMap(t => t.mock.results.map(u => u.value)));
+    stop();
+
+    expect(loads.map(t => t.mock.calls.length)).toEqual(loads.map(() => 1));
+    expect(idle).toHaveLength(1);
+    expect(measure).not.toHaveBeenCalled();
+  });
 });
