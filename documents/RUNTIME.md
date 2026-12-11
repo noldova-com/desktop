@@ -314,14 +314,17 @@ SQLite holds every durable record.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
 - Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
   The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
-  Then, for the shell and each module that started, it removes each kind's backups dated no later than that moment but the newest, while it holds the folder's guard.
-  A start that fails removes nothing, and a module that is off or failed keeps its backups until a start in which it runs.
-  The backups a start made are its newest, so that start never removes them, and backups dated ahead by a clock set wrong stay and never push out the ones that follow.
-  That removal is best effort: a backup's `-journal`, `-wal` and `-shm` go before its file, so one that can't be removed keeps its file, is written to the log, and the runtime goes on.
-- A migration's backup of a database that hasn't been written since its owner's newest update backup is a hard link to that update backup, so a start right after an update doesn't store the same data twice.
-  The database counts as unwritten when its file is the same size as that update backup and older than it, with no `-wal` or `-journal` that holds anything, since the update backup is made while the runtime is stopped.
-  A link that fails, such as on a file system without hard links, is written to the log, and the database is copied as before.
-  Each kind counts the linked file once, and removing one name leaves the other.
+  Then, for the shell and each module that started, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
+  While a backup still holds the guard, it removes nothing and says so in the log.
+  The one to keep is the backup this start made or relied on for that database, or else the newest by the time and then the position in its name.
+  Only regular files that start with SQLite's header count, so a folder or a link with a backup's name never takes the place of a real backup.
+  A start that fails removes nothing, and a module that is off or failed keeps its backups until a start in which it runs; backups dated ahead by a clock set wrong stay.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal` and `-source` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  A failure, even in releasing the guard, is written to the log and never fails the start.
+- An update backup records, in a `-source` file next to it, the database file it copied: its file system id, size and modification and change times, read before and after the copy.
+  A migration makes no backup of its own when its database file still matches such a record exactly and has no `-wal` or `-journal` that holds anything.
+  Any write, or a restored or moved file, changes one of those values, so that update backup then stands for the migration's, and a start right after an update doesn't store the same data twice.
+  When the record can't be written or read, the update and the migration go on, the failure is written to the log, and the migration copies the database as before.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |

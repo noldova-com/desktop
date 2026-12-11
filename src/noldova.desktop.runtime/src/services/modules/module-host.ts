@@ -137,6 +137,10 @@ export class ModuleHost {
     return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
   }
 
+  public get backups(): readonly string[] {
+    return this.activations.flatMap(t => Object.isUndefined(t.database) ? [] : [t.database.backup]).filter(t => !Object.isNull(t));
+  }
+
   public get switching(): Promise<void> {
     return this.switchingValue;
   }

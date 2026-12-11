@@ -164,24 +164,24 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
-  public async keepsAnOlderBackupItCannotRemoveAndSaysSo(): Promise<void> {
+  public async keepsTheFilesOfAnOlderBackupItCannotRemoveWhollyAndSaysSo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const stuck = path.join(folder.path, "notes-before-update-20261001T080910Z.sqlite");
-    await mkdir(stuck);
-    await writeFile(path.join(stuck, "inside"), "kept");
-    const whole = path.join(folder.path, "notes-before-update-20260930T080910Z.sqlite");
-    await mkdir(`${whole}-wal`);
-    await writeFile(path.join(`${whole}-wal`, "inside"), "kept");
+    const directory = path.join(folder.path, "notes-before-update-20261001T080910Z.sqlite");
+    await mkdir(directory);
+    await writeFile(path.join(directory, "inside"), "kept");
+    const partial = path.join(folder.path, "notes-before-update-20260930T080910Z.sqlite");
+    await mkdir(`${partial}-wal`);
+    await writeFile(path.join(`${partial}-wal`, "inside"), "kept");
     const removed = ["notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
-    await DatabaseBackupTests.writeAllAsync(folder.path, [path.basename(whole), `${path.basename(whole)}-journal`, ...removed]);
+    await DatabaseBackupTests.writeAllAsync(folder.path, [path.basename(partial), `${path.basename(partial)}-journal`, ...removed]);
     const output = new TextOutputFixture();
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-update-20261019T120000Z.sqlite", "notes-before-update-", output);
 
-    const left = [path.basename(stuck), path.basename(whole), `${path.basename(whole)}-wal`];
+    const left = [path.basename(directory), `${path.basename(partial)}-wal`, `${path.basename(partial)}-journal`];
     Assert.areEqual([".backup-guard", path.basename(backup), ...left].sort().join(","), (await readdir(folder.path)).sort().join(","));
-    Assert.isTrue(output.text.startsWith(`The runtime could not remove the older backup ${stuck}, so it is kept: `), output.text);
-    Assert.isTrue(output.text.includes(`The runtime could not remove the older backup ${whole}, so it is kept: `), output.text);
+    Assert.isTrue(output.text.startsWith(`The runtime could not remove the older backup ${partial}, so what it could not remove stays: `), output.text);
+    Assert.areEqual(1, output.text.split("\n").length - 1, output.text);
   }
 
   @TestMethod
@@ -317,6 +317,6 @@ export class DatabaseBackupTests {
 
   private static async writeAllAsync(folder: string, names: readonly string[]): Promise<void> {
     for (const name of names)
-      await writeFile(path.join(folder, name), name);
+      await writeFile(path.join(folder, name), `SQLite format 3\u0000${name}`);
   }
 }

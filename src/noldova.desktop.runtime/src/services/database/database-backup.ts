@@ -32,18 +32,16 @@ export class DatabaseBackup {
     diagnostics: Writable = process.stderr): Promise<string> {
     await FolderCreation.createAsync(folder);
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
+    let target: string;
     try {
-      const target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
-      if (!Object.isNull(series)) {
-        const through = BackupRetention.stampOf(name, series);
-        if (!Object.isUndefined(through))
-          await BackupRetention.removeOlderAsync(folder, series, through, diagnostics);
-      }
-      return target;
+      target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
     }
     finally {
       guard.release();
     }
+    if (!Object.isNull(series))
+      await BackupRetention.trimSeriesAsync(target, series, diagnostics);
+    return target;
   }
 
   public static async removeLeftoversAsync(

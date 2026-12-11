@@ -1,0 +1,51 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+
+import { BackupFileName } from "../../../src/services/database/backup-file-name.js";
+
+@TestClass
+export class BackupFileNameTests {
+  @TestMethod
+  public readsTheTimeAndPositionOfANameInTheSeries(): void {
+    const migration = BackupFileName.parse("desktop-before-migration-10-20261011T080910Z.sqlite", "desktop-before-migration-");
+    const update = BackupFileName.parse("desktop-before-update-20261011T080910Z.sqlite", "desktop-before-update-");
+
+    Assert.areEqual("20261011T080910Z 10", `${String(migration?.stamp)} ${String(migration?.position)}`);
+    Assert.areEqual("20261011T080910Z 0", `${String(update?.stamp)} ${String(update?.position)}`);
+  }
+
+  @TestMethod
+  public readsNothingFromANameOutsideTheSeries(): void {
+    Assert.isNull(BackupFileName.parse("notes-before-update-20261011T080910Z.sqlite", "desktop-before-update-"));
+    Assert.isNull(BackupFileName.parse("desktop-before-update-20261011T080910Z.sqlite-wal", "desktop-before-update-"));
+  }
+
+  @TestMethod
+  public ordersByTimeAndThenByPositionAsANumber(): void {
+    const earliest = BackupFileNameTests.parse("desktop-before-migration-2-20261001T080910Z.sqlite");
+    const ninth = BackupFileNameTests.parse("desktop-before-migration-9-20261011T080910Z.sqlite");
+    const tenth = BackupFileNameTests.parse("desktop-before-migration-10-20261011T080910Z.sqlite");
+    const latest = BackupFileNameTests.parse("desktop-before-migration-11-20261012T080910Z.sqlite");
+
+    const comparisons = [earliest.compare(latest), latest.compare(earliest), ninth.compare(tenth), tenth.compare(ninth), tenth.compare(tenth)];
+    const sorted = [tenth, latest, ninth, earliest].sort((a, b) => a.compare(b));
+
+    Assert.areEqual("-1 1 -1 1 0", comparisons.join(" "));
+    Assert.areEqual([earliest, ninth, tenth, latest].map(t => t.name).join(","), sorted.map(t => t.name).join(","));
+  }
+
+  private static parse(name: string): BackupFileName {
+    const parsed = BackupFileName.parse(name, "desktop-before-migration-");
+    if (Object.isNull(parsed))
+      throw new Error(name);
+    return parsed;
+  }
+}

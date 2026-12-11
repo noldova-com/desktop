@@ -46,7 +46,8 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite", "tasks-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    Assert.areEqual([".backup-guard", kept, ...names].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    const records = names.map(t => `${t}-source`);
+    Assert.areEqual([".backup-guard", kept, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual("shell,notes,tasks", backups.map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual("shell,notes,tasks", [directory.shellDatabase, directory.locateModuleDatabase("notes"), directory.locateModuleDatabase("tasks")].map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual(String.empty, output.text);
@@ -84,7 +85,31 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    Assert.areEqual([".backup-guard", ...older, ...names].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    const records = names.map(t => `${t}-source`);
+    Assert.areEqual([".backup-guard", ...older, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async recordsNoSourceForADatabaseWhoseLogHoldsCommittedWrites(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    UpdateBackupTests.write(directory.shellDatabase, "shell");
+    const writer = new DatabaseSync(directory.shellDatabase);
+    const output = new TextOutputFixture();
+    let backups: readonly string[];
+    try {
+      writer.exec("PRAGMA wal_autocheckpoint = 0");
+      writer.prepare("UPDATE notes SET text = ?").run("written");
+      backups = await UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT, output);
+    }
+    finally {
+      writer.close();
+    }
+
+    Assert.areEqual(path.join(directory.backupsFolder, "desktop-before-update-20261019T120000Z.sqlite"), backups.join(","));
+    Assert.areEqual("written", UpdateBackupTests.read(backups.join(",")));
+    Assert.areEqual(".backup-guard,desktop-before-update-20261019T120000Z.sqlite", (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
   }
 
@@ -147,7 +172,8 @@ export class UpdateBackupTests {
 
     await Assert.throwsAsync(() => UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT), BackupVerificationException);
 
-    Assert.areEqual(".backup-guard,desktop-before-update-20261019T120000Z.sqlite", (await readdir(directory.backupsFolder)).sort().join(","));
+    const shell = "desktop-before-update-20261019T120000Z.sqlite";
+    Assert.areEqual([".backup-guard", shell, `${shell}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
   }
 
   @TestMethod

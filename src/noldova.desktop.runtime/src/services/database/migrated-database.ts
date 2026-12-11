@@ -25,20 +25,24 @@ import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
-import { UpdateBackupReuse } from "./update-backup-reuse.js";
+import { UpdateBackupSource } from "./update-backup-source.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
+  private static readonly backups: WeakMap<DatabaseSync, string> = new WeakMap();
 
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
 
   public readonly appliedMigrations: readonly string[];
+  public readonly backup: string | null;
 
   protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]) {
     this.connection = connection;
     this.appliedMigrations = [...appliedMigrations];
+    const backup = MigratedDatabase.backups.get(connection);
+    this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
   }
@@ -140,7 +144,7 @@ export class MigratedDatabase implements Disposable {
     diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
-    const reuse = await UpdateBackupReuse.readAsync(file);
+    const source = await UpdateBackupSource.readAsync(file, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
@@ -151,9 +155,11 @@ export class MigratedDatabase implements Disposable {
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
       if (applied.length > 0 && pending.length > 0) {
+        const covered = Object.isNull(source) ? null : await source.findCopyAsync(backupsFolder, backupOwner, diagnostics);
         const name = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
-        if (Object.isNull(await reuse.linkAsync(backupsFolder, backupOwner, name, diagnostics)))
-          await DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics);
+        MigratedDatabase.backups.set(connection, Object.isNull(covered)
+          ? await DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics)
+          : covered);
       }
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);

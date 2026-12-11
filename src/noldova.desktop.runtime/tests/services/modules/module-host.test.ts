@@ -390,6 +390,36 @@ export class ModuleHostTests {
   }
 
   @TestMethod
+  public async listsTheBackupsTheActiveModulesDatabasesMadeWhenTheyOpened(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "older", [items])).close();
+    const tags = new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"]);
+    const parts = new Map<string, IRuntimePart>([
+      ["older-runtime", new RuntimePartFixture("older", [], () => undefined, null, [items, tags])],
+      ["fresh-runtime", new RuntimePartFixture("fresh", [], () => undefined, null, [items])],
+      ["plain-runtime", new RuntimePartFixture("plain", [], () => undefined)]
+    ]);
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("older", [], "older-runtime"),
+      ModuleHostFixture.declare("fresh", [], "fresh-runtime"),
+      ModuleHostFixture.declare("plain", [], "plain-runtime")
+    ], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+    const backups = host.backups;
+    const active = [...host.activeModuleIds].sort().join(",");
+    await host.deactivateAsync();
+
+    Assert.areEqual("fresh,older,plain", active);
+    Assert.areEqual(1, backups.length);
+    const made = backups.filter(t => path.basename(t).startsWith("older-before-migration-2-") && path.dirname(t) === directory.backupsFolder);
+    Assert.areEqual(backups.join(","), made.join(","));
+  }
+
+  @TestMethod
   public async closesTheDatabaseOfAPartThatFailsToActivate(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();

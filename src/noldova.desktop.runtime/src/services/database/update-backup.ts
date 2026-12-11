@@ -18,6 +18,7 @@ import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePresence } from "../files/file-presence.js";
 import { DatabaseBackup } from "./database-backup.js";
+import { UpdateBackupSource } from "./update-backup-source.js";
 
 export class UpdateBackup {
   public static async createAsync(directory: DataDirectory, moment: Date = new Date(), diagnostics: Writable = process.stderr): Promise<readonly string[]> {
@@ -25,19 +26,23 @@ export class UpdateBackup {
     const timestamp = Resources.formatTimestamp(moment);
     const backups: string[] = [];
     for (const [owner, file] of await UpdateBackup.listDatabasesAsync(directory, diagnostics)) {
+      const before = await UpdateBackupSource.readAsync(file, diagnostics);
       const source = new DatabaseSync(file, { readOnly: true });
+      let backup: string;
       try {
-        backups.push(await DatabaseBackup.createAsync(
+        backup = await DatabaseBackup.createAsync(
           source,
           directory.backupsFolder,
           Resources.formatUpdateBackupName(owner, timestamp),
           Resources.backupGuardWaitMilliseconds,
           null,
-          diagnostics));
+          diagnostics);
       }
       finally {
         source.close();
       }
+      backups.push(backup);
+      await before?.recordAsync(file, backup, diagnostics);
     }
     return backups;
   }

@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -22,8 +22,7 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 export class ModuleDatabaseTests {
   private static readonly MOMENT: Date = new Date("2026-10-02T08:09:10.111Z");
   private static readonly UPDATE_MOMENT: Date = new Date("2026-10-01T08:09:10.111Z");
-  private static readonly EARLIER: Date = new Date("2020-01-01T00:00:00Z");
-  private static readonly LATER: Date = new Date("2099-01-01T00:00:00Z");
+  private static readonly PAGES_OF_TEXT: number = 10_000;
   private static readonly TAGS: Migration = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL, tag TEXT NOT NULL) STRICT"]);
 
   @TestMethod
@@ -42,6 +41,7 @@ export class ModuleDatabaseTests {
     Assert.areEqual(1, Number(inserted.lastInsertRowid));
     Assert.areEqual("create-notes", reopened.appliedMigrations.join(","));
     Assert.areEqual("Plan", reopened.read("SELECT title FROM notes")?.["title"]);
+    Assert.isNull(reopened.backup);
     Assert.isFalse(existsSync(directory.backupsFolder));
   }
 
@@ -54,6 +54,7 @@ export class ModuleDatabaseTests {
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
 
     Assert.areEqual("create-notes,create-tags", database.appliedMigrations.join(","));
+    Assert.areEqual(path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite"), String(database.backup));
     Assert.areEqual(".backup-guard,notes-before-migration-2-20261002T080910Z.sqlite", (await readdir(directory.backupsFolder)).sort().join(","));
   }
 
@@ -75,41 +76,67 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
-  public async linksTheMigrationBackupToTheUpdateBackupOfADatabaseNothingWroteSince(): Promise<void> {
+  public async letsTheUpdateBackupStandForTheMigrationBackupOfADatabaseNothingWroteSince(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
-    const file = directory.locateModuleDatabase("notes");
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await utimes(file, ModuleDatabaseTests.EARLIER, ModuleDatabaseTests.EARLIER);
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATE_MOMENT);
 
-    using _database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
 
-    const update = await stat(path.join(directory.backupsFolder, "notes-before-update-20261001T080910Z.sqlite"));
-    const migration = await stat(path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite"));
-    Assert.areEqual("2,2,true", [update.nlink, migration.nlink, migration.ino === update.ino].join(","));
+    const update = "notes-before-update-20261001T080910Z.sqlite";
+    Assert.areEqual(path.join(directory.backupsFolder, update), String(database.backup));
+    Assert.areEqual([".backup-guard", update, `${update}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
   }
 
   @TestMethod
   public async copiesTheDatabaseForAMigrationWhenItWasWrittenSinceItsUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
-    const file = directory.locateModuleDatabase("notes");
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await utimes(file, ModuleDatabaseTests.EARLIER, ModuleDatabaseTests.EARLIER);
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATE_MOMENT);
     {
       using written = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
       written.run("INSERT INTO notes (title) VALUES ('Written after the update')");
+      written.run("INSERT INTO notes (title) VALUES (?)", "x".repeat(ModuleDatabaseTests.PAGES_OF_TEXT));
     }
-    await utimes(file, ModuleDatabaseTests.LATER, ModuleDatabaseTests.LATER);
 
-    using _database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
 
     const migration = path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite");
+    Assert.areEqual(migration, String(database.backup));
     const copy = new DatabaseSync(migration, { readOnly: true });
     try {
-      Assert.areEqual("1,Written after the update", [(await stat(migration)).nlink, copy.prepare("SELECT title FROM notes").get()?.["title"]].join(","));
+      Assert.areEqual("Written after the update", copy.prepare("SELECT title FROM notes ORDER BY rowid").get()?.["title"]);
+    }
+    finally {
+      copy.close();
+    }
+  }
+
+  @TestMethod
+  public async copiesTheDatabaseForAMigrationWhileItsLogHoldsWrites(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATE_MOMENT);
+    const writer = new DatabaseSync(directory.locateModuleDatabase("notes"));
+    let backup: string | null;
+    try {
+      writer.exec("PRAGMA wal_autocheckpoint = 0");
+      writer.prepare("INSERT INTO notes (title) VALUES (?)").run("Still in the log");
+      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+      backup = database.backup;
+    }
+    finally {
+      writer.close();
+    }
+
+    const migration = path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite");
+    Assert.areEqual(migration, String(backup));
+    const copy = new DatabaseSync(migration, { readOnly: true });
+    try {
+      Assert.areEqual("Still in the log", copy.prepare("SELECT title FROM notes").get()?.["title"]);
     }
     finally {
       copy.close();
