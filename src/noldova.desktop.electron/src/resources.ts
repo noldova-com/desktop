@@ -365,9 +365,7 @@ export class Resources {
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
   public static readonly scrollBackWorld: number = 1998;
-  public static readonly watchedKeyWorld: number = 1996;
   public static readonly isDownField: string = "isDown";
-  public static readonly isTypingField: string = "isTyping";
   public static readonly blurEvent: "blur" = "blur";
   public static readonly editableFocusScript: string = "(() => { const element = document.activeElement; "
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
@@ -1290,10 +1288,6 @@ export class Resources {
 
   public static get installFolder(): string | null {
     return ProductInfo.current.installFolder;
-  }
-
-  public static formatWatchedKeyScript(detail: string): string {
-    return `window.dispatchEvent(new CustomEvent("noldova-watched-key", { detail: ${JSON.stringify(detail)} }));`;
   }
 
   public static formatTakeLinkScript(address: string): string {

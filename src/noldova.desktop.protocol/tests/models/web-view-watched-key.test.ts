@@ -15,13 +15,10 @@ import { KeyChord, WebViewWatchedKey } from "@noldova/desktop.protocol";
 @TestClass
 export class WebViewWatchedKeyTests {
   @TestMethod
-  public pinsItsWireFormWithToPageOnlyWhenSet(): void {
-    const pan = WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], toPage: true });
+  public pinsItsWireForm(): void {
     const help = WebViewWatchedKey.fromJson({ name: "help", keys: ["F1", "F2"] });
 
-    Assert.areEqual("{\"name\":\"pan\",\"keys\":[\"Space\"],\"toPage\":true}", JSON.stringify(pan.toJson()));
     Assert.areEqual("{\"name\":\"help\",\"keys\":[\"F1\",\"F2\"]}", JSON.stringify(help.toJson()));
-    Assert.areEqual("true,false", [pan.toPage, help.toPage].join());
   }
 
   @TestMethod
@@ -59,6 +56,6 @@ export class WebViewWatchedKeyTests {
     Assert.areEqual("keys", Assert.throws(() => new WebViewWatchedKey("pan", [KeyChord.parse("Space"), KeyChord.parse("Space")]), ArgumentException).parameterName);
     Assert.areEqual(4, new WebViewWatchedKey("pan", chords.slice(0, 4)).keys.length);
     Assert.areEqual("$.w.keys", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["A"] }, "$.w"), JsonException).path);
-    Assert.areEqual("$.w.macKeys", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], macKeys: ["Space"] }, "$.w"), JsonException).path);
+    Assert.areEqual("$.w.toPage", Assert.throws(() => WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], toPage: true }, "$.w"), JsonException).path);
   }
 }

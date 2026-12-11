@@ -613,7 +613,7 @@ export declare enum WebViewEventKind {
    * The person pressed a key the module declares in the view; its details are the key's `name`. Only the window part gets it.
    */
   Key = "Key",
-  /** A watched key went down or up: its `name`, `isDown`, and `isTyping`, whether a text field had focus when it went down. */
+  /** A watched key went down or up outside a text field: its `name` and `isDown`. */
   WatchedKey = "WatchedKey",
 
   /**
@@ -2921,7 +2921,7 @@ export declare class WebViewKey {
 /**
  * A key a module's pane watches in its web views without taking it: the page
  * still gets the key, and Desktop reports it going down and up as
- * `WatchedKey` events, and to the page's main frame too when `toPage` is set.
+ * `WatchedKey` events, except while a text field has focus.
  */
 export declare class WebViewWatchedKey {
   /**
@@ -2937,18 +2937,10 @@ export declare class WebViewWatchedKey {
   public readonly keys: readonly KeyChord[];
 
   /**
-   * Whether Desktop also fires a `noldova-watched-key` event on the page's
-   * main frame `window`, whose `detail` is the event's details as JSON text.
-   */
-  public readonly toPage: boolean;
-
-  /**
    * Creates the watched key.
    *
    * @param name The key's name.
    * @param keys One to four keys.
-   * @param toPage Whether the page's main frame hears it too; `false` by
-   * default.
    * @throws ArgumentException synchronously when the name is not a lowercase
    * letter followed by letters and digits, there are no keys or more than
    * four, a key repeats, or a key is not `Space` or a function key with no
@@ -2958,16 +2950,15 @@ export declare class WebViewWatchedKey {
    * ```ts
    * import { KeyChord, WebViewWatchedKey } from "@noldova/desktop.protocol";
    *
-   * export const pan: WebViewWatchedKey = new WebViewWatchedKey("pan", [KeyChord.parse("Space")], true);
+   * export const pan: WebViewWatchedKey = new WebViewWatchedKey("pan", [KeyChord.parse("Space")]);
    * ```
    */
-  public constructor(name: string, keys: readonly KeyChord[], toPage?: boolean);
+  public constructor(name: string, keys: readonly KeyChord[]);
 
   /**
    * Reads a watched key from its wire form.
    *
-   * @param value The parsed JSON value, with `name`, `keys` and an optional
-   * `toPage`.
+   * @param value The parsed JSON value, with `name` and `keys`.
    * @param path The JSON path to report a malformed field at.
    * @returns The watched key.
    * @throws JsonException synchronously when a field is missing, unknown or
@@ -2977,7 +2968,7 @@ export declare class WebViewWatchedKey {
    * ```ts
    * import { WebViewWatchedKey } from "@noldova/desktop.protocol";
    *
-   * export const pan: WebViewWatchedKey = WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"], toPage: true });
+   * export const pan: WebViewWatchedKey = WebViewWatchedKey.fromJson({ name: "pan", keys: ["Space"] });
    * ```
    */
   public static fromJson(value: unknown, path?: string): WebViewWatchedKey;
@@ -3021,7 +3012,7 @@ export declare class WebViewWatchedKey {
   /**
    * Writes the watched key in its wire form.
    *
-   * @returns The key's JSON object, with `toPage` only when it is set.
+   * @returns The key's JSON object, with `name` and `keys`.
    *
    * @example
    * ```ts

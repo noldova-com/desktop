@@ -425,9 +425,7 @@ export class Resources {
   public static readonly loadingKeysField: string = "loadingKeys";
   public static readonly loadingOnlyKey: string = "Escape";
   public static readonly watchedKeysField: string = "watchedKeys";
-  public static readonly toPageField: string = "toPage";
   public static readonly isDownField: string = "isDown";
-  public static readonly isTypingField: string = "isTyping";
   public static readonly webViewWatchedKeysLimit: number = 4;
   public static readonly standardPlatformLabel: string = "Windows and Linux";
   public static readonly macPlatformLabel: string = "macOS";

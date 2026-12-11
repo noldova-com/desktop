@@ -17,13 +17,12 @@ import { KeyChord } from "./key-chord.js";
 import { ShellKeys } from "./shell-keys.js";
 
 export class WebViewWatchedKey {
-  private static readonly FIELDS: readonly string[] = [Resources.nameField, Resources.keysField, Resources.toPageField];
+  private static readonly FIELDS: readonly string[] = [Resources.nameField, Resources.keysField];
 
   public readonly name: string;
   public readonly keys: readonly KeyChord[];
-  public readonly toPage: boolean;
 
-  public constructor(name: string, keys: readonly KeyChord[], toPage: boolean = false) {
+  public constructor(name: string, keys: readonly KeyChord[]) {
     if (!Resources.memberPattern.test(name))
       throw new ArgumentException(Resources.webViewKeyNameInvalid, Resources.nameField);
     if (keys.length === 0 || keys.length > Resources.webViewKeyChordsLimit || keys.some((t, index) => keys.findIndex(u => u.key === t.key) !== index))
@@ -34,7 +33,6 @@ export class WebViewWatchedKey {
 
     this.name = name;
     this.keys = [...keys];
-    this.toPage = toPage;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewWatchedKey {
@@ -42,8 +40,7 @@ export class WebViewWatchedKey {
     WireContract.requireKnownFields(reader, WebViewWatchedKey.FIELDS);
     return WireContract.create(reader, () => new WebViewWatchedKey(
       reader.readString(Resources.nameField),
-      reader.readStringArray(Resources.keysField).map(t => KeyChord.parse(t, Resources.keysField)),
-      reader.hasField(Resources.toPageField) ? reader.readBoolean(Resources.toPageField) : false));
+      reader.readStringArray(Resources.keysField).map(t => KeyChord.parse(t, Resources.keysField))));
   }
 
   public matches(stroke: IKeyStroke, platform: string): boolean {
@@ -55,7 +52,7 @@ export class WebViewWatchedKey {
   }
 
   public toJson(): JsonObject {
-    return { [Resources.nameField]: this.name, [Resources.keysField]: this.keys.map(t => t.text), ...this.toPage ? { [Resources.toPageField]: true } : {} };
+    return { [Resources.nameField]: this.name, [Resources.keysField]: this.keys.map(t => t.text) };
   }
 
   private static canWatch(chord: KeyChord): boolean {

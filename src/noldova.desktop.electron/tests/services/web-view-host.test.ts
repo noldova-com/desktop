@@ -1685,50 +1685,67 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async tellsThePaneAndThePageAWatchedKeyDownAndUpOnceEachWhileThePageStillGetsIt(): Promise<void> {
-    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), watchedKeys: [{ name: "pan", keys: ["Space"], toPage: true }, { name: "help", keys: ["F1"] }] });
+  public async tellsThePaneAWatchedKeyDownAndUpOnceEachOutsideATextFieldWhileThePageStillGetsIt(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), watchedKeys: [{ name: "pan", keys: ["Space"] }, { name: "help", keys: ["F1"] }] });
     const [electron, , connection] = await WebViewHostTests.startAsync({ browser: declaration });
     await WebViewHostTests.openAsync(electron);
     const window = MainProcessStartFixture.firstWindow(electron);
     const contents = WebViewHostTests.view(electron, 0).contents;
     const press = (key: string, code: string, type: string, isAutoRepeat: boolean = false, shift: boolean = false): boolean =>
       contents.prevent("before-input-event", { ...WebViewHostTests.input(key, code, false, "linux", type, isAutoRepeat), shift });
-    const watched = (): string[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "WatchedKey")
-      .map(t => JSON.stringify(WebViewHostTests.details(t)));
-    const pagePresses = (): string[] => contents.isolated.filter(t => t.includes("noldova-watched-key"));
-    const settleAsync = (count: number): Promise<void> => Condition.waitAsync(() => watched().length === count);
+    const settleAsync = (count: number): Promise<void> => Condition.waitAsync(() => WebViewHostTests.watched(window).length === count);
 
     const prevented = [press(" ", "Space", "keyDown"), press(" ", "Space", "keyDown", true), press("x", "KeyX", "keyDown"), press("x", "KeyX", "keyUp")];
     await settleAsync(1);
     prevented.push(press(" ", "Space", "keyUp", false, true));
     await settleAsync(2);
     contents.onEditableFocused = () => Promise.resolve(true);
-    prevented.push(press(" ", "Space", "rawKeyDown"));
-    await settleAsync(3);
-    contents.emit("blur");
-    await settleAsync(4);
+    prevented.push(press(" ", "Space", "rawKeyDown"), press(" ", "Space", "keyUp"));
     contents.onEditableFocused = () => Promise.reject(new Error("The frame is gone."));
+    prevented.push(press(" ", "Space", "keyDown"), press(" ", "Space", "keyUp"));
+    contents.onEditableFocused = () => Promise.resolve(false);
     press("F1", "F1", "keyDown");
-    await settleAsync(5);
-    contents.onIsolated = () => Promise.reject(new Error("The page is gone."));
+    await settleAsync(3);
     press(" ", "Space", "keyDown");
+    await settleAsync(4);
+    contents.emit("blur");
     await settleAsync(6);
-    contents.destroyed = true;
-    press(" ", "Space", "keyUp");
-    press("F1", "F1", "keyUp");
-    await settleAsync(8);
 
-    Assert.areEqual(JSON.stringify([false, false, false, false, false, false]), JSON.stringify(prevented));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 9 }, () => false)), JSON.stringify(prevented));
     Assert.areEqual(JSON.stringify([
-      { name: "pan", isDown: true, isTyping: false }, { name: "pan", isDown: false, isTyping: false },
-      { name: "pan", isDown: true, isTyping: true }, { name: "pan", isDown: false, isTyping: false },
-      { name: "help", isDown: true, isTyping: false }, { name: "pan", isDown: true, isTyping: false },
-      { name: "pan", isDown: false, isTyping: false }, { name: "help", isDown: false, isTyping: false }
-    ].map(t => JSON.stringify(t))), JSON.stringify(watched()));
-    Assert.areEqual(5, pagePresses().length);
-    Assert.areEqual("1996 window.dispatchEvent(new CustomEvent(\"noldova-watched-key\", "
-      + "{ detail: \"{\\\"name\\\":\\\"pan\\\",\\\"isDown\\\":true,\\\"isTyping\\\":false}\" }));", pagePresses()[0]);
+      { name: "pan", isDown: true }, { name: "pan", isDown: false }, { name: "help", isDown: true }, { name: "pan", isDown: true },
+      { name: "help", isDown: false }, { name: "pan", isDown: false }
+    ].map(t => JSON.stringify(t))), JSON.stringify(WebViewHostTests.watched(window)));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "WatchedKey"));
+  }
+
+  @TestMethod
+  @TestData("crash")
+  @TestData("navigation")
+  @TestData("detach")
+  @TestData("unbind")
+  public async releasesAHeldWatchedKeyWhenThePageGoes(how: string): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ ...WebViewHostTests.KEYS.toJson(), watchedKeys: [{ name: "pan", keys: ["Space"] }] });
+    const [electron] = await WebViewHostTests.startAsync({ browser: declaration });
+    await WebViewHostTests.openAsync(electron);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.prevent("before-input-event", WebViewHostTests.input(" ", "Space", false, "linux"));
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length === 1);
+
+    if (how === "crash")
+      contents.emit("render-process-gone", {});
+    else if (how === "navigation") {
+      contents.debugger.receive("Page.frameNavigated", { frame: { id: "main" } });
+      contents.debugger.receive("Page.frameStartedNavigating", { frameId: "main", navigationType: "differentDocument" });
+    }
+    else if (how === "detach")
+      contents.debugger.lose();
+    else
+      contents.emit("destroyed");
+    await Condition.waitAsync(() => WebViewHostTests.watched(window).length === 2);
+
+    Assert.areEqual(JSON.stringify({ name: "pan", isDown: false }), WebViewHostTests.watched(window)[1]);
   }
 
   @TestMethod
@@ -2597,6 +2614,10 @@ export class WebViewHostTests {
     const view = electron.webViews.views[index];
     Assert.isDefined(view);
     return view;
+  }
+
+  private static watched(window: FakeMainProcessWindow): string[] {
+    return WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "WatchedKey").map(t => JSON.stringify(WebViewHostTests.details(t)));
   }
 
   private static windowEvents(window: FakeMainProcessWindow): JsonObject[] {

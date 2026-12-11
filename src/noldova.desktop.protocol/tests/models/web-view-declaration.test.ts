@@ -120,12 +120,12 @@ export class WebViewDeclarationTests {
 
   @TestMethod
   public findsAWatchedKeyAndPinsItsWireForm(): void {
-    const declaration = WebViewDeclaration.fromJson({ keys: [{ name: "reload", keys: ["F5"] }], watchedKeys: [{ name: "pan", keys: ["Space"], toPage: true }] });
+    const declaration = WebViewDeclaration.fromJson({ keys: [{ name: "reload", keys: ["F5"] }], watchedKeys: [{ name: "pan", keys: ["Space"] }] });
     const space = { key: " ", code: "Space", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
 
     Assert.areEqual("pan", declaration.findWatchedKey(space, "linux")?.name);
     Assert.isNull(declaration.findWatchedKey({ ...space, key: "F5", code: "F5" }, "linux"));
-    Assert.areEqual("[{\"name\":\"pan\",\"keys\":[\"Space\"],\"toPage\":true}]", JSON.stringify(declaration.toJson()["watchedKeys"]));
+    Assert.areEqual("[{\"name\":\"pan\",\"keys\":[\"Space\"]}]", JSON.stringify(declaration.toJson()["watchedKeys"]));
     Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "watchedKeys"));
   }
 
