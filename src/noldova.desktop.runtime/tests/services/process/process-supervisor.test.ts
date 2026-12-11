@@ -248,7 +248,7 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
-    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]), ProcessSupervisorFixture.HANG_GUARD_LIMITS);
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
       new SecretInput("sk-test-secret-0123"));
     const endings: string[] = [];
@@ -279,6 +279,44 @@ export class ProcessSupervisorTests {
     }
     finally {
       writing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async failsTheStartOnceItsBoundedStopEndsForAProgramThatRefusesToEndAfterItsSecretInputCouldNotBeWritten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const refusing: number[] = [];
+    const table = new ProcessTableFixture(Array.from({ length: 40 }, () => () => Promise.resolve(refusing.map(t => `${t} 1 ${t} 00:00`).join("\n"))));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.WAIT], folder.path, {}, [], undefined, false,
+      new SecretInput("sk-test-secret-0123"));
+    const writing = mock.method(SecretInputVault, "write", () => {
+      for (const program of processes.programs) {
+        refusing.push(program.processId);
+        simulated.add(program.processId, program.processId, true);
+      }
+      throw new RangeError("no pipe");
+    });
+
+    try {
+      const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
+      const signals = simulated.signals.join(",");
+
+      Assert.areEqual(1, refusing.length);
+      Assert.isTrue(failed.cause instanceof RangeError);
+      Assert.isTrue(signals.includes(" SIGTERM") && signals.includes(" SIGKILL"), signals);
+      Assert.isTrue(settings.diagnostics.text.includes("were still running after they were ended forcefully"), settings.diagnostics.text);
+      Assert.areEqual(0, processes.programs.length);
+    }
+    finally {
+      writing.mock.restore();
+      for (const processId of refusing) {
+        simulated.own(processId);
+        simulated.remove(processId);
+        process.kill(processId);
+      }
     }
   }
 
