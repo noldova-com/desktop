@@ -165,18 +165,22 @@ export class WatchedPseudoTerminalHandleTests {
   public async keepsAnExitTheLibraryQueuedWhileTheEventLoopWasBusyPastTheReportWindow(): Promise<void> {
     const handle = new PseudoTerminalHandleFixture(4_235);
     let probes = 0;
-    using kill = new ProcessKillFixture(processId => processId !== handle.pid || ++probes < 2);
+    const busy = (): void => {
+      stat(process.cwd(), () => handle.exit({ exitCode: 0, signal: 1 }));
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, WatchedPseudoTerminalHandleTests.REPORT_MILLISECONDS * 2);
+    };
+    using kill = new ProcessKillFixture(processId => {
+      if (processId !== handle.pid || ++probes < 2)
+        return true;
+      setImmediate(busy);
+      return false;
+    });
     PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
     const watched = WatchedPseudoTerminalHandleTests.create(handle);
     const exits = WatchedPseudoTerminalHandleTests.collect(watched);
     const unreported: string[] = [];
 
     watched.watch(t => unreported.push(t));
-    await ProcessSupervisorFixture.waitForAsync(() => probes === 2);
-    setImmediate(() => {
-      stat(process.cwd(), () => handle.exit({ exitCode: 0, signal: 1 }));
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, WatchedPseudoTerminalHandleTests.REPORT_MILLISECONDS * 2);
-    });
     await ProcessSupervisorFixture.waitForAsync(() => exits.length > 0);
 
     Assert.areEqual(JSON.stringify([{ exitCode: 0, signal: 1 }]), JSON.stringify(exits));
