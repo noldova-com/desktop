@@ -8,6 +8,7 @@
 
 import { app } from "electron";
 
+process.stderr.write("endless main started\n");
 void app.whenReady().then(() => {
   process.stderr.write("endless main ready\n");
 });

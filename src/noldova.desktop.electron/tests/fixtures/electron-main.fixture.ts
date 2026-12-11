@@ -70,12 +70,17 @@ export class StartedMainProcess {
         printed.resolve(true);
       if (!await printed.promise) {
         const stall = await this.readStallAsync(isExited);
-        Assert.fail(`${name} did not print "${text}" within ${String(limit / 1000)} seconds: ${isExited ? "it exited" : "it still ran"}. ${this.text.errors}${stall}`);
+        Assert.fail(`${name} did not print "${text}" within ${String(limit / 1000)} seconds: ${isExited ? this.exitText() : "it still ran"}. ${this.text.errors}${stall}`);
       }
     }
     finally {
       clearTimeout(timer);
     }
+  }
+
+  private exitText(): string {
+    const signal = this.process.signalCode;
+    return Object.isNull(signal) ? `it exited with code ${String(this.process.exitCode)}` : `it exited on ${signal}`;
   }
 
   public async endAsync(limit: number, name: string): Promise<unknown> {
