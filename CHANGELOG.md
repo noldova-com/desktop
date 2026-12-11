@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.48
+
+Only a module whose tests build their own `IWebViewContents` needs to act: that interface, which the Electron package implements over Electron's web contents, takes `isEditableFocusedAsync` and a `blur` event; the other changes to the packages' API are additive.
+
+- A module's `webViews.json` can name keys its pane watches in its views without taking them from the page, in a sixth optional field, `watchedKeys`, such as `[{ "name": "pan", "keys": ["Space"] }]` (#709).
+  `WebViewWatchedKey` takes one to four of `Space` and the function keys, with no modifier, and refuses a key the operating system or Desktop holds; a declaration takes at most four, each named once across the file, none sharing a key with `keys` or `loadingKeys`, and `findWatchedKey` finds the one for a press.
+  The window part hears `WebViewEventKind.WatchedKey` with the name and `isDown`: down on the first key-down in any frame of the view, nothing on repeats, and up on key-up, while the page still gets the key.
+  A press made while the focused frame has a text field in focus, a password field included, sends nothing, so a watched Space never tells when a space is typed.
+  A held key is released when the view blurs, its page crashes or starts a new document, or the page is detached or unbound.
+
 ## 0.0.47
 
 Nothing needs a module or app to act: the packages' API doesn't change.
