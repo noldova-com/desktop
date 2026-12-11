@@ -1512,9 +1512,9 @@ export declare class DatabaseBackup {
    * kind share, such as `notes-before-update-`; null by default, which
    * removes nothing. Once the backup is published, and while it still holds
    * the guard, it removes the backups named
-   * `<series>[<position>-]<timestamp>.sqlite` whose timestamps are earlier
-   * than its own, but the newest 2 of them, each with its `-journal`, `-wal`
-   * and `-shm` first; backups dated after it stay. A name outside the series
+   * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own
+   * but the newest of them, itself, each with its `-journal`, `-wal` and
+   * `-shm` first; backups dated after it stay. A name outside the series
    * removes nothing.
    * @param diagnostics Where it writes the older backups it could not
    * remove, which never fails the backup; the process's standard error by
@@ -1788,9 +1788,12 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
-   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, and then keeps only
-   * the owner's newest 3 migration backups, as {@link DatabaseBackup.createAsync} does with a series. First it removes
-   * interrupted backups' leftovers from the backups folder, as {@link DatabaseBackup.removeLeftoversAsync} does.
+   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`. When the owner's
+   * newest update backup, `<backupOwner>-before-update-<time>.sqlite`, is the same size as the database and newer than
+   * every write to it, and the database has no log with content, the migration backup is a hard link to that update
+   * backup rather than a second copy; a link that fails is written to the diagnostics and the database is copied. It
+   * removes no older backups: the runtime does that once it has started. First it removes interrupted backups'
+   * leftovers from the backups folder, as {@link DatabaseBackup.removeLeftoversAsync} does.
    *
    * @param file The database file.
    * @param name The database's name in messages, such as `shell database`.
@@ -1855,10 +1858,11 @@ export declare class ShellDatabase extends MigratedDatabase {
    * Opens the shell database of an owned data directory and applies the
    * pending migrations, each with its history row in one transaction. Before
    * changing a database that already has migrations, it publishes a verified
-   * backup in the backups folder, and then keeps only the shell's newest 3
-   * migration backups. First it removes interrupted backups' leftovers from
-   * that folder, as {@link DatabaseBackup.removeLeftoversAsync} does; what it
-   * leaves, of these or of older backups, never stops the open.
+   * backup in the backups folder, or links the newest update backup in its
+   * place, as {@link MigratedDatabase} says. First it removes interrupted
+   * backups' leftovers from that folder, as
+   * {@link DatabaseBackup.removeLeftoversAsync} does; what it leaves never
+   * stops the open.
    *
    * @param lock The held ownership of the data directory.
    * @param migrations Every migration this build knows, in order.
@@ -1899,7 +1903,7 @@ export declare class ShellDatabase extends MigratedDatabase {
 export declare class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
   /**
    * Opens a module's database, creating its folder and file when missing, and applies its pending migrations as
-   * {@link ShellDatabase.openAsync} does; a backup is named after the module, which keeps its newest 3.
+   * {@link ShellDatabase.openAsync} does; a backup is named after the module.
    *
    * @param directory The owned data directory.
    * @param moduleId The module's id.
@@ -1933,8 +1937,8 @@ export declare class UpdateBackup {
    * Backs up the shell database and each module's database the data directory holds, one after another, with
    * {@link DatabaseBackup.createAsync} into its `backups` folder, next to the migration backups.
    * Each backup is named `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` for the shell
-   * database and the module's id for a module's, and once it is published only the owner's newest 3 update backups
-   * are kept. It first removes the leftovers of interrupted backups, and reads each database through a read-only
+   * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
+   * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
    * module's id, is skipped.
    *

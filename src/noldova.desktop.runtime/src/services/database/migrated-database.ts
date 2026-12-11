@@ -25,6 +25,7 @@ import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
+import { UpdateBackupReuse } from "./update-backup-reuse.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
@@ -139,6 +140,7 @@ export class MigratedDatabase implements Disposable {
     diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
+    const reuse = await UpdateBackupReuse.readAsync(file);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
@@ -148,14 +150,11 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
-      if (applied.length > 0 && pending.length > 0)
-        await DatabaseBackup.createAsync(
-          connection,
-          backupsFolder,
-          Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment)),
-          Resources.backupGuardWaitMilliseconds,
-          Resources.formatBackupSeries(backupOwner),
-          diagnostics);
+      if (applied.length > 0 && pending.length > 0) {
+        const name = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
+        if (Object.isNull(await reuse.linkAsync(backupsFolder, backupOwner, name, diagnostics)))
+          await DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics);
+      }
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);

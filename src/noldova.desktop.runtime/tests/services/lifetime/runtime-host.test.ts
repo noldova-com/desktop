@@ -7,7 +7,7 @@
  */
 
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -58,6 +58,24 @@ export class RuntimeHostTests {
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
       Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "desktop.sqlite")));
+    });
+  }
+
+  @TestMethod
+  public removesTheShellsOlderBackupsOnceItHasStartedAndLeavesAModuleThatDidNotStart(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const folder = fixture.dataDirectory.backupsFolder;
+      await mkdir(folder, { recursive: true });
+      const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
+        "desktop-before-migration-2-20261001T080910Z.sqlite"];
+      const kept = ["desktop-before-update-20261003T080910Z.sqlite", "desktop-before-migration-3-20261002T080910Z.sqlite",
+        "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
+      for (const name of [...removed, ...kept])
+        await writeFile(path.join(folder, name), name);
+
+      await fixture.startAsync();
+
+      Assert.areEqual([".backup-guard", ...kept].sort().join(","), (await readdir(folder)).sort().join(","));
     });
   }
 

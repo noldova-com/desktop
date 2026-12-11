@@ -104,10 +104,11 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
-  public async keepsTheNewestThreeBackupsOfItsSeriesOnceTheNewOneIsPublished(): Promise<void> {
+  public async keepsOnlyTheNewBackupOfItsSeriesOnceItIsPublished(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const removed = ["notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite-journal", "notes-before-update-20261002T080910Z.sqlite"];
-    const kept = ["notes-before-update-20261003T080910Z.sqlite", "notes-before-update-20261004T080910Z.sqlite", "notes-before-migration-2-20261001T080910Z.sqlite",
+    const removed = ["notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite-journal",
+      "notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261004T080910Z.sqlite"];
+    const kept = ["notes-before-migration-2-20261001T080910Z.sqlite",
       "tasks-before-update-20261001T080910Z.sqlite", "notes-before-update-before-update-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite.tmp",
       "notes-before-update-latest.sqlite"];
     await DatabaseBackupTests.writeAllAsync(folder.path, [...removed, ...kept]);
@@ -120,7 +121,7 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
-  public async keepsBackupsDatedAfterTheNewOneAndTheNewestTwoBeforeItByTime(): Promise<void> {
+  public async keepsBackupsDatedAfterTheNewOneAndRemovesThoseBeforeIt(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const older = ["notes-before-migration-9-20261009T080910Z.sqlite", "notes-before-migration-10-20261010T080910Z.sqlite", "notes-before-migration-11-20261011T080910Z.sqlite"];
     const ahead = ["notes-before-migration-2-20271101T080910Z.sqlite", "notes-before-migration-3-20271102T080910Z.sqlite"];
@@ -128,7 +129,7 @@ export class DatabaseBackupTests {
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-migration-12-20261012T080910Z.sqlite", "notes-before-migration-", new TextOutputFixture());
 
-    Assert.areEqual([".backup-guard", path.basename(backup), ...older.slice(1), ...ahead].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual([".backup-guard", path.basename(backup), ...ahead].sort().join(","), (await readdir(folder.path)).sort().join(","));
   }
 
   @TestMethod
@@ -171,14 +172,13 @@ export class DatabaseBackupTests {
     const whole = path.join(folder.path, "notes-before-update-20260930T080910Z.sqlite");
     await mkdir(`${whole}-wal`);
     await writeFile(path.join(`${whole}-wal`, "inside"), "kept");
-    const removed = "notes-before-update-20261002T080910Z.sqlite";
-    const kept = ["notes-before-update-20261003T080910Z.sqlite", "notes-before-update-20261004T080910Z.sqlite"];
-    await DatabaseBackupTests.writeAllAsync(folder.path, [path.basename(whole), `${path.basename(whole)}-journal`, removed, ...kept]);
+    const removed = ["notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
+    await DatabaseBackupTests.writeAllAsync(folder.path, [path.basename(whole), `${path.basename(whole)}-journal`, ...removed]);
     const output = new TextOutputFixture();
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-update-20261019T120000Z.sqlite", "notes-before-update-", output);
 
-    const left = [path.basename(stuck), path.basename(whole), `${path.basename(whole)}-wal`, ...kept];
+    const left = [path.basename(stuck), path.basename(whole), `${path.basename(whole)}-wal`];
     Assert.areEqual([".backup-guard", path.basename(backup), ...left].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.isTrue(output.text.startsWith(`The runtime could not remove the older backup ${stuck}, so it is kept: `), output.text);
     Assert.isTrue(output.text.includes(`The runtime could not remove the older backup ${whole}, so it is kept: `), output.text);

@@ -51,6 +51,7 @@ import { DataDirectoryInspector } from "../data-directory/data-directory-inspect
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
+import { BackupRetention } from "../database/backup-retention.js";
 import { ShellDatabase } from "../database/shell-database.js";
 import { ShellMigrations } from "../database/shell-migrations.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
@@ -444,6 +445,10 @@ export class RuntimeHost implements IIdleParticipant {
     await this.publisher.publishAsync(discovery);
     this.timeline.mark(Resources.startupDiscoveryPublished);
     this.discovery = discovery;
+    if (!Object.isNull(this.database)) {
+      const owners = [Resources.reservedModuleId, ...this.modules.activeModuleIds];
+      await BackupRetention.trimAsync(this.lock.dataDirectory.backupsFolder, owners, new Date(), this.log.diagnostics);
+    }
     this.checkIdle();
   }
 

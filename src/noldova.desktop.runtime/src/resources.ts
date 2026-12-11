@@ -168,6 +168,7 @@ export class Resources {
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
+  public static readonly journalSuffix: string = "-journal";
   public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
@@ -330,7 +331,7 @@ export class Resources {
   public static readonly backupGuardFileName: string = ".backup-guard";
   public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:\d+-)?(\d{8}T\d{6}Z)\.sqlite$/;
-  public static readonly keptBackupCount: number = 3;
+  public static readonly keptBackupCount: number = 1;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
   public static readonly declarationsFileSegments: readonly string[] = ["_build", "modules", "declarations.json"];
@@ -2191,6 +2192,10 @@ export class Resources {
 
   public static formatOlderBackupNotRemoved(file: string, reason: string): string {
     return `The runtime could not remove the older backup ${file}, so it is kept: ${reason}\n`;
+  }
+
+  public static formatUpdateBackupNotLinked(file: string, reason: string): string {
+    return `The runtime could not link the migration backup ${file} to the update backup, so it copies the database: ${reason}\n`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

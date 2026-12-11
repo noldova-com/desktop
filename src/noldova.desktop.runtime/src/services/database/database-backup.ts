@@ -19,6 +19,7 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupGuard } from "./backup-guard.js";
+import { BackupRetention } from "./backup-retention.js";
 import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseBackup {
@@ -33,8 +34,11 @@ export class DatabaseBackup {
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
     try {
       const target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
-      if (!Object.isNull(series))
-        await DatabaseBackup.removeOlderAsync(folder, name, series, diagnostics);
+      if (!Object.isNull(series)) {
+        const through = BackupRetention.stampOf(name, series);
+        if (!Object.isUndefined(through))
+          await BackupRetention.removeOlderAsync(folder, series, through, diagnostics);
+      }
       return target;
     }
     finally {
@@ -91,31 +95,6 @@ export class DatabaseBackup {
         diagnostics.write(Resources.formatLeftoverNotRemoved(path.join(folder, name), String(error)));
       }
     return removed;
-  }
-
-  private static async removeOlderAsync(folder: string, kept: string, series: string, diagnostics: Writable): Promise<void> {
-    let names: string[];
-    try {
-      names = await readdir(folder);
-    }
-    catch (error) {
-      diagnostics.write(Resources.formatOlderBackupsNotChecked(folder, String(error)));
-      return;
-    }
-    const stamp = (t: string): string | undefined => t.startsWith(series) ? Resources.backupTailPattern.exec(t.slice(series.length))?.[1] : undefined;
-    const newest = stamp(kept);
-    const older = names.flatMap(t => {
-      const timestamp = stamp(t);
-      return Object.isUndefined(timestamp) || Object.isUndefined(newest) || timestamp >= newest ? [] : [`${timestamp}${Resources.folderSeparator}${t}`];
-    });
-    for (const name of older.sort().reverse().slice(Resources.keptBackupCount - 1).map(t => t.slice(t.indexOf(Resources.folderSeparator) + 1)))
-      try {
-        for (const suffix of [...Resources.databaseFileSuffixes].reverse())
-          await rm(path.join(folder, `${name}${suffix}`), { force: true });
-      }
-      catch (error) {
-        diagnostics.write(Resources.formatOlderBackupNotRemoved(path.join(folder, name), String(error)));
-      }
   }
 
   private static async copyAsync(source: DatabaseSync, target: string): Promise<string> {

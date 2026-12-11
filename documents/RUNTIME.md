@@ -312,10 +312,16 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
-- Each database owner keeps its newest 3 migration backups and its newest 3 update backups, by the time in their names; the two kinds are counted apart, so updates never push out the backup taken before a migration.
-  The older ones are removed only once a new backup of the same owner and kind is published, while it still holds the folder's guard, so a backup that fails removes nothing.
-  Only backups dated before the new one are removed, keeping the newest 2 of them beside it, so backups dated ahead by a clock set wrong stay and never push out the ones that follow.
-  That removal is best effort: a backup's `-journal`, `-wal` and `-shm` go before its file, so one that can't be removed keeps its file, is written to the log, and the update or the database's opening goes on.
+- Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
+  The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
+  Then, for the shell and each module that started, it removes each kind's backups dated no later than that moment but the newest, while it holds the folder's guard.
+  A start that fails removes nothing, and a module that is off or failed keeps its backups until a start in which it runs.
+  The backups a start made are its newest, so that start never removes them, and backups dated ahead by a clock set wrong stay and never push out the ones that follow.
+  That removal is best effort: a backup's `-journal`, `-wal` and `-shm` go before its file, so one that can't be removed keeps its file, is written to the log, and the runtime goes on.
+- A migration's backup of a database that hasn't been written since its owner's newest update backup is a hard link to that update backup, so a start right after an update doesn't store the same data twice.
+  The database counts as unwritten when its file is the same size as that update backup and older than it, with no `-wal` or `-journal` that holds anything, since the update backup is made while the runtime is stopped.
+  A link that fails, such as on a file system without hard links, is written to the log, and the database is copied as before.
+  Each kind counts the linked file once, and removing one name leaves the other.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |
