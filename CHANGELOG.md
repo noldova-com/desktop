@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.47
+
+Nothing needs a module or app to act: the packages' API doesn't change.
+
+- When the window's page is first idle after it starts, it loads every font face the page declares that hasn't loaded yet, then, at its next idle, lays out one hidden line of emoji, Japanese, Greek and Arabic text off screen and removes it, so the system loads its fallback fonts then (#703).
+  The first long document after launch no longer lays its text out again when a face such as the mono or italic arrives, and no longer loads the system's fallback fonts in its own first layout: on Windows, a document of 10,000 messages full of such text spent 32 to 45 ms in layout as it opened instead of 82 to 113 ms.
+  Closing the window cancels whichever idle wait is pending, and a key press, pointer press or wheel turn before the line's wait cancels the line.
+
 ## 0.0.46
 
 Nothing needs a module or app to act: the one change to the packages' API is additive.
