@@ -47,6 +47,7 @@ const OWNED = "The tray host owns org.kde.StatusNotifierWatcher and org.freedesk
 const WAITS = ["gdbus wait --session --timeout 5 org.kde.StatusNotifierWatcher", "gdbus wait --session --timeout 5 org.freedesktop.Notifications"];
 const HOST = "if [ \"$1\" = -c ]; then exit \"${GIO:-0}\"; fi; trap 'echo stopped >> \"$FAKES/host.log\"; exit 0' TERM; echo $$ > \"$FAKES/host.pid\"; "
   + "while :; do sleep 0.1; done";
+const HOST_STARTED = "while [ ! -s \"$FAKES/host.pid\" ]; do sleep 0.05; done; ";
 
 async function runTrayHostAsync(gdbus: string, command: string, gio: string = "0"): Promise<TrayHostRun> {
   await using fakes = await CommandFakesFixture.createAsync({ python3: HOST, gdbus });
@@ -63,7 +64,8 @@ async function runTrayHostAsync(gdbus: string, command: string, gio: string = "0
   return new TrayHostRun(status, output, errors, await fakes.readCallsAsync(), hostProcess, hostLog);
 }
 
-function isRunning(processId: number): boolean {
+function isRunning(processId: number | null): boolean {
+  assert.ok(processId !== null && Number.isSafeInteger(processId) && processId > 0, `No process id was written: ${String(processId)}`);
   try {
     process.kill(processId, 0);
     return true;
@@ -82,7 +84,7 @@ describe("test:ui:ci's session bus", { skip: !IS_POSIX }, () => {
     assert.deepEqual(result.calls, ["dbus-daemon --session --nofork --print-address=3"]);
     assert.equal(result.busLog, "stopped\n");
     assert.notEqual(result.busProcess, null);
-    assert.equal(isRunning(Number(result.busProcess)), false);
+    assert.equal(isRunning(result.busProcess), false);
   });
 
   it("kills a bus that still runs five seconds after it was asked to stop", { timeout: 20_000 }, async () => {
@@ -90,7 +92,7 @@ describe("test:ui:ci's session bus", { skip: !IS_POSIX }, () => {
 
     assert.equal(result.status, 0);
     assert.notEqual(result.busProcess, null);
-    assert.equal(isRunning(Number(result.busProcess)), false);
+    assert.equal(isRunning(result.busProcess), false);
   });
 
   it("fails without running the specs, and leaves no bus, when the bus prints no address within the start limit", { timeout: 5_000 }, async () => {
@@ -100,7 +102,7 @@ describe("test:ui:ci's session bus", { skip: !IS_POSIX }, () => {
     assert.equal(result.output, "");
     assert.equal(result.errors, "The session bus did not start.\n");
     assert.notEqual(result.busProcess, null);
-    assert.equal(isRunning(Number(result.busProcess)), false);
+    assert.equal(isRunning(result.busProcess), false);
   });
 
   it("gives the start limit's watchdog none of the specs' output, so a watchdog stopped before its trap leaves nothing that holds the run open", async () => {
@@ -122,7 +124,7 @@ describe("test:ui:ci's session bus", { skip: !IS_POSIX }, () => {
 
 describe("test:ui:ci's tray host", { skip: !IS_POSIX }, () => {
   it("starts the tray host, says once it owns both names, and runs the specs, then stops the host before returning their exit code", async () => {
-    const result = await runTrayHostAsync("exit 0", "echo ran; exit 3");
+    const result = await runTrayHostAsync(`${HOST_STARTED}exit 0`, "echo ran; exit 3");
 
     assert.equal(result.status, 3);
     assert.equal(result.output, `${OWNED}ran\n`);
@@ -131,18 +133,18 @@ describe("test:ui:ci's tray host", { skip: !IS_POSIX }, () => {
     assert.deepEqual(result.calls.slice(1).toSorted(), [`python3 ${HOST_SCRIPT}`, ...WAITS].toSorted());
     assert.equal(result.hostLog, "stopped\n");
     assert.notEqual(result.hostProcess, null);
-    assert.equal(isRunning(Number(result.hostProcess)), false);
+    assert.equal(isRunning(result.hostProcess), false);
   });
 
   it("fails without running the specs, and stops the host, when the host doesn't take both names within 5 seconds each", async () => {
-    const result = await runTrayHostAsync("exit 1", "echo ran");
+    const result = await runTrayHostAsync(`${HOST_STARTED}exit 1`, "echo ran");
 
     assert.equal(result.status, 1);
     assert.equal(result.output, "");
     assert.equal(result.errors,
       "The tray host did not take org.kde.StatusNotifierWatcher and org.freedesktop.Notifications on the session bus within 5 seconds each.\n");
     assert.equal(result.hostLog, "stopped\n");
-    assert.equal(isRunning(Number(result.hostProcess)), false);
+    assert.equal(isRunning(result.hostProcess), false);
   });
 
   it("fails naming python3-gi, without starting the host or running the specs, when python3 has no Gio", async () => {
