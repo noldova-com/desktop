@@ -8,6 +8,7 @@
 
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { symlink } from "node:fs/promises";
 import { connect } from "node:net";
 import path from "node:path";
@@ -29,6 +30,7 @@ export class ProgramFixture {
   public static readonly FOREVER: string = "forever";
   public static readonly ENVIRONMENT: string = "environment";
   public static readonly VARIABLES: string = "variables";
+  public static readonly SECRET: string = "secret";
   public static readonly ARGUMENTS: string = "arguments";
   public static readonly READY: string = "ready";
   public static readonly ECHO: string = "echo";
@@ -169,6 +171,10 @@ export class ProgramFixture {
           path: process.env["PATH"] ?? null,
           kept: Object.entries(process.env).filter(([t]) => t.startsWith(ProgramFixture.KEPT_PREFIX)).sort(([t], [u]) => t.localeCompare(u))
         })}\n`);
+        break;
+      case ProgramFixture.SECRET:
+        process.stdout.write(`${JSON.stringify(readFileSync(3, "utf8"))}\n`);
+        ProgramFixture.waitForInputEnd();
         break;
       case ProgramFixture.VARIABLES:
         process.stdout.write(`${JSON.stringify(launchArguments.map(t => [t, process.env[t] ?? null]))}\n`);

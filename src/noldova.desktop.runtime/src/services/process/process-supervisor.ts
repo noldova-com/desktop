@@ -25,6 +25,7 @@ import { PseudoTerminalCommandLineBatchRefusedException } from "../../exceptions
 import { PseudoTerminalCommandLineRefusedException } from "../../exceptions/pseudo-terminal-command-line-refused.exception.js";
 import { PseudoTerminalCommandLineWithArgumentsException } from "../../exceptions/pseudo-terminal-command-line-with-arguments.exception.js";
 import { UpdatePreparingException } from "../../exceptions/update-preparing.exception.js";
+import { SecretInputRefusedException } from "../../exceptions/secret-input-refused.exception.js";
 import { VerbatimBatchRefusedException } from "../../exceptions/verbatim-batch-refused.exception.js";
 import type { IPosixProcessTableApi } from "../../interfaces/i-posix-process-table-api.js";
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
@@ -280,13 +281,15 @@ export class ProcessSupervisor {
 
   private async launchAsync(moduleId: string, request: ProcessRequest): Promise<OwnedProcess> {
     this.checkStart(moduleId, request.program, request.signal);
+    if (!Object.isNull(request.secretInput) && this.platform === Resources.windowsPlatform)
+      throw new SecretInputRefusedException(request.program);
     const environment = ProcessEnvironment.create(this.platform, this.environment, request);
     const program = await this.locator.locateAsync(request.program, environment);
     if (request.isVerbatim && this.platform === Resources.windowsPlatform && Resources.batchExtensions.includes(path.extname(program).toLowerCase()))
       throw new VerbatimBatchRefusedException(program);
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment, request.isVerbatim);
     const requested = this.clock.now();
-    const child = this.spawn(program, launch, request.workingFolder, environment.values);
+    const child = this.spawn(program, launch, request.workingFolder, environment.values, !Object.isNull(request.secretInput));
     const created = this.clock.now();
     this.adopt(child.pid);
     const ending = new Promise<readonly [ProcessExit, number]>(resolve =>
@@ -305,6 +308,8 @@ export class ProcessSupervisor {
     this.claim(record);
     const owned = new OwnedProcess(child, program, started, exited, t => this.stopAsync(t));
     child.stdin.on(Resources.errorEvent, (error: Error) => this.report(record, error));
+    if (!Object.isNull(request.secretInput))
+      request.secretInput.writeTo(child.stdio[Resources.secretInputDescriptor], (error: Error) => this.report(record, error));
     const askToEnd = (): void => {
       if (this.platform === Resources.windowsPlatform && !child.stdin.writableEnded)
         child.stdin.end();
@@ -543,12 +548,13 @@ export class ProcessSupervisor {
     return !Object.isNull(endings) && endings.every(t => t.forced.length === 0 && Object.isUndefined(t.failure));
   }
 
-  private spawn(program: string, launch: ProcessLaunch, workingFolder: string, environment: NodeJS.ProcessEnv): ChildProcessWithoutNullStreams {
+  private spawn(program: string, launch: ProcessLaunch, workingFolder: string, environment: NodeJS.ProcessEnv,
+    hasSecretInput: boolean): ChildProcessWithoutNullStreams {
     try {
       return spawn(launch.executable, [...launch.arguments], {
         cwd: workingFolder,
         env: environment,
-        stdio: Resources.pipedOutput,
+        stdio: hasSecretInput ? [...Resources.secretInputPipes] : Resources.pipedOutput,
         windowsHide: true,
         detached: this.platform !== Resources.windowsPlatform,
         argv0: launch.programArgument,

@@ -20,7 +20,8 @@ import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testin
 import {
   DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, ProcessRequest, ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
-  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, ShellDatabase, ShellMigrations, UpdatePreparingException
+  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
+  SecretInputRefusedException, ShellDatabase, ShellMigrations, UpdatePreparingException
 } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -147,6 +148,61 @@ export class ProcessSupervisorTests {
     Assert.areEqual(`${owned.processId} program`, listed.map(t => `${t.processId} ${t.role}`).join(","));
     Assert.isTrue(listed.every(t => t.earliest <= t.latest));
     Assert.areNotEqual(owned.processId, resumed.processId);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async givesAProgramItsSecretInputOnDescriptor3AndNeverRecordsReportsOrLogsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const secret = "sk-test-secret-0123";
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    const read = await ProgramFixture.readLineAsync(owned);
+    const records = JSON.stringify(settings.database.readAll("SELECT * FROM owned_processes"));
+    const status = JSON.stringify(processes.status);
+    await owned.stopAsync();
+
+    Assert.areEqual(JSON.stringify(`${secret}\n`), read);
+    Assert.isTrue(records.includes(String(owned.processId)), records);
+    Assert.isFalse(records.includes(secret), records);
+    Assert.isFalse(status.includes(secret), status);
+    Assert.isFalse(settings.diagnostics.text.includes(secret), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async reportsWithoutTheSecretAProgramThatEndsBeforeReadingItsSecretInput(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const secret = "k".repeat(8 * 1024 * 1024);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => /EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), () => settings.diagnostics.text);
+
+    Assert.isTrue(settings.diagnostics.text.includes(ProcessSupervisorFixture.line(owned, String.empty).trimEnd()), settings.diagnostics.text);
+    Assert.isFalse(settings.diagnostics.text.includes("kkkk"), settings.diagnostics.text.slice(0, 2_000));
+  }
+
+  @TestMethod
+  public async refusesASecretInputOnWindowsAndStartsNothing(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createWindows(settings, new WindowsProcessApiFixture([]));
+    const request = new ProcessRequest("claude", ["-p"], folder.path, {}, [], undefined, false, new SecretInput("sk-test"));
+
+    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), SecretInputRefusedException);
+
+    Assert.areEqual("claude", refused.program);
+    Assert.isTrue(refused instanceof ProcessStartException);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
   }
 
   @TestMethod

@@ -1012,6 +1012,13 @@ export class Resources {
   public static readonly workingFolderParameterName: string = "workingFolder";
   public static readonly environmentParameterName: string = "environment";
   public static readonly inheritParameterName: string = "inherit";
+  public static readonly valueParameterName: string = "value";
+  public static readonly streamParameterName: string = "stream";
+  public static readonly secretInputBreakPattern: RegExp = /[\r\n\0]/u;
+  public static readonly secretInputBreak: string =
+    "A secret input can't hold a line break or a null character, since the program reads it up to the first line break.";
+  public static readonly secretInputStreamNotWritable: string = "A secret input is written only to a stream the program reads.";
+  public static readonly hiddenSecretInput: string = "[secret input]";
   public static readonly codeParameterName: string = "code";
   public static readonly columnsParameterName: string = "columns";
   public static readonly rowsParameterName: string = "rows";
@@ -1354,6 +1361,8 @@ export class Resources {
   public static readonly refusedProcessCode: string = "EPERM";
   public static readonly exitEvent: string = "exit";
   public static readonly pipedOutput: "pipe" = "pipe";
+  public static readonly secretInputPipes: readonly "pipe"[] = ["pipe", "pipe", "pipe", "pipe"];
+  public static readonly secretInputDescriptor: number = 3;
   public static readonly toolsKind: string = "tools";
   public static readonly titleParameterName: string = "title";
   public static readonly riskParameterName: string = "risk";
@@ -2323,6 +2332,11 @@ export class Resources {
 
   public static formatProcessesLeft(processIds: readonly number[]): string {
     return `It was no longer running, and nothing showed that processes ${processIds.join(", ")} were what it started, so they were left running.`;
+  }
+
+  public static formatSecretInputRefused(program: string): string {
+    return `${program} was given a secret input, which a program gets on its file descriptor 3 only on macOS and Linux; `
+      + "on Windows, hand the secret over another way.";
   }
 
   public static formatVerbatimBatchRefused(program: string): string {

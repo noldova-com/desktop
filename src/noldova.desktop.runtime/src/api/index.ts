@@ -114,6 +114,7 @@ export { RuntimeExitedException } from "../exceptions/runtime-exited.exception.j
 export { RuntimeExitedWithoutReasonException } from "../exceptions/runtime-exited-without-reason.exception.js";
 export { RuntimeHandoverException } from "../exceptions/runtime-handover.exception.js";
 export { RuntimeUnreachableException } from "../exceptions/runtime-unreachable.exception.js";
+export { SecretInputRefusedException } from "../exceptions/secret-input-refused.exception.js";
 export { SecretNotOwnedException } from "../exceptions/secret-not-owned.exception.js";
 export { ServiceAccessException } from "../exceptions/service-access.exception.js";
 export { ServiceMissingException } from "../exceptions/service-missing.exception.js";
@@ -237,6 +238,7 @@ export { RuntimeCommand } from "../models/runtime-command.js";
 export { RuntimeDiscovery } from "../models/runtime-discovery.js";
 export { RuntimeOptions } from "../models/runtime-options.js";
 export { RunningProgram } from "../models/running-program.js";
+export { SecretInput } from "../models/secret-input.js";
 export { ServerSettings } from "../models/server-settings.js";
 export { ToolCall } from "../models/tool-call.js";
 export { ToolContent } from "../models/tool-content.js";

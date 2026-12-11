@@ -11,7 +11,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProcessRequest } from "@noldova/desktop.runtime";
+import { ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
 
 @TestClass
 export class ProcessRequestTests {
@@ -23,8 +23,9 @@ export class ProcessRequestTests {
     const environment: Record<string, string> = { GIT_PAGER: "cat" };
     const inherit = ["SSH_AUTH_SOCK"];
     const controller = new AbortController();
+    const secret = new SecretInput("sk-test");
 
-    const request = new ProcessRequest("git", launchArguments, ProcessRequestTests.FOLDER, environment, inherit, controller.signal, true);
+    const request = new ProcessRequest("git", launchArguments, ProcessRequestTests.FOLDER, environment, inherit, controller.signal, true, secret);
     launchArguments.push("--short");
     environment["GIT_DIR"] = ".git";
     inherit.push("HOME");
@@ -36,16 +37,18 @@ export class ProcessRequestTests {
     Assert.areEqual("SSH_AUTH_SOCK", request.inherit.join(","));
     Assert.areEqual(controller.signal, request.signal);
     Assert.isTrue(request.isVerbatim);
+    Assert.areEqual(secret, request.secretInput);
   }
 
   @TestMethod
-  public setsNoVariablesInheritsNoneHasNoSignalAndQuotesItsArgumentsByDefault(): void {
+  public setsNoVariablesInheritsNoneHasNoSignalQuotesItsArgumentsAndHasNoSecretInputByDefault(): void {
     const request = new ProcessRequest("git", [], ProcessRequestTests.FOLDER);
 
     Assert.areEqual("{}", JSON.stringify(request.environment));
     Assert.areEqual(0, request.inherit.length);
     Assert.isTrue(Object.isUndefined(request.signal));
     Assert.isFalse(request.isVerbatim);
+    Assert.isNull(request.secretInput);
   }
 
   @TestMethod

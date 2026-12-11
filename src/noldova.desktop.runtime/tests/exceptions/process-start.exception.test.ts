@@ -21,6 +21,7 @@ import {
   PseudoTerminalCommandLineRefusedException,
   PseudoTerminalCommandLineWithArgumentsException,
   PseudoTerminalsUndeclaredException,
+  SecretInputRefusedException,
   UpdatePreparingException,
   VerbatimBatchRefusedException
 } from "@noldova/desktop.runtime";
@@ -39,6 +40,7 @@ export class ProcessStartExceptionTests {
       new BatchSystemRootMissingException(),
       new BatchArgumentRefusedException("C:/tools/build.cmd"),
       new VerbatimBatchRefusedException("C:/tools/build.cmd"),
+      new SecretInputRefusedException("claude"),
       new PseudoTerminalCommandLineRefusedException("bash"),
       new PseudoTerminalCommandLineWithArgumentsException("cmd.exe"),
       new PseudoTerminalCommandLineBatchRefusedException("C:/tools/build.cmd"),
