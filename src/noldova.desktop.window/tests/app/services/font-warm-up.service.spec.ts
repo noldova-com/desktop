@@ -86,7 +86,7 @@ describe("FontWarmUpService", () => {
     expect(measure).not.toHaveBeenCalled();
   });
 
-  it("still loads the faces but lays out no line when the person interacts before the line's idle wait", async () => {
+  it("cancels the hidden line when the person presses a key before the line's idle wait, after the faces load", async () => {
     const face = new FontFace("Warm Pressed Face", "url(missing-warm-face.woff2)");
     added.push(face);
     document.fonts.add(face);
@@ -94,13 +94,14 @@ describe("FontWarmUpService", () => {
     const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     const stop = TestBed.inject(FontWarmUpService).listen();
 
-    document.dispatchEvent(new KeyboardEvent(Resources.keyDownEvent, { key: "a" }));
     idle.at(0)?.(deadline);
-    await new Promise<void>(t => setTimeout(t, 0));
+    await vi.waitFor(() => expect(idle).toHaveLength(2));
+    document.dispatchEvent(new KeyboardEvent(Resources.keyDownEvent, { key: "a" }));
+    const pressed = [...cancel.mock.calls];
     stop();
 
     expect(load).toHaveBeenCalledTimes(1);
-    expect(idle).toHaveLength(1);
+    expect(pressed).toEqual([[2]]);
     expect(measure).not.toHaveBeenCalled();
   });
 });
