@@ -88,13 +88,24 @@ export class WatchedPseudoTerminalHandle implements IPseudoTerminalHandle {
     if (ProcessSignals.isRunning(this.handle.pid))
       return;
     clearInterval(this.watching);
-    this.reporting = setTimeout(() => this.giveUp(unreported), this.reportMilliseconds);
+    this.awaitReport(unreported, false);
   }
 
-  private giveUp(unreported: (message: string) => void): void {
+  private awaitReport(unreported: (message: string) => void, hasClosed: boolean): void {
+    this.reporting = setTimeout(() => setImmediate(() => this.overdue(unreported, hasClosed)), this.reportMilliseconds);
+  }
+
+  private overdue(unreported: (message: string) => void, hasClosed: boolean): void {
+    if (this.hasExited)
+      return;
+    const isOpen: boolean = !hasClosed && !this.isOutputClosed();
+    if (isOpen && this.closeOutput()) {
+      this.awaitReport(unreported, true);
+      return;
+    }
     unreported(Resources.pseudoTerminalExitUnreported);
     this.exit({ exitCode: undefined });
-    if (!this.closeOutput())
+    if (isOpen)
       unreported(Resources.formatPseudoTerminalMemberMissing(Resources.pseudoTerminalOutputSocket, Resources.pseudoTerminalOutputClose));
   }
 
@@ -131,9 +142,18 @@ export class WatchedPseudoTerminalHandle implements IPseudoTerminalHandle {
     return Object.isFunction(value);
   }
 
-  private closeOutput(): boolean {
+  private outputSocket(): unknown {
     const handle = this.handle;
-    const socket: unknown = Resources.pseudoTerminalOutputSocket in handle ? handle[Resources.pseudoTerminalOutputSocket] : undefined;
+    return Resources.pseudoTerminalOutputSocket in handle ? handle[Resources.pseudoTerminalOutputSocket] : undefined;
+  }
+
+  private isOutputClosed(): boolean {
+    const socket: unknown = this.outputSocket();
+    return Object.isObject(socket) && Resources.pseudoTerminalOutputClosed in socket && socket[Resources.pseudoTerminalOutputClosed] === true;
+  }
+
+  private closeOutput(): boolean {
+    const socket: unknown = this.outputSocket();
     const close: unknown = Object.isObject(socket) && Resources.pseudoTerminalOutputClose in socket ? socket[Resources.pseudoTerminalOutputClose] : undefined;
     if (!WatchedPseudoTerminalHandle.isClose(close))
       return false;

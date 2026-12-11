@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { stat } from "node:fs";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { IPseudoTerminalExit } from "@noldova/desktop.runtime";
@@ -116,7 +118,7 @@ export class WatchedPseudoTerminalHandleTests {
   }
 
   @TestMethod
-  public async endsAProgramFoundGoneWithoutACodeOnceTheLibraryHasReportedNoExitForTheReportWindowAndClosesTheOutput(): Promise<void> {
+  public async closesTheOutputOfAProgramFoundGoneWithNoReportForTheWindowAndEndsItWithoutACodeOnceTheClosedOutputBringsNoReportEither(): Promise<void> {
     const handle = new PseudoTerminalHandleFixture(4_223);
     let probes = 0;
     using kill = new ProcessKillFixture(processId => processId !== handle.pid || ++probes < 3);
@@ -133,6 +135,74 @@ export class WatchedPseudoTerminalHandleTests {
     Assert.areEqual("unreported 0", unreported.join(","));
     Assert.areEqual("destroy", handle.calls.join(","));
     Assert.areEqual(3, probes);
+    Assert.areEqual(0, kill.signals.length);
+  }
+
+  @TestMethod
+  public async keepsTheExitTheLibraryReportsOnceTheRuntimeClosesTheOutputItHeldOpen(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture(4_234);
+    using kill = new ProcessKillFixture(processId => processId !== handle.pid);
+    PseudoTerminalHandleFixture.addSocket(handle, {
+      destroy: () => {
+        handle.calls.push("destroy");
+        queueMicrotask(() => handle.exit({ exitCode: 0, signal: 1 }));
+      }
+    });
+    const watched = WatchedPseudoTerminalHandleTests.create(handle);
+    const exits = WatchedPseudoTerminalHandleTests.collect(watched);
+    const unreported: string[] = [];
+
+    watched.watch(t => unreported.push(t));
+    await ProcessSupervisorFixture.waitForAsync(() => exits.length > 0);
+
+    Assert.areEqual(JSON.stringify([{ exitCode: 0, signal: 1 }]), JSON.stringify(exits));
+    Assert.areEqual("", unreported.join(","));
+    Assert.areEqual("destroy", handle.calls.join(","));
+    Assert.areEqual(0, kill.signals.length);
+  }
+
+  @TestMethod
+  public async keepsAnExitTheLibraryQueuedWhileTheEventLoopWasBusyPastTheReportWindow(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture(4_235);
+    let probes = 0;
+    using kill = new ProcessKillFixture(processId => {
+      if (processId !== handle.pid || ++probes < 2)
+        return true;
+      setImmediate(() => {
+        stat(process.cwd(), () => handle.exit({ exitCode: 0, signal: 1 }));
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, WatchedPseudoTerminalHandleTests.REPORT_MILLISECONDS * 2);
+      });
+      return false;
+    });
+    PseudoTerminalHandleFixture.addSocket(handle, { destroy: () => handle.calls.push("destroy") });
+    const watched = WatchedPseudoTerminalHandleTests.create(handle);
+    const exits = WatchedPseudoTerminalHandleTests.collect(watched);
+    const unreported: string[] = [];
+
+    watched.watch(t => unreported.push(t));
+    await ProcessSupervisorFixture.waitForAsync(() => exits.length > 0);
+
+    Assert.areEqual(JSON.stringify([{ exitCode: 0, signal: 1 }]), JSON.stringify(exits));
+    Assert.areEqual("", unreported.join(","));
+    Assert.areEqual("", handle.calls.join(","));
+    Assert.areEqual(0, kill.signals.length);
+  }
+
+  @TestMethod
+  public async endsWithoutACodeAProgramFoundGoneWhoseOutputClosedWithNoReportAndClosesNothing(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture(4_236);
+    using kill = new ProcessKillFixture(processId => processId !== handle.pid);
+    PseudoTerminalHandleFixture.addSocket(handle, { destroyed: true, destroy: () => handle.calls.push("destroy") });
+    const watched = WatchedPseudoTerminalHandleTests.create(handle);
+    const exits = WatchedPseudoTerminalHandleTests.collect(watched);
+    const unreported: string[] = [];
+
+    watched.watch(t => unreported.push(t));
+    await ProcessSupervisorFixture.waitForAsync(() => exits.length > 0);
+
+    Assert.areEqual(JSON.stringify([{}]), JSON.stringify(exits));
+    Assert.areEqual("The program ended, but its pseudo-terminal library didn't report its exit, so it ended without a code.", unreported.join(","));
+    Assert.areEqual("", handle.calls.join(","));
     Assert.areEqual(0, kill.signals.length);
   }
 

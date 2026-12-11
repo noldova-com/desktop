@@ -1346,6 +1346,7 @@ export class Resources {
   public static readonly pseudoTerminalWorkerStop: "terminate" = "terminate";
   public static readonly pseudoTerminalOutputSocket: "_socket" = "_socket";
   public static readonly pseudoTerminalOutputClose: "destroy" = "destroy";
+  public static readonly pseudoTerminalOutputClosed: "destroyed" = "destroyed";
   public static readonly pseudoTerminalWatchMilliseconds: number = 1_000;
   public static readonly pseudoTerminalReportMilliseconds: number = 1_000;
   public static readonly probeSignal: number = 0;
