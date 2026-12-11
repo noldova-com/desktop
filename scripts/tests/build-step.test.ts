@@ -7,6 +7,8 @@
  */
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,6 +28,8 @@ const HUNG_TREE = [
   "setInterval(() => {}, 1 << 30);"
 ].join("\n");
 
+const FORWARDED: readonly NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
+
 class ManualTimer {
   public readonly stops: (() => void)[] = [];
   public readonly limits: (number | undefined)[] = [];
@@ -41,13 +45,58 @@ class ManualTimer {
   }
 }
 
-class ManualSignals {
-  public readonly forwards: ((signal: NodeJS.Signals) => void)[] = [];
-  public unwatched: number = 0;
+class SignalledBuild {
+  public readonly code: number | null;
+  public readonly status: string;
+  public readonly report: string;
+  public readonly pids: readonly number[];
+  public readonly left: readonly number[];
+  public readonly next: boolean;
 
-  public watch(forward: (signal: NodeJS.Signals) => void): () => void {
-    this.forwards.push(forward);
-    return () => this.unwatched++;
+  public constructor(code: number | null, status: string, report: string, pids: readonly number[], left: readonly number[], next: boolean) {
+    this.code = code;
+    this.status = status;
+    this.report = report;
+    this.pids = pids;
+    this.left = left;
+    this.next = next;
+  }
+
+  public static async runAsync(signal: NodeJS.Signals): Promise<SignalledBuild> {
+    const folder = await mkdtemp(path.join(tmpdir(), "build-step-signal-"));
+    let left: readonly number[] = [];
+    try {
+      const child = path.join(folder, "child.cjs");
+      const pids = path.join(folder, "pids.txt");
+      await writeFile(child, HUNG_TREE);
+      const build = spawn(process.execPath, [path.join(import.meta.dirname, "fixtures", "build-step-run.ts"), child, pids, folder], { stdio: "ignore" });
+      const exited = once(build, "exit");
+      while (StepOutcome.pidsOf(pids).length < 2)
+        await delay(20);
+      build.kill(signal);
+      const [code] = await exited;
+      left = await StepOutcome.leftAsync(StepOutcome.pidsOf(pids));
+      return new SignalledBuild(Number.isInteger(code) ? Number(code) : null, SignalledBuild.read(path.join(folder, "status.txt")),
+        SignalledBuild.read(path.join(folder, "report.txt")), StepOutcome.pidsOf(pids), left, existsSync(path.join(folder, "next.txt")));
+    }
+    finally {
+      SignalledBuild.stop(left);
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  private static read(file: string): string {
+    return existsSync(file) ? readFileSync(file, "utf8") : "";
+  }
+
+  private static stop(pids: readonly number[]): void {
+    for (const pid of pids)
+      try {
+        process.kill(pid, "SIGKILL");
+      }
+      catch {
+        continue;
+      }
   }
 }
 
@@ -56,21 +105,15 @@ class StepOutcome {
   public readonly reports: readonly string[];
   public readonly pids: readonly number[];
   public readonly limits: readonly (number | undefined)[];
-  public readonly signals: ManualSignals;
-  public readonly next: number | null;
 
-  public constructor(status: number, reports: readonly string[], pids: readonly number[], limits: readonly (number | undefined)[],
-    signals: ManualSignals, next: number | null) {
+  public constructor(status: number, reports: readonly string[], pids: readonly number[], limits: readonly (number | undefined)[]) {
     this.status = status;
     this.reports = reports;
     this.pids = pids;
     this.limits = limits;
-    this.signals = signals;
-    this.next = next;
   }
 
-  public static async runAsync(script: string, minutes: number | null, stopsOnceStarted: boolean = false,
-    signal: NodeJS.Signals | null = null): Promise<StepOutcome> {
+  public static async runAsync(script: string, minutes: number | null, stopsOnceStarted: boolean = false): Promise<StepOutcome> {
     const folder = await mkdtemp(path.join(tmpdir(), "build-step-"));
     try {
       const child = path.join(folder, "child.cjs");
@@ -78,24 +121,18 @@ class StepOutcome {
       await writeFile(child, script);
       const reports: string[] = [];
       const timer = new ManualTimer();
-      const signals = new ManualSignals();
       const deadline = new BuildDeadline(minutes);
-      const step = new BuildStep(deadline, t => reports.push(t), process.platform, (stop, limit) => timer.start(stop, limit),
-        forward => signals.watch(forward));
+      const step = stopsOnceStarted ? new BuildStep(deadline, t => reports.push(t), (stop, limit) => timer.start(stop, limit))
+        : new BuildStep(deadline, t => reports.push(t));
       const running = step.runAsync([child, pids], folder);
-      if (stopsOnceStarted || signal !== null) {
+      if (stopsOnceStarted) {
         while (StepOutcome.pidsOf(pids).length < 2)
           await delay(20);
-        for (const stop of stopsOnceStarted ? timer.stops : [])
+        for (const stop of timer.stops)
           stop();
-        if (signal !== null)
-          signals.forwards.forEach(t => t(signal));
       }
       const status = await running;
-      const next = signal === null ? null : await step.runAsync([child, path.join(folder, "next.txt")], folder);
-      if (existsSync(path.join(folder, "next.txt")))
-        reports.push("next step started");
-      return new StepOutcome(status, reports, StepOutcome.pidsOf(pids), timer.limits, signals, next);
+      return new StepOutcome(status, reports, StepOutcome.pidsOf(pids), timer.limits);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
@@ -111,7 +148,7 @@ class StepOutcome {
     return left;
   }
 
-  private static pidsOf(file: string): readonly number[] {
+  public static pidsOf(file: string): readonly number[] {
     const text = existsSync(file) ? readFileSync(file, "utf8") : "";
     return /^\d+ \d+$/u.test(text) ? text.split(" ").map(t => Number(t)) : [];
   }
@@ -139,25 +176,14 @@ describe("BuildStep", () => {
     assert.deepEqual(await StepOutcome.leftAsync(result.pids), []);
   });
 
-  it("passes SIGTERM and SIGINT to a step in its own group, leaves no process behind, and starts no further step",
-    { skip: process.platform === Resources.windowsPlatform ? "a step runs in a group of its own only on macOS and Linux" : false }, async () => {
-      const terminated = await StepOutcome.runAsync(HUNG_TREE, 1, false, "SIGTERM");
-      const interrupted = await StepOutcome.runAsync(HUNG_TREE, 1, false, "SIGINT");
+  for (const signal of FORWARDED)
+    it(`passes ${signal} on to a step running in its own group, fails, starts no further step and leaves no process behind`,
+      { skip: process.platform === Resources.windowsPlatform ? "a step runs in a group of its own only on macOS and Linux" : false }, async () => {
+        const result = await SignalledBuild.runAsync(signal);
 
-      assert.deepEqual([terminated.status, terminated.reports, terminated.pids.length, terminated.signals.forwards.length, terminated.signals.unwatched,
-        terminated.next], [Resources.failedExitCode, [Resources.formatBuildSignalled("SIGTERM")], 2, 1, 1, Resources.failedExitCode]);
-      assert.deepEqual([interrupted.status, interrupted.reports, interrupted.pids.length, interrupted.next],
-        [Resources.failedExitCode, [Resources.formatBuildSignalled("SIGINT")], 2, Resources.failedExitCode]);
-      assert.deepEqual(await StepOutcome.leftAsync([...terminated.pids, ...interrupted.pids]), []);
-    });
-
-  it("watches for no signal when the step runs without a group of its own: with no deadline, or on Windows", async () => {
-    const unlimited = await StepOutcome.runAsync("process.exitCode = 0;", null);
-    const limited = await StepOutcome.runAsync("process.exitCode = 0;", 1);
-
-    assert.deepEqual([unlimited.status, unlimited.signals.forwards.length, limited.status, limited.signals.forwards.length],
-      [0, 0, 0, process.platform === Resources.windowsPlatform ? 0 : 1]);
-  });
+        assert.deepEqual([result.code, result.status, result.report, result.pids.length, result.left, result.next],
+          [Resources.failedExitCode, `${Resources.failedExitCode} ${Resources.failedExitCode}`, Resources.formatBuildSignalled(signal), 2, [], false]);
+      });
 
   it("gives a step's own exit code when it ends before the deadline, or with no deadline at all", async () => {
     const limited = await StepOutcome.runAsync("process.exitCode = 3;", 1);
