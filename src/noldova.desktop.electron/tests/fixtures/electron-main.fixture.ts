@@ -43,6 +43,7 @@ export class StartedMainProcess {
   public readonly errorsEnded: Promise<unknown>;
   public readonly exited: Promise<unknown>;
   private readonly app: string;
+  private readonly closed: Promise<unknown>;
 
   public constructor(child: ChildProcessByStdio<null, Readable, Readable>, text: MainProcessText, ended: Promise<unknown>, errorsEnded: Promise<unknown>, exited: Promise<unknown>, app: string) {
     this.process = child;
@@ -51,6 +52,40 @@ export class StartedMainProcess {
     this.ended = ended;
     this.errorsEnded = errorsEnded;
     this.exited = exited;
+    this.closed = once(child, "close");
+  }
+
+  public async waitForErrorsAsync(text: string, limit: number, name: string): Promise<void> {
+    let isExited = false;
+    const printed = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => printed.resolve(false), limit);
+    try {
+      this.process.stderr.on("data", () => {
+        if (this.text.errors.includes(text))
+          printed.resolve(true);
+      });
+      void this.exited.then(() => {
+        isExited = true;
+      });
+      void this.closed.then(() => {
+        isExited = true;
+        printed.resolve(this.text.errors.includes(text));
+      });
+      if (this.text.errors.includes(text))
+        printed.resolve(true);
+      if (!await printed.promise) {
+        const stall = await this.readStallAsync(isExited);
+        Assert.fail(`${name} did not print "${text}" within ${String(limit / 1000)} seconds: ${isExited ? this.exitText() : "it still ran"}. ${this.text.errors}${stall}`);
+      }
+    }
+    finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private exitText(): string {
+    const signal = this.process.signalCode;
+    return Object.isNull(signal) ? `it exited with code ${String(this.process.exitCode)}` : `it exited on ${signal}`;
   }
 
   public async endAsync(limit: number, name: string): Promise<unknown> {
