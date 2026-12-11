@@ -20,7 +20,8 @@ import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testin
 import {
   DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, ProcessRequest, ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
-  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, ShellDatabase, ShellMigrations, UpdatePreparingException
+  PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
+  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException
 } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -32,6 +33,7 @@ import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
+import { SecretInputVault } from "../../../src/models/secret-input-vault.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -147,6 +149,241 @@ export class ProcessSupervisorTests {
     Assert.areEqual(`${owned.processId} program`, listed.map(t => `${t.processId} ${t.role}`).join(","));
     Assert.isTrue(listed.every(t => t.earliest <= t.latest));
     Assert.areNotEqual(owned.processId, resumed.processId);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async givesAProgramItsSecretInputOnDescriptor3AndNeverRecordsReportsOrLogsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const secret = "sk-test-secret-0123";
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    const read = await ProgramFixture.readLineAsync(owned);
+    const records = JSON.stringify(settings.database.readAll("SELECT * FROM owned_processes"));
+    const status = JSON.stringify(processes.status);
+    await owned.stopAsync();
+
+    Assert.areEqual(JSON.stringify(`${secret}\n`), read);
+    Assert.isTrue(records.includes(String(owned.processId)), records);
+    Assert.isFalse(records.includes(secret), records);
+    Assert.isFalse(status.includes(secret), status);
+    Assert.isFalse(settings.diagnostics.text.includes(secret), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async reportsWithoutTheSecretAProgramThatEndsBeforeReadingItsSecretInput(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const secret = "k".repeat(8 * 1024 * 1024);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    await owned.exited;
+    await ProcessSupervisorFixture.waitForAsync(() => /EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), () => settings.diagnostics.text);
+
+    Assert.isTrue(settings.diagnostics.text.includes(ProcessSupervisorFixture.line(owned, String.empty).trimEnd()), settings.diagnostics.text);
+    Assert.isFalse(settings.diagnostics.text.includes("kkkk"), settings.diagnostics.text.slice(0, 2_000));
+  }
+
+  @TestMethod
+  public async refusesASecretInputOnWindowsAndStartsNothing(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createWindows(settings, new WindowsProcessApiFixture([]));
+    const request = new ProcessRequest("claude", ["-p"], folder.path, {}, [], undefined, false, new SecretInput("sk-test"));
+
+    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), SecretInputRefusedException);
+
+    Assert.areEqual("claude", refused.program);
+    Assert.isTrue(refused instanceof ProcessStartException);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
+  public async refusesASecretInputThatAnEarlierStartTookBeforeStartingAnything(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const secret = new SecretInput("sk-test");
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false, secret);
+    const first = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    await first.exited;
+
+    const refused = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), SecretInputSpentException);
+    const programs = processes.programs.map(t => t.processId);
+    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+    Assert.areEqual(process.execPath, refused.program);
+    Assert.isTrue(programs.every(t => t === first.processId), programs.join(","));
+  }
+
+  @TestMethod
+  public async startsARequestObjectMadeWithoutTheSecretInputFieldAsOneWithout(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const made = ProgramFixture.request(folder.path, [ProgramFixture.WAIT]);
+    const request: ProcessRequest = {
+      program: made.program, arguments: made.arguments, workingFolder: made.workingFolder, environment: made.environment, inherit: made.inherit,
+      signal: made.signal, isVerbatim: made.isVerbatim
+    };
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+    const ready = await ProgramFixture.readLineAsync(owned);
+    await owned.stopAsync();
+
+    Assert.isFalse("secretInput" in request);
+    Assert.areEqual(ProgramFixture.READY, ready);
+  }
+
+  @TestMethod
+  public async failsTheStartOnlyOnceItStoppedAProgramWhoseSecretInputItCouldNotWrite(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]), ProcessSupervisorFixture.HANG_GUARD_LIMITS);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
+      new SecretInput("sk-test-secret-0123"));
+    const endings: string[] = [];
+    const writing = mock.method(SecretInputVault, "write", () => {
+      for (const program of processes.programs) {
+        simulated.add(program.processId, program.processId, true);
+        setTimeout(() => {
+          endings.push(String(program.processId));
+          simulated.remove(program.processId);
+        }, 200);
+      }
+      throw new RangeError("no pipe");
+    });
+
+    try {
+      const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
+      const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS);
+      const programs = processes.programs.length;
+
+      Assert.areEqual(1, endings.length);
+      Assert.areEqual(0, records.length, JSON.stringify(records));
+      Assert.areEqual(0, programs);
+      Assert.areEqual(process.execPath, failed.program);
+      Assert.isTrue(failed.cause instanceof RangeError);
+      Assert.areEqual(1, writing.mock.callCount());
+      Assert.isTrue(simulated.signals.some(t => t.endsWith(" SIGTERM")), simulated.signals.join(","));
+      Assert.isFalse(settings.diagnostics.text.includes("sk-test-secret-0123"), settings.diagnostics.text);
+    }
+    finally {
+      writing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async failsTheStartOnceItsBoundedStopEndsForAProgramThatRefusesToEndAfterItsSecretInputCouldNotBeWritten(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const refusing: number[] = [];
+    const table = new ProcessTableFixture(Array.from({ length: 40 }, () => () => Promise.resolve(refusing.map(t => `${t} 1 ${t} 00:00`).join("\n"))));
+    const processes = ProcessSupervisorFixture.createLinux(settings, table);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.WAIT], folder.path, {}, [], undefined, false,
+      new SecretInput("sk-test-secret-0123"));
+    const writing = mock.method(SecretInputVault, "write", () => {
+      for (const program of processes.programs) {
+        refusing.push(program.processId);
+        simulated.add(program.processId, program.processId, true);
+      }
+      throw new RangeError("no pipe");
+    });
+
+    try {
+      const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
+      const signals = simulated.signals.join(",");
+
+      Assert.areEqual(1, refusing.length);
+      Assert.isTrue(failed.cause instanceof RangeError);
+      Assert.isTrue(signals.includes(" SIGTERM") && signals.includes(" SIGKILL"), signals);
+      Assert.isTrue(settings.diagnostics.text.includes("were still running after they were ended forcefully"), settings.diagnostics.text);
+      Assert.areEqual(0, processes.programs.length);
+    }
+    finally {
+      writing.mock.restore();
+      for (const processId of refusing) {
+        simulated.own(processId);
+        simulated.remove(processId);
+        process.kill(processId);
+      }
+    }
+  }
+
+  @TestMethod
+  public async writesNoSecretToAProgramWhoseStartWasAbortedWhileItStarted(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using simulated = new SimulatedProcessesFixture();
+    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
+    const controller = new AbortController();
+    const secret = "k".repeat(8 * 1024 * 1024);
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], controller.signal, false,
+      new SecretInput(secret));
+
+    const writing = mock.method(SecretInputVault, "write");
+    const closing = mock.method(SecretInputVault, "close");
+
+    try {
+      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+      controller.abort();
+      const owned = await starting;
+      await owned.exited;
+      await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+      Assert.areEqual(0, writing.mock.callCount());
+      Assert.areEqual(1, closing.mock.callCount());
+      Assert.isFalse(/EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), settings.diagnostics.text.slice(0, 2_000));
+      Assert.isFalse(settings.diagnostics.text.includes("kkkk"));
+      Assert.isTrue(simulated.signals.every(t => !t.includes("kkkk")));
+    }
+    finally {
+      writing.mock.restore();
+      closing.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async writesNoSecretToAProgramWhoseModuleBeganToStopWhileItStartedAndEndsIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const secret = "sk-test-secret-0123";
+    const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
+      new SecretInput(secret));
+
+    const writing = mock.method(SecretInputVault, "write");
+    const closing = mock.method(SecretInputVault, "close");
+
+    try {
+      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+      const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+      const owned = await starting;
+      const output = ProgramFixture.readAllAsync(owned);
+      await stopping;
+      const read = await output;
+
+      Assert.areEqual(0, writing.mock.callCount());
+      Assert.areEqual(1, closing.mock.callCount());
+      Assert.isFalse(read.includes(secret), read);
+      Assert.isTrue(owned.hasExited);
+      Assert.areEqual(0, processes.programs.length);
+    }
+    finally {
+      writing.mock.restore();
+      closing.mock.restore();
+    }
   }
 
   @TestMethod

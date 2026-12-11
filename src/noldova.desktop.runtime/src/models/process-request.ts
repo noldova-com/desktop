@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
 import { Resources } from "../resources.js";
+import type { SecretInput } from "./secret-input.js";
 
 export class ProcessRequest {
   public readonly program: string;
@@ -21,6 +22,7 @@ export class ProcessRequest {
   public readonly inherit: readonly string[];
   public readonly signal: AbortSignal | undefined;
   public readonly isVerbatim: boolean;
+  public readonly secretInput?: SecretInput | null;
 
   public constructor(
     program: string,
@@ -29,7 +31,8 @@ export class ProcessRequest {
     environment: Readonly<Record<string, string>> = {},
     inherit: readonly string[] = [],
     signal?: AbortSignal,
-    isVerbatim: boolean = false) {
+    isVerbatim: boolean = false,
+    secretInput: SecretInput | null = null) {
     ArgumentException.throwIfNullOrWhitespace(program, Resources.programParameterName);
     if (!path.isAbsolute(workingFolder))
       throw new ArgumentException(Resources.workingFolderNotAbsolute, Resources.workingFolderParameterName);
@@ -43,6 +46,7 @@ export class ProcessRequest {
     this.inherit = [...inherit];
     this.signal = signal;
     this.isVerbatim = isVerbatim;
+    this.secretInput = secretInput;
   }
 
   private static requireNames(names: readonly string[], parameterName: string): void {

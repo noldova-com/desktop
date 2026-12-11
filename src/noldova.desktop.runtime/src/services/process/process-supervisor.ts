@@ -53,6 +53,7 @@ import { ProcessSettings } from "../../models/process-settings.js";
 import { Registration } from "../../models/registration.js";
 import { RunningProcess } from "../../models/running-process.js";
 import { RunningProgram } from "../../models/running-program.js";
+import { SecretInputVault } from "../../models/secret-input-vault.js";
 import { WatchedPseudoTerminalHandle } from "../../models/watched-pseudo-terminal-handle.js";
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
@@ -280,13 +281,14 @@ export class ProcessSupervisor {
 
   private async launchAsync(moduleId: string, request: ProcessRequest): Promise<OwnedProcess> {
     this.checkStart(moduleId, request.program, request.signal);
+    const secret = SecretInputVault.takeFrom(request, this.platform);
     const environment = ProcessEnvironment.create(this.platform, this.environment, request);
     const program = await this.locator.locateAsync(request.program, environment);
     if (request.isVerbatim && this.platform === Resources.windowsPlatform && Resources.batchExtensions.includes(path.extname(program).toLowerCase()))
       throw new VerbatimBatchRefusedException(program);
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment, request.isVerbatim);
     const requested = this.clock.now();
-    const child = this.spawn(program, launch, request.workingFolder, environment.values);
+    const child = this.spawn(program, launch, request.workingFolder, environment.values, !Object.isNull(secret));
     const created = this.clock.now();
     this.adopt(child.pid);
     const ending = new Promise<readonly [ProcessExit, number]>(resolve =>
@@ -317,6 +319,18 @@ export class ProcessSupervisor {
       void exited.then(() => listener[Symbol.dispose]());
     }
     void exited.then(t => this.track(moduleId, this.handleExitAsync(owned, record, started, t.isClean)));
+    if (Object.isNull(secret))
+      return owned;
+    const stream = child.stdio[Resources.secretInputDescriptor];
+    const isWanted = !this.isStopping && !this.stopping.has(moduleId) && (Object.isUndefined(request.signal) || !request.signal.aborted);
+    try {
+      SecretInputVault.deliver(secret, stream, isWanted, (error: Error) => this.report(record, error));
+    }
+    catch (error) {
+      SecretInputVault.close(stream);
+      await this.stopAsync(owned);
+      throw new ProcessStartFailedException(program, new ExceptionOptions(error));
+    }
     return owned;
   }
 
@@ -543,12 +557,13 @@ export class ProcessSupervisor {
     return !Object.isNull(endings) && endings.every(t => t.forced.length === 0 && Object.isUndefined(t.failure));
   }
 
-  private spawn(program: string, launch: ProcessLaunch, workingFolder: string, environment: NodeJS.ProcessEnv): ChildProcessWithoutNullStreams {
+  private spawn(program: string, launch: ProcessLaunch, workingFolder: string, environment: NodeJS.ProcessEnv,
+    hasSecretInput: boolean): ChildProcessWithoutNullStreams {
     try {
       return spawn(launch.executable, [...launch.arguments], {
         cwd: workingFolder,
         env: environment,
-        stdio: Resources.pipedOutput,
+        stdio: hasSecretInput ? [...Resources.secretInputPipes] : Resources.pipedOutput,
         windowsHide: true,
         detached: this.platform !== Resources.windowsPlatform,
         argv0: launch.programArgument,

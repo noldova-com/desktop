@@ -16,6 +16,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue, StatementResultingChanges } from "node:sqlite";
 import type { Readable, Writable } from "node:stream";
+import { inspect } from "node:util";
 
 import { type ArgumentException, type ArgumentOutOfRangeException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -3779,7 +3780,8 @@ export declare class AddonUnexpectedValueException extends AddonLoadException {
  * catch it to handle any of them. Its subclasses are `ProgramNotFoundException`, `ProgramPathRelativeException`,
  * `ProcessStartFailedException`, `ModuleStoppingException`, `UpdatePreparingException`,
  * `PseudoTerminalsUndeclaredException`, `BatchSystemRootMissingException`, `BatchArgumentRefusedException`,
- * `VerbatimBatchRefusedException`, `PseudoTerminalCommandLineRefusedException`,
+ * `VerbatimBatchRefusedException`, `SecretInputRefusedException`, `SecretInputSpentException`,
+ * `PseudoTerminalCommandLineRefusedException`,
  * `PseudoTerminalCommandLineWithArgumentsException`, `PseudoTerminalCommandLineBatchRefusedException` and
  * `PseudoTerminalBatchRefusedException`.
  */
@@ -4088,6 +4090,57 @@ export declare class VerbatimBatchRefusedException extends ProcessStartException
    *
    * export function fail(): never {
    *   throw new VerbatimBatchRefusedException("C:/tools/build.cmd");
+   * }
+   * ```
+   */
+  public constructor(program: string);
+}
+
+/**
+ * The exception thrown when a process request with a secret input starts on Windows, where the program gets no
+ * file descriptor 3.
+ */
+export declare class SecretInputRefusedException extends ProcessStartException {
+  /**
+   * The program the request names.
+   */
+  public readonly program: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program the request names.
+   * @example
+   * ```ts
+   * import { SecretInputRefusedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new SecretInputRefusedException("claude");
+   * }
+   * ```
+   */
+  public constructor(program: string);
+}
+
+/**
+ * The exception thrown when a process request's secret input was already taken by an earlier start.
+ */
+export declare class SecretInputSpentException extends ProcessStartException {
+  /**
+   * The program the request names.
+   */
+  public readonly program: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program the request names.
+   * @example
+   * ```ts
+   * import { SecretInputSpentException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new SecretInputSpentException("claude");
    * }
    * ```
    */
@@ -8571,13 +8624,14 @@ export interface IRuntimePartContext {
    * running on its next start. Aborting the request's signal stops the
    * program the same way; a signal already aborted rejects with its reason.
    *
-   * @param request The program, its arguments, working folder, environment
-   * and abort signal.
+   * @param request The program, its arguments, working folder, environment,
+   * abort signal and secret input.
    * @returns A promise of the running program, once it has started.
    * @throws {ProcessStartException} Rejected when the program is a relative
    * path, is not found or cannot start, when a batch file's argument holds
    * a line break or a null character, when a batch file is asked for
-   * verbatim arguments on Windows, or once the part is deactivating.
+   * verbatim arguments on Windows, when a secret input is given on Windows
+   * or was taken by an earlier start, or once the part is deactivating.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -10524,6 +10578,12 @@ export declare class ProcessRequest {
   public readonly isVerbatim: boolean;
 
   /**
+   * The secret the program reads on its file descriptor 3, or `null`, the default, for none, as for a request
+   * object made without the field.
+   */
+  public readonly secretInput?: SecretInput | null;
+
+  /**
    * Creates the request.
    *
    * @param program A name searched for on the PATH, or an absolute path.
@@ -10534,6 +10594,8 @@ export declare class ProcessRequest {
    * @param signal Stops the program when it aborts.
    * @param isVerbatim Whether, on Windows, the arguments reach the program as
    * they are, joined by spaces; `false` by default.
+   * @param secretInput The secret the program reads on its file descriptor 3;
+   * `null` by default.
    * @throws {ArgumentException} When the program is empty or whitespace, the
    * working folder is not absolute, or a variable's name is empty or holds
    * `=` or a null character.
@@ -10553,7 +10615,69 @@ export declare class ProcessRequest {
     environment?: Readonly<Record<string, string>>,
     inherit?: readonly string[],
     signal?: AbortSignal,
-    isVerbatim?: boolean);
+    isVerbatim?: boolean,
+    secretInput?: SecretInput | null);
+}
+
+/**
+ * A secret, such as an API key, that a started program reads on its file descriptor 3 on macOS and Linux, so it
+ * never sits in the program's environment or arguments, which the programs it starts would inherit. The runtime
+ * takes the secret when the start begins, so a secret input serves one start, and writes it with a line break
+ * once the program has started, unless the start was aborted or the module or runtime began to stop by then; it
+ * then ends the pipe. Programs that read a descriptor from a variable, such as Claude Code's
+ * `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, take it from there, once the module sets that variable in the request's
+ * environment.
+ *
+ * The program must read descriptor 3 to its end and close it before it starts any program of its own: the runtime
+ * can't take back a descriptor the program has already passed on, and a program it starts first could read the
+ * secret. Give a secret input only to a program known to do that. The object holds no field with the secret, the
+ * runtime never records, logs or returns it, and it shows as `[secret input]` in JSON and in Node.js's inspection.
+ */
+export declare class SecretInput {
+  /**
+   * Creates the secret input.
+   *
+   * @param value The secret.
+   * @throws {ArgumentException} When the value is empty or whitespace, or holds a line break or a null character.
+   * @example
+   * ```ts
+   * import { ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
+   *
+   * export function requestClaude(project: string, key: string): ProcessRequest {
+   *   return new ProcessRequest("claude", ["-p", "hello"], project, { CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR: "3" }, [], undefined, false,
+   *     new SecretInput(key));
+   * }
+   * ```
+   */
+  public constructor(value: string);
+
+  /**
+   * Hides the secret from JSON.
+   *
+   * @returns `[secret input]`.
+   * @example
+   * ```ts
+   * import { SecretInput } from "@noldova/desktop.runtime";
+   *
+   * JSON.stringify({ key: new SecretInput("sk-ant-1") }); // '{"key":"[secret input]"}'
+   * ```
+   */
+  public toJSON(): string;
+
+  /**
+   * Hides the secret from Node.js's inspection, such as `console.log`.
+   *
+   * @returns `[secret input]`.
+   * @example
+   * ```ts
+   * import { inspect } from "node:util";
+   *
+   * import { SecretInput } from "@noldova/desktop.runtime";
+   *
+   * inspect(new SecretInput("sk-ant-1")); // '[secret input]'
+   * ```
+   */
+  public [inspect.custom](): string;
 }
 
 /**
