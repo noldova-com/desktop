@@ -180,7 +180,7 @@ A runtime part starts a program only through its context, and the runtime, not t
 - **Secret input:** on macOS and Linux a request may give the program a secret, such as an API key, on its file descriptor 3, so the secret never sits in the environment or the arguments that the program's own commands and servers inherit.
   The runtime takes the secret from the request when the start begins, so a secret input serves one start and a second start with it fails with `SecretInputSpentException`.
   Once the program has started it writes the secret and a line break and ends the pipe; when the start was aborted or the module or the runtime began to stop by then, it ends the pipe unwritten, and the abort or the stop ends the program.
-  When the runtime can't start the write, it ends the pipe, stops the program and fails the start with `ProcessStartFailedException`.
+  When the runtime can't start the write, it ends the pipe, stops the program and, only once the stop is done, fails the start with `ProcessStartFailedException`.
   A program that reads a descriptor named in a variable, such as Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, gets that variable from the request's environment.
   The program must read descriptor 3 to its end and close it before it starts any program of its own, since a program it starts first inherits the descriptor and the runtime can't take it back; a module gives a secret input only to a program it knows does that.
   The secret is never in the program's record, the list of running programs or the runtime's log, the request's object holds no field with it, and it shows as `[secret input]` in JSON and in Node.js's inspection.

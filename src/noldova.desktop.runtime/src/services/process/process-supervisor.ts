@@ -328,7 +328,7 @@ export class ProcessSupervisor {
     }
     catch (error) {
       SecretInputVault.close(stream);
-      void owned.stopAsync();
+      await owned.stopAsync();
       throw new ProcessStartFailedException(program, new ExceptionOptions(error));
     }
     return owned;

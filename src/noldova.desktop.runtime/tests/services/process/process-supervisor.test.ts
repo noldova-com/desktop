@@ -244,26 +244,36 @@ export class ProcessSupervisorTests {
   }
 
   @TestMethod
-  public async stopsAProgramWhoseSecretInputItCouldNotWriteAndFailsTheStart(): Promise<void> {
+  public async failsTheStartOnlyOnceItStoppedAProgramWhoseSecretInputItCouldNotWrite(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
     const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], undefined, false,
       new SecretInput("sk-test-secret-0123"));
+    const endings: string[] = [];
     const writing = mock.method(SecretInputVault, "write", () => {
+      for (const program of processes.programs) {
+        simulated.add(program.processId, program.processId, true);
+        setTimeout(() => {
+          endings.push(String(program.processId));
+          simulated.remove(program.processId);
+        }, 200);
+      }
       throw new RangeError("no pipe");
     });
 
     try {
       const failed = await Assert.throwsAsync(() => processes.startAsync(ProcessSupervisorFixture.MODULE, request), ProcessStartFailedException);
-      await ProcessSupervisorFixture.waitForAsync(() => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length === 0,
-        () => JSON.stringify(settings.database.readAll(ProcessSupervisorFixture.RECORDS)));
+      const records = settings.database.readAll(ProcessSupervisorFixture.RECORDS);
+      const programs = processes.programs.length;
 
+      Assert.areEqual(1, endings.length);
+      Assert.areEqual(0, records.length, JSON.stringify(records));
+      Assert.areEqual(0, programs);
       Assert.areEqual(process.execPath, failed.program);
       Assert.isTrue(failed.cause instanceof RangeError);
       Assert.areEqual(1, writing.mock.callCount());
-      Assert.areEqual(0, processes.programs.length);
       Assert.isTrue(simulated.signals.some(t => t.endsWith(" SIGTERM")), simulated.signals.join(","));
       Assert.isFalse(settings.diagnostics.text.includes("sk-test-secret-0123"), settings.diagnostics.text);
     }
@@ -283,15 +293,26 @@ export class ProcessSupervisorTests {
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], controller.signal, false,
       new SecretInput(secret));
 
-    const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
-    controller.abort();
-    const owned = await starting;
-    await owned.exited;
-    await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+    const writing = mock.method(SecretInputVault, "write");
+    const closing = mock.method(SecretInputVault, "close");
 
-    Assert.isFalse(/EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), settings.diagnostics.text.slice(0, 2_000));
-    Assert.isFalse(settings.diagnostics.text.includes("kkkk"));
-    Assert.isTrue(simulated.signals.every(t => !t.includes("kkkk")));
+    try {
+      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+      controller.abort();
+      const owned = await starting;
+      await owned.exited;
+      await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+
+      Assert.areEqual(0, writing.mock.callCount());
+      Assert.areEqual(1, closing.mock.callCount());
+      Assert.isFalse(/EPIPE|ECONNRESET|EOF/u.test(settings.diagnostics.text), settings.diagnostics.text.slice(0, 2_000));
+      Assert.isFalse(settings.diagnostics.text.includes("kkkk"));
+      Assert.isTrue(simulated.signals.every(t => !t.includes("kkkk")));
+    }
+    finally {
+      writing.mock.restore();
+      closing.mock.restore();
+    }
   }
 
   @TestMethod
@@ -304,16 +325,27 @@ export class ProcessSupervisorTests {
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
       new SecretInput(secret));
 
-    const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
-    const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
-    const owned = await starting;
-    const output = ProgramFixture.readAllAsync(owned);
-    await stopping;
-    const read = await output;
+    const writing = mock.method(SecretInputVault, "write");
+    const closing = mock.method(SecretInputVault, "close");
 
-    Assert.isFalse(read.includes(secret), read);
-    Assert.isTrue(owned.hasExited);
-    Assert.areEqual(0, processes.programs.length);
+    try {
+      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
+      const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
+      const owned = await starting;
+      const output = ProgramFixture.readAllAsync(owned);
+      await stopping;
+      const read = await output;
+
+      Assert.areEqual(0, writing.mock.callCount());
+      Assert.areEqual(1, closing.mock.callCount());
+      Assert.isFalse(read.includes(secret), read);
+      Assert.isTrue(owned.hasExited);
+      Assert.areEqual(0, processes.programs.length);
+    }
+    finally {
+      writing.mock.restore();
+      closing.mock.restore();
+    }
   }
 
   @TestMethod
