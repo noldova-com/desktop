@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.44
+
+Apps and modules must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.74 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.74 <0.1.0`, the first version with the tab's work dot (#679, #683).
+  Angular's packages stay at 22.3.3.
+
+Nothing else needs a module or app to act: the one other change to the packages' API is additive.
+
+- A document can ask for the kit tab's work dot with `showsWorkDot` in its `IDocumentContributionOptions`, which `DocumentContribution.showsWorkDot` reads back: its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand, pulsing in the ok colour while `markWorking` marks the tab and still in the warning colour while `markWaiting` does (#683).
+  Every other document and every view keeps the spinner and the hand, and the tab's accessible name, with its "waiting for your answer", and its busy mark stay as they are.
+
 ## 0.0.43
 
 Apps and modules must act on one point:
