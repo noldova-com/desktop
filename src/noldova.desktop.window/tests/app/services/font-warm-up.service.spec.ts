@@ -15,15 +15,18 @@ describe("FontWarmUpService", () => {
   const added: FontFace[] = [];
   const idle: IdleRequestCallback[] = [];
   const deadline: IdleDeadline = { didTimeout: false, timeRemaining: () => 50 };
+  const cancel = vi.fn<typeof cancelIdleCallback>();
 
   beforeEach(() => {
     vi.spyOn(window, "requestIdleCallback").mockImplementation(t => idle.push(t));
+    vi.spyOn(window, "cancelIdleCallback").mockImplementation(cancel);
   });
 
   afterEach(() => {
     for (const face of added.splice(0))
       document.fonts.delete(face);
     idle.splice(0);
+    cancel.mockClear();
     vi.restoreAllMocks();
   });
 
@@ -60,7 +63,6 @@ describe("FontWarmUpService", () => {
   });
 
   it("cancels the first idle wait when the window closes before it", () => {
-    const cancel = vi.spyOn(window, "cancelIdleCallback");
     const face = new FontFace("Warm Closed Face", "url(missing-warm-face.woff2)");
     added.push(face);
     document.fonts.add(face);
@@ -73,7 +75,6 @@ describe("FontWarmUpService", () => {
   });
 
   it("cancels the hidden line when the window closes between the two idle waits", async () => {
-    const cancel = vi.spyOn(window, "cancelIdleCallback");
     const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     const stop = TestBed.inject(FontWarmUpService).listen();
 
