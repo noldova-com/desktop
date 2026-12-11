@@ -10,10 +10,15 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DatePattern } from "@noldova/desktop.protocol";
 
+import { TimeZoneFixture } from "../fixtures/time-zone.fixture.js";
+
 @TestClass
 export class DatePatternTests {
   private static readonly MORNING: Date = new Date(2026, 8, 3, 9, 5, 7);
   private static readonly AFTERNOON: Date = new Date(2026, 8, 10, 13, 5, 0);
+  private static readonly ZONE_EDGE: Date = new Date(Date.UTC(2026, 8, 30, 12, 0, 0));
+  private static readonly EAST_ZONE: string = "Pacific/Kiritimati";
+  private static readonly WEST_ZONE: string = "Pacific/Pago_Pago";
 
   @TestMethod
   public formatsEveryNumberToken(): void {
@@ -44,6 +49,18 @@ export class DatePatternTests {
     Assert.areEqual("13 o'clock", DatePattern.format(DatePatternTests.AFTERNOON, "H o'clock"));
     Assert.areEqual("Q3 W 26y", DatePattern.format(DatePatternTests.AFTERNOON, "Q3 W yyy"));
     Assert.areEqual(String.empty, DatePattern.format(DatePatternTests.AFTERNOON, String.empty));
+  }
+
+  @TestMethod
+  public namesTheMonthAndWeekdayOfTheZoneInForceWhenItFormats(): void {
+    using zone = new TimeZoneFixture();
+    zone.set(DatePatternTests.EAST_ZONE);
+    const east = DatePattern.format(DatePatternTests.ZONE_EDGE, "EEE EEEE d MMM MMMM");
+    zone.set(DatePatternTests.WEST_ZONE);
+    const west = DatePattern.format(DatePatternTests.ZONE_EDGE, "EEE EEEE d MMM MMMM");
+
+    Assert.areEqual("Thu Thursday 1 Oct October", east);
+    Assert.areEqual("Wed Wednesday 30 Sept September", west);
   }
 
   @TestMethod

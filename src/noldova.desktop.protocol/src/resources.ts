@@ -46,6 +46,10 @@ export class Resources {
   public static readonly shortMonthFormat: Readonly<Intl.DateTimeFormatOptions> = { month: "short" };
   public static readonly longWeekdayFormat: Readonly<Intl.DateTimeFormatOptions> = { weekday: "long" };
   public static readonly shortWeekdayFormat: Readonly<Intl.DateTimeFormatOptions> = { weekday: "short" };
+  public static readonly dateNamesZone: string = "UTC";
+  public static readonly dateNamesYear: number = 2023;
+  public static readonly dateNamesMonthDay: number = 15;
+  public static readonly dateNamesFirstSunday: number = 1;
   public static readonly yearsPerCentury: number = 100;
   public static readonly hoursPerHalfDay: number = 12;
   public static readonly datePadLength: number = 2;
