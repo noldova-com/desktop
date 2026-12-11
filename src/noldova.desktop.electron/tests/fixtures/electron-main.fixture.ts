@@ -43,6 +43,7 @@ export class StartedMainProcess {
   public readonly errorsEnded: Promise<unknown>;
   public readonly exited: Promise<unknown>;
   private readonly app: string;
+  private readonly closed: Promise<unknown>;
 
   public constructor(child: ChildProcessByStdio<null, Readable, Readable>, text: MainProcessText, ended: Promise<unknown>, errorsEnded: Promise<unknown>, exited: Promise<unknown>, app: string) {
     this.process = child;
@@ -51,6 +52,7 @@ export class StartedMainProcess {
     this.ended = ended;
     this.errorsEnded = errorsEnded;
     this.exited = exited;
+    this.closed = once(child, "close");
   }
 
   public async waitForErrorsAsync(text: string, limit: number, name: string): Promise<void> {
@@ -63,6 +65,9 @@ export class StartedMainProcess {
           printed.resolve(true);
       });
       void this.exited.then(() => {
+        isExited = true;
+      });
+      void this.closed.then(() => {
         isExited = true;
         printed.resolve(this.text.errors.includes(text));
       });

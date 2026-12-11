@@ -8,5 +8,6 @@
 
 import { app } from "electron";
 
-process.stderr.write("exiting main started\n");
-app.exit(3);
+process.stderr.write("exiting main started\n", () => {
+  app.exit(3);
+});
