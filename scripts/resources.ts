@@ -106,6 +106,7 @@ export class Resources {
   public static readonly ignoreStdio: "ignore" = "ignore";
   public static readonly closeEvent: string = "close";
   public static readonly buildStopSignal: NodeJS.Signals = "SIGKILL";
+  public static readonly buildForwardedSignals: readonly NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
   public static readonly npmCiLogsPrefix: string = "npm-ci-logs-";
   public static readonly npmCiLogsMode: number = 0o700;
   public static readonly npmCiLogsNameLength: number = 6;
@@ -1308,6 +1309,10 @@ export class Resources {
 
   public static npmCiDropped(requests: readonly string[], pause: number): string {
     return `npm ci stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  }
+
+  public static formatBuildSignalled(signal: string): string {
+    return `::error::The build got ${signal} and stopped its step; it starts no further step.${Resources.lineEnd}`;
   }
 
   public static formatBuildOutOfTime(minutes: number): string {
