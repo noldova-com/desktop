@@ -20,6 +20,7 @@ export class DocumentContribution {
   public readonly padding: ContentPadding | null;
   public readonly tabRowPlace: string | null;
   public readonly isRenamable: boolean;
+  public readonly showsWorkDot: boolean;
   public readonly preferredWidth: number | null;
 
   public constructor(name: string, loadComponent: () => Promise<Type<unknown>>, padding?: ContentPadding, options: IDocumentContributionOptions = {}) {
@@ -35,6 +36,7 @@ export class DocumentContribution {
     this.padding = padding ?? null;
     this.tabRowPlace = options.tabRowPlace ?? null;
     this.isRenamable = options.isRenamable === true;
+    this.showsWorkDot = options.showsWorkDot === true;
     this.preferredWidth = options.preferredWidth ?? null;
   }
 }

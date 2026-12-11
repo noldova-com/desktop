@@ -9,5 +9,6 @@
 export interface IDocumentContributionOptions {
   readonly tabRowPlace?: string;
   readonly isRenamable?: boolean;
+  readonly showsWorkDot?: boolean;
   readonly preferredWidth?: number;
 }

@@ -45,6 +45,13 @@ describe("DocumentContribution", () => {
       .toEqual([false, true]);
   });
 
+  it("shows the work dot only when its options say so", () => {
+    const plain = new DocumentContribution("notes.note", load);
+    const dotted = new DocumentContribution("notes.note", load, undefined, { showsWorkDot: true });
+
+    expect([plain.showsWorkDot, dotted.showsWorkDot]).toEqual([false, true]);
+  });
+
   it("keeps the preferred width it declares, and none when it declares none", () => {
     expect([new DocumentContribution("git.history", load).preferredWidth, new DocumentContribution("git.history", load, undefined, { preferredWidth: 60 }).preferredWidth])
       .toEqual([null, 60]);

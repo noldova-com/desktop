@@ -834,6 +834,18 @@ export interface IDocumentContributionOptions {
   readonly isRenamable?: boolean;
 
   /**
+   * Whether the document's tabs show a 0.5rem status dot for their work in
+   * place of the spinner and the waiting hand, before the title where the
+   * spinner stands: pulsing in the ok color while
+   * {@link IWindowPartContext.markWorking} marks the tab working, and still
+   * in the warning color while {@link IWindowPartContext.markWaiting} marks
+   * it waiting; in the text color under forced colors, and still under
+   * reduced motion. The tab's accessible name and busy mark stay as they
+   * are; false when left out, when the tab keeps the spinner and the hand.
+   */
+  readonly showsWorkDot?: boolean;
+
+  /**
    * The width, in rem, the document would like the document area to have
    * while its tab is the active tab of the active document group, a finite
    * number greater than 0, such as 60 for a screen with wide tables; the
@@ -2588,7 +2600,9 @@ export interface IWindowPartContext {
    * Marks the tab of one of the module's views or documents as working. A
    * view's tab shows a spinner in place of its close glyph and reveals Close
    * when hovered or focused; a document's tab shows the spinner before its
-   * title, in place of its image, status or glyph, and keeps Close at its end.
+   * title, in place of its image, status or glyph, and keeps Close at its end,
+   * or a pulsing dot there when its document declares
+   * {@link IDocumentContributionOptions.showsWorkDot}.
    * Either is marked busy for assistive technology, until every mark on it is
    * cleared or the part is withdrawn. Real work that should hold up
    * quitting is reported by the module's runtime part, not by this mark.
@@ -2621,9 +2635,12 @@ export interface IWindowPartContext {
    * person, such as for an answer to an approval. The tab shows a raised hand
    * in place of its close glyph, at the spinner's size and place, reveals Close
    * when hovered or focused, and its accessible name ends with "waiting for
-   * your answer", until every waiting mark on it is cleared or the part is
-   * withdrawn. A tab that is also marked working shows waiting, and isn't
-   * marked busy; it works again once its waiting marks are cleared.
+   * your answer", or, for a document that declares
+   * {@link IDocumentContributionOptions.showsWorkDot}, a still dot in the
+   * warning color before its title in place of the hand, until every
+   * waiting mark on it is cleared or the part is withdrawn. A tab that is
+   * also marked working shows waiting, and isn't marked busy; it works again
+   * once its waiting marks are cleared.
    *
    * @param name The view's or document's name, which the module declares in
    * `contributes.views` or `contributes.documents`.
@@ -4417,6 +4434,13 @@ export declare class DocumentContribution {
    * {@link IDocumentContributionOptions.isRenamable} describes it.
    */
   public readonly isRenamable: boolean;
+
+  /**
+   * Whether the document's tabs show a status dot for their work in place
+   * of the spinner and the waiting hand, as
+   * {@link IDocumentContributionOptions.showsWorkDot} describes it.
+   */
+  public readonly showsWorkDot: boolean;
 
   /**
    * The width, in rem, the document would like the document area to have,

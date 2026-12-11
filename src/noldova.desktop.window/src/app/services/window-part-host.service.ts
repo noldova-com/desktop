@@ -598,7 +598,8 @@ export class WindowPartHostService implements IWindowPartHost {
       new Map(this.activations.flatMap(t => t.context.documents.flatMap((u): [string, string][] => Object.isNull(u.tabRowPlace) ? [] : [[u.name, u.tabRowPlace]]))),
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.isRenamable).map(u => u.name))),
       widths,
-      this.hostLayout.collapsedDocks));
+      this.hostLayout.collapsedDocks,
+      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name)))));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {

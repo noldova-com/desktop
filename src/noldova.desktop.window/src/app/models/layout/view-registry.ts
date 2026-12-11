@@ -20,9 +20,11 @@ export class ViewRegistry {
   private readonly renamableDocuments: ReadonlySet<string>;
   private readonly preferredWidths: ReadonlyMap<string, number>;
   private readonly collapsedDocks: ReadonlySet<DockSide>;
+  private readonly workDotDocuments: ReadonlySet<string>;
 
   public constructor(views: readonly ViewType[], documents: readonly string[], documentPlaces: ReadonlyMap<string, string> = new Map(),
-    renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map(), collapsedDocks: ReadonlySet<DockSide> = new Set()) {
+    renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map(), collapsedDocks: ReadonlySet<DockSide> = new Set(),
+    workDotDocuments: ReadonlySet<string> = new Set()) {
     if (documents.some(t => !Resources.contributionNamePattern.test(t)))
       throw new ArgumentException(Resources.invalidContributionName, Resources.documentsParameterName);
     if (new Set(views.map(t => t.name)).size !== views.length || new Set(documents).size !== documents.length)
@@ -31,6 +33,8 @@ export class ViewRegistry {
       throw new ArgumentException(Resources.invalidContributionName, Resources.documentPlacesParameterName);
     if ([...renamableDocuments].some(t => !documents.includes(t)))
       throw new ArgumentException(Resources.invalidContributionName, Resources.renamableDocumentsParameterName);
+    if ([...workDotDocuments].some(t => !documents.includes(t)))
+      throw new ArgumentException(Resources.invalidContributionName, Resources.workDotDocumentsParameterName);
     if ([...preferredWidths].some(([name, width]) => !(documents.includes(name) || views.some(t => t.name === name)) || !(Number.isFinite(width) && width > 0)))
       throw new ArgumentException(Resources.invalidPreferredWidth, Resources.preferredWidthsParameterName);
 
@@ -40,6 +44,7 @@ export class ViewRegistry {
     this.renamableDocuments = renamableDocuments;
     this.preferredWidths = preferredWidths;
     this.collapsedDocks = collapsedDocks;
+    this.workDotDocuments = workDotDocuments;
   }
 
   public static createEmpty(): ViewRegistry {
@@ -76,6 +81,10 @@ export class ViewRegistry {
 
   public isRenamableDocument(name: string): boolean {
     return this.renamableDocuments.has(name);
+  }
+
+  public showsWorkDot(name: string): boolean {
+    return this.workDotDocuments.has(name);
   }
 
   public view(name: string): ViewType {

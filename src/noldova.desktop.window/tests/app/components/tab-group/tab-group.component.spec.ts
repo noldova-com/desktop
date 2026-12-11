@@ -854,6 +854,29 @@ describe("TabGroupComponent", () => {
           }
         });
 
+  it("shows the work dot in place of the spinner and the hand on the tabs of a document that asks for it, and the spinner on every other tab", async () => {
+    const settings = new DocumentTab("desktop.settings");
+    const dotted = new ViewRegistry(registry.views, ["notes.note", "desktop.settings"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+    const labels = TestBed.inject(TabLabelService);
+    for (const working of [LayoutFixture.plan, LayoutFixture.todo, settings, LayoutFixture.search])
+      labels.setWorking(working.key, true);
+    labels.setWaiting(LayoutFixture.todo.key, true);
+    await renderAsync(Layout.createDefault(dotted).openView(LayoutFixture.search, dotted).openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo)
+      .openDocument(settings), 160, dotted);
+    const plan = tabOf(LayoutFixture.plan.key);
+    const todo = tabOf(LayoutFixture.todo.key);
+    const other = tabOf(settings.key);
+    const view = tabOf(LayoutFixture.search.key);
+
+    expect([plan.querySelector(".nol-tab-leading.nol-tab-work-dot")?.classList.contains("nol-tab-work-dot-waiting"), plan.querySelector("nol-spinner"),
+      plan.getAttribute("aria-busy")]).toEqual([false, null, "true"]);
+    expect([todo.querySelector(".nol-tab-leading.nol-tab-work-dot")?.classList.contains("nol-tab-work-dot-waiting"),
+      todo.querySelector(".nol-tab-waiting-glyph"), todo.hasAttribute("aria-busy"), todo.getAttribute("aria-label")?.endsWith(", waiting for your answer")])
+      .toEqual([true, null, false, true]);
+    expect([other.querySelector(".nol-tab-work-dot"), !Object.isNull(other.querySelector(".nol-tab-leading-spinner"))]).toEqual([null, true]);
+    expect([view.querySelector(".nol-tab-work-dot"), !Object.isNull(view.querySelector(".nol-tab-action .nol-tab-spinner"))]).toEqual([null, true]);
+  });
+
   it("shows a tab whose waiting mark is cleared as it was, working again where it still works", async () => {
     const labels = TestBed.inject(TabLabelService);
     labels.setWorking(LayoutFixture.todo.key, true);

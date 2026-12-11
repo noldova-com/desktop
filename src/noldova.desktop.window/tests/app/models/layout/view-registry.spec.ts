@@ -69,6 +69,17 @@ describe("ViewRegistry", () => {
     expect(() => new ViewRegistry([], ["browser.page"], new Map(), new Set(["notes.note"]))).toThrowError(ArgumentException);
   });
 
+  it("answers which documents show the work dot, and no for one without it or one it does not hold", () => {
+    const registry = new ViewRegistry([], ["browser.page", "notes.note"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+
+    expect(["notes.note", "browser.page", "gone.page"].map(t => registry.showsWorkDot(t))).toEqual([true, false, false]);
+  });
+
+  it("refuses a work-dot document it does not hold", () => {
+    expect(() => new ViewRegistry([], ["browser.page"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"])))
+      .toThrowError(ArgumentException);
+  });
+
   it("rejects repeated names and invalid document names", () => {
     const tree = new ViewType("files.tree", DockSide.Left, true);
 

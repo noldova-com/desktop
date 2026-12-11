@@ -1261,6 +1261,7 @@ export class Resources {
   public static readonly sizeParameterName: string = "size";
   public static readonly tabParameterName: string = "tab";
   public static readonly tabsParameterName: string = "tabs";
+  public static readonly workDotDocumentsParameterName: string = "workDotDocuments";
   public static readonly pngHeaderChunkOffset: number = 12;
   public static readonly pngHeaderLength: number = 24;
   public static readonly pngWidthOffset: number = 16;
