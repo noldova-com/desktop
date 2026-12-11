@@ -95,6 +95,17 @@ export class Resources {
   public static readonly buildBootstrapArguments: readonly string[] = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildInstallCommand: string = "install";
+  public static readonly buildTimeLimitMinutes: number = 15;
+  public static readonly buildLeastTimeout: number = 1;
+  public static readonly millisecondsPerMinute: number = 60000;
+  public static readonly ciVariable: string = "CI";
+  public static readonly ciVariableSet: string = "true";
+  public static readonly windowsPlatform: string = "win32";
+  public static readonly taskkillCommand: string = "taskkill";
+  public static readonly taskkillTreeArguments: readonly string[] = ["/T", "/F", "/PID"];
+  public static readonly ignoreStdio: "ignore" = "ignore";
+  public static readonly closeEvent: string = "close";
+  public static readonly buildStopSignal: NodeJS.Signals = "SIGKILL";
   public static readonly npmCiLogsPrefix: string = "npm-ci-logs-";
   public static readonly npmCiLogsMode: number = 0o700;
   public static readonly npmCiLogsNameLength: number = 6;
@@ -1297,6 +1308,11 @@ export class Resources {
 
   public static npmCiDropped(requests: readonly string[], pause: number): string {
     return `npm ci stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in ${pause / 1000} seconds. Its last requests:${Resources.lineEnd}${requests.join(Resources.lineEnd)}${Resources.lineEnd}`;
+  }
+
+  public static formatBuildOutOfTime(minutes: number): string {
+    return `::error::The build ran past its ${minutes}-minute limit and was stopped; the last "Building", "Packing" or "Installing" line above names its step.`
+      + Resources.lineEnd;
   }
 
   public static npmCiOutOfTime(): string {
