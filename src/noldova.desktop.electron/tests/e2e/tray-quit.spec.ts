@@ -25,6 +25,7 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { SessionBusFixture } from "./fixtures/session-bus.fixture.ts";
 
 const HINT_REFUSED: RegExp = /The operating system did not show the hint that Noldova Desktop Sample is still running/;
+const NO_NOTIFICATIONS_SERVER: RegExp = /libnotify-WARNING \*\*: (\d{2}:\d{2}:\d{2}\.\d{3}: )?Failed to connect to proxy/;
 const PLAYWRIGHT_DEBUGGING: RegExp = /^--(inspect|remote-debugging-port)=/;
 const NO_TRAY_HOST: string = "The session has no tray host, which Linux has only with a StatusNotifier host, so the last window's close quits.";
 
@@ -45,6 +46,8 @@ async function closeIntoTheTrayAsync(mainProcess: MainProcessFixture): Promise<s
     return expected;
   await expect.poll(() => existsSync(hints) ? "shown" : mainProcess.failures.some(t => HINT_REFUSED.test(t)) ? "refused" : String.empty).toBe(expected);
   mainProcess.acceptFailures(HINT_REFUSED);
+  if (expected === "refused")
+    mainProcess.acceptFailures(NO_NOTIFICATIONS_SERVER);
   return expected;
 }
 

@@ -15,8 +15,18 @@ import { Resources } from "./resources.ts";
 export class UiWorkflowsCi {
   public static async runAsync(root: string, runner: ProcessRunner, commandArguments: readonly string[]): Promise<number> {
     const script = [path.join(root, ...Resources.uiWorkflowsCiScript), ...commandArguments];
+    const session = [
+      ...Resources.uiWorkflowsCiSessionBusArguments,
+      Resources.uiWorkflowsCiSessionBus,
+      ...Resources.uiWorkflowsCiTrayHostArguments,
+      path.join(root, ...Resources.uiWorkflowsCiTrayHost),
+      Resources.uiWorkflowsCiVirtualDisplay,
+      ...Resources.uiWorkflowsCiVirtualDisplayArguments,
+      process.execPath,
+      ...script
+    ];
     const exitCode = process.platform === "linux"
-      ? await runner.runAsync(Resources.uiWorkflowsCiSessionBus, [...Resources.uiWorkflowsCiSessionBusArguments, Resources.uiWorkflowsCiVirtualDisplay, ...Resources.uiWorkflowsCiVirtualDisplayArguments, process.execPath, ...script], root, process.env)
+      ? await runner.runAsync(Resources.uiWorkflowsCiSessionBus, session, root, process.env)
       : await runner.runAsync(process.execPath, script, root, process.env);
     return exitCode ?? Resources.failedExitCode;
   }

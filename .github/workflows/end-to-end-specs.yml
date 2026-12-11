@@ -131,10 +131,18 @@ jobs:
           sudo sysctl -w kernel.core_pattern=core
           echo "A crashed process ends at once, so the specs that crash a web view's page see it gone."
 
-      - name: Install the session bus
+      - name: Install the session bus, the tray host's packages and libnotify
         if: runner.os == 'Linux'
         timeout-minutes: 5
-        run: command -v dbus-daemon >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus-daemon; }
+        run: |
+          missing=()
+          command -v dbus-daemon >/dev/null || missing+=(dbus-daemon)
+          command -v gdbus >/dev/null || missing+=(libglib2.0-bin)
+          python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio' 2>/dev/null || missing+=(python3-gi)
+          ldconfig -p | grep -q 'libnotify\.so\.4' || missing+=(libnotify4)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
 
       - name: Give Chromium's sandbox its setuid helper where user namespaces are refused
         if: runner.os == 'Linux'
