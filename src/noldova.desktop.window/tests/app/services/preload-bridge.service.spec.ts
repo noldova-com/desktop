@@ -332,11 +332,30 @@ describe("PreloadBridgeService", () => {
     expect(disconnected).toBeInstanceOf(RuntimeDisconnectedException);
   });
 
-  it("refuses an answer that is not a JSON object", async () => {
+  it("refuses an answer that is not a JSON object, or has no payload", async () => {
     const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
     bridge.answer = "payload";
+    const text = service.requestAsync("notes.open", null).catch((error: unknown) => error);
+    bridge.answer = {};
+    const empty = service.requestAsync("notes.open", null).catch((error: unknown) => error);
 
-    await expect(TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null)).rejects.toThrow(JsonException);
+    expect([await text, await empty].map(t => t instanceof JsonException)).toEqual([true, true]);
+  });
+
+  it("resolves a JSON payload as it came, without a copy, and copies one holding what JSON can't", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const payload = { title: "Notes", tags: ["a"] };
+    bridge.answer = { payload };
+    const same = await service.requestAsync("notes.open", null);
+    bridge.answer = { payload: { title: "Notes", gone: undefined } };
+    const copied = await service.requestAsync("notes.open", null);
+    bridge.answer = { payload: { count: Number.NaN } };
+
+    expect(same).toBe(payload);
+    expect(copied).toStrictEqual({ title: "Notes" });
+    await expect(service.requestAsync("notes.open", null)).rejects.toThrow(JsonException);
   });
 
   it("passes the runtime's events on until unsubscribed", () => {

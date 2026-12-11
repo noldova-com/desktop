@@ -32,6 +32,7 @@ import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
+import { JsonValueCheck } from "../models/json-value-check.js";
 import { QuitQuestion } from "../models/quit-question.js";
 import { SpellingOffer } from "../models/spelling-offer.js";
 import { StartupState } from "../models/startup-state.js";
@@ -549,6 +550,15 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   private static readAnswer(value: unknown): JsonValue {
+    if (JsonValueCheck.isJsonObject(value) && !Object.hasOwn(value, Resources.failureField)) {
+      const payload = value[Resources.payloadField];
+      if (!Object.isUndefined(payload))
+        return payload;
+    }
+    return PreloadBridgeService.readCopiedAnswer(value);
+  }
+
+  private static readCopiedAnswer(value: unknown): JsonValue {
     const answer = JsonReader.fromValue(value);
     if (!answer.hasField(Resources.failureField))
       return answer.readValue(Resources.payloadField);
