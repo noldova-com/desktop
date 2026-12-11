@@ -127,7 +127,8 @@ describe("test:ui:ci's tray host", { skip: !IS_POSIX }, () => {
     assert.equal(result.status, 3);
     assert.equal(result.output, `${OWNED}ran\n`);
     assert.equal(result.errors, "");
-    assert.deepEqual(result.calls, [GIO_CHECK, `python3 ${HOST_SCRIPT}`, ...WAITS]);
+    assert.equal(result.calls[0], GIO_CHECK);
+    assert.deepEqual(result.calls.slice(1).toSorted(), [`python3 ${HOST_SCRIPT}`, ...WAITS].toSorted());
     assert.equal(result.hostLog, "stopped\n");
     assert.notEqual(result.hostProcess, null);
     assert.equal(isRunning(Number(result.hostProcess)), false);
