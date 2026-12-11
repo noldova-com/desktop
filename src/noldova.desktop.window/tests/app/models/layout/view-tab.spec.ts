@@ -15,6 +15,7 @@ describe("ViewTab", () => {
 
     expect(new ViewTab("files.tree").isMovable).toBe(true);
     expect(new ViewTab("files.tree").leadsSpinner).toBe(false);
+    expect(new ViewTab("files.tree").showsWorkDot()).toBe(false);
     expect(new ViewTab("files.tree").isAvailable(registry)).toBe(true);
     expect(new ViewTab("notes.note").isAvailable(registry)).toBe(false);
     expect(new ViewTab("gone.view").isAvailable(registry)).toBe(false);

@@ -34,6 +34,10 @@ export class DocumentTab extends Tab {
     return registry.isRenamableDocument(this.name);
   }
 
+  public override showsWorkDot(registry: ViewRegistry): boolean {
+    return registry.showsWorkDot(this.name);
+  }
+
   public override toJson(): JsonObject {
     return Object.isUndefined(this.instance)
       ? { [Resources.documentField]: this.name }

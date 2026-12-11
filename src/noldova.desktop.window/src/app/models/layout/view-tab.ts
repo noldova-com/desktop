@@ -34,6 +34,10 @@ export class ViewTab extends Tab {
     return registry.isRenamableView(this.name);
   }
 
+  public override showsWorkDot(): boolean {
+    return false;
+  }
+
   public override toJson(): JsonObject {
     return Object.isUndefined(this.instance)
       ? { [Resources.viewField]: this.name }

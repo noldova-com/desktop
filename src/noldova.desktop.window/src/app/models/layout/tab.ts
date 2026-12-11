@@ -49,5 +49,7 @@ export abstract class Tab {
 
   public abstract isRenamable(registry: ViewRegistry): boolean;
 
+  public abstract showsWorkDot(registry: ViewRegistry): boolean;
+
   public abstract toJson(): JsonObject;
 }

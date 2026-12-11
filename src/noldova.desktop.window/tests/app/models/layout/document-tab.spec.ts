@@ -7,6 +7,7 @@
  */
 
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
+import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 
 describe("DocumentTab", () => {
@@ -17,6 +18,13 @@ describe("DocumentTab", () => {
     expect(new DocumentTab("notes.note", "plan").leadsSpinner).toBe(true);
     expect(new DocumentTab("notes.note", "plan").isAvailable(registry)).toBe(true);
     expect(new DocumentTab("files.tree").isAvailable(registry)).toBe(false);
+  });
+
+  it("shows the work dot while its document type asks for it", () => {
+    const dotted = new ViewRegistry([], ["notes.note", "desktop.settings"], new Map(), new Set(), new Map(), new Set(), new Set(["notes.note"]));
+
+    expect([new DocumentTab("notes.note", "plan").showsWorkDot(dotted), new DocumentTab("desktop.settings").showsWorkDot(dotted),
+      new DocumentTab("notes.note", "plan").showsWorkDot(LayoutFixture.createRegistry())]).toEqual([true, false, false]);
   });
 
   it("writes its name and any instance", () => {

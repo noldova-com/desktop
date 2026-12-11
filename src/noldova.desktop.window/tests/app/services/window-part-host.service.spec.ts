@@ -1698,6 +1698,17 @@ describe("WindowPartHostService", () => {
     expect(heard).toEqual(["list 1 Inbox", "note 2 Plans"]);
   });
 
+  it("marks a part's work-dot documents in the registry", async () => {
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load, undefined, { showsWorkDot: true }));
+      t.registerDocument(new DocumentContribution("notes.page", load));
+    });
+    const { layout } = start([source("notes", part, [], [], [], [], [], [], ["notes.note", "notes.page"])], [status("notes")]);
+    await vi.waitFor(() => expect(layout.registry().hasDocument("notes.page")).toBe(true));
+
+    expect([layout.registry().showsWorkDot("notes.note"), layout.registry().showsWorkDot("notes.page")]).toEqual([true, false]);
+  });
+
   it("asks a part's close check before the person closes its document's tab, and stops asking once the part is withdrawn", async () => {
     const asked: string[] = [];
     let withdraw: () => void = () => undefined;
