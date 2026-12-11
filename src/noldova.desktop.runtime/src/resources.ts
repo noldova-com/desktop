@@ -168,15 +168,14 @@ export class Resources {
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
   public static readonly writeAheadLogSuffix: string = "-wal";
-  public static readonly journalSuffix: string = "-journal";
   public static readonly flushFileMode: string = "r+";
   public static readonly newDatabaseLimitBytes: number = 65_536;
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
-  public static readonly sourceRecordSuffix: string = "-source";
-  public static readonly sourceRecordSeparator: string = " ";
-  public static readonly databaseHeader: string = "SQLite format 3\u0000";
+  public static readonly recordSuffix: string = "-record";
+  public static readonly recordSeparator: string = " ";
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record"];
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -332,9 +331,8 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-source)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
-  public static readonly keptBackupCount: number = 1;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
   public static readonly declarationsFileSegments: readonly string[] = ["_build", "modules", "declarations.json"];
@@ -2201,16 +2199,8 @@ export class Resources {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
   }
 
-  public static formatUpdateBackupNotChecked(folder: string, reason: string): string {
-    return `The runtime could not check ${folder} for an update backup of the database as it is, so it copies the database: ${reason}\n`;
-  }
-
-  public static formatDatabaseStateUnread(file: string, reason: string): string {
-    return `The runtime could not read the state of the database ${file}, so it takes the database for written since its last backup: ${reason}\n`;
-  }
-
-  public static formatSourceNotRecorded(file: string, reason: string): string {
-    return `The update could not record which database ${file} copies, so a migration after it copies the database again: ${reason}\n`;
+  public static formatBackupNotRecorded(file: string, reason: string): string {
+    return `The runtime could not record the verified backup ${file}, so it never keeps that backup in place of an older one: ${reason}\n`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {

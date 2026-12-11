@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
-import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
+import fs, { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -42,7 +44,7 @@ export class DatabaseBackupTests {
     }
 
     Assert.areEqual(path.join(backups, "copy.sqlite"), file);
-    Assert.areEqual(".backup-guard,copy.sqlite", (await readdir(backups)).sort().join(","));
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
     DatabaseBackup.verify(file);
     const copy = new DatabaseSync(file, { readOnly: true });
     try {
@@ -52,7 +54,48 @@ export class DatabaseBackupTests {
       copy.close();
     }
     if (process.platform !== "win32")
-      Assert.areEqual(0o600, (await stat(file)).mode & 0o777);
+      Assert.areEqual("600,600", [(await stat(file)).mode & 0o777, (await stat(`${file}-record`)).mode & 0o777].map(t => t.toString(8)).join(","));
+  }
+
+  @TestMethod
+  public async removesTheFilesAnEarlierBackupOfTheSameNameLeftWhenItPublishes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const target = path.join(folder.path, "copy.sqlite");
+    for (const suffix of ["-wal", "-shm", "-journal", "-record"])
+      await writeFile(`${target}${suffix}`, "left by an earlier backup of this name");
+    const output = new TextOutputFixture();
+
+    const file = await DatabaseBackupTests.backUpAsync(folder.path, "copy.sqlite", "notes-before-update-", output);
+
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(folder.path)).sort().join(","));
+    Assert.areNotEqual("left by an earlier backup of this name", await readFile(`${file}-record`, "utf8"));
+    DatabaseBackup.verify(file);
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async publishesTheBackupAndSaysSoWhenItCannotRecordIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const record = path.join(folder.path, "copy.sqlite-record");
+    const output = new TextOutputFixture();
+    const write = fs.promises.writeFile;
+    const writing = mock.method(fs.promises, "writeFile", (...values: Parameters<typeof fs.promises.writeFile>): Promise<void> => String(values[0]) === record
+      ? Promise.reject(Object.assign(new Error(`ENOSPC: no space left on device, open '${record}'`), { code: "ENOSPC" }))
+      : write(...values));
+    syncBuiltinESMExports();
+    let file: string;
+    try {
+      file = await DatabaseBackupTests.backUpAsync(folder.path, "copy.sqlite", "notes-before-update-", output);
+    }
+    finally {
+      writing.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    Assert.areEqual(".backup-guard,copy.sqlite", (await readdir(folder.path)).sort().join(","));
+    DatabaseBackup.verify(file);
+    const said = `The runtime could not record the verified backup ${file}, so it never keeps that backup in place of an older one: Error: ENOSPC`;
+    Assert.isTrue(output.text.startsWith(said), output.text);
   }
 
   @TestMethod
@@ -84,7 +127,7 @@ export class DatabaseBackupTests {
     finally {
       source.close();
     }
-    Assert.areEqual(".backup-guard,copy.sqlite,source.sqlite", (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record,source.sqlite", (await readdir(folder.path)).sort().join(","));
   }
 
   @TestMethod
@@ -116,7 +159,8 @@ export class DatabaseBackupTests {
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-update-20261019T120000Z.sqlite", "notes-before-update-", output);
 
-    Assert.areEqual([".backup-guard", path.basename(backup), ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    const published = [path.basename(backup), `${path.basename(backup)}-record`];
+    Assert.areEqual([".backup-guard", ...published, ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
   }
 
@@ -129,7 +173,8 @@ export class DatabaseBackupTests {
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-migration-12-20261012T080910Z.sqlite", "notes-before-migration-", new TextOutputFixture());
 
-    Assert.areEqual([".backup-guard", path.basename(backup), ...ahead].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    const published = [path.basename(backup), `${path.basename(backup)}-record`];
+    Assert.areEqual([".backup-guard", ...published, ...ahead].sort().join(","), (await readdir(folder.path)).sort().join(","));
   }
 
   @TestMethod
@@ -140,7 +185,8 @@ export class DatabaseBackupTests {
 
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-copy.sqlite", "notes-before-update-", new TextOutputFixture());
 
-    Assert.areEqual([".backup-guard", path.basename(backup), ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    const published = [path.basename(backup), `${path.basename(backup)}-record`];
+    Assert.areEqual([".backup-guard", ...published, ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
   }
 
   @TestMethod
@@ -179,7 +225,8 @@ export class DatabaseBackupTests {
     const backup = await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-update-20261019T120000Z.sqlite", "notes-before-update-", output);
 
     const left = [path.basename(directory), `${path.basename(partial)}-wal`, `${path.basename(partial)}-journal`];
-    Assert.areEqual([".backup-guard", path.basename(backup), ...left].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    const published = [path.basename(backup), `${path.basename(backup)}-record`];
+    Assert.areEqual([".backup-guard", ...published, ...left].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.isTrue(output.text.startsWith(`The runtime could not remove the older backup ${partial}, so what it could not remove stays: `), output.text);
     Assert.areEqual(1, output.text.split("\n").length - 1, output.text);
   }
@@ -196,7 +243,8 @@ export class DatabaseBackupTests {
       await DatabaseBackupTests.backUpAsync(folder.path, "notes-before-update-20261019T120000Z.sqlite", "notes-before-update-", output);
     }
 
-    Assert.areEqual([".backup-guard", "notes-before-update-20261019T120000Z.sqlite", ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    const backup = "notes-before-update-20261019T120000Z.sqlite";
+    Assert.areEqual([".backup-guard", backup, `${backup}-record`, ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(`The runtime could not check ${folder.path} for older backups, so it kept them: Error: EACCES: permission denied, access '${folder.path}'\n`, output.text);
   }
 

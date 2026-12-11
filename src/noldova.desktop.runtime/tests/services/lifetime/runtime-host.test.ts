@@ -22,6 +22,7 @@ import {
   ShellDatabase, ShellMigrations
 } from "@noldova/desktop.runtime";
 
+import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
 import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
@@ -30,6 +31,7 @@ import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
 export class RuntimeHostTests {
@@ -70,12 +72,14 @@ export class RuntimeHostTests {
         "desktop-before-migration-2-20261001T080910Z.sqlite"];
       const kept = ["desktop-before-update-20261003T080910Z.sqlite", "desktop-before-migration-3-20261002T080910Z.sqlite",
         "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
-      for (const name of [...removed, ...kept])
+      for (const name of [...removed, ...kept]) {
         await writeFile(path.join(folder, name), `SQLite format 3\u0000${name}`);
+        await BackupRecord.writeAsync(path.join(folder, name), new TextOutputFixture());
+      }
 
       await fixture.startAsync();
 
-      Assert.areEqual([".backup-guard", ...kept].sort().join(","), (await readdir(folder)).sort().join(","));
+      Assert.areEqual([".backup-guard", ...kept, ...kept.map(t => `${t}-record`)].sort().join(","), (await readdir(folder)).sort().join(","));
     });
   }
 

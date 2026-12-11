@@ -1498,8 +1498,12 @@ export declare class BackupGuard implements Disposable {
 export declare class DatabaseBackup {
   /**
    * Copies a database with SQLite's online backup, verifies the copy and
-   * publishes it under the given name without overwriting anything. The copy
-   * is readable and writable only by its owner. It holds the folder's
+   * publishes it under the given name without overwriting anything, then
+   * removes any `-wal`, `-shm`, `-journal` or `-record` file an older backup
+   * of that name left, and records the published file's file system id,
+   * size and modification and change times in `<name>-record`; a record it
+   * can't write goes to the diagnostics. The copy and its record are
+   * readable and writable only by their owner. It holds the folder's
    * {@link BackupGuard} shared from start to end, so its `<name>.tmp` files
    * are never taken for leftovers while it runs.
    *
@@ -1511,12 +1515,15 @@ export declare class DatabaseBackup {
    * @param series The name's start that the backups of the same owner and
    * kind share, such as `notes-before-update-`; null by default, which
    * removes nothing. Once the backup is published and its shared hold
-   * released, it holds the guard alone and removes the backups named
-   * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own
-   * but itself, each file first and its `-wal`, `-shm`, `-journal` and
-   * `-source` after it; only regular files that start with SQLite's header
-   * count, backups dated after it stay, and while another backup holds the
-   * guard it removes nothing. A name outside the series removes nothing.
+   * released, it holds the guard alone and, of the regular files named
+   * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own,
+   * keeps its own and removes the others, each file first and its `-wal`,
+   * `-shm`, `-journal` and `-record` after it, along with such files whose
+   * backup is gone. When its own record couldn't be written, it keeps the
+   * newest backup whose record still matches its file and removes only
+   * those dated before it, or none without one. Backups dated after its
+   * own stay, and while another backup holds the guard it removes nothing.
+   * A name outside the series removes nothing.
    * @param diagnostics Where it writes the older backups it could not
    * remove, which never fails the backup; the process's standard error by
    * default.
@@ -1603,8 +1610,8 @@ export declare class MigratedDatabase implements Disposable {
   public readonly appliedMigrations: readonly string[];
 
   /**
-   * The path of the backup this opening published before its migrations, or of the update backup that stood for it;
-   * null when it applied no migration to a database that already had some.
+   * The path of the backup this opening published before its migrations; null when it applied no migration to a
+   * database that already had some.
    */
   public readonly backup: string | null;
 
@@ -1795,12 +1802,10 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
-   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, unless an update
-   * backup of the owner, `<backupOwner>-before-update-<time>.sqlite`, has a `-source` record that the database file
-   * still matches exactly, by its file system id, size and modification and change times, with no log that holds
-   * anything: that update backup then stands for the migration's. A record it can't read is written to the
-   * diagnostics and the database is copied. It removes no older backups: the runtime does that once it has started. First it removes interrupted backups'
-   * leftovers from the backups folder, as {@link DatabaseBackup.removeLeftoversAsync} does.
+   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
+   * {@link DatabaseBackup.createAsync} does. It removes no older backups: the runtime does that once it has started.
+   * First it removes interrupted backups' leftovers from the backups folder, as
+   * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
    * @param file The database file.
    * @param name The database's name in messages, such as `shell database`.
@@ -1865,9 +1870,8 @@ export declare class ShellDatabase extends MigratedDatabase {
    * Opens the shell database of an owned data directory and applies the
    * pending migrations, each with its history row in one transaction. Before
    * changing a database that already has migrations, it publishes a verified
-   * backup in the backups folder, unless an update backup already holds the
-   * database as it is, as {@link MigratedDatabase} says. First it removes interrupted
-   * backups' leftovers from that folder, as
+   * backup in the backups folder, as {@link MigratedDatabase} says. First it
+   * removes interrupted backups' leftovers from that folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does; what it leaves never
    * stops the open.
    *
@@ -1947,10 +1951,7 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped. When the database file was the same before and after its copy, by its file system id,
-   * size and modification and change times, with no log that holds anything, it records them in `<backup>-source`,
-   * so a migration of a database still the same makes no second copy; a record it can't write is written to the
-   * diagnostics and the update goes on.
+   * module's id, is skipped.
    *
    * @param directory The data directory, whose runtime has stopped.
    * @param moment The time that names the backups; now by default.
@@ -14076,8 +14077,8 @@ export declare class ModuleHost {
   public get activeModuleIds(): ReadonlySet<string>;
 
   /**
-   * The backups the active modules' databases published, or the update backups that stood for them, when they opened;
-   * see {@link MigratedDatabase.backup}.
+   * The backups the active modules' databases published before their migrations when they opened; see
+   * {@link MigratedDatabase.backup}.
    */
   public get backups(): readonly string[];
 

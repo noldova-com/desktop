@@ -25,7 +25,6 @@ import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { DatabaseIo } from "./database-io.js";
-import { UpdateBackupSource } from "./update-backup-source.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
@@ -144,7 +143,6 @@ export class MigratedDatabase implements Disposable {
     diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
-    const source = await UpdateBackupSource.readAsync(file, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
@@ -155,11 +153,9 @@ export class MigratedDatabase implements Disposable {
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
       if (applied.length > 0 && pending.length > 0) {
-        const covered = Object.isNull(source) ? null : await source.findCopyAsync(backupsFolder, backupOwner, diagnostics);
-        const name = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
-        MigratedDatabase.backups.set(connection, Object.isNull(covered)
-          ? await DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics)
-          : covered);
+        const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
+        MigratedDatabase.backups.set(connection,
+          await DatabaseBackup.createAsync(connection, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, null, diagnostics));
       }
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);

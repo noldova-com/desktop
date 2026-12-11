@@ -76,7 +76,8 @@ export class ShellDatabaseTests {
     using database = await ShellDatabase.openAsync(lock, [ShellDatabaseTests.SETTINGS, ShellDatabaseTests.LAYOUT], ShellDatabaseTests.MOMENT);
 
     Assert.areEqual("create-settings,create-layout", database.appliedMigrations.join(","));
-    Assert.areEqual(".backup-guard,desktop-before-migration-2-20261001T123456Z.sqlite", (await readdir(lock.dataDirectory.backupsFolder)).sort().join(","));
+    const name = "desktop-before-migration-2-20261001T123456Z.sqlite";
+    Assert.areEqual([".backup-guard", name, `${name}-record`].join(","), (await readdir(lock.dataDirectory.backupsFolder)).sort().join(","));
     const backup = new DatabaseSync(path.join(lock.dataDirectory.backupsFolder, "desktop-before-migration-2-20261001T123456Z.sqlite"), { readOnly: true });
     try {
       Assert.areEqual(1, backup.prepare("SELECT count(*) AS count FROM migration_history").get()?.["count"]);

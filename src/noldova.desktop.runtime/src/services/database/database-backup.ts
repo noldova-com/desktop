@@ -19,6 +19,7 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupGuard } from "./backup-guard.js";
+import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import { DatabaseIo } from "./database-io.js";
 
@@ -35,6 +36,7 @@ export class DatabaseBackup {
     let target: string;
     try {
       target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
+      await BackupRecord.writeAsync(target, diagnostics);
     }
     finally {
       guard.release();
@@ -111,6 +113,8 @@ export class DatabaseBackup {
       });
       DatabaseBackup.verify(temporary);
       await link(temporary, target);
+      for (const suffix of Resources.backupSideSuffixes)
+        await rm(`${target}${suffix}`, { force: true });
       return target;
     }
     finally {
