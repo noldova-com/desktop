@@ -19,6 +19,7 @@ import { SpellingService } from "../../services/spelling.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
+import { FontWarmUpService } from "../../services/font-warm-up.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
 import { QuitService } from "../../services/quit.service.js";
@@ -74,6 +75,7 @@ export class WindowComponent {
     destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
     destroyed.onDestroy(inject(QuitService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
+    destroyed.onDestroy(inject(FontWarmUpService).listen());
     const opened = inject(Dialog).afterOpened.subscribe(() => {
       this.openedFocus = document.activeElement;
     });

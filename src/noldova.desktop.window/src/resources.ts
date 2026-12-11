@@ -81,6 +81,9 @@ export class Resources {
   public static readonly inertAttribute: string = "inert";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
+  public static readonly fallbackFontText: string = "✅👋🌊 日本語 Ελληνικά العربية";
+  public static readonly fallbackFontStyle: string = "position: fixed; top: 0; left: -10000px; visibility: hidden; white-space: nowrap";
+  public static readonly unloadedFontStatus: FontFaceLoadStatus = "unloaded";
   public static readonly coverPositions: ConnectedPosition[] = [{ originX: "start", originY: "top", overlayX: "start", overlayY: "top" }];
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
