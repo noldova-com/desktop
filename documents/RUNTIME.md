@@ -238,7 +238,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.
-  Once the process is found gone and node-pty has reported no exit for a second, `exited` resolves without a code or signal, the runtime's diagnostics say so, and the runtime closes node-pty's output reader; an exit node-pty reports after that is dropped, and the program's record and its `desktop.programs` entry go as for any exit.
+  Once the process is found gone, the runtime waits for node-pty's report: a second, then one more turn of the event loop, so a report node-pty queued while the loop was busy still arrives first.
+  With no report by then and the output still open, the runtime closes node-pty's output reader, which is when node-pty reports an exit it already has, and waits as long again.
+  Only once the output has closed with no report does `exited` resolve without a code or signal, and the runtime's diagnostics say so; an exit node-pty reports after that is dropped, and the program's record and its `desktop.programs` entry go as for any exit.
   An exit without a code counts as a failed one, so what the program's group still holds is ended at once.
   A program the runtime can't record is killed and watched in the same way, so its output reader closes even when node-pty reports no exit.
   A process found running proves nothing, since its id may already be another's, so only a process found gone counts.
