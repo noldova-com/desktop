@@ -107,6 +107,7 @@ export { WebViewEvents } from "../models/web-view-events.js";
 export { WebViewFailure } from "../models/web-view-failure.js";
 export { WebViewInfo } from "../models/web-view-info.js";
 export { WebViewKey } from "../models/web-view-key.js";
+export { WebViewWatchedKey } from "../models/web-view-watched-key.js";
 export { WebViewNavigation } from "../models/web-view-navigation.js";
 export { WebViewMethod } from "../models/web-view-method.js";
 export { WebViewPane } from "../models/web-view-pane.js";

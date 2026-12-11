@@ -130,6 +130,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;
   }
 
+  public async isEditableFocusedAsync(): Promise<boolean> {
+    return await this.page.focusedFrame?.executeJavaScript(Resources.editableFocusScript) === true;
+  }
+
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
   }

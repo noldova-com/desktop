@@ -3997,6 +3997,14 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
 
   /**
+   * Whether the page's focused frame has a text field in focus: an editable element, a text-like input, a text area or a
+   * select, so that a watched `Space` types there rather than starting a gesture.
+   *
+   * @returns A promise of `true` when it has one; `false` when no frame has focus or the frame holds none.
+   */
+  isEditableFocusedAsync(): Promise<boolean>;
+
+  /**
    * Types text into the page's focused element, whichever page has the keyboard focus.
    *
    * @param text The text to type.
@@ -4097,7 +4105,7 @@ export interface IWebViewContents {
    * @param listener Called on each change, and once when the contents are destroyed.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed", listener: () => void): unknown;
+  on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
 
   /**
    * Listens for a load that failed.

@@ -15,18 +15,21 @@ import type { IKeyStroke } from "../interfaces/i-key-stroke.js";
 import { WireContract } from "../services/wire-contract.js";
 import { WebViewKey } from "./web-view-key.js";
 import { WebViewMethod } from "./web-view-method.js";
+import { WebViewWatchedKey } from "./web-view-watched-key.js";
 
 export class WebViewDeclaration {
-  private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField];
+  private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
+    Resources.watchedKeysField];
 
   public readonly methods: readonly WebViewMethod[];
   public readonly events: readonly string[];
   public readonly keys: readonly WebViewKey[];
   public readonly newWindows: boolean;
   public readonly loadingKeys: readonly WebViewKey[];
+  public readonly watchedKeys: readonly WebViewWatchedKey[];
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
-    loadingKeys: readonly WebViewKey[] = []) {
+    loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = []) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -37,12 +40,15 @@ export class WebViewDeclaration {
       throw new ArgumentException(Resources.webViewKeysRepeated, Resources.keysField);
     if (!WebViewDeclaration.areDistinct([...keys, ...loadingKeys]))
       throw new ArgumentException(Resources.webViewKeysRepeated, Resources.loadingKeysField);
+    if (!WebViewDeclaration.areDistinctWatched(watchedKeys, [...keys, ...loadingKeys]))
+      throw new ArgumentException(Resources.webViewWatchedKeysRepeated, Resources.watchedKeysField);
 
     this.methods = [...methods];
     this.events = [...events];
     this.keys = [...keys];
     this.newWindows = newWindows;
     this.loadingKeys = [...loadingKeys];
+    this.watchedKeys = [...watchedKeys];
   }
 
   public static fromJson(value: unknown, path?: string): WebViewDeclaration {
@@ -53,7 +59,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.eventsField) ? reader.readStringArray(Resources.eventsField) : [],
       reader.hasField(Resources.keysField) ? reader.readObjectArray(Resources.keysField).map(t => WebViewKey.fromJson(t.toJson(), t.path)) : [],
       reader.hasField(Resources.newWindowsField) ? reader.readBoolean(Resources.newWindowsField) : false,
-      reader.hasField(Resources.loadingKeysField) ? reader.readObjectArray(Resources.loadingKeysField).map(t => WebViewKey.fromJson(t.toJson(), t.path, true)) : []));
+      reader.hasField(Resources.loadingKeysField) ? reader.readObjectArray(Resources.loadingKeysField).map(t => WebViewKey.fromJson(t.toJson(), t.path, true)) : [],
+      reader.hasField(Resources.watchedKeysField) ? reader.readObjectArray(Resources.watchedKeysField).map(t => WebViewWatchedKey.fromJson(t.toJson(), t.path)) : []));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -68,18 +75,31 @@ export class WebViewDeclaration {
     return [...this.keys, ...isLoading ? this.loadingKeys : []].find(t => t.matches(stroke, platform))?.name ?? null;
   }
 
+  public findWatchedKey(stroke: IKeyStroke, platform: string): WebViewWatchedKey | null {
+    const watched = this.watchedKeys.find(t => t.matches(stroke, platform));
+    return Object.isUndefined(watched) ? null : watched;
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.methodsField]: this.methods.map(t => t.toJson()),
       [Resources.eventsField]: [...this.events],
       [Resources.keysField]: this.keys.map(t => t.toJson()),
       ...this.newWindows ? { [Resources.newWindowsField]: true } : {},
-      ...this.loadingKeys.length > 0 ? { [Resources.loadingKeysField]: this.loadingKeys.map(t => t.toJson()) } : {}
+      ...this.loadingKeys.length > 0 ? { [Resources.loadingKeysField]: this.loadingKeys.map(t => t.toJson()) } : {},
+      ...this.watchedKeys.length > 0 ? { [Resources.watchedKeysField]: this.watchedKeys.map(t => t.toJson()) } : {}
     };
   }
 
   private static areDistinct(keys: readonly WebViewKey[]): boolean {
     return keys.length <= Resources.webViewKeysLimit && new Set(keys.map(t => t.name)).size === keys.length && WebViewDeclaration.hasDistinctKeys(keys);
+  }
+
+  private static areDistinctWatched(watched: readonly WebViewWatchedKey[], taken: readonly WebViewKey[]): boolean {
+    const names = [...watched, ...taken].map(t => t.name);
+    return watched.length <= Resources.webViewWatchedKeysLimit && new Set(names).size === names.length
+      && watched.every((t, index) => [Resources.standardPlatform, Resources.macPlatform].every(u => !t.overlaps([...watched.slice(0, index).flatMap(v => v.keys),
+        ...taken.flatMap(v => v.keysOn(u))], u)));
   }
 
   private static hasDistinctKeys(keys: readonly WebViewKey[]): boolean {

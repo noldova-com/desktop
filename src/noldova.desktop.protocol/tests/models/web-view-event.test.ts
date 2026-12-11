@@ -28,6 +28,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Protocol, { method: "Page.loadEventFired", params: { timestamp: 1 }, isCut: false }],
     [WebViewEventKind.Dropped, { count: 3 }],
     [WebViewEventKind.Key, { name: "reload" }],
+    [WebViewEventKind.WatchedKey, { name: "pan", isDown: true, isTyping: false }],
     [WebViewEventKind.Zoom, { factor: 1.25 }],
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],

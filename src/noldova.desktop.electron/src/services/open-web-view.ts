@@ -21,7 +21,8 @@ import {
   WebViewNavigationKind,
   type IKeyStroke,
   type WebViewDeclaration,
-  type WebViewInfo
+  type WebViewInfo,
+  type WebViewWatchedKey
 } from "@noldova/desktop.protocol";
 import { HeldInputKind } from "../enums/held-input-kind.js";
 import type { IFrameNavigation } from "../interfaces/i-frame-navigation.js";
@@ -119,6 +120,8 @@ export class OpenWebView {
   private documentReady: PromiseWithResolvers<void> | null = null;
   private historyRestored: Promise<void> = Promise.resolve();
   private isFocusHeld: boolean = false;
+  private watchedDown: Map<string, readonly [WebViewWatchedKey, IWebViewContents]> = new Map();
+  private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
   private isControlled: boolean = false;
   private state: string = String.empty;
@@ -639,6 +642,10 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.hearKey(guest, event, input);
     });
+    guest.on(Resources.blurEvent, () => {
+      if (this.isBound(guest))
+        this.releaseWatchedKeys();
+    });
     guest.on(Resources.certificateErrorEvent, (event, _url, _error, _certificate, callback) => {
       this.prevent(guest, event, Resources.certificateRequest);
       callback(false);
@@ -719,6 +726,7 @@ export class OpenWebView {
   private unbind(guest: IWebViewContents): void {
     if (!this.isBound(guest))
       return;
+    this.releaseWatchedKeys();
     this.guest = null;
     this.refocusGuest = null;
     this.settleLoadStop(guest);
@@ -1259,6 +1267,7 @@ export class OpenWebView {
   }
 
   private detach(guest: IWebViewContents): void {
+    this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
     this.isFocusHeld = false;
@@ -1292,6 +1301,7 @@ export class OpenWebView {
     if (!Object.isNull(event))
       this.report(event);
     if (this.startsMainFrame(method, fields)) {
+      this.releaseWatchedKeys();
       this.isRequested = true;
       this.signalNavigation();
     }
@@ -1320,6 +1330,7 @@ export class OpenWebView {
 
   private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
     const observed = new ObservedPreventableEvent(event);
+    this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
     if (!observed.isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
       this.noteInput(input);
@@ -1372,6 +1383,40 @@ export class OpenWebView {
       this.forward(stroke, input);
     else
       this.emit(WebViewEventKind.Key, { [Resources.nameField]: name });
+  }
+
+  private watchInput(guest: IWebViewContents, input: IWebViewInput): void {
+    const isDown = Resources.keyDownInputs.includes(input.type);
+    if (!isDown && input.type !== Resources.keyUpType)
+      return;
+    const stroke: IKeyStroke = { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
+    if (!isDown) {
+      for (const [watched] of [...this.watchedDown.values()].filter(t => t[0].keys.some(u => u.key.matches(stroke))))
+        this.tellWatched(guest, watched, false, Promise.resolve(false));
+      return;
+    }
+    const watched = this.declaration.findWatchedKey(stroke, this.platform);
+    if (!Object.isNull(watched) && !this.watchedDown.has(watched.name))
+      this.tellWatched(guest, watched, true, guest.isEditableFocusedAsync().catch(() => false));
+  }
+
+  private releaseWatchedKeys(): void {
+    for (const [watched, guest] of [...this.watchedDown.values()])
+      this.tellWatched(guest, watched, false, Promise.resolve(false));
+  }
+
+  private tellWatched(guest: IWebViewContents, watched: WebViewWatchedKey, isDown: boolean, typing: Promise<boolean>): void {
+    if (isDown)
+      this.watchedDown.set(watched.name, [watched, guest]);
+    else
+      this.watchedDown.delete(watched.name);
+    this.watching = this.watching.then(() => typing).then(isTyping => {
+      const details: JsonObject = { [Resources.nameField]: watched.name, [Resources.isDownField]: isDown, [Resources.isTypingField]: isTyping };
+      this.emit(WebViewEventKind.WatchedKey, details);
+      if (watched.toPage && !guest.isDestroyed())
+        void guest.executeJavaScriptInIsolatedWorld(Resources.watchedKeyWorld, [{ code: Resources.formatWatchedKeyScript(JSON.stringify(details)) }])
+          .catch(() => undefined);
+    });
   }
 
   private forward(stroke: IKeyStroke, input: IWebViewInput): void {

@@ -424,6 +424,11 @@ export class Resources {
   public static readonly macKeysField: string = "macKeys";
   public static readonly loadingKeysField: string = "loadingKeys";
   public static readonly loadingOnlyKey: string = "Escape";
+  public static readonly watchedKeysField: string = "watchedKeys";
+  public static readonly toPageField: string = "toPage";
+  public static readonly isDownField: string = "isDown";
+  public static readonly isTypingField: string = "isTyping";
+  public static readonly webViewWatchedKeysLimit: number = 4;
   public static readonly standardPlatformLabel: string = "Windows and Linux";
   public static readonly macPlatformLabel: string = "macOS";
   public static readonly stepTolerance: number = 1e-9;
@@ -472,6 +477,8 @@ export class Resources {
   public static readonly webViewNamesRepeated: string = "A web view declaration names each method and each event once.";
   public static readonly webViewKeyNameInvalid: string = "A declared key's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewKeysRepeated: string = `A web view declaration names each key once across its keys and loading keys, and gives each key once on each platform, with at most ${Resources.webViewKeysLimit} names in all.`;
+  public static readonly webViewWatchedKeysRepeated: string = `A web view declaration watches at most ${Resources.webViewWatchedKeysLimit} keys, `
+    + "names each once apart from its keys and loading keys, and watches no key it also takes.";
   public static readonly webViewKeyChordsInvalid: string = `A declared key has one to ${Resources.webViewKeyChordsLimit} keys on each platform.`;
   public static readonly webViewParameterNameInvalid: string = "A parameter's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
@@ -512,6 +519,10 @@ export class Resources {
 
   public static formatWebViewKeyRefused(text: string, platform: string): string {
     return `The key ${text} cannot be declared for a web view on ${platform}: it needs Mod, Ctrl or Alt, or a function key, and it must not be a key that editing, the operating system or Noldova Desktop holds.`;
+  }
+
+  public static formatWebViewWatchedKeyRefused(text: string): string {
+    return `The key ${text} cannot be watched in a web view: only Space or a function key, with no modifier, that neither the operating system nor Noldova Desktop holds.`;
   }
 
   public static formatFrameTooLarge(maximumFrameLength: number): string {

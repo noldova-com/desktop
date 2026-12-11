@@ -123,6 +123,12 @@ While a view has focus, the person's presses go to its page, except the keys the
   3. Any other key reaches the page.
      On Windows and Linux, Alt with a letter or digit that the page's own handlers leave unhandled, without `preventDefault`, then goes to the window as Alt with a menu's access letter, which opens that menu as [WINDOW.md](WINDOW.md#keys-and-menus) says.
      The host listens for it from a script in a world of its own in each page and frame of the view's process, which the page can neither see nor call; a frame from another site, which the engine runs in another process, keeps its keys, and its Alt with a letter opens no menu.
+- A key the module watches in [`watchedKeys`](#webviewsjson) is not judged apart: the host never keeps it from the page, and tells the window part of it before judging it as above.
+  The window part gets a `WatchedKey` event of that view with the key's `name`, `isDown` and `isTyping`: one with `isDown` true when the key goes down in any frame of the view, none for its repeats, and one with `isDown` false when it comes up, with or without modifiers held by then.
+  `isTyping` is true when, as the key went down, the view's focused frame had a text field in focus: an editable element, a text area, a select, or an input other than a button, check box, radio button, range, color, file or hidden one; it is always false when the key comes up.
+  The host asks the focused frame through the engine, which runs the check in that frame's page, so a frame can make its own answer wrong but learns nothing of the others.
+  So that no key stays down, the host sends the release itself when the view loses focus, its page starts a new document, or its page is detached.
+  With `toPage`, the view's main frame also hears each one as a `noldova-watched-key` event on its `window`, whose `detail` is the event's details as JSON text, such as `{"name":"pan","isDown":true,"isTyping":false}`; the host fires it from a world of its own, and no other frame hears it.
 - A declared key wins only in the module's own views: in the pane's toolbar the window part handles its keys itself, and anywhere else in the window the app's command keeps the key; Keyboard shortcuts says so on the command's row, as [WINDOW.md](WINDOW.md#settings-and-modules) says.
 - A loading key, such as `Escape` for a browser's Stop, reaches the pane only while the view's page loads, from the engine's start of a load to its end, and reaches the page the rest of the time, so a page's own use of the key, such as closing its dialog, keeps working once it has loaded.
   Keyboard shortcuts notes only the keys in `keys`: a loading key gets no note on a command's row, since the pane takes it only for the moments a page loads.
@@ -156,6 +162,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `Opened`, `Closed` | The view, with its pane and profile key. |
 | `Key` | The name of a key the module declares, which the person pressed in the view; only the window part gets it. |
+| `WatchedKey` | A [watched key](#keys-from-a-view)'s `name`, whether it went down or up, `isDown`, and `isTyping`, whether a text field had focus as it went down; only the window part gets it. |
 | `Zoom` | The view's new zoom `factor`; only the window part gets it. |
 | `Found` | A finished search's `matches` and its 1-based `active` match, 0 when none; only the window part gets it. |
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; sent when the icon changes, after a navigation or when the page changes it, and only the window part gets it. The host fetches each icon itself, in the view's profile and without following a redirect, and only from an `http` or `https` origin the view allows, at an address that passes the view's own checks, so a loopback or private address must be a local entry; it reads at most 1 MB within 10 seconds, stops a read when the page navigates, names another icon, stops loading without one or the view closes, and the page's isolated world decodes and scales the bytes the host passes it, whose PNG the host checks is at most 64 by 64 pixels. |
@@ -269,7 +276,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with five optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with six optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...], "toPage": true }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -279,6 +286,9 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
   ],
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }
+  ],
+  "watchedKeys": [
+    { "name": "pan", "keys": ["Space"], "toPage": true }
   ],
   "methods": [
     { "name": "Page.enable" },
@@ -317,6 +327,8 @@ The file is an object with five optional fields: `methods`, each `{ "name": "<Do
 - A declared key follows a default key's rule, so typing and editing never leave the page: it needs `Mod`, `Ctrl` or `Alt`, or is a function key, and it is never a key that editing or the operating system owns.
   A loading key follows the same rules, but may also be `Escape`, with or without `Shift`, since a page takes it back once it has loaded.
 - A name and a platform's key appear once across `keys` and `loadingKeys` together, with at most 32 names in all, and the `Key` event names a loading key the same way.
+- A watched key's keys are one to four of `Space` and the function keys, with no modifier, the same on every platform, and never a key that the operating system or Noldova Desktop holds; letters, digits, punctuation and editing keys can't be watched, so no module can follow what the person types.
+  There are at most four watched keys, each named once across the file, and none of their keys is also in `keys` or `loadingKeys` on either platform.
 - A declared key goes ahead of the app's shortcuts in its views, so the build refuses one that is one of Noldova Desktop's default keys on that platform, but F6, Shift+F6 and `Mod+Slash` below, and the stop key's default, `Mod+Shift+Period`, which is never declarable:
 
 | Platform | Refused as Noldova Desktop's keys |
