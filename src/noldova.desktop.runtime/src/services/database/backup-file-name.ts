@@ -25,7 +25,7 @@ export class BackupFileName {
     if (!name.startsWith(series))
       return null;
     const match = Resources.backupTailPattern.exec(name.slice(series.length));
-    return Object.isNull(match) ? null : new BackupFileName(name, String(match[2]),Object.isUndefined(match[1]) ? 0 : Number(match[1]));
+    return Object.isNull(match) ? null : new BackupFileName(name, String(match[2]), Object.isUndefined(match[1]) ? 0 : Number(match[1]));
   }
 
   public compare(other: BackupFileName): number {

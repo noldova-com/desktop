@@ -64,14 +64,15 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  public removesTheShellsOlderBackupsOnceItHasStartedAndLeavesAModuleThatDidNotStart(): Promise<void> {
+  public removesTheOlderBackupsOfTheShellAndOfAModuleThatDidNotStartOnceItHasStarted(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const folder = fixture.dataDirectory.backupsFolder;
       await mkdir(folder, { recursive: true });
       const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
-        "desktop-before-migration-2-20261001T080910Z.sqlite"];
+        "desktop-before-migration-2-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
+        "notes-before-migration-1-20261001T080910Z.sqlite"];
       const kept = ["desktop-before-update-20261003T080910Z.sqlite", "desktop-before-migration-3-20261002T080910Z.sqlite",
-        "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite"];
+        "notes-before-update-20261003T080910Z.sqlite", "notes-before-migration-1-20261002T080910Z.sqlite"];
       for (const name of [...removed, ...kept]) {
         await writeFile(path.join(folder, name), `SQLite format 3\u0000${name}`);
         await BackupRecord.writeAsync(path.join(folder, name), new TextOutputFixture());

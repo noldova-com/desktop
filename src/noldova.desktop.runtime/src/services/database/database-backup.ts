@@ -112,9 +112,10 @@ export class DatabaseBackup {
         }
       });
       DatabaseBackup.verify(temporary);
+      if (!await FilePresence.existsAsync(target))
+        for (const suffix of Resources.backupSideSuffixes)
+          await rm(`${target}${suffix}`, { force: true });
       await link(temporary, target);
-      for (const suffix of Resources.backupSideSuffixes)
-        await rm(`${target}${suffix}`, { force: true });
       return target;
     }
     finally {

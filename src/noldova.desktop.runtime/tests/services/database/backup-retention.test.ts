@@ -30,22 +30,24 @@ export class BackupRetentionTests {
   private static readonly NEWEST: string = "desktop-before-update-20261003T080910Z.sqlite";
 
   @TestMethod
-  public async keepsTheNewestRecordedBackupOfEachKindForEachOwnerItIsGivenAndThoseDatedAfterTheStart(): Promise<void> {
+  public async keepsTheNewestRecordedBackupOfEachKindForEveryOwnerAndThoseDatedAfterTheStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
       "desktop-before-migration-9-20261011T080910Z.sqlite", "desktop-before-migration-10-20261010T080910Z.sqlite",
-      "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite"];
+      "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
+      "team-notes-before-migration-1-20261001T080910Z.sqlite", "team-notes-before-update-20261001T080910Z.sqlite"];
     const kept = ["desktop-before-update-20261019T120000Z.sqlite", "desktop-before-update-20271101T080910Z.sqlite",
-      "desktop-before-migration-10-20261011T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite", "tasks-before-update-20261001T080910Z.sqlite",
-      "tasks-before-update-20261002T080910Z.sqlite"];
+      "desktop-before-migration-10-20261011T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite",
+      "team-notes-before-migration-1-20261002T080910Z.sqlite", "team-notes-before-update-20261002T080910Z.sqlite"];
     for (const name of [...removed, ...kept])
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
-    const others = ["desktop-before-update-20261001T080910Z.sqlite.tmp", "desktop-before-update-20261019T120000Z.sqlite-wal"];
-    for (const name of [...others, "desktop-before-update-20261001T080910Z.sqlite-wal"])
+    const others = ["desktop-before-update-20261001T080910Z.sqlite.tmp", "desktop-before-update-20261019T120000Z.sqlite-wal", "notes.sqlite",
+      "notes-before-update-20261001T080910Z.sqlite-other"];
+    for (const name of [...others, "desktop-before-update-20261001T080910Z.sqlite-wal", "tasks-before-update-20261001T080910Z.sqlite-wal"])
       await writeFile(path.join(folder.path, name), name);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop", "notes"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", ...others], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -63,7 +65,7 @@ export class BackupRetentionTests {
     await writeFile(path.join(folder.path, unrecorded), `${BackupRetentionTests.HEADER}${unrecorded}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [made], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [made], BackupRetentionTests.MOMENT, output);
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard"], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -85,7 +87,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), `${BackupRetentionTests.HEADER}${name}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", directory, unrecorded], [recorded, truncated]), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -99,7 +101,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), `${BackupRetentionTests.HEADER}${name}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
 
     Assert.areEqual([".backup-guard", ...unrecorded].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -113,16 +115,16 @@ export class BackupRetentionTests {
     for (const name of [old, newest])
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
     const sides = [`${old}-wal`, `${old}-journal`];
-    const foreign = "tasks-before-update-20261001T080910Z.sqlite-wal";
+    const foreign = "notes.sqlite-wal";
     for (const name of [...sides, foreign])
       await writeFile(path.join(folder.path, name), name);
     const first = new TextOutputFixture();
     await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, `${old}-wal`),
-      () => BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, first));
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, first));
     const left = (await readdir(folder.path)).sort().join(",");
     const second = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, second);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, second);
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", foreign, ...sides, `${old}-record`], [newest]), left);
     const said = `The runtime could not remove the older backup ${path.join(folder.path, old)}, so what it could not remove stays: `;
@@ -137,7 +139,7 @@ export class BackupRetentionTests {
     const missing = path.join(folder.path, "backups");
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(missing, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(missing, [], BackupRetentionTests.MOMENT, output);
 
     Assert.isFalse(existsSync(missing));
     Assert.areEqual(String.empty, output.text);
@@ -152,7 +154,7 @@ export class BackupRetentionTests {
     await writeFile(path.join(folder.path, ".backup-guard"), "This is plain text, not a SQLite database, and it is long enough to have a header.");
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
 
     Assert.areEqual([".backup-guard", ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.isTrue(output.text.startsWith(`The runtime could not check ${folder.path} for older backups, so it kept them: `), output.text);
@@ -167,7 +169,7 @@ export class BackupRetentionTests {
     using guard = await BackupGuard.holdAsync(folder.path);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
 
     Assert.isTrue(guard.isHeld);
     Assert.areEqual(BackupRetentionTests.list([".backup-guard"], older), (await readdir(folder.path)).sort().join(","));
@@ -183,7 +185,7 @@ export class BackupRetentionTests {
     const output = new TextOutputFixture();
 
     try {
-      await BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output);
+      await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
     }
     finally {
       holder.close();
@@ -200,7 +202,7 @@ export class BackupRetentionTests {
     const output = new TextOutputFixture();
 
     await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, stuck),
-      () => BackupRetention.trimAsync(folder.path, ["desktop"], [], BackupRetentionTests.MOMENT, output));
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output));
 
     await BackupRetentionTests.assertStuckKeptAsync(folder.path, stuck, output);
   }

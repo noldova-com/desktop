@@ -1497,10 +1497,11 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database with SQLite's online backup, verifies the copy and
-   * publishes it under the given name without overwriting anything, then
-   * removes any `-wal`, `-shm`, `-journal` or `-record` file an older backup
-   * of that name left, and records the published file's file system id,
+   * Copies a database with SQLite's online backup and verifies the copy.
+   * When no file has the given name yet, it first removes any `-wal`,
+   * `-shm`, `-journal` or `-record` file an older backup of that name left.
+   * Then it publishes the copy under that name without overwriting anything
+   * and records the published file's file system id,
    * size and modification and change times in `<name>-record`; a record it
    * can't write goes to the diagnostics. The copy and its record are
    * readable and writable only by their owner. It holds the folder's

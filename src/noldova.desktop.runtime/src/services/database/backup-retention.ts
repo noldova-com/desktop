@@ -19,9 +19,8 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 
 export class BackupRetention {
-  public static async trimAsync(folder: string, owners: Iterable<string>, kept: readonly string[], moment: Date, diagnostics: Writable): Promise<void> {
-    const series = [...owners].flatMap(t => [Resources.formatBackupSeries(t), Resources.formatUpdateBackupSeries(t)]);
-    await BackupRetention.removeOlderAsync(folder, series, kept, Resources.formatTimestamp(moment), diagnostics);
+  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable): Promise<void> {
+    await BackupRetention.removeOlderAsync(folder, null, kept, Resources.formatTimestamp(moment), diagnostics);
   }
 
   public static async trimSeriesAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
@@ -32,7 +31,7 @@ export class BackupRetention {
 
   private static async removeOlderAsync(
     folder: string,
-    series: readonly string[],
+    series: readonly string[] | null,
     kept: readonly string[],
     through: string,
     diagnostics: Writable): Promise<void> {
@@ -47,7 +46,7 @@ export class BackupRetention {
       try {
         const names = await readdir(folder);
         const resolved = kept.map(t => path.resolve(t));
-        for (const start of series)
+        for (const start of Object.isNull(series) ? BackupRetention.listSeries(names) : series)
           await BackupRetention.removeSeriesAsync(folder, names, start, resolved, through, diagnostics);
       }
       finally {
@@ -57,6 +56,16 @@ export class BackupRetention {
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupsNotChecked(folder, String(error)));
     }
+  }
+
+  private static listSeries(names: readonly string[]): readonly string[] {
+    const series = new Set<string>();
+    for (const name of names) {
+      const match = Resources.backupSeriesPattern.exec(name);
+      if (!Object.isNull(match))
+        series.add(String(match[1]));
+    }
+    return [...series];
   }
 
   private static async removeSeriesAsync(
