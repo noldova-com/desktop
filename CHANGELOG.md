@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.46
+
+Nothing needs a module or app to act: the one change to the packages' API is additive.
+
+- A module can hand a program it starts a secret, such as an API key, on file descriptor 3 on macOS and Linux, so the secret is never in the environment or the arguments that the program's own commands and servers inherit (#695).
+  `SecretInput` takes the value, refusing an empty one, a line break and a null character, and shows `[secret input]` to JSON and to Node.js's inspection; `ProcessRequest` takes it as an optional last argument, `secretInput`, and a request made without it starts as before.
+  The runtime writes the value and a line break to the program's fourth pipe once the program has started, and ends the pipe; the program must read it to its end and close it before it starts a program of its own.
+  An input starts one program only: a second start with it throws `SecretInputSpentException`, and on Windows a start with one throws `SecretInputRefusedException` before anything starts.
+  An aborted start, or one whose module or runtime began to stop, ends the pipe unwritten; when the write can't start, the runtime ends the pipe, stops the program with the stop every program gets, and only then fails the start with `ProcessStartFailedException`.
+  The process record, the published list of running programs and the runtime log never hold the secret.
+
 ## 0.0.45
 
 Nothing needs a module or app to act: the packages' API doesn't change.
