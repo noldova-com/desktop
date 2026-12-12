@@ -82,9 +82,7 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     return new StepRun(result.status, result.output);
   }
 
-  public async listPublishedAsync(build: object): Promise<StepRun> {
-    await mkdir(path.join(this.folder, "desktop.build", "package"), { recursive: true });
-    await writeFile(path.join(this.folder, "desktop.build", "package", ModuleRangeFolderFixture.MANIFEST), JSON.stringify(build));
+  public async listPublishedAsync(): Promise<StepRun> {
     const output = path.join(this.fake, "output.txt");
     await writeFile(output, "");
     const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("module-range.yml", ModuleRangeFolderFixture.PUBLISHED_STEP), this.folder,
