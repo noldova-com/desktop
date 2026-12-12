@@ -133,14 +133,45 @@ jobs:
             tar -xzf "$archive" -C "$RUNNER_TEMP/desktop.build/node_modules/@noldova/$name" --strip-components=1
           done
 
+      - name: List the Noldova Desktop versions every package has published
+        id: published
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import { execFileSync } from "node:child_process";
+          import { appendFileSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const build = "@noldova/desktop.build";
+          const isCore = name => name.startsWith("@noldova/desktop.");
+          const unpacked = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, "desktop.build", "package", "package.json"), "utf8"));
+          const names = new Set([build, ...Object.keys({ ...unpacked.dependencies, ...unpacked.peerDependencies }).filter(isCore)]);
+          for (const file of execFileSync("git", ["ls-files", "package.json", "**/package.json"], { encoding: "utf8" }).split("\n").filter(t => t !== "")) {
+            const manifest = JSON.parse(readFileSync(file, "utf8"));
+            for (const name of Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).filter(isCore))
+              names.add(name);
+          }
+          const published = new Map([...names].sort().map(name => {
+            const text = execFileSync("npm", ["view", name, "versions", "--json"], { encoding: "utf8" }).trim();
+            return [name, new Set([JSON.parse(text === "" ? "[]" : text)].flat())];
+          }));
+          const missingOf = version => [...published].filter(([, list]) => !list.has(version)).map(([name]) => name);
+          const listed = [...published.get(build)];
+          const versions = listed.filter(version => missingOf(version).length === 0);
+          for (const version of listed.slice(listed.indexOf(versions.at(-1)) + 1))
+            console.log(`::notice::Noldova Desktop ${version} is left out, not yet published by ${missingOf(version).join(", ")}.`);
+          console.log(`Versions published by ${[...published.keys()].join(", ")}: ${versions.length}.`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `versions=${JSON.stringify(versions)}\n`);
+          SCRIPT
+
       - name: Choose the Noldova Desktop version
         id: choose
         env:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           MODULE: ${{ inputs.module }}
+          PUBLISHED_VERSIONS: ${{ steps.published.outputs.versions }}
         run: |
-          PUBLISHED_VERSIONS=$(npm view @noldova/desktop.build versions --json)
-          export PUBLISHED_VERSIONS
           node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" module-range "$MODULE"
 
       - name: Install the dependencies

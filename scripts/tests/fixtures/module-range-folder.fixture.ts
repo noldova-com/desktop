@@ -16,6 +16,7 @@ import { WorkflowStepFixture } from "./workflow-step.fixture.ts";
 
 export class ModuleRangeFolderFixture implements AsyncDisposable {
   public static readonly STEP: string = "Move to Noldova Desktop ${{ steps.choose.outputs.version }}";
+  public static readonly PUBLISHED_STEP: string = "List the Noldova Desktop versions every package has published";
 
   private static readonly MANIFEST: string = "package.json";
   private static readonly SCRIPT: string = [
@@ -30,7 +31,8 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "};",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
-    "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
+    "  const at = spec.lastIndexOf(\"@\");",
+    "  const value = at > 0 ? registry.fields[spec.slice(0, at)]?.[field] : registry.versions?.[spec];",
     "  process.stdout.write(value === undefined ? \"\" : JSON.stringify(value));",
     "}",
     "if (command === \"install\") {",
@@ -78,6 +80,20 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("module-range.yml", ModuleRangeFolderFixture.STEP), this.folder,
       path.join(this.fake, "bin"), { VERSION: version });
     return new StepRun(result.status, result.output);
+  }
+
+  public async listPublishedAsync(build: object): Promise<StepRun> {
+    await mkdir(path.join(this.folder, "desktop.build", "package"), { recursive: true });
+    await writeFile(path.join(this.folder, "desktop.build", "package", ModuleRangeFolderFixture.MANIFEST), JSON.stringify(build));
+    const output = path.join(this.fake, "output.txt");
+    await writeFile(output, "");
+    const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("module-range.yml", ModuleRangeFolderFixture.PUBLISHED_STEP), this.folder,
+      path.join(this.fake, "bin"), { GITHUB_OUTPUT: output });
+    return new StepRun(result.status, `${result.output}${result.errors}`);
+  }
+
+  public async readOutputAsync(): Promise<string> {
+    return await readFile(path.join(this.fake, "output.txt"), "utf8");
   }
 
   public async readInstallsAsync(): Promise<readonly string[]> {
