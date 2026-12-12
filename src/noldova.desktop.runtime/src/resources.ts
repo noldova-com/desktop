@@ -1013,6 +1013,7 @@ export class Resources {
   public static readonly clockOffsetColumn: string = "clock_offset";
   public static readonly programParameterName: string = "program";
   public static readonly workingFolderParameterName: string = "workingFolder";
+  public static readonly expectedFolderParameterName: string = "expectedFolder";
   public static readonly environmentParameterName: string = "environment";
   public static readonly inheritParameterName: string = "inherit";
   public static readonly valueParameterName: string = "value";
@@ -1034,6 +1035,7 @@ export class Resources {
   public static readonly terminalWatchMillisecondsParameterName: string = "terminalWatchMilliseconds";
   public static readonly terminalReportMillisecondsParameterName: string = "terminalReportMilliseconds";
   public static readonly workingFolderNotAbsolute: string = "The working folder must be an absolute path.";
+  public static readonly expectedFolderNotAbsolute: string = "The expected folder must be an absolute path.";
   public static readonly processExitInvalid: string = "A process exit has either an exit code or a signal, not both.";
   public static readonly pseudoTerminalExitUnreported: string = "The program ended, but its pseudo-terminal library didn't report its exit, so it ended without a code.";
   public static readonly clockStepped: string =
@@ -2352,6 +2354,10 @@ export class Resources {
   public static formatSecretInputRefused(program: string): string {
     return `${program} was given a secret input, which a program gets on its file descriptor 3 only on macOS and Linux; `
       + "on Windows, hand the secret over another way.";
+  }
+
+  public static formatWorkingFolderChanged(program: string, workingFolder: string, expectedFolder: string, actualFolder: string): string {
+    return `${program} wasn't started: its working folder ${workingFolder} now resolves to ${actualFolder}, not ${expectedFolder}.`;
   }
 
   public static formatVerbatimBatchRefused(program: string): string {
