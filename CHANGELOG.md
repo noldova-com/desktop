@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.51
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.79 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.79 <0.1.0` (#724).
+  Angular's packages stay at 22.3.3.
+
+Nothing else needs a module or app to act: the packages' API doesn't change.
+
+- The reusable "Module range" workflow chooses only a Noldova Desktop version that every Desktop package the run reads has published: `desktop.build`, the Desktop packages the module's installed folders name, and their Desktop dependencies and peers at that version (#727, #730).
+  A run that starts while a release is still publishing now stays on the version before it, with a notice naming the packages that haven't published the newer one, instead of failing when it reads a package at a version that isn't there yet.
+  The check runs on the version the module's range picks, so a complete release outside the range can't leave an incomplete one inside it chosen, and a new Desktop dependency that npm has no package for yet counts as unpublished.
+  The workflow installs the module's dependencies before it chooses the version, and a module gets this by moving its `uses:` of `module-range.yml` to this version.
+
 ## 0.0.50
 
 An app must act on one point:
