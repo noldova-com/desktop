@@ -133,20 +133,77 @@ jobs:
             tar -xzf "$archive" -C "$RUNNER_TEMP/desktop.build/node_modules/@noldova/$name" --strip-components=1
           done
 
+      - name: Install the dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: npm ci --no-audit --no-fund
+
+      - name: List the Noldova Desktop versions every package has published
+        id: published
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import { execFileSync } from "node:child_process";
+          import { appendFileSync, existsSync, readFileSync } from "node:fs";
+          import { dirname, join } from "node:path";
+
+          const build = "@noldova/desktop.build";
+          const isCore = name => name.startsWith("@noldova/desktop.");
+          const npm = (...values) => execFileSync("npm", ["view", ...values, "--json"], { encoding: "utf8" }).trim();
+          const roots = [build];
+          for (const file of execFileSync("git", ["ls-files", "package.json", "**/package.json"], { encoding: "utf8" }).split("\n").filter(t => t !== "")) {
+            const folder = dirname(file).endsWith(".window.app") ? "." : dirname(file);
+            if (!existsSync(join(folder, "node_modules")))
+              continue;
+            const manifest = JSON.parse(readFileSync(file, "utf8"));
+            roots.push(...Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).filter(isCore));
+          }
+          const lists = new Map();
+          const listOf = name => {
+            if (!lists.has(name)) {
+              const text = npm(name, "versions");
+              lists.set(name, new Set([JSON.parse(text === "" ? "[]" : text)].flat()));
+            }
+            return lists.get(name);
+          };
+          const missingAt = version => {
+            const read = new Set();
+            const missing = [];
+            const waiting = [...roots];
+            while (waiting.length > 0) {
+              const name = waiting.shift();
+              if (read.has(name))
+                continue;
+              read.add(name);
+              if (!listOf(name).has(version)) {
+                missing.push(name);
+                continue;
+              }
+              for (const field of ["dependencies", "peerDependencies"]) {
+                const text = npm(`${name}@${version}`, field);
+                waiting.push(...Object.keys(text === "" ? {} : JSON.parse(text)).filter(isCore));
+              }
+            }
+            return missing.sort();
+          };
+          const listed = [...listOf(build)];
+          let newest = listed.length;
+          for (let missing; newest > 0 && (missing = missingAt(listed[newest - 1])).length > 0; newest--)
+            console.log(`::notice::Noldova Desktop ${listed[newest - 1]} is left out, not yet published by ${missing.join(", ")}.`);
+          const versions = listed.slice(0, newest);
+          console.log(`Noldova Desktop ${versions.at(-1) ?? "(none)"} is the newest version that every Desktop package the move reads has published.`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `versions=${JSON.stringify(versions)}\n`);
+          SCRIPT
+
       - name: Choose the Noldova Desktop version
         id: choose
         env:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           MODULE: ${{ inputs.module }}
+          PUBLISHED_VERSIONS: ${{ steps.published.outputs.versions }}
         run: |
-          PUBLISHED_VERSIONS=$(npm view @noldova/desktop.build versions --json)
-          export PUBLISHED_VERSIONS
           node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" module-range "$MODULE"
-
-      - name: Install the dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: npm ci --no-audit --no-fund
 
       - name: Move to Noldova Desktop ${{ steps.choose.outputs.version }}
         env:
