@@ -10653,7 +10653,9 @@ export declare class ProcessRequest {
   /**
    * The real path the working folder must still resolve to right before the program spawns, or `null`, the
    * default, for no check; a caller that showed the person a folder passes the real path it showed, so a folder
-   * renamed or replaced by a link while the program was located starts nothing.
+   * renamed or replaced by a link while the program was located starts nothing: the start fails with a
+   * `WorkingFolderChangedException` when the folder resolves elsewhere, and with a `ProcessStartFailedException`
+   * carrying the file system's error when it no longer resolves.
    */
   public readonly expectedFolder?: string | null;
 

@@ -497,10 +497,14 @@ export class ProcessSupervisorTests {
     renameSync(link, path.join(folder.path, "unlinked"));
     symlinkSync(other, link, "junction");
     const refused = await Assert.throwsAsync(() => pending, WorkingFolderChangedException);
+    const vanishing = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
+    renameSync(link, path.join(folder.path, "relinked"));
+    const missing = await Assert.throwsAsync(() => vanishing, ProcessStartFailedException);
 
     Assert.areEqual(ProgramFixture.READY, ready);
     Assert.areEqual(JSON.stringify([link, expected, realpathSync.native(other)]),
       JSON.stringify([refused.workingFolder, refused.expectedFolder, refused.actualFolder]));
+    Assert.areEqual("ENOENT", ErrorCodeFixture.of(missing.cause));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
   }

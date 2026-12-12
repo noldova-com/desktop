@@ -462,9 +462,18 @@ export class ProcessSupervisor {
     const expected = request.expectedFolder;
     if (Object.isNullOrUndefined(expected))
       return;
-    const actual = realpathSync.native(request.workingFolder);
+    const actual = ProcessSupervisor.realFolderOf(request);
     if (actual !== expected)
       throw new WorkingFolderChangedException(request.program, request.workingFolder, expected, actual);
+  }
+
+  private static realFolderOf(request: ProcessRequest): string {
+    try {
+      return realpathSync.native(request.workingFolder);
+    }
+    catch (error) {
+      throw new ProcessStartFailedException(request.program, new ExceptionOptions(error));
+    }
   }
 
   private checkStart(moduleId: string, program: string, signal: AbortSignal | undefined): void {
