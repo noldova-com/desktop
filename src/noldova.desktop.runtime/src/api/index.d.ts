@@ -1586,7 +1586,9 @@ export declare class DatabaseBackup {
    * default.
    * @param progress What it reports to after each 1,024 pages it copies, so a
    * launcher waiting for the runtime's start keeps waiting while the copy
-   * moves; {@link StartProgress.none} by default.
+   * moves, and once more with {@link StartProgress.reportUnmeasured} before
+   * the integrity check, which reports nothing until it ends;
+   * {@link StartProgress.none} by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
    * lacks the space; nothing was copied.
@@ -1609,6 +1611,34 @@ export declare class DatabaseBackup {
    */
   public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
     progress?: StartProgress): Promise<string>;
+
+  /**
+   * Gives a verified backup a second name in its folder, a hard link to the
+   * same file, so it takes no space and no time, and either name can be
+   * removed without the other. It holds the folder's {@link BackupGuard}
+   * shared while it works. When no file has the new name yet, it first removes
+   * any `-wal`, `-shm`, `-journal`, `-record` or `-source` file an older backup
+   * of that name left. Since linking changes the file's change time, it then
+   * records the file anew under both names, in `<name>-record`.
+   *
+   * @param backup The backup's path.
+   * @param name The second name, in the same folder.
+   * @param waitMilliseconds How long it waits for a removal of leftovers to
+   * release the folder; 1 second by default.
+   * @param diagnostics Where it writes why it gave no second name, such as a
+   * drive without hard links, or a record it couldn't write; the process's
+   * standard error by default.
+   * @returns A promise of the second name's path, or null when it gave none.
+   * @example
+   * ```ts
+   * import { DatabaseBackup } from "@noldova/desktop.runtime";
+   *
+   * export function keepAsync(backup: string): Promise<string | null> {
+   *   return DatabaseBackup.linkAsync(backup, "notes-before-migration-2-20261002T080910Z.sqlite");
+   * }
+   * ```
+   */
+  public static linkAsync(backup: string, name: string, waitMilliseconds?: number, diagnostics?: Writable): Promise<string | null>;
 
   /**
    * Removes the leftovers of interrupted backups from a backups folder: each
@@ -12271,6 +12301,24 @@ export declare class StartProgress {
    * ```
    */
   public report(): void;
+
+  /**
+   * Counts one step of progress and writes at once, whatever the interval,
+   * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
+   * waits for the next write, since the step that follows, such as a
+   * migration or a backup's integrity check, reports nothing until it ends.
+   * It does nothing once ended.
+   *
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export function announce(progress: StartProgress): void {
+   *   progress.reportUnmeasured();
+   * }
+   * ```
+   */
+  public reportUnmeasured(): void;
 
   /**
    * Ends the progress once the runtime has published its discovery file or

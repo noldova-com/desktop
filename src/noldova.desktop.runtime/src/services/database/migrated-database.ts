@@ -162,6 +162,7 @@ export class MigratedDatabase implements Disposable {
         made.push(created);
       }
       for (const [index, migration] of pending.entries()) {
+        progress.reportUnmeasured();
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
         progress.report();
       }
@@ -189,14 +190,25 @@ export class MigratedDatabase implements Disposable {
     moment: Date,
     diagnostics: Writable,
     progress: StartProgress): Promise<string> {
-    const stamp = await SourceStamp.readAsync(file);
-    const reused = Object.isNull(stamp) ? null : await SourceStamp.findBackupAsync(backupsFolder, backupOwner, stamp);
-    if (!Object.isNull(reused)) {
-      diagnostics.write(Resources.formatUpdateBackupReused(file, reused));
-      return reused;
-    }
     const name = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
+    const reused = await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics);
+    const linked = Object.isNull(reused) ? null : await DatabaseBackup.linkAsync(reused, name, Resources.backupGuardWaitMilliseconds, diagnostics);
+    if (!Object.isNull(reused) && !Object.isNull(linked)) {
+      diagnostics.write(Resources.formatUpdateBackupReused(file, reused, linked));
+      return linked;
+    }
     return DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics, progress);
+  }
+
+  private static async findUpdateBackupAsync(file: string, backupsFolder: string, backupOwner: string, diagnostics: Writable): Promise<string | null> {
+    try {
+      const stamp = await SourceStamp.readAsync(file);
+      return Object.isNull(stamp) ? null : await SourceStamp.findBackupAsync(backupsFolder, backupOwner, stamp);
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatUpdateBackupNotChecked(file, String(error)));
+      return null;
+    }
   }
 
   private static useIncrementalVacuum(connection: DatabaseSync, file: string, diagnostics: Writable): void {

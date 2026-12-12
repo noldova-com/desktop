@@ -47,7 +47,6 @@ import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
-import { FilePresence } from "../files/file-presence.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import type { Installation } from "../installation/installation.js";
 import { ProcessPresence } from "../installation/process-presence.js";
@@ -170,7 +169,7 @@ export class RuntimeLauncher {
           throw await this.describeExitAsync(started);
         const reported = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
         if (!Object.isNull(reported) && reported !== progress)
-          limit = Date.now() + this.settings.launchLimit;
+          limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
         progress = reported;
         const now = Date.now();
         const timeout = this.readTimeout(now, deadline, limit);
@@ -204,8 +203,18 @@ export class RuntimeLauncher {
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
   }
 
-  private static readProgressAsync(file: string): Promise<string | null> {
-    return FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding));
+  private static async readProgressAsync(file: string): Promise<string | null> {
+    try {
+      return await readFile(file, Resources.utf8Encoding);
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static readPatience(progress: string, launchLimit: number): number {
+    const wait = Resources.startProgressWaitPattern.exec(progress)?.[1];
+    return Object.isUndefined(wait) ? launchLimit : Math.max(launchLimit, Math.min(Number(wait), Resources.unmeasuredStepLimit));
   }
 
   private static async forgetAsync(started: StartedRuntime | null): Promise<void> {

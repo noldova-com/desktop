@@ -185,6 +185,8 @@ export class Resources {
   public static readonly backupPagesPerStep: number = 1024;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
+  public static readonly unmeasuredStepLimit: number = 900_000;
+  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -2219,8 +2221,16 @@ export class Resources {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
 
-  public static formatUpdateBackupReused(file: string, backup: string): string {
-    return `The migration of ${file} kept the update's backup ${backup} as its backup, since the database had not changed since that backup.\n`;
+  public static formatUpdateBackupReused(file: string, backup: string, linked: string): string {
+    return `The migration of ${file} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`;
+  }
+
+  public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {
+    return `The runtime could not keep the update's backup ${backup} as ${target} too, so the migration makes its own backup: ${reason}\n`;
+  }
+
+  public static formatUpdateBackupNotChecked(file: string, reason: string): string {
+    return `The runtime could not check whether the update's backup of ${file} still matches it, so the migration makes its own backup: ${reason}\n`;
   }
 
   public static formatSourceNotRecorded(file: string, reason: string): string {
@@ -2233,6 +2243,10 @@ export class Resources {
 
   public static formatStartProgress(processId: number, count: number): string {
     return `${processId} ${count}`;
+  }
+
+  public static formatUnmeasuredStartProgress(processId: number, count: number, wait: number): string {
+    return `${processId} ${count} ${wait}`;
   }
 
   public static formatBackupNotRecorded(file: string, reason: string): string {

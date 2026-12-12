@@ -35,6 +35,21 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async announcesAStepItCannotMeasureAtOnceWithTheLongerWait(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const progress = new StartProgress(file, new TextOutputFixture(), 60_000);
+
+    progress.report();
+    progress.reportUnmeasured();
+    const announced = await readFile(file, "utf8");
+    progress.report();
+
+    Assert.areEqual(`${process.pid} 2 900000`, announced);
+    Assert.areEqual(`${process.pid} 2 900000`, await readFile(file, "utf8"));
+  }
+
+  @TestMethod
   public async removesItsFileOnceEndedAndThenReportsNothing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
@@ -44,6 +59,7 @@ export class StartProgressTests {
 
     await progress.endAsync();
     progress.report();
+    progress.reportUnmeasured();
     await progress.endAsync();
 
     Assert.areEqual(file, progress.file);
@@ -54,6 +70,7 @@ export class StartProgressTests {
   @TestMethod
   public async reportsNowhereWithoutAFile(): Promise<void> {
     StartProgress.none.report();
+    StartProgress.none.reportUnmeasured();
     await StartProgress.none.endAsync();
 
     Assert.isNull(StartProgress.none.file);

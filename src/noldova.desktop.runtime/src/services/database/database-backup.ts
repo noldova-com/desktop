@@ -50,6 +50,35 @@ export class DatabaseBackup {
     return target;
   }
 
+  public static async linkAsync(
+    backup: string,
+    name: string,
+    waitMilliseconds: number = Resources.backupGuardWaitMilliseconds,
+    diagnostics: Writable = process.stderr): Promise<string | null> {
+    const folder = path.dirname(backup);
+    const target = path.join(folder, name);
+    try {
+      const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
+      try {
+        if (!await FilePresence.existsAsync(target))
+          for (const suffix of Resources.backupSideSuffixes)
+            await rm(`${target}${suffix}`, { force: true });
+        await link(backup, target);
+        await rm(`${backup}${Resources.recordSuffix}`, { force: true });
+        await BackupRecord.writeAsync(backup, diagnostics);
+        await BackupRecord.writeAsync(target, diagnostics);
+      }
+      finally {
+        guard.release();
+      }
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatUpdateBackupNotLinked(backup, target, String(error)));
+      return null;
+    }
+    return target;
+  }
+
   public static async removeLeftoversAsync(
     folder: string,
     diagnostics: Writable = process.stderr,
@@ -115,6 +144,7 @@ export class DatabaseBackup {
           copy.close();
         }
       });
+      progress.reportUnmeasured();
       DatabaseBackup.verify(temporary);
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)

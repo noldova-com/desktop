@@ -851,6 +851,42 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async waitsTheLongerTimeTheStartingRuntimeAnnouncesForAStepItCannotMeasure(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const file = JSON.stringify(fake.dataDirectory.startProgressFile);
+    const starter = new ScriptedStarterFixture(
+      `const fs = require("node:fs"); setTimeout(() => fs.writeFileSync(${file}, "1 1 3000"), 250); setInterval(() => {}, 1000);`);
+    const started = Date.now();
+
+    const exception = await Assert.throwsAsync(
+      () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_500), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
+      LaunchLimitReachedException);
+    const elapsed = Date.now() - started;
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.areEqual("A runtime held the data directory but was not reachable within 1.5 s.", exception.message);
+    Assert.isTrue(elapsed >= 3_000, `The launcher gave up after ${elapsed} ms, while the runtime announced a step of 3 s.`);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async attachesToARunningRuntimeWhoseStartProgressCannotBeRead(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const first = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());
+    const processId = await launch.readProcessIdAsync();
+    await mkdir(launch.dataDirectory.startProgressFile);
+
+    const second = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("second", new ClientListenerFixture());
+    second.close();
+    const response = await first.stopAsync(StopPolicy.IfIdle);
+
+    Assert.isFalse(response.hasFailed);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId), "the runtime process exits");
+  }
+
+  @TestMethod
   public async reportsWhyTheRuntimeItStartedExitedAfterItsTimeout(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     const starter = new ScriptedStarterFixture(`setTimeout(() => { console.error("The database is damaged."); process.exit(1); }, 400);`);

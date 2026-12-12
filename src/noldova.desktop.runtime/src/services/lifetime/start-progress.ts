@@ -36,15 +36,15 @@ export class StartProgress {
       return;
     this.count++;
     const now = Date.now();
-    if (now - this.written < this.interval)
+    if (now - this.written >= this.interval)
+      this.write(this.file, Resources.formatStartProgress(process.pid, this.count), now);
+  }
+
+  public reportUnmeasured(): void {
+    if (Object.isNull(this.file) || this.isEnded)
       return;
-    this.written = now;
-    try {
-      writeFileSync(this.file, Resources.formatStartProgress(process.pid, this.count), { mode: Resources.privateFileMode });
-    }
-    catch (error) {
-      this.diagnostics.write(Resources.formatStartProgressNotWritten(this.file, String(error)));
-    }
+    this.count++;
+    this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now());
   }
 
   public async endAsync(): Promise<void> {
@@ -56,6 +56,16 @@ export class StartProgress {
     }
     catch (error) {
       this.diagnostics.write(Resources.formatStartProgressNotWritten(this.file, String(error)));
+    }
+  }
+
+  private write(file: string, text: string, now: number): void {
+    this.written = now;
+    try {
+      writeFileSync(file, text, { mode: Resources.privateFileMode });
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatStartProgressNotWritten(file, String(error)));
     }
   }
 }
