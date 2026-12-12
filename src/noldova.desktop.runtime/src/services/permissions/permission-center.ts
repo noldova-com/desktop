@@ -21,6 +21,7 @@ import type { IPermissionRequest } from "../../interfaces/i-permission-request.j
 import { PermissionOutcome } from "../../models/permission-outcome.js";
 import { PermissionQuestion } from "../../models/permission-question.js";
 import { PermissionRevocation } from "../../models/permission-revocation.js";
+import { RegisteredAnswerer } from "../../models/registered-answerer.js";
 import { Registration } from "../../models/registration.js";
 import type { RememberedPermission } from "../../models/remembered-permission.js";
 import type { ToolDescriptor } from "../../models/tool-descriptor.js";
@@ -35,7 +36,7 @@ export class PermissionCenter {
   private readonly waiting: Map<(decision: PermissionDecision) => void, { readonly owner: object; readonly log: IModuleLog; readonly action: string }> = new Map();
   private readonly revokedListeners: Map<string, Set<(revocation: PermissionRevocation) => void>> = new Map();
   private store: RememberedPermissionStore | null = null;
-  private answerer: { readonly supportsPersonOnly: boolean; readonly answerer: IPermissionAnswerer; readonly log: IModuleLog } | null = null;
+  private answerer: RegisteredAnswerer | null = null;
 
   public constructor(permissionsModule: string | null = null, waitMilliseconds: number = Resources.permissionWaitMilliseconds) {
     this.permissionsModule = permissionsModule;
@@ -103,7 +104,7 @@ export class PermissionCenter {
     this.requirePermissionsModule(module);
     if (!Object.isNull(this.answerer))
       throw new AnswererRegisteredException(module);
-    const registered = { answerer, log, supportsPersonOnly: answerer.supportsPersonOnly === true };
+    const registered = new RegisteredAnswerer(answerer, log);
     this.answerer = registered;
     return new Registration(() => {
       if (this.answerer !== registered)
@@ -153,7 +154,7 @@ export class PermissionCenter {
   }
 
   private askAsync(
-    registered: { readonly answerer: IPermissionAnswerer; readonly log: IModuleLog },
+    registered: RegisteredAnswerer,
     requester: IModuleLog,
     question: PermissionQuestion,
     signal: AbortSignal): Promise<PermissionDecision> {

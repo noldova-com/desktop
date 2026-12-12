@@ -49,7 +49,7 @@ export class PermissionCenterTests {
       store.remember("notes", request.action, "item-1", "two", PermissionDecision.DeniedAlways);
       const reads = mock.method(store, "find");
       const writes = mock.method(store, "remember");
-      const answerer = Object.assign(new PermissionAnswererFixture(), { supportsPersonOnly: true });
+      const answerer = new PermissionAnswererFixture(undefined, true);
       center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
 
       for (const scope of ["one", "two", "three"])
@@ -85,8 +85,8 @@ export class PermissionCenterTests {
       const answerer = new PermissionAnswererFixture((_question, signal) => {
         signal.addEventListener("abort", () => registration[Symbol.dispose](), { once: true });
         return Promise.resolve(PermissionDecision.AllowedOnce);
-      });
-      const registration = center.registerAnswerer(PermissionCenterTests.APP, Object.assign(answerer, { supportsPersonOnly: true }), new ModuleLogFixture());
+      }, true);
+      const registration = center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
 
       const outcome = await PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL);
 
@@ -102,8 +102,8 @@ export class PermissionCenterTests {
       const answerer = new PermissionAnswererFixture((_question, signal) => {
         signal.addEventListener("abort", () => call.abort(), { once: true });
         return Promise.resolve(PermissionDecision.AllowedOnce);
-      });
-      center.registerAnswerer(PermissionCenterTests.APP, Object.assign(answerer, { supportsPersonOnly: true }), new ModuleLogFixture());
+      }, true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
       const ask = (signal: AbortSignal): Promise<PermissionOutcome> =>
         PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL, "one", "notes", new ModuleLogFixture(), signal);
 
@@ -121,8 +121,8 @@ export class PermissionCenterTests {
       const answerer = new PermissionAnswererFixture(question => {
         Object.assign(question, { request: PermissionCenterTests.REQUEST });
         return Promise.resolve(PermissionDecision.AllowedAlways);
-      });
-      center.registerAnswerer(PermissionCenterTests.APP, Object.assign(answerer, { supportsPersonOnly: true }), new ModuleLogFixture());
+      }, true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
 
       const outcome = await PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL);
 
@@ -134,8 +134,8 @@ export class PermissionCenterTests {
   @TestMethod
   public forwardsTheOneTimeLabelAndNeverKeepsAnAnswerThatWasNotOffered(): Promise<void> {
     return PermissionCenterTests.withCenterAsync(async (center, store) => {
-      const answerer = new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.AllowedAlways));
-      center.registerAnswerer(PermissionCenterTests.APP, Object.assign(answerer, { supportsPersonOnly: true }), new ModuleLogFixture());
+      const answerer = new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.AllowedAlways), true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
       const writes = mock.method(store, "remember");
       const labels = { [PermissionOption.AllowOnce]: "Allow for this note" };
 

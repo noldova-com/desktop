@@ -34,7 +34,7 @@ export class ModulePermissionsTests {
     const center = new PermissionCenter(ModulePermissionsTests.APP);
     const stopping = new AbortController();
     const permissions = new ModulePermissions(ModulePermissionsTests.APP, center, new ModuleLogFixture(), [], stopping.signal);
-    const answerer = Object.assign(new PermissionAnswererFixture(), { supportsPersonOnly: true });
+    const answerer = new PermissionAnswererFixture(undefined, true);
 
     Assert.isFalse(permissions.supportsPersonOnly);
     const ordinary = permissions.registerAnswerer(new PermissionAnswererFixture());

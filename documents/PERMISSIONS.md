@@ -23,9 +23,9 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. Each item's label is one line with no control or bidirectional control characters, as the title's. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
 | `risk` | `low`, `medium` or `high`, within the tool's `risk.maximum`. |
 | `isAsking` | Optional: `false` when the module would let the app's policy answer without asking the person; `true` when absent. |
-| `requiresPerson` | When true, only the person may answer. The request cannot set `isAsking` to false or `isRememberedOnly` to true, or offer `allowAlways` or `denyAlways`. Omission or false keeps the usual policy. |
-| `options` | The answers the person may give, a non-empty subset of `allowOnce`, `allowAlways`, `deny`, `denyAlways` and `takeOver`; a `high` request that gives `labels` with at least one entry or offers `takeOver` offers neither `allowAlways` nor `denyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does for ordinary requests. |
-| `labels` | Optional: the module's own words for an offered `allowOnce`, `allowAlways` or `takeOver`, such as "Allow for this chat", "Allow this site for the project" or "I'll type it myself"; `takeOver` must have one, the answerer gets them exactly as given, and an empty `labels` counts as none. |
+| `requiresPerson` | When true, only the person may answer. The request cannot set `isAsking` to false or `isRememberedOnly` to true, or offer `AllowAlways` or `DenyAlways`. Omission or false keeps the usual policy. |
+| `options` | The answers the person may give, a non-empty subset of `AllowOnce`, `AllowAlways`, `Deny`, `DenyAlways` and `TakeOver`; a `high` request that gives `labels` with at least one entry or offers `TakeOver` offers neither `AllowAlways` nor `DenyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does for ordinary requests. |
+| `labels` | Optional: the module's own words for an offered `AllowOnce`, `AllowAlways` or `TakeOver`, such as "Allow for this chat", "Allow this site for the project" or "I'll type it myself"; `TakeOver` must have one, the answerer gets them exactly as given, and an empty `labels` counts as none. |
 | `isRememberedOnly` | Optional: when `true`, only a remembered answer decides, and without one the request is `denied` without asking anyone. |
 | `isSessionOwned` | Optional: `true` when the request's resource is one the session opened itself, not one shared with it, and the place where that resource acts when the request is raised, such as a terminal's current folder at that moment, lies inside the folder the app bound to the session through the binding the module's document names; a module that can't tell either leaves the flag out. The flag says only where the resource is, never what the action may read or change: a command run from inside that folder can still reach anything outside it, so an answerer must not take the flag as the action staying inside the folder. It never lowers the risk or changes the options, and the app's own card and policy don't use it. Absent means `false`. |
 
@@ -77,7 +77,9 @@ If the property is absent or false, refuse the action because older runtimes can
 The runtime checks support again for each request and skips both reads and writes of remembered answers, including remembered denials.
 An answerer opts in by setting `supportsPersonOnly` to true at registration.
 It must show the person the card even when policy would allow the action automatically, and deny the request when it cannot show the card or obtain the person's decision.
-A custom `allowOnce` label such as "Allow for this share" still gives one decision.
+Use the exact `PermissionOption` key for each label.
+For example, offer `PermissionOption.AllowOnce` and set `labels: { [PermissionOption.AllowOnce]: "Allow for this share" }`.
+Choosing that option returns `PermissionDecision.AllowedOnce` for this request.
 The requesting module owns any grant for that share.
 A late approval after the call ends or the registration changes cannot authorize the action.
 
@@ -94,7 +96,7 @@ A late approval after the call ends or the registration changes cannot authorize
 
 - `allowedAlways` and `deniedAlways` are kept in Noldova Desktop's database, by module, action, subject and scope.
 - An ordinary request matches a remembered answer with the same four exactly; a request without a subject matches only an answer without one.
-- A remembered `allowedAlways` doesn't decide an ordinary `high` request that gives `labels` or offers `takeOver`: the answerer is asked, so a remembered allow for a lower-risk action never stands in for one the person must take over; a remembered `deniedAlways` still decides it.
+- A remembered `allowedAlways` doesn't decide an ordinary `high` request that gives `labels` or offers `TakeOver`: the answerer is asked, so a remembered allow for a lower-risk action never stands in for one the person must take over; a remembered `deniedAlways` still decides it.
 - A remembered answer outlives the session and the runtime, and lasts until it is revoked.
 - `context.permissions.listRemembered()` lists the remembered answers, and `context.permissions.revoke(id)` removes one; only the app's permissions module and Noldova Desktop's own settings reach them, and Noldova Desktop's settings show them so the person can revoke each one.
 - An `allowedAlways` or `deniedAlways` that can't be kept holds for its call only, as `allowedOnce` or `denied`, and the module's log says why.
@@ -113,13 +115,13 @@ A late approval after the call ends or the registration changes cannot authorize
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
-| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowOnce`, `allowAlways` or `takeOver` only. |
+| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `AllowOnce`, `AllowAlways` or `TakeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
 | A call's requests in all | At most 1,000: a later one is `denied`, the log says why, and the result doesn't list it in its `requests`, so a failure that carries them stays within [TOOLS.md](TOOLS.md#limits)'s 2 MiB. Each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises below that is the module's to limit. |
 
 ## What fails closed
 
-- A request that is invalid, over a limit, or names an option the call can't take is `denied`, and the log says why; so is a `high` request that gives `labels` or offers `takeOver` and also offers `allowAlways` or `denyAlways`, while one without them is checked as before.
+- A request that is invalid, over a limit, or names an option the call can't take is `denied`, and the log says why; so is a `high` request that gives `labels` or offers `TakeOver` and also offers `AllowAlways` or `DenyAlways`, while one without them is checked as before.
 - An answerer that throws, returns something unknown or doesn't answer within the wait gives `denied` or `expired`, never an allow.
 - A request raised after its call ended, or outside a call, is refused.
 - A remembered answer that can't be read, or doesn't match exactly, doesn't decide; the request goes to the answerer.
