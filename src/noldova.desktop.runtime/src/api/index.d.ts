@@ -4119,6 +4119,50 @@ export declare class VerbatimBatchRefusedException extends ProcessStartException
 }
 
 /**
+ * The exception thrown when a process request names an expected folder and its working folder no longer resolves
+ * to it right before the program would spawn.
+ */
+export declare class WorkingFolderChangedException extends ProcessStartException {
+  /**
+   * The program that wasn't started.
+   */
+  public readonly program: string;
+
+  /**
+   * The request's working folder.
+   */
+  public readonly workingFolder: string;
+
+  /**
+   * The real folder the request expected.
+   */
+  public readonly expectedFolder: string;
+
+  /**
+   * The real folder the working folder resolved to.
+   */
+  public readonly actualFolder: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program that wasn't started.
+   * @param workingFolder The request's working folder.
+   * @param expectedFolder The real folder the request expected.
+   * @param actualFolder The real folder the working folder resolved to.
+   * @example
+   * ```ts
+   * import { WorkingFolderChangedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new WorkingFolderChangedException("/bin/sh", "/work/app", "/work/app", "/elsewhere");
+   * }
+   * ```
+   */
+  public constructor(program: string, workingFolder: string, expectedFolder: string, actualFolder: string);
+}
+
+/**
  * The exception thrown when a process request with a secret input starts on Windows, where the program gets no
  * file descriptor 3.
  */
@@ -8644,16 +8688,19 @@ export interface IRuntimePartContext {
    * and what it started when the part deactivates or the runtime stops,
    * giving it 3 seconds to exit first, and ends what a crashed runtime left
    * running on its next start. Aborting the request's signal stops the
-   * program the same way; a signal already aborted rejects with its reason.
+   * program the same way; a signal that aborts before the program spawns
+   * rejects with its reason, and nothing starts.
    *
    * @param request The program, its arguments, working folder, environment,
-   * abort signal and secret input.
+   * abort signal, secret input and expected folder.
    * @returns A promise of the running program, once it has started.
    * @throws {ProcessStartException} Rejected when the program is a relative
    * path, is not found or cannot start, when a batch file's argument holds
    * a line break or a null character, when a batch file is asked for
    * verbatim arguments on Windows, when a secret input is given on Windows
-   * or was taken by an earlier start, or once the part is deactivating.
+   * or was taken by an earlier start, when the working folder no longer
+   * resolves to the request's expected folder or no longer resolves at all,
+   * or once the part is deactivating.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -10587,7 +10634,8 @@ export declare class ProcessRequest {
   public readonly inherit: readonly string[];
 
   /**
-   * Stops the program when it aborts.
+   * Refuses the start when it aborts before the program spawns, checked again right before the spawn, after the
+   * program is located; stops the program when it aborts after.
    */
   public readonly signal: AbortSignal | undefined;
 
@@ -10606,6 +10654,19 @@ export declare class ProcessRequest {
   public readonly secretInput?: SecretInput | null;
 
   /**
+   * The real path the working folder must still resolve to right before the program spawns, or `null`, the
+   * default, for no check; a caller that showed the person a folder passes the real path it showed, so a folder
+   * renamed or replaced by a link while the program was located starts nothing: the start fails with a
+   * `WorkingFolderChangedException` when the folder resolves elsewhere, and with a `ProcessStartFailedException`
+   * carrying the file system's error when it no longer resolves. It is compared, exactly, with what
+   * `fs.realpathSync.native` returns for the working folder, so pass that form, as `fs.promises.realpath` gives it.
+   * Once it matches, the program spawns in this real path rather than in the working folder, so a link moved after
+   * the check changes nothing; a real folder above it renamed in that moment still can, since a program can't be
+   * spawned from an open folder handle.
+   */
+  public readonly expectedFolder?: string | null;
+
+  /**
    * Creates the request.
    *
    * @param program A name searched for on the PATH, or an absolute path.
@@ -10618,9 +10679,11 @@ export declare class ProcessRequest {
    * they are, joined by spaces; `false` by default.
    * @param secretInput The secret the program reads on its file descriptor 3;
    * `null` by default.
+   * @param expectedFolder The real path the working folder must still resolve
+   * to right before the spawn; `null` by default.
    * @throws {ArgumentException} When the program is empty or whitespace, the
-   * working folder is not absolute, or a variable's name is empty or holds
-   * `=` or a null character.
+   * working folder or the expected folder is not absolute, or a variable's name
+   * is empty or holds `=` or a null character.
    * @example
    * ```ts
    * import { ProcessRequest } from "@noldova/desktop.runtime";
@@ -10638,7 +10701,8 @@ export declare class ProcessRequest {
     inherit?: readonly string[],
     signal?: AbortSignal,
     isVerbatim?: boolean,
-    secretInput?: SecretInput | null);
+    secretInput?: SecretInput | null,
+    expectedFolder?: string | null);
 }
 
 /**
@@ -15262,8 +15326,11 @@ export declare class ProcessSupervisor {
    * @returns A promise of the running program, once it has started and is
    * recorded.
    * @throws {ProcessStartException} Rejected when the program cannot start or
-   * is a batch file asked for verbatim arguments on Windows, or once the
-   * module's programs or all programs are being stopped.
+   * is a batch file asked for verbatim arguments on Windows, when the working
+   * folder no longer resolves to the request's expected folder or no longer
+   * resolves at all, or once the module's programs or all programs are being
+   * stopped; a signal that aborts before the program spawns rejects with its
+   * reason, and nothing starts.
    * @example
    * ```ts
    * import { type OwnedProcess, ProcessRequest, type ProcessSupervisor } from "@noldova/desktop.runtime";

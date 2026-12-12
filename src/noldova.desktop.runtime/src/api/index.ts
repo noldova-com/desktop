@@ -143,6 +143,7 @@ export { UpdateInProgressException } from "../exceptions/update-in-progress.exce
 export { UpdatePreparingException } from "../exceptions/update-preparing.exception.js";
 export { UserIdentityUnreadableException } from "../exceptions/user-identity-unreadable.exception.js";
 export { VerbatimBatchRefusedException } from "../exceptions/verbatim-batch-refused.exception.js";
+export { WorkingFolderChangedException } from "../exceptions/working-folder-changed.exception.js";
 export { WebViewFailureException } from "../exceptions/web-view-failure.exception.js";
 export { WorkInProgressException } from "../exceptions/work-in-progress.exception.js";
 export type { IEventSink } from "../interfaces/i-event-sink.js";

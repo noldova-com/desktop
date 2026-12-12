@@ -8,6 +8,7 @@
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { addAbortListener, once } from "node:events";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { inspect } from "node:util";
@@ -26,6 +27,7 @@ import { PseudoTerminalCommandLineRefusedException } from "../../exceptions/pseu
 import { PseudoTerminalCommandLineWithArgumentsException } from "../../exceptions/pseudo-terminal-command-line-with-arguments.exception.js";
 import { UpdatePreparingException } from "../../exceptions/update-preparing.exception.js";
 import { VerbatimBatchRefusedException } from "../../exceptions/verbatim-batch-refused.exception.js";
+import { WorkingFolderChangedException } from "../../exceptions/working-folder-changed.exception.js";
 import type { IPosixProcessTableApi } from "../../interfaces/i-posix-process-table-api.js";
 import type { IProcessEnder } from "../../interfaces/i-process-ender.js";
 import type { IPseudoTerminalHandle } from "../../interfaces/i-pseudo-terminal-handle.js";
@@ -287,8 +289,10 @@ export class ProcessSupervisor {
     if (request.isVerbatim && this.platform === Resources.windowsPlatform && Resources.batchExtensions.includes(path.extname(program).toLowerCase()))
       throw new VerbatimBatchRefusedException(program);
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment, request.isVerbatim);
+    this.checkStart(moduleId, request.program, request.signal);
+    const folder = ProcessSupervisor.folderOf(request);
     const requested = this.clock.now();
-    const child = this.spawn(program, launch, request.workingFolder, environment.values, !Object.isNull(secret));
+    const child = this.spawn(program, launch, folder, environment.values, !Object.isNull(secret));
     const created = this.clock.now();
     this.adopt(child.pid);
     const ending = new Promise<readonly [ProcessExit, number]>(resolve =>
@@ -452,6 +456,25 @@ export class ProcessSupervisor {
       throw error;
     }
     return true;
+  }
+
+  private static folderOf(request: ProcessRequest): string {
+    const expected = request.expectedFolder;
+    if (Object.isNullOrUndefined(expected))
+      return request.workingFolder;
+    const actual = ProcessSupervisor.realFolderOf(request);
+    if (actual !== expected)
+      throw new WorkingFolderChangedException(request.program, request.workingFolder, expected, actual);
+    return expected;
+  }
+
+  private static realFolderOf(request: ProcessRequest): string {
+    try {
+      return realpathSync.native(request.workingFolder);
+    }
+    catch (error) {
+      throw new ProcessStartFailedException(request.program, new ExceptionOptions(error));
+    }
   }
 
   private checkStart(moduleId: string, program: string, signal: AbortSignal | undefined): void {
