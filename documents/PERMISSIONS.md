@@ -23,8 +23,9 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | `details` | Labeled items, each `text`, `code`, `secret` or `agentText`; the window shows a `secret` item hidden, and an `agentText` item as words the agent wrote. Each item's label is one line with no control or bidirectional control characters, as the title's. An item may set `isBare` to `true`: a permissions module then shows its value without its label, as a commit message or a diff reads on its own, and the label still names the item to assistive technology. Absent means `false`; any other value refuses the request. |
 | `risk` | `low`, `medium` or `high`, within the tool's `risk.maximum`. |
 | `isAsking` | Optional: `false` when the module would let the app's policy answer without asking the person; `true` when absent. |
-| `options` | The answers the person may give, a non-empty subset of `allowOnce`, `allowAlways`, `deny`, `denyAlways` and `takeOver`; a `high` request that gives `labels` with at least one entry or offers `takeOver` offers neither `allowAlways` nor `denyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does. |
-| `labels` | Optional: the module's own words for an offered `allowAlways` or `takeOver`, such as "Allow for this chat", "Allow this site for the project" or "I'll type it myself"; `takeOver` must have one, the answerer gets them exactly as given, and an empty `labels` counts as none. |
+| `requiresPerson` | When true, only the person may answer. The request cannot set `isAsking` to false or `isRememberedOnly` to true, or offer `allowAlways` or `denyAlways`. Omission or false keeps the usual policy. |
+| `options` | The answers the person may give, a non-empty subset of `allowOnce`, `allowAlways`, `deny`, `denyAlways` and `takeOver`; a `high` request that gives `labels` with at least one entry or offers `takeOver` offers neither `allowAlways` nor `denyAlways`, and a remembered `allowedAlways` never decides it, while a remembered `deniedAlways` still does for ordinary requests. |
+| `labels` | Optional: the module's own words for an offered `allowOnce`, `allowAlways` or `takeOver`, such as "Allow for this chat", "Allow this site for the project" or "I'll type it myself"; `takeOver` must have one, the answerer gets them exactly as given, and an empty `labels` counts as none. |
 | `isRememberedOnly` | Optional: when `true`, only a remembered answer decides, and without one the request is `denied` without asking anyone. |
 | `isSessionOwned` | Optional: `true` when the request's resource is one the session opened itself, not one shared with it, and the place where that resource acts when the request is raised, such as a terminal's current folder at that moment, lies inside the folder the app bound to the session through the binding the module's document names; a module that can't tell either leaves the flag out. The flag says only where the resource is, never what the action may read or change: a command run from inside that folder can still reach anything outside it, so an answerer must not take the flag as the action staying inside the folder. It never lowers the risk or changes the options, and the app's own card and policy don't use it. Absent means `false`. |
 
@@ -67,7 +68,21 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 - The answerer's signal aborts when its answer is no longer wanted, at the request's expiry or withdrawal, so it removes its card; an answer that comes after counts for nothing.
 - Disposing the answerer's registration denies the requests waiting for it, and the requesting module's log says why.
 - Without one, the request is `denied`, and the requesting module's log says why; Noldova Desktop's own card is still to come, as [Open points](#open-points) says.
-- The answerer gets the request only when no remembered answer matches it.
+- For ordinary requests the answerer gets the request only when no remembered answer decides it.
+
+### When only the person may answer
+
+Before raising a request with `requiresPerson`, check that `context.permissions.supportsPersonOnly` is true.
+If the property is absent or false, refuse the action because older runtimes can discard the flag.
+The runtime checks support again for each request and skips both reads and writes of remembered answers, including remembered denials.
+An answerer opts in by setting `supportsPersonOnly` to true at registration.
+It must show the person the card even when policy would allow the action automatically, and deny the request when it cannot show the card or obtain the person's decision.
+A custom `allowOnce` label such as "Allow for this share" still gives one decision.
+The requesting module owns any grant for that share.
+A late approval after the call ends or the registration changes cannot authorize the action.
+
+### Showing details
+
 - An answerer that shows a request to the person shows a detail's value so that no invisible character in it acts unseen, and a command or a commit message can't read differently from what it does.
   Every control character shows, C0 (U+0000 to U+001F), DEL (U+007F) and C1 (U+0080 to U+009F): the answerer may keep a line break as a line break where the value is text that spans lines, may show the line break, the tab and the carriage return as the named escapes `\n`, `\t` and `\r`, and shows every other control as its code point, such as `\u{0007}`.
   Two examples follow the rule in different ways: TeamRun's card keeps U+000A as a line break, turns CRLF into one line break and shows a tab or a lone carriage return as `\t` or `\r`; the Terminal module, which escapes text before it puts it in a request, refuses a command that holds a control character, so none reaches a request, shows a key sequence with `\t`, `\r` and `\n`, and shows a terminal's title or folder with its line break as `\u{000A}`.
@@ -78,8 +93,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 ## Remembered answers
 
 - `allowedAlways` and `deniedAlways` are kept in Noldova Desktop's database, by module, action, subject and scope.
-- A request matches a remembered answer with the same four exactly; a request without a subject matches only an answer without one.
-- A remembered `allowedAlways` doesn't decide a `high` request that gives `labels` or offers `takeOver`: the answerer is asked, so a remembered allow for a lower-risk action never stands in for one the person must take over; a remembered `deniedAlways` still decides it.
+- An ordinary request matches a remembered answer with the same four exactly; a request without a subject matches only an answer without one.
+- A remembered `allowedAlways` doesn't decide an ordinary `high` request that gives `labels` or offers `takeOver`: the answerer is asked, so a remembered allow for a lower-risk action never stands in for one the person must take over; a remembered `deniedAlways` still decides it.
 - A remembered answer outlives the session and the runtime, and lasts until it is revoked.
 - `context.permissions.listRemembered()` lists the remembered answers, and `context.permissions.revoke(id)` removes one; only the app's permissions module and Noldova Desktop's own settings reach them, and Noldova Desktop's settings show them so the person can revoke each one.
 - An `allowedAlways` or `deniedAlways` that can't be kept holds for its call only, as `allowedOnce` or `denied`, and the module's log says why.
@@ -98,7 +113,7 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 | A request's wait | 5 minutes, then `expired`; the call's deadline doesn't run while it waits, as [TOOLS.md](TOOLS.md#calls) says. |
 | A request's details | At most 80 KiB as JSON, as [TOOLS.md](TOOLS.md#limits) measures it, so any arguments the registry accepts fit with their labels, and at most 64 items. |
 | A request's title | At most 200 characters. |
-| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowAlways` or `takeOver` only. |
+| A request's label | One line that isn't blank, at most 40 characters, with no control or bidirectional control characters, for an offered `allowOnce`, `allowAlways` or `takeOver` only. |
 | A call's waiting requests | One at a time; another one is `denied`. |
 | A call's requests in all | At most 1,000: a later one is `denied`, the log says why, and the result doesn't list it in its `requests`, so a failure that carries them stays within [TOOLS.md](TOOLS.md#limits)'s 2 MiB. Each one stops the deadline for up to its wait, and the call keeps its resource's turn meanwhile, so how many a call raises below that is the module's to limit. |
 
@@ -116,7 +131,8 @@ The calls that raise requests are in [TOOLS.md](TOOLS.md).
 
 - The module owns its actions, their risk, a request's details, the options it offers and their labels.
   A module that puts text it doesn't write, such as a person's, an agent's or a page's, in a title, a label or a detail's label removes or replaces control and bidirectional control characters first, or the request is `denied`.
-- The app owns the answerer: its policy for each risk and whether it asks the person at all.
+- The app owns the answerer and its policy for ordinary requests.
+  Only the person can approve a request with `requiresPerson`.
 - Noldova Desktop names no action, subject or app, and treats subjects and scopes as opaque strings.
 
 ## File grants

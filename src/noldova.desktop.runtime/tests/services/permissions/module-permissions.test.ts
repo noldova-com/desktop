@@ -30,6 +30,28 @@ export class ModulePermissionsTests {
   private static readonly NOTES: string = "notes";
 
   @TestMethod
+  public advertisesPersonOnlySupportOnlyWhileTheAnswererAndContextAreActive(): void {
+    const center = new PermissionCenter(ModulePermissionsTests.APP);
+    const stopping = new AbortController();
+    const permissions = new ModulePermissions(ModulePermissionsTests.APP, center, new ModuleLogFixture(), [], stopping.signal);
+    const answerer = Object.assign(new PermissionAnswererFixture(), { supportsPersonOnly: true });
+
+    Assert.isFalse(permissions.supportsPersonOnly);
+    const ordinary = permissions.registerAnswerer(new PermissionAnswererFixture());
+    Assert.isFalse(permissions.supportsPersonOnly);
+    ordinary[Symbol.dispose]();
+    const registration = permissions.registerAnswerer(answerer);
+    Assert.isTrue(permissions.supportsPersonOnly);
+    registration[Symbol.dispose]();
+    Assert.isFalse(permissions.supportsPersonOnly);
+    const again = permissions.registerAnswerer(answerer);
+    Assert.isTrue(permissions.supportsPersonOnly);
+    stopping.abort();
+    Assert.isFalse(permissions.supportsPersonOnly);
+    again[Symbol.dispose]();
+  }
+
+  @TestMethod
   public registersTheAnswererForItsModuleAndKeepsTheRegistrationForTheModulesEnd(): void {
     const center = new PermissionCenter(ModulePermissionsTests.APP);
     const registrations: Disposable[] = [];

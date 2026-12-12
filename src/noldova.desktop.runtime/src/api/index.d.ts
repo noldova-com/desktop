@@ -16557,15 +16557,21 @@ export interface IPermissionRequest {
   readonly isAsking?: boolean | undefined;
 
   /**
+   * When true, only the person may answer. The runtime skips remembered decisions and requires an answerer
+   * that supports person-only requests. Omit persistent options and leave isAsking true.
+   */
+  readonly requiresPerson?: boolean | undefined;
+
+  /**
    * The answers the person may give, distinct and not empty; a High-risk request that gives labels or offers `TakeOver` offers neither `AllowAlways` nor `DenyAlways`.
    */
   readonly options: readonly PermissionOption[];
 
   /**
-   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
+   * The module's own words for an offered `AllowOnce`, `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
    * "Allow for this chat" or "I'll type it myself"; `TakeOver` requires one, the answerer gets them exactly as given, and an empty object counts as none.
    */
-  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
+  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowOnce | PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
 
   /**
    * When `true`, only a remembered answer decides, and without one the request is denied without asking anyone.
@@ -16611,6 +16617,11 @@ export interface IToolCallPermissions {
  */
 export interface IPermissionAnswerer {
   /**
+   * Set to true only if the answerer asks the person directly for every request with requiresPerson and denies it when the card cannot be shown.
+   */
+  readonly supportsPersonOnly?: boolean | undefined;
+
+  /**
    * Answers one request that no remembered answer decides.
    *
    * @param question The request, with the module that raised it and the call's session and scope.
@@ -16636,6 +16647,11 @@ export interface IPermissionAnswerer {
  * register the answerer, list remembered answers and revoke them.
  */
 export interface IPermissionsContext {
+  /**
+   * True while the runtime has an answerer that supports person-only requests. Treat absence as unsupported.
+   */
+  readonly supportsPersonOnly?: boolean | undefined;
+
   /**
    * Registers the app's answerer while the part is active.
    *
@@ -17067,6 +17083,11 @@ export declare class PermissionCenter {
   public constructor(permissionsModule?: string | null, waitMilliseconds?: number);
 
   /**
+   * True while a registered answerer supports person-only requests.
+   */
+  public get supportsPersonOnly(): boolean;
+
+  /**
    * Gives the center the store of remembered answers, once the shell's database is open.
    *
    * @param store The store.
@@ -17082,7 +17103,7 @@ export declare class PermissionCenter {
   public open(store: RememberedPermissionStore): void;
 
   /**
-   * Resolves one request of a tool's call: a remembered answer decides it, or else the answerer within the wait.
+   * Resolves a tool request. Person-only requests bypass memory and require an answerer that explicitly supports them.
    *
    * @param moduleId The id of the module whose tool raised it.
    * @param descriptor The tool's descriptor, whose maximum risk bounds the request's.

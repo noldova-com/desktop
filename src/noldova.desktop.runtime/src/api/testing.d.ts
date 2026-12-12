@@ -1629,6 +1629,21 @@ export declare class FakePermissionsContext extends Fake<IPermissionsContext> im
   public constructor(log?: IModuleLog);
 
   /**
+   * Reads the value supplied through {@link Fake.answer} for {@link IPermissionsContext.supportsPersonOnly}.
+   *
+   * @throws {UnansweredCallException} Synchronously when the test has given no answer for this property.
+   * @example
+   * ```ts
+   * import type { FakePermissionsContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function supportPersonOnly(fake: FakePermissionsContext): void {
+   *   fake.answer("supportsPersonOnly", true);
+   * }
+   * ```
+   */
+  public get supportsPersonOnly(): boolean;
+
+  /**
    * Stands in for {@link IPermissionsContext.registerAnswerer}. Records each
    * registration, which {@link Fake.activeCallsOf} lists until the
    * {@link Registration} it returns is disposed; it takes no answer.

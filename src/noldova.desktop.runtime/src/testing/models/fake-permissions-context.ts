@@ -31,6 +31,10 @@ export class FakePermissionsContext extends Fake<IPermissionsContext> implements
     this.log = log;
   }
 
+  public get supportsPersonOnly(): boolean {
+    return this.propertyOf("supportsPersonOnly", this.answers.supportsPersonOnly);
+  }
+
   public raiseRevoked(revocation: PermissionRevocation): void {
     this.raiseIsolated(this.revoked, t => t(revocation), t => this.log.write(Resources.formatPermissionRevokedListenerFailed(inspect(t))));
   }

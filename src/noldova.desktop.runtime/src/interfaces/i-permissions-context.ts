@@ -12,6 +12,8 @@ import type { RememberedPermission } from "../models/remembered-permission.js";
 import type { IPermissionAnswerer } from "./i-permission-answerer.js";
 
 export interface IPermissionsContext {
+  readonly supportsPersonOnly?: boolean | undefined;
+
   registerAnswerer(answerer: IPermissionAnswerer): Registration;
 
   listRemembered(): readonly RememberedPermission[];
