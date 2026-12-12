@@ -493,6 +493,10 @@ export class ProcessSupervisorTests {
     const ready = await ProgramFixture.readLineAsync(owned);
     await owned.stopAsync();
     await owned.exited;
+    const located = await processes.startAsync(ProcessSupervisorFixture.MODULE,
+      ProcessSupervisorTests.expectingRequest(link, expected, ProgramFixture.ENVIRONMENT));
+    const shown = await ProgramFixture.readLineAsync(located);
+    await located.exited;
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
     renameSync(link, path.join(folder.path, "unlinked"));
     symlinkSync(other, link, "junction");
@@ -502,6 +506,7 @@ export class ProcessSupervisorTests {
     const missing = await Assert.throwsAsync(() => vanishing, ProcessStartFailedException);
 
     Assert.areEqual(ProgramFixture.READY, ready);
+    Assert.isTrue(shown.includes(`"folder":${JSON.stringify(expected)}`), shown);
     Assert.areEqual(JSON.stringify([link, expected, realpathSync.native(other)]),
       JSON.stringify([refused.workingFolder, refused.expectedFolder, refused.actualFolder]));
     Assert.areEqual("ENOENT", ErrorCodeFixture.of(missing.cause));
@@ -557,8 +562,8 @@ export class ProcessSupervisorTests {
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
   }
 
-  private static expectingRequest(workingFolder: string, expectedFolder: string): ProcessRequest {
-    return new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.WAIT], workingFolder, {}, [], undefined, false, null, expectedFolder);
+  private static expectingRequest(workingFolder: string, expectedFolder: string, behavior: string = ProgramFixture.WAIT): ProcessRequest {
+    return new ProcessRequest(process.execPath, [ProgramFixture.file, behavior], workingFolder, {}, [], undefined, false, null, expectedFolder);
   }
 }
 

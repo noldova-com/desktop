@@ -8688,16 +8688,19 @@ export interface IRuntimePartContext {
    * and what it started when the part deactivates or the runtime stops,
    * giving it 3 seconds to exit first, and ends what a crashed runtime left
    * running on its next start. Aborting the request's signal stops the
-   * program the same way; a signal already aborted rejects with its reason.
+   * program the same way; a signal that aborts before the program spawns
+   * rejects with its reason, and nothing starts.
    *
    * @param request The program, its arguments, working folder, environment,
-   * abort signal and secret input.
+   * abort signal, secret input and expected folder.
    * @returns A promise of the running program, once it has started.
    * @throws {ProcessStartException} Rejected when the program is a relative
    * path, is not found or cannot start, when a batch file's argument holds
    * a line break or a null character, when a batch file is asked for
    * verbatim arguments on Windows, when a secret input is given on Windows
-   * or was taken by an earlier start, or once the part is deactivating.
+   * or was taken by an earlier start, when the working folder no longer
+   * resolves to the request's expected folder or no longer resolves at all,
+   * or once the part is deactivating.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -10655,7 +10658,11 @@ export declare class ProcessRequest {
    * default, for no check; a caller that showed the person a folder passes the real path it showed, so a folder
    * renamed or replaced by a link while the program was located starts nothing: the start fails with a
    * `WorkingFolderChangedException` when the folder resolves elsewhere, and with a `ProcessStartFailedException`
-   * carrying the file system's error when it no longer resolves.
+   * carrying the file system's error when it no longer resolves. It is compared, exactly, with what
+   * `fs.realpathSync.native` returns for the working folder, so pass that form, as `fs.promises.realpath` gives it.
+   * Once it matches, the program spawns in this real path rather than in the working folder, so a link moved after
+   * the check changes nothing; a real folder above it renamed in that moment still can, since a program can't be
+   * spawned from an open folder handle.
    */
   public readonly expectedFolder?: string | null;
 
@@ -15319,8 +15326,11 @@ export declare class ProcessSupervisor {
    * @returns A promise of the running program, once it has started and is
    * recorded.
    * @throws {ProcessStartException} Rejected when the program cannot start or
-   * is a batch file asked for verbatim arguments on Windows, or once the
-   * module's programs or all programs are being stopped.
+   * is a batch file asked for verbatim arguments on Windows, when the working
+   * folder no longer resolves to the request's expected folder or no longer
+   * resolves at all, or once the module's programs or all programs are being
+   * stopped; a signal that aborts before the program spawns rejects with its
+   * reason, and nothing starts.
    * @example
    * ```ts
    * import { type OwnedProcess, ProcessRequest, type ProcessSupervisor } from "@noldova/desktop.runtime";

@@ -290,9 +290,9 @@ export class ProcessSupervisor {
       throw new VerbatimBatchRefusedException(program);
     const launch = await this.resolver.resolveAsync(program, request.arguments, environment, request.isVerbatim);
     this.checkStart(moduleId, request.program, request.signal);
-    ProcessSupervisor.checkFolder(request);
+    const folder = ProcessSupervisor.folderOf(request);
     const requested = this.clock.now();
-    const child = this.spawn(program, launch, request.workingFolder, environment.values, !Object.isNull(secret));
+    const child = this.spawn(program, launch, folder, environment.values, !Object.isNull(secret));
     const created = this.clock.now();
     this.adopt(child.pid);
     const ending = new Promise<readonly [ProcessExit, number]>(resolve =>
@@ -458,13 +458,14 @@ export class ProcessSupervisor {
     return true;
   }
 
-  private static checkFolder(request: ProcessRequest): void {
+  private static folderOf(request: ProcessRequest): string {
     const expected = request.expectedFolder;
     if (Object.isNullOrUndefined(expected))
-      return;
+      return request.workingFolder;
     const actual = ProcessSupervisor.realFolderOf(request);
     if (actual !== expected)
       throw new WorkingFolderChangedException(request.program, request.workingFolder, expected, actual);
+    return expected;
   }
 
   private static realFolderOf(request: ProcessRequest): string {
