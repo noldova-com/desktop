@@ -829,6 +829,28 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async keepsWaitingPastItsLimitWhileTheStartingRuntimeReportsProgress(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, "left by an earlier start");
+    const file = JSON.stringify(fake.dataDirectory.startProgressFile);
+    const starter = new ScriptedStarterFixture(
+      `const fs = require("node:fs"); let count = 0; const timer = setInterval(() => { count++; fs.writeFileSync(${file}, String(count)); if (count === 12) clearInterval(timer); }, 250); setInterval(() => {}, 1000);`);
+    const started = Date.now();
+
+    const exception = await Assert.throwsAsync(
+      () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_500), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
+      LaunchLimitReachedException);
+    const elapsed = Date.now() - started;
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.areEqual("A runtime held the data directory but was not reachable within 1.5 s.", exception.message);
+    Assert.isTrue(elapsed >= 3_000, `The launcher gave up after ${elapsed} ms, while the runtime reported progress for 3 s.`);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
   public async reportsWhyTheRuntimeItStartedExitedAfterItsTimeout(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     const starter = new ScriptedStarterFixture(`setTimeout(() => { console.error("The database is damaged."); process.exit(1); }, 400);`);

@@ -129,6 +129,7 @@ import { QuitAnsweredMethod } from "./quit-answered-method.js";
 import { QuitMethod } from "./quit-method.js";
 import { QuitRelay } from "./quit-relay.js";
 import { RuntimeLog } from "./runtime-log.js";
+import { StartProgress } from "./start-progress.js";
 import { StopMethod } from "./stop-method.js";
 import { UnreachedStop } from "./unreached-stop.js";
 import { UpdateMethod } from "./update-method.js";
@@ -138,6 +139,7 @@ import { UpdateSavedMethod } from "./update-saved-method.js";
 export class RuntimeHost implements IIdleParticipant {
   private readonly lock: OwnershipLock;
   private readonly timeline: StartupTimeline;
+  private readonly progress: StartProgress;
   private readonly token: CapabilityToken = CapabilityToken.generate();
   private readonly server: RuntimeServer;
   private readonly publisher: DiscoveryPublisher;
@@ -193,8 +195,10 @@ export class RuntimeHost implements IIdleParticipant {
     database: ShellDatabase | null,
     declarations: readonly ModuleDeclaration[],
     noldovaDesktop: string | null,
-    timeline: StartupTimeline) {
+    timeline: StartupTimeline,
+    progress: StartProgress) {
     this.timeline = timeline;
+    this.progress = progress;
     this.lock = lock;
     this.declarations = declarations;
     this.platform = platform;
@@ -233,7 +237,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(ProductInfo.current.permissionsModule),
-      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake);
+      this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, t => this.server.countOtherClients(t) - this.quit.countWaiting(t), (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.requestStop(t)));
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
@@ -295,9 +299,11 @@ export class RuntimeHost implements IIdleParticipant {
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
+    let progress = StartProgress.none;
     try {
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
+      progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       timeline.attach(t => opened.writeLine(t));
       timeline.mark(Resources.startupLogOpened);
       await RuntimeHost.joinInstallationAsync(options, lock, presence);
@@ -307,19 +313,20 @@ export class RuntimeHost implements IIdleParticipant {
       const inspection = await DataDirectoryInspector.inspectAsync(options.dataDirectory);
       timeline.mark(Resources.startupDataDirectoryInspected);
       if (inspection.state !== DataDirectoryState.PreShell) {
-        database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics);
+        database = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), log.diagnostics, progress);
         timeline.mark(Resources.startupDatabaseOpened);
         if (inspection.state === DataDirectoryState.Empty && !Object.isNull(options.settingsSource))
           await SettingsCopy.copyAsync(database, options.settingsSource, lock.dataDirectory, log.diagnostics);
       }
     }
     catch (error) {
+      await progress.endAsync();
       await RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock));
       lock.release();
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop, timeline);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, declarations, noldovaDesktop, timeline, progress);
     try {
       await host.openAsync(platform);
     }
@@ -444,6 +451,7 @@ export class RuntimeHost implements IIdleParticipant {
       this.identity.fingerprint);
     await this.publisher.publishAsync(discovery);
     this.timeline.mark(Resources.startupDiscoveryPublished);
+    await this.progress.endAsync();
     this.discovery = discovery;
     if (!Object.isNull(this.database)) {
       const kept = [this.database.backup, ...this.modules.backups].filter(t => !Object.isNull(t));
@@ -538,6 +546,7 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
+    await this.progress.endAsync();
     this.idle[Symbol.dispose]();
     this.unreached[Symbol.dispose]();
     await this.errorsCap?.[Symbol.asyncDispose]();

@@ -144,6 +144,8 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
+  While the runtime backs up and migrates databases before it publishes its discovery file, it writes its process id and a count of its steps to `logs/start-progress.txt`, at most once a second: after each 1,024 pages a backup copies and after each migration it applies; it removes the file once it has published its discovery file or stopped.
+  Whenever the launcher finds that file changed since it last read it, which it does each time it wakes and at the end of the 60 seconds, the 60 seconds start again, so a large database's backup or migration that keeps moving is waited for however long it takes, while one that stops moving counts as hung within twice that time; the file an earlier start left counts only once it changes.
   A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung, so the launcher ends it with every process it started and starts a runtime as when none runs.
   It ends only the process the discovery file names, and only while that process started no later than the file was written and runs the executable the file names, so a process that took the id of one that ended is never touched; on Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the one the file names; when the file is missing or can't be read, or names the launcher itself, it ends nothing and reports the limit as before.
 - As the app quits, the main process asks the runtime to stop and then waits up to the stop timeout for it to let go of the data directory; a runtime that still owns it then is ended the same way, so a hung reply or command doesn't keep it running.
@@ -283,6 +285,8 @@ SQLite holds every durable record.
 - Leaving a module out of a build keeps its database and files; deleting them needs the person's own request.
 - Migrations are ordered, explicit and transactional.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
+  When the database hasn't changed since the update backup before it, that backup is the migration's backup, as the update backup's `-source` file shows, so a start after an update doesn't copy and check a large database a second time.
+  Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.
@@ -312,6 +316,8 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
+  When a database had no data in its write-ahead log and its file system id, size, modification time and SQLite change counter are the same after its copy as before, the backup gets a `-source` file with them.
+  A migration that opens the same database later keeps the newest update backup of that owner as its own backup, without a copy, while that backup still matches its `-record` and the database still matches the `-source`, with no data in its write-ahead log; the log says so, and the update backup is then the one this start keeps.
 - Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
   The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
   Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
@@ -321,7 +327,7 @@ SQLite holds every durable record.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   A start that fails removes nothing, so repeated failing starts keep their copies until a start succeeds; backups dated ahead by a clock set wrong stay.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal` and `-record` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record` and `-source` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.

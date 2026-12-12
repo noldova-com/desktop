@@ -1,0 +1,80 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { StartProgress } from "@noldova/desktop.runtime";
+
+import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
+
+@TestClass
+export class StartProgressTests {
+  @TestMethod
+  public async writesItsProcessIdAndCountNoMoreOftenThanItsInterval(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const seldom = new StartProgress(path.join(folder.path, "seldom.txt"), new TextOutputFixture(), 60_000);
+    const often = new StartProgress(path.join(folder.path, "often.txt"), new TextOutputFixture(), 0);
+
+    for (let step = 0; step < 3; step++) {
+      seldom.report();
+      often.report();
+    }
+
+    Assert.areEqual(`${process.pid} 1`, await readFile(path.join(folder.path, "seldom.txt"), "utf8"));
+    Assert.areEqual(`${process.pid} 3`, await readFile(path.join(folder.path, "often.txt"), "utf8"));
+  }
+
+  @TestMethod
+  public async removesItsFileOnceEndedAndThenReportsNothing(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const progress = new StartProgress(file, output, 0);
+    progress.report();
+
+    await progress.endAsync();
+    progress.report();
+    await progress.endAsync();
+
+    Assert.areEqual(file, progress.file);
+    Assert.isFalse(existsSync(file));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async reportsNowhereWithoutAFile(): Promise<void> {
+    StartProgress.none.report();
+    await StartProgress.none.endAsync();
+
+    Assert.isNull(StartProgress.none.file);
+  }
+
+  @TestMethod
+  public async saysSoWhenItCannotWriteOrRemoveItsFileWithoutFailing(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const unwritable = path.join(folder.path, "missing", "start-progress.txt");
+    const unremovable = path.join(folder.path, "folder");
+    await mkdir(unremovable);
+    await writeFile(path.join(unremovable, "inside.txt"), "kept");
+    const output = new TextOutputFixture();
+
+    new StartProgress(unwritable, output, 0).report();
+    await new StartProgress(unremovable, output, 0).endAsync();
+
+    const lines = output.text.split("\n");
+    Assert.isTrue(String(lines[0]).startsWith(`The runtime could not write its start progress to ${unwritable}, so a launcher waits only its usual limit: Error: ENOENT`), output.text);
+    Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
+    Assert.areEqual(3, lines.length);
+    Assert.isTrue(existsSync(path.join(unremovable, "inside.txt")));
+  }
+}

@@ -18,9 +18,11 @@ import { BackupVerificationException } from "../../exceptions/backup-verificatio
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
+import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseBackup {
@@ -30,12 +32,14 @@ export class DatabaseBackup {
     name: string,
     waitMilliseconds: number = Resources.backupGuardWaitMilliseconds,
     series: string | null = null,
-    diagnostics: Writable = process.stderr): Promise<string> {
+    diagnostics: Writable = process.stderr,
+    progress: StartProgress = StartProgress.none): Promise<string> {
     await FolderCreation.createAsync(folder);
+    await BackupSpace.requireAsync(source.location(), folder);
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
     let target: string;
     try {
-      target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
+      target = await DatabaseBackup.copyAsync(source, path.join(folder, name), progress);
       await BackupRecord.writeAsync(target, diagnostics);
     }
     finally {
@@ -97,11 +101,11 @@ export class DatabaseBackup {
     return removed;
   }
 
-  private static async copyAsync(source: DatabaseSync, target: string): Promise<string> {
+  private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress): Promise<string> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
-      await DatabaseIo.runAsync(temporary, () => backup(source, temporary));
+      await DatabaseIo.runAsync(temporary, () => backup(source, temporary, { rate: Resources.backupPagesPerStep, progress: () => progress.report() }));
       DatabaseIo.run(temporary, () => {
         const copy = new DatabaseSync(temporary);
         try {

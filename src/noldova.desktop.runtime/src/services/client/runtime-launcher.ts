@@ -47,6 +47,7 @@ import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
+import { FilePresence } from "../files/file-presence.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import type { Installation } from "../installation/installation.js";
 import { ProcessPresence } from "../installation/process-presence.js";
@@ -127,6 +128,7 @@ export class RuntimeLauncher {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
       let started: StartedRuntime | null = null;
+      let progress = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
@@ -166,6 +168,10 @@ export class RuntimeLauncher {
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
+        const reported = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
+        if (!Object.isNull(reported) && reported !== progress)
+          limit = Date.now() + this.settings.launchLimit;
+        progress = reported;
         const now = Date.now();
         const timeout = this.readTimeout(now, deadline, limit);
         if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
@@ -196,6 +202,10 @@ export class RuntimeLauncher {
     if (isOwned && now < limit)
       return null;
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
+  }
+
+  private static readProgressAsync(file: string): Promise<string | null> {
+    return FilePresence.unlessMissingAsync(readFile(file, Resources.utf8Encoding));
   }
 
   private static async forgetAsync(started: StartedRuntime | null): Promise<void> {
