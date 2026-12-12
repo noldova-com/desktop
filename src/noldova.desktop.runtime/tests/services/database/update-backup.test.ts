@@ -46,7 +46,8 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite", "tasks-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    Assert.areEqual([".backup-guard", kept, ...names].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    const records = names.map(t => `${t}-record`);
+    Assert.areEqual([".backup-guard", kept, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual("shell,notes,tasks", backups.map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual("shell,notes,tasks", [directory.shellDatabase, directory.locateModuleDatabase("notes"), directory.locateModuleDatabase("tasks")].map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual(String.empty, output.text);
@@ -66,18 +67,17 @@ export class UpdateBackupTests {
   }
 
   @TestMethod
-  public async keepsTheNewestThreeUpdateBackupsOfEachDatabaseAndGoesOnPastOneItCannotRemove(): Promise<void> {
+  public async leavesTheOlderUpdateBackupsForTheRuntimeToRemoveOnceItHasStarted(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     UpdateBackupTests.write(directory.shellDatabase, "shell");
     await mkdir(directory.locateModuleFolder("notes"), { recursive: true });
     UpdateBackupTests.write(directory.locateModuleDatabase("notes"), "notes");
-    const stuck = path.join(directory.backupsFolder, "desktop-before-update-20261001T080910Z.sqlite");
-    await mkdir(stuck, { recursive: true });
-    await writeFile(path.join(stuck, "inside"), "kept");
-    const kept = ["desktop-before-update-20261003T080910Z.sqlite", "desktop-before-update-20261004T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite", "notes-before-update-20261003T080910Z.sqlite",
-      "notes-before-migration-2-20261001T080910Z.sqlite"];
-    for (const name of ["desktop-before-update-20261002T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", ...kept])
+    await mkdir(directory.backupsFolder, { recursive: true });
+    const older = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
+      "desktop-before-update-20261003T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
+      "notes-before-update-20261003T080910Z.sqlite"];
+    for (const name of older)
       await writeFile(path.join(directory.backupsFolder, name), name);
     const output = new TextOutputFixture();
 
@@ -85,8 +85,9 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    Assert.areEqual([".backup-guard", path.basename(stuck), ...kept, ...names].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
-    Assert.isTrue(output.text.startsWith(`The runtime could not remove the older backup ${stuck}, so it is kept: `), output.text);
+    const records = names.map(t => `${t}-record`);
+    Assert.areEqual([".backup-guard", ...older, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
@@ -148,7 +149,8 @@ export class UpdateBackupTests {
 
     await Assert.throwsAsync(() => UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT), BackupVerificationException);
 
-    Assert.areEqual(".backup-guard,desktop-before-update-20261019T120000Z.sqlite", (await readdir(directory.backupsFolder)).sort().join(","));
+    const shell = "desktop-before-update-20261019T120000Z.sqlite";
+    Assert.areEqual([".backup-guard", shell, `${shell}-record`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
   }
 
   @TestMethod

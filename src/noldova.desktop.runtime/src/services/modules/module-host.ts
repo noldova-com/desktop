@@ -70,6 +70,7 @@ export class ModuleHost {
   private readonly noldovaDesktop: string | null;
   private readonly statuses: Map<string, ModuleStatus> = new Map();
   private readonly activations: ModuleActivation[] = [];
+  private readonly madeBackups: string[] = [];
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
   private switchListener: Disposable | null = null;
@@ -135,6 +136,10 @@ export class ModuleHost {
 
   public get activeModuleIds(): ReadonlySet<string> {
     return new Set([...this.statuses.values()].filter(t => t.state === ModuleState.Active).map(t => t.id));
+  }
+
+  public get backups(): readonly string[] {
+    return [...this.madeBackups];
   }
 
   public get switching(): Promise<void> {
@@ -311,7 +316,7 @@ export class ModuleHost {
     let database: ModuleDatabase | undefined;
     if (!Object.isUndefined(part.migrations))
       try {
-        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics);
+        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups);
       }
       catch (error) {
         const cause = error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;

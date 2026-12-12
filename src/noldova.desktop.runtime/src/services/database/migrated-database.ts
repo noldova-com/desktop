@@ -28,16 +28,20 @@ import { DatabaseIo } from "./database-io.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
+  private static readonly backups: WeakMap<DatabaseSync, string> = new WeakMap();
 
   private readonly connection: DatabaseSync;
   private readonly flush: NewFileFlush | null;
   private readonly file: string;
 
   public readonly appliedMigrations: readonly string[];
+  public readonly backup: string | null;
 
   protected constructor(connection: DatabaseSync, appliedMigrations: readonly string[]) {
     this.connection = connection;
     this.appliedMigrations = [...appliedMigrations];
+    const backup = MigratedDatabase.backups.get(connection);
+    this.backup = Object.isUndefined(backup) ? null : backup;
     this.flush = MigratedDatabase.flushes.get(connection) ?? null;
     this.file = connection.location() ?? Resources.memoryDatabaseLocation;
   }
@@ -136,7 +140,8 @@ export class MigratedDatabase implements Disposable {
     backupsFolder: string,
     backupOwner: string,
     moment: Date,
-    diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]> {
+    diagnostics: Writable,
+    made: string[]): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
@@ -148,14 +153,12 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
-      if (applied.length > 0 && pending.length > 0)
-        await DatabaseBackup.createAsync(
-          connection,
-          backupsFolder,
-          Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment)),
-          Resources.backupGuardWaitMilliseconds,
-          Resources.formatBackupSeries(backupOwner),
-          diagnostics);
+      if (applied.length > 0 && pending.length > 0) {
+        const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
+        const created = await DatabaseBackup.createAsync(connection, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, null, diagnostics);
+        MigratedDatabase.backups.set(connection, created);
+        made.push(created);
+      }
       for (const [index, migration] of pending.entries())
         MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);

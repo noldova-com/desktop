@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -387,6 +388,38 @@ export class ModuleHostTests {
       new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])
     ]);
     Assert.areEqual("create-items,create-tags", kept.appliedMigrations.join(","));
+  }
+
+  @TestMethod
+  public async listsTheBackupsTheModulesDatabasesMadeWhenTheyOpenedAlsoWhenTheyFailed(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    for (const id of ["older", "broken", "refused"])
+      (await ModuleDatabase.openAsync(directory, id, [items])).close();
+    const tags = new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"]);
+    const failing = new Migration("create-items-again", ["CREATE TABLE items (name TEXT) STRICT"]);
+    const parts = new Map<string, IRuntimePart>([
+      ["older-runtime", new RuntimePartFixture("older", [], () => undefined, null, [items, tags])],
+      ["broken-runtime", new RuntimePartFixture("broken", [], () => undefined, null, [items, failing])],
+      ["refused-runtime", new RuntimePartFixture("refused", [], () => {
+        throw new Error("activation failed");
+      }, null, [items, tags])],
+      ["fresh-runtime", new RuntimePartFixture("fresh", [], () => undefined, null, [items])],
+      ["plain-runtime", new RuntimePartFixture("plain", [], () => undefined)]
+    ]);
+    const host = ModuleHostFixture.create(["older", "broken", "refused", "fresh", "plain"].map(t => ModuleHostFixture.declare(t, [], `${t}-runtime`)),
+      parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+
+    await host.activateAsync(settings.service, settings.processes);
+    const backups = host.backups;
+    const active = [...host.activeModuleIds].sort().join(",");
+    await host.deactivateAsync();
+
+    Assert.areEqual("fresh,older,plain", active);
+    Assert.areEqual("broken,older,refused", backups.map(t => path.basename(t).split("-before-migration-2-")[0]).sort().join(","));
+    Assert.isTrue(backups.every(t => path.dirname(t) === directory.backupsFolder && existsSync(t)), backups.join(","));
   }
 
   @TestMethod

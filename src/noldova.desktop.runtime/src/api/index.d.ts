@@ -1497,9 +1497,14 @@ export declare class BackupGuard implements Disposable {
  */
 export declare class DatabaseBackup {
   /**
-   * Copies a database with SQLite's online backup, verifies the copy and
-   * publishes it under the given name without overwriting anything. The copy
-   * is readable and writable only by its owner. It holds the folder's
+   * Copies a database with SQLite's online backup and verifies the copy.
+   * When no file has the given name yet, it first removes any `-wal`,
+   * `-shm`, `-journal` or `-record` file an older backup of that name left.
+   * Then it publishes the copy under that name without overwriting anything
+   * and records the published file's file system id,
+   * size and modification and change times in `<name>-record`; a record it
+   * can't write goes to the diagnostics. The copy and its record are
+   * readable and writable only by their owner. It holds the folder's
    * {@link BackupGuard} shared from start to end, so its `<name>.tmp` files
    * are never taken for leftovers while it runs.
    *
@@ -1510,12 +1515,16 @@ export declare class DatabaseBackup {
    * release the folder; 1 second by default.
    * @param series The name's start that the backups of the same owner and
    * kind share, such as `notes-before-update-`; null by default, which
-   * removes nothing. Once the backup is published, and while it still holds
-   * the guard, it removes the backups named
-   * `<series>[<position>-]<timestamp>.sqlite` whose timestamps are earlier
-   * than its own, but the newest 2 of them, each with its `-journal`, `-wal`
-   * and `-shm` first; backups dated after it stay. A name outside the series
-   * removes nothing.
+   * removes nothing. Once the backup is published and its shared hold
+   * released, it holds the guard alone and, of the regular files named
+   * `<series>[<position>-]<timestamp>.sqlite` dated no later than its own,
+   * keeps its own and removes the others, each file first and its `-wal`,
+   * `-shm`, `-journal` and `-record` after it, along with such files whose
+   * backup is gone. When its own record couldn't be written, it keeps the
+   * newest backup whose record still matches its file and removes only
+   * those dated before it, or none without one. Backups dated after its
+   * own stay, and while another backup holds the guard it removes nothing.
+   * A name outside the series removes nothing.
    * @param diagnostics Where it writes the older backups it could not
    * remove, which never fails the backup; the process's standard error by
    * default.
@@ -1602,6 +1611,12 @@ export declare class MigratedDatabase implements Disposable {
   public readonly appliedMigrations: readonly string[];
 
   /**
+   * The path of the backup this opening published before its migrations; null when it applied no migration to a
+   * database that already had some.
+   */
+  public readonly backup: string | null;
+
+  /**
    * Wraps an open connection; the subclasses' `openAsync` methods create it.
    *
    * @param connection The open connection.
@@ -1613,7 +1628,8 @@ export declare class MigratedDatabase implements Disposable {
    * export class ReportsDatabase extends MigratedDatabase {
    *   public static async openAsync(file: string, backups: string): Promise<ReportsDatabase> {
    *     const migrations = [new Migration("create-reports", ["CREATE TABLE reports (id TEXT PRIMARY KEY) STRICT"])];
-   *     const [connection, applied] = await MigratedDatabase.migrateAsync(file, "reports database", migrations, backups, "reports", new Date(), process.stderr);
+   *     const [connection, applied] = await MigratedDatabase.migrateAsync(
+   *       file, "reports database", migrations, backups, "reports", new Date(), process.stderr, []);
    *     return new ReportsDatabase(connection, applied);
    *   }
    * }
@@ -1788,9 +1804,10 @@ export declare class MigratedDatabase implements Disposable {
   /**
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
-   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, and then keeps only
-   * the owner's newest 3 migration backups, as {@link DatabaseBackup.createAsync} does with a series. First it removes
-   * interrupted backups' leftovers from the backups folder, as {@link DatabaseBackup.removeLeftoversAsync} does.
+   * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
+   * {@link DatabaseBackup.createAsync} does. It removes no older backups: the runtime does that once it has started.
+   * First it removes interrupted backups' leftovers from the backups folder, as
+   * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
    * @param file The database file.
    * @param name The database's name in messages, such as `shell database`.
@@ -1799,6 +1816,7 @@ export declare class MigratedDatabase implements Disposable {
    * @param backupOwner The backup names' prefix: `desktop` or the module's id.
    * @param moment The time that names a backup.
    * @param diagnostics Where it writes the leftovers and older backups it left.
+   * @param made The list it adds the backup it publishes to, also when a migration then fails.
    * @returns A promise of the open connection and the applied migrations' ids.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
@@ -1811,7 +1829,8 @@ export declare class MigratedDatabase implements Disposable {
    * export class ReportsDatabase extends MigratedDatabase {
    *   public static async openAsync(file: string, backups: string): Promise<ReportsDatabase> {
    *     const migrations = [new Migration("create-reports", ["CREATE TABLE reports (id TEXT PRIMARY KEY) STRICT"])];
-   *     const [connection, applied] = await MigratedDatabase.migrateAsync(file, "reports database", migrations, backups, "reports", new Date(), process.stderr);
+   *     const [connection, applied] = await MigratedDatabase.migrateAsync(
+   *       file, "reports database", migrations, backups, "reports", new Date(), process.stderr, []);
    *     return new ReportsDatabase(connection, applied);
    *   }
    * }
@@ -1824,7 +1843,8 @@ export declare class MigratedDatabase implements Disposable {
     backupsFolder: string,
     backupOwner: string,
     moment: Date,
-    diagnostics: Writable): Promise<[DatabaseSync, readonly string[]]>;
+    diagnostics: Writable,
+    made: string[]): Promise<[DatabaseSync, readonly string[]]>;
 }
 
 /**
@@ -1855,10 +1875,10 @@ export declare class ShellDatabase extends MigratedDatabase {
    * Opens the shell database of an owned data directory and applies the
    * pending migrations, each with its history row in one transaction. Before
    * changing a database that already has migrations, it publishes a verified
-   * backup in the backups folder, and then keeps only the shell's newest 3
-   * migration backups. First it removes interrupted backups' leftovers from
-   * that folder, as {@link DatabaseBackup.removeLeftoversAsync} does; what it
-   * leaves, of these or of older backups, never stops the open.
+   * backup in the backups folder, as {@link MigratedDatabase} says. First it
+   * removes interrupted backups' leftovers from that folder, as
+   * {@link DatabaseBackup.removeLeftoversAsync} does; what it leaves never
+   * stops the open.
    *
    * @param lock The held ownership of the data directory.
    * @param migrations Every migration this build knows, in order.
@@ -1899,13 +1919,14 @@ export declare class ShellDatabase extends MigratedDatabase {
 export declare class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
   /**
    * Opens a module's database, creating its folder and file when missing, and applies its pending migrations as
-   * {@link ShellDatabase.openAsync} does; a backup is named after the module, which keeps its newest 3.
+   * {@link ShellDatabase.openAsync} does; a backup is named after the module.
    *
    * @param directory The owned data directory.
    * @param moduleId The module's id.
    * @param migrations Every migration the module's runtime part declares, in order.
    * @param moment The time that names a backup; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it left; the process's standard error by default.
+   * @param made The list it adds the backup it publishes to, also when a migration then fails; a new list by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
@@ -1921,7 +1942,8 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * }
    * ```
    */
-  public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable): Promise<ModuleDatabase>;
+  public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
+    made?: string[]): Promise<ModuleDatabase>;
 }
 
 /**
@@ -1933,8 +1955,8 @@ export declare class UpdateBackup {
    * Backs up the shell database and each module's database the data directory holds, one after another, with
    * {@link DatabaseBackup.createAsync} into its `backups` folder, next to the migration backups.
    * Each backup is named `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` for the shell
-   * database and the module's id for a module's, and once it is published only the owner's newest 3 update backups
-   * are kept. It first removes the leftovers of interrupted backups, and reads each database through a read-only
+   * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
+   * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
    * module's id, is skipped.
    *
@@ -14060,6 +14082,12 @@ export declare class ModuleHost {
    * The ids of the modules that are active.
    */
   public get activeModuleIds(): ReadonlySet<string>;
+
+  /**
+   * The backups the modules' databases published before their migrations when they opened, also those of modules whose
+   * migrations or activation then failed; see {@link MigratedDatabase.migrateAsync}.
+   */
+  public get backups(): readonly string[];
 
   /**
    * Resolves once every change of a switch setting heard so far has turned

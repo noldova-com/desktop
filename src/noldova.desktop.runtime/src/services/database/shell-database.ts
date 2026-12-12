@@ -38,7 +38,8 @@ export class ShellDatabase extends MigratedDatabase {
       directory.backupsFolder,
       Resources.reservedModuleId,
       moment,
-      diagnostics);
+      diagnostics,
+      []);
     return new ShellDatabase(connection, applied);
   }
 }

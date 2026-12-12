@@ -30,6 +30,7 @@ export class DataDirectoryInspectorTests {
     ".backup-guard-journal",
     "desktop-before-update-20261001T120000Z.sqlite",
     "desktop-before-update-20261001T120000Z.sqlite-wal",
+    "desktop-before-update-20261001T120000Z.sqlite-record",
     "desktop-before-migration-3-20261001T120000Z.sqlite-shm",
     "notes-app-before-migration-1-20261001T120000Z.sqlite",
     "notes-app-before-update-20261002T120000Z.sqlite.tmp-journal"

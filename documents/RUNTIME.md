@@ -312,10 +312,18 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
-- Each database owner keeps its newest 3 migration backups and its newest 3 update backups, by the time in their names; the two kinds are counted apart, so updates never push out the backup taken before a migration.
-  The older ones are removed only once a new backup of the same owner and kind is published, while it still holds the folder's guard, so a backup that fails removes nothing.
-  Only backups dated before the new one are removed, keeping the newest 2 of them beside it, so backups dated ahead by a clock set wrong stay and never push out the ones that follow.
-  That removal is best effort: a backup's `-journal`, `-wal` and `-shm` go before its file, so one that can't be removed keeps its file, is written to the log, and the update or the database's opening goes on.
+- Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
+  The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
+  Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
+  While a backup still holds the guard, it removes nothing and says so in the log.
+  The one to keep is the backup this start made for that database when its record matches it, even for a module whose migration or activation then failed, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
+  Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
+  When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
+  Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
+  A start that fails removes nothing, so repeated failing starts keep their copies until a start succeeds; backups dated ahead by a clock set wrong stay.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal` and `-record` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
+  A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.
 
 | State | Owner |

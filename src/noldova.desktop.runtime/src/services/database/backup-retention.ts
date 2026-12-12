@@ -1,0 +1,112 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { lstat, readdir, rm } from "node:fs/promises";
+import path from "node:path";
+import type { Writable } from "node:stream";
+
+import "@noldova/context.core";
+
+import { Resources } from "../../resources.js";
+import { FilePresence } from "../files/file-presence.js";
+import { BackupFileName } from "./backup-file-name.js";
+import { BackupGuard } from "./backup-guard.js";
+import { BackupRecord } from "./backup-record.js";
+
+export class BackupRetention {
+  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable): Promise<void> {
+    await BackupRetention.removeOlderAsync(folder, null, kept, Resources.formatTimestamp(moment), diagnostics);
+  }
+
+  public static async trimSeriesAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
+    const name = BackupFileName.parse(path.basename(file), series);
+    if (!Object.isNull(name))
+      await BackupRetention.removeOlderAsync(path.dirname(file), [series], [file], name.stamp, diagnostics);
+  }
+
+  private static async removeOlderAsync(
+    folder: string,
+    series: readonly string[] | null,
+    kept: readonly string[],
+    through: string,
+    diagnostics: Writable): Promise<void> {
+    try {
+      if (!await FilePresence.existsAsync(folder))
+        return;
+      const guard = await BackupGuard.holdAloneAsync(folder);
+      if (Object.isNull(guard)) {
+        diagnostics.write(Resources.formatOlderBackupsBusy(folder));
+        return;
+      }
+      try {
+        const names = await readdir(folder);
+        const resolved = kept.map(t => path.resolve(t));
+        for (const start of Object.isNull(series) ? BackupRetention.listSeries(names) : series)
+          await BackupRetention.removeSeriesAsync(folder, names, start, resolved, through, diagnostics);
+      }
+      finally {
+        guard.release();
+      }
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatOlderBackupsNotChecked(folder, String(error)));
+    }
+  }
+
+  private static listSeries(names: readonly string[]): readonly string[] {
+    const series = new Set<string>();
+    for (const name of names) {
+      const match = Resources.backupSeriesPattern.exec(name);
+      if (!Object.isNull(match))
+        series.add(String(match[1]));
+    }
+    return [...series];
+  }
+
+  private static async removeSeriesAsync(
+    folder: string,
+    names: readonly string[],
+    series: string,
+    kept: readonly string[],
+    through: string,
+    diagnostics: Writable): Promise<void> {
+    const files: BackupFileName[] = [];
+    const verified: BackupFileName[] = [];
+    for (const name of names) {
+      const parsed = BackupFileName.parse(name, series);
+      if (Object.isNull(parsed) || parsed.stamp > through)
+        continue;
+      const file = path.join(folder, name);
+      const status = await lstat(file, { bigint: true });
+      if (!status.isFile())
+        continue;
+      files.push(parsed);
+      if (await BackupRecord.matchesAsync(file, status))
+        verified.push(parsed);
+    }
+    const own = verified.filter(t => kept.includes(path.resolve(folder, t.name)));
+    const newest = verified.sort((a, b) => b.compare(a)).at(0);
+    const older = own.length > 0 ? files.filter(t => !own.includes(t)) : files.filter(t => !Object.isUndefined(newest) && t.compare(newest) < 0);
+    for (const backup of older)
+      await BackupRetention.removeAsync(path.join(folder, backup.name), [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+    const orphans = names.filter(t => Resources.backupSideSuffixes.some(u =>
+      t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
+    for (const orphan of orphans)
+      await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {
+    try {
+      for (const suffix of suffixes)
+        await rm(`${file}${suffix}`, { force: true });
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatOlderBackupNotRemoved(file, String(error)));
+    }
+  }
+}

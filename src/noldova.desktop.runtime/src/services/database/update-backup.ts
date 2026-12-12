@@ -32,7 +32,7 @@ export class UpdateBackup {
           directory.backupsFolder,
           Resources.formatUpdateBackupName(owner, timestamp),
           Resources.backupGuardWaitMilliseconds,
-          Resources.formatUpdateBackupSeries(owner),
+          null,
           diagnostics));
       }
       finally {

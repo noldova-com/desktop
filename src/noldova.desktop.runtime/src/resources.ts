@@ -173,6 +173,9 @@ export class Resources {
   public static readonly unreadableFolderInfix: string = "-unreadable-";
   public static readonly rollbackJournalStatement: string = "PRAGMA journal_mode = DELETE";
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
+  public static readonly recordSuffix: string = "-record";
+  public static readonly recordSeparator: string = " ";
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record"];
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -328,9 +331,9 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal)?$/u;
-  public static readonly backupTailPattern: RegExp = /^(?:\d+-)?(\d{8}T\d{6}Z)\.sqlite$/;
-  public static readonly keptBackupCount: number = 3;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record)?$/u;
+  public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
+  public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
   public static readonly declarationsFileSegments: readonly string[] = ["_build", "modules", "declarations.json"];
@@ -2190,7 +2193,15 @@ export class Resources {
   }
 
   public static formatOlderBackupNotRemoved(file: string, reason: string): string {
-    return `The runtime could not remove the older backup ${file}, so it is kept: ${reason}\n`;
+    return `The runtime could not remove the older backup ${file}, so what it could not remove stays: ${reason}\n`;
+  }
+
+  public static formatOlderBackupsBusy(folder: string): string {
+    return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
+  }
+
+  public static formatBackupNotRecorded(file: string, reason: string): string {
+    return `The runtime could not record the verified backup ${file}, so it never keeps that backup in place of an older one: ${reason}\n`;
   }
 
   public static formatSettingsSourceMissing(folder: string): string {
