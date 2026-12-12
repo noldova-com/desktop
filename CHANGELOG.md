@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.50
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.78 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.78 <0.1.0` (#705).
+  Angular's packages stay at 22.3.3.
+
+Nothing else needs a module or app to act: the other changes to the packages' API are additive.
+
+- A process start checks its signal, and whether its module is stopping or an update is being prepared, again right before it spawns, after it has located the program, so a start cancelled or refused during that lookup spawns nothing instead of spawning and then stopping (#722).
+  `ProcessRequest` takes an optional last argument, `expectedFolder`, an absolute path compared exactly with what `fs.realpathSync.native` gives for the working folder right before the spawn: a mismatch throws the new `WorkingFolderChangedException`, a folder that can no longer be resolved throws `ProcessStartFailedException`, and a match spawns the program in that real folder.
+  Pseudo-terminal starts are unchanged.
+
 ## 0.0.49
 
 Only a class of a module's own that extends `MigratedDatabase` and calls `migrateAsync` needs to act: that protected method takes a last argument, `made`, the list it adds the backup it makes to, such as a new empty array; the other changes to the packages' API are additive.
