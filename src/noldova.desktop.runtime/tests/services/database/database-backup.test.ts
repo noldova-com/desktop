@@ -15,7 +15,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard, BackupVerificationException, DatabaseBackup, DatabaseIoException } from "@noldova/desktop.runtime";
+import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
@@ -351,6 +351,64 @@ export class DatabaseBackupTests {
 
     Assert.isInstanceOf(exception.cause, Error);
     Assert.areEqual("The database backup did not pass its integrity check.", exception.message);
+  }
+
+  @TestMethod
+  public async copiesNothingWhenTheFoldersDriveHasLessFreeSpaceThanTheDatabaseAndItsLogWithATenthMore(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    const source = new DatabaseSync(file);
+    try {
+      source.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('only in the log');");
+      const used = (await stat(file)).size + (await stat(`${file}-wal`)).size;
+      const statfs = fs.promises.statfs;
+      const measuring = mock.method(fs.promises, "statfs", (target: fs.PathLike): Promise<fs.StatsFs> => String(target) === backups
+        ? Promise.resolve({ type: 0, bsize: 1_000, frsize: 1_000, blocks: 10, bfree: 3, bavail: 2, files: 10, ffree: 5 })
+        : statfs(target));
+      syncBuiltinESMExports();
+      let exception: BackupSpaceException;
+      try {
+        exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite"), BackupSpaceException);
+      }
+      finally {
+        measuring.mock.restore();
+        syncBuiltinESMExports();
+      }
+
+      const needed = Math.ceil(used * 1.1);
+      const located = source.location();
+      Assert.areEqual(`${located},${backups},${needed},2000`, [exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(","));
+      Assert.areEqual(`The backup of ${located} needs ${Math.ceil(needed / 1_000_000).toLocaleString("en-US")} MB free in ${backups}, but only 0 MB is free, so the database was left as it was. Free up space on that drive and start again.`,
+        exception.message);
+      Assert.areEqual(String.empty, (await readdir(backups)).join(","));
+      Assert.areEqual("only in the log", source.prepare("SELECT text FROM notes").get()?.["text"]);
+    }
+    finally {
+      source.close();
+    }
+  }
+
+  @TestMethod
+  public async reportsItsProgressWhileItCopiesAndAnnouncesItsCheckWithTheLongerWait(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const progressFile = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    try {
+      source.exec("PRAGMA page_size = 4096; CREATE TABLE blobs (data BLOB) STRICT; INSERT INTO blobs VALUES (zeroblob(12000000));");
+
+      await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, output, new StartProgress(progressFile, output, 0));
+    }
+    finally {
+      source.close();
+    }
+
+    const [processId, count, wait] = (await readFile(progressFile, "utf8")).split(" ").map(t => Number(t));
+    Assert.areEqual(process.pid, processId);
+    Assert.isTrue(Number(count) >= 3, String(count));
+    Assert.areEqual(900_000, wait);
+    Assert.areEqual(String.empty, output.text);
   }
 
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {

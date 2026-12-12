@@ -18,9 +18,11 @@ import { BackupVerificationException } from "../../exceptions/backup-verificatio
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
+import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 
 export class DatabaseBackup {
@@ -30,12 +32,14 @@ export class DatabaseBackup {
     name: string,
     waitMilliseconds: number = Resources.backupGuardWaitMilliseconds,
     series: string | null = null,
-    diagnostics: Writable = process.stderr): Promise<string> {
+    diagnostics: Writable = process.stderr,
+    progress: StartProgress = StartProgress.none): Promise<string> {
     await FolderCreation.createAsync(folder);
+    await BackupSpace.requireAsync(source.location(), folder);
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
     let target: string;
     try {
-      target = await DatabaseBackup.copyAsync(source, path.join(folder, name));
+      target = await DatabaseBackup.copyAsync(source, path.join(folder, name), progress);
       await BackupRecord.writeAsync(target, diagnostics);
     }
     finally {
@@ -43,6 +47,35 @@ export class DatabaseBackup {
     }
     if (!Object.isNull(series))
       await BackupRetention.trimSeriesAsync(target, series, diagnostics);
+    return target;
+  }
+
+  public static async linkAsync(
+    backup: string,
+    name: string,
+    waitMilliseconds: number = Resources.backupGuardWaitMilliseconds,
+    diagnostics: Writable = process.stderr): Promise<string | null> {
+    const folder = path.dirname(backup);
+    const target = path.join(folder, name);
+    try {
+      const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
+      try {
+        if (!await FilePresence.existsAsync(target))
+          for (const suffix of Resources.backupSideSuffixes)
+            await rm(`${target}${suffix}`, { force: true });
+        await link(backup, target);
+        await rm(`${backup}${Resources.recordSuffix}`, { force: true });
+        await BackupRecord.writeAsync(backup, diagnostics);
+        await BackupRecord.writeAsync(target, diagnostics);
+      }
+      finally {
+        guard.release();
+      }
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatUpdateBackupNotLinked(backup, target, String(error)));
+      return null;
+    }
     return target;
   }
 
@@ -97,11 +130,11 @@ export class DatabaseBackup {
     return removed;
   }
 
-  private static async copyAsync(source: DatabaseSync, target: string): Promise<string> {
+  private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress): Promise<string> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
-      await DatabaseIo.runAsync(temporary, () => backup(source, temporary));
+      await DatabaseIo.runAsync(temporary, () => backup(source, temporary, { rate: Resources.backupPagesPerStep, progress: () => progress.report() }));
       DatabaseIo.run(temporary, () => {
         const copy = new DatabaseSync(temporary);
         try {
@@ -111,6 +144,7 @@ export class DatabaseBackup {
           copy.close();
         }
       });
+      progress.reportUnmeasured();
       DatabaseBackup.verify(temporary);
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)

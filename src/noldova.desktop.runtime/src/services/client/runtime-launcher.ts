@@ -127,6 +127,7 @@ export class RuntimeLauncher {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
       let started: StartedRuntime | null = null;
+      let progress = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
@@ -166,6 +167,10 @@ export class RuntimeLauncher {
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
+        const reported = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
+        if (!Object.isNull(reported) && reported !== progress)
+          limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
+        progress = reported;
         const now = Date.now();
         const timeout = this.readTimeout(now, deadline, limit);
         if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
@@ -196,6 +201,20 @@ export class RuntimeLauncher {
     if (isOwned && now < limit)
       return null;
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
+  }
+
+  private static async readProgressAsync(file: string): Promise<string | null> {
+    try {
+      return await readFile(file, Resources.utf8Encoding);
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static readPatience(progress: string, launchLimit: number): number {
+    const wait = Resources.startProgressWaitPattern.exec(progress)?.[1];
+    return Object.isUndefined(wait) ? launchLimit : Math.max(launchLimit, Math.min(Number(wait), Resources.unmeasuredStepLimit));
   }
 
   private static async forgetAsync(started: StartedRuntime | null): Promise<void> {

@@ -29,6 +29,7 @@ export { AddonUnexpectedValueException } from "../exceptions/addon-unexpected-va
 export { AnswererRegisteredException } from "../exceptions/answerer-registered.exception.js";
 export { AppImageCopyUnavailableException } from "../exceptions/app-image-copy-unavailable.exception.js";
 export { AppImageCopyUnlistedException } from "../exceptions/app-image-copy-unlisted.exception.js";
+export { BackupSpaceException } from "../exceptions/backup-space.exception.js";
 export { BackupVerificationException } from "../exceptions/backup-verification.exception.js";
 export { BatchArgumentRefusedException } from "../exceptions/batch-argument-refused.exception.js";
 export { BatchSystemRootMissingException } from "../exceptions/batch-system-root-missing.exception.js";
@@ -302,6 +303,7 @@ export { AppImageCopyCleanup } from "../services/lifetime/app-image-copy-cleanup
 export { IdleMonitor } from "../services/lifetime/idle-monitor.js";
 export { RuntimeHost } from "../services/lifetime/runtime-host.js";
 export { RuntimeLog } from "../services/lifetime/runtime-log.js";
+export { StartProgress } from "../services/lifetime/start-progress.js";
 export { DependencyStates } from "../services/modules/dependency-states.js";
 export { ModuleContext } from "../services/modules/module-context.js";
 export { ModuleDeclarationReader } from "../services/modules/module-declaration.reader.js";

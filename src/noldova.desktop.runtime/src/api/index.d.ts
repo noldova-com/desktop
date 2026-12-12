@@ -96,6 +96,52 @@ export declare class BackupVerificationException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when the drive of a backups folder has less free space
+ * than a database backup needs: the database and its write-ahead log, plus a
+ * tenth. Nothing is copied and the database is left as it was.
+ */
+export declare class BackupSpaceException extends RuntimeException {
+  /**
+   * The database the backup would have copied.
+   */
+  public readonly file: string;
+
+  /**
+   * The backups folder.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space the backup needs, in bytes.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the folder's drive had, in bytes.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message names the database, the folder and
+   * both amounts in megabytes.
+   *
+   * @param file The database the backup would have copied.
+   * @param folder The backups folder.
+   * @param neededBytes The free space the backup needs, in bytes.
+   * @param freeBytes The free space the folder's drive had, in bytes.
+   * @example
+   * ```ts
+   * import { BackupSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new BackupSpaceException("/home/person/.noldova/desktop/desktop.sqlite", "/home/person/.noldova/desktop/backups", 2_200_000, 1_000_000);
+   * }
+   * ```
+   */
+  public constructor(file: string, folder: string, neededBytes: number, freeBytes: number);
+}
+
+/**
  * The exception thrown when another process already owns a data directory.
  */
 export declare class DataDirectoryOwnedException extends RuntimeException {
@@ -1303,6 +1349,13 @@ export declare class DataDirectory {
   public get logsFolder(): string;
 
   /**
+   * The path of the file a starting runtime reports its progress to,
+   * `logs/start-progress.txt`, which a launcher reads to keep waiting while
+   * the start moves; see {@link StartProgress}.
+   */
+  public get startProgressFile(): string;
+
+  /**
    * The path of the folder for pasted bytes with no file of their own, such
    * as a pasted image, that a file grant names, `staged`; the runtime empties
    * it when it starts.
@@ -1498,8 +1551,11 @@ export declare class BackupGuard implements Disposable {
 export declare class DatabaseBackup {
   /**
    * Copies a database with SQLite's online backup and verifies the copy.
-   * When no file has the given name yet, it first removes any `-wal`,
-   * `-shm`, `-journal` or `-record` file an older backup of that name left.
+   * It first checks the free space of the folder's drive: when it holds less
+   * than the database file and its `-wal` together, plus a tenth, it copies
+   * nothing. When no file has the given name yet, it first removes any `-wal`,
+   * `-shm`, `-journal`, `-record` or `-source` file an older backup of that
+   * name left.
    * Then it publishes the copy under that name without overwriting anything
    * and records the published file's file system id,
    * size and modification and change times in `<name>-record`; a record it
@@ -1528,7 +1584,14 @@ export declare class DatabaseBackup {
    * @param diagnostics Where it writes the older backups it could not
    * remove, which never fails the backup; the process's standard error by
    * default.
+   * @param progress What it reports to after each 1,024 pages it copies, so a
+   * launcher waiting for the runtime's start keeps waiting while the copy
+   * moves, and once more with {@link StartProgress.reportUnmeasured} before
+   * the integrity check, which reports nothing until it ends;
+   * {@link StartProgress.none} by default.
    * @returns A promise of the published backup's path.
+   * @throws {BackupSpaceException} The promise rejects when the folder's drive
+   * lacks the space; nothing was copied.
    * @throws {BackupVerificationException} The promise rejects when the copy
    * fails its integrity check.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to
@@ -1546,7 +1609,36 @@ export declare class DatabaseBackup {
    * }
    * ```
    */
-  public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable): Promise<string>;
+  public static createAsync(source: DatabaseSync, folder: string, name: string, waitMilliseconds?: number, series?: string | null, diagnostics?: Writable,
+    progress?: StartProgress): Promise<string>;
+
+  /**
+   * Gives a verified backup a second name in its folder, a hard link to the
+   * same file, so it takes no space and no time, and either name can be
+   * removed without the other. It holds the folder's {@link BackupGuard}
+   * shared while it works. When no file has the new name yet, it first removes
+   * any `-wal`, `-shm`, `-journal`, `-record` or `-source` file an older backup
+   * of that name left. Since linking changes the file's change time, it then
+   * records the file anew under both names, in `<name>-record`.
+   *
+   * @param backup The backup's path.
+   * @param name The second name, in the same folder.
+   * @param waitMilliseconds How long it waits for a removal of leftovers to
+   * release the folder; 1 second by default.
+   * @param diagnostics Where it writes why it gave no second name, such as a
+   * drive without hard links, or a record it couldn't write; the process's
+   * standard error by default.
+   * @returns A promise of the second name's path, or null when it gave none.
+   * @example
+   * ```ts
+   * import { DatabaseBackup } from "@noldova/desktop.runtime";
+   *
+   * export function keepAsync(backup: string): Promise<string | null> {
+   *   return DatabaseBackup.linkAsync(backup, "notes-before-migration-2-20261002T080910Z.sqlite");
+   * }
+   * ```
+   */
+  public static linkAsync(backup: string, name: string, waitMilliseconds?: number, diagnostics?: Writable): Promise<string | null>;
 
   /**
    * Removes the leftovers of interrupted backups from a backups folder: each
@@ -1805,7 +1897,10 @@ export declare class MigratedDatabase implements Disposable {
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. It removes no older backups: the runtime does that once it has started.
+   * {@link DatabaseBackup.createAsync} does. When the newest `<backupOwner>-before-update-<time>.sqlite` still matches
+   * its record and its `-source` file, which {@link UpdateBackup.createAsync} writes, shows the database hasn't changed
+   * since that backup copied it, that update backup is the migration's backup instead, already verified, and the log
+   * says so; it then copies nothing. It removes no older backups: the runtime does that once it has started.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
@@ -1816,9 +1911,13 @@ export declare class MigratedDatabase implements Disposable {
    * @param backupOwner The backup names' prefix: `desktop` or the module's id.
    * @param moment The time that names a backup.
    * @param diagnostics Where it writes the leftovers and older backups it left.
-   * @param made The list it adds the backup it publishes to, also when a migration then fails.
+   * @param made The list it adds the backup it publishes or keeps to, also when a migration then fails.
+   * @param progress What it reports to while it copies the backup and after each migration it applies;
+   * {@link StartProgress.none} by default.
    * @returns A promise of the open connection and the applied migrations' ids.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
+   * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
+   * no migration has run.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
@@ -1844,7 +1943,8 @@ export declare class MigratedDatabase implements Disposable {
     backupOwner: string,
     moment: Date,
     diagnostics: Writable,
-    made: string[]): Promise<[DatabaseSync, readonly string[]]>;
+    made: string[],
+    progress?: StartProgress): Promise<[DatabaseSync, readonly string[]]>;
 }
 
 /**
@@ -1885,12 +1985,17 @@ export declare class ShellDatabase extends MigratedDatabase {
    * @param moment The time that names a backup; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it
    * left; the process's standard error by default.
+   * @param progress What it reports to while it backs up and migrates, as
+   * {@link MigratedDatabase.migrateAsync} does; {@link StartProgress.none} by
+   * default.
    * @returns A promise of the open database.
    * @throws {OwnershipReleasedException} When the ownership was released.
    * @throws {PreShellDataException} The promise rejects when the directory
    * holds data written before the shell.
    * @throws {UnknownSchemaException} The promise rejects when the schema is
    * not one this build recognizes.
+   * @throws {BackupSpaceException} The promise rejects when the backups
+   * folder's drive lacks the space for the backup; no migration has run.
    * @throws {BackupVerificationException} The promise rejects when the backup
    * fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails;
@@ -1908,7 +2013,7 @@ export declare class ShellDatabase extends MigratedDatabase {
    * }
    * ```
    */
-  public static openAsync(lock: OwnershipLock, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable): Promise<ShellDatabase>;
+  public static openAsync(lock: OwnershipLock, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable, progress?: StartProgress): Promise<ShellDatabase>;
 }
 
 /**
@@ -1926,10 +2031,14 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * @param migrations Every migration the module's runtime part declares, in order.
    * @param moment The time that names a backup; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it left; the process's standard error by default.
-   * @param made The list it adds the backup it publishes to, also when a migration then fails; a new list by default.
+   * @param made The list it adds the backup it publishes or keeps to, also when a migration then fails; a new list by
+   * default.
+   * @param progress What it reports to while it backs up and migrates; {@link StartProgress.none} by default.
    * @returns A promise of the open database.
    * @throws {ArgumentException} When the id is not a module id.
    * @throws {UnknownSchemaException} The promise rejects when the schema is not one the migrations recognize.
+   * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for the backup;
+   * no migration has run.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
@@ -1943,7 +2052,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * ```
    */
   public static openAsync(directory: DataDirectory, moduleId: string, migrations: readonly Migration[], moment?: Date, diagnostics?: Writable,
-    made?: string[]): Promise<ModuleDatabase>;
+    made?: string[], progress?: StartProgress): Promise<ModuleDatabase>;
 }
 
 /**
@@ -1958,13 +2067,18 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped.
+   * module's id, is skipped. When a database has no write-ahead log with data in it and its file system id, size,
+   * modification time and SQLite change counter are the same after its copy as before, it writes them to the backup's
+   * `<name>-source`, readable and writable only by its owner, so a migration of that unchanged database keeps this
+   * backup instead of copying it again; a `-source` it can't write goes to the diagnostics.
    *
    * @param directory The data directory, whose runtime has stopped.
    * @param moment The time that names the backups; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it left and the folders it skipped; the
    * process's standard error by default.
    * @returns A promise of the backups' paths, the shell database's first, then the modules' in order of their ids.
+   * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for a backup; the
+   * backups made before it stay.
    * @throws {BackupVerificationException} The promise rejects when a backup fails verification; the backups made before
    * it stay.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read a database or write its copy; the message
@@ -9761,7 +9875,10 @@ export declare class LaunchSettings {
 
   /**
    * How long attaching may take, in milliseconds, while the data directory
-   * is owned, by the runtime the launcher started or by another.
+   * is owned, by the runtime the launcher started or by another. Each time
+   * the launcher finds the runtime's {@link DataDirectory.startProgressFile}
+   * changed, as while a large database is backed up or migrated, the limit
+   * starts again from then.
    */
   public readonly launchLimit: number;
 
@@ -12132,6 +12249,97 @@ export declare class ChildProcessStarter implements IProcessStarter {
 }
 
 /**
+ * A starting runtime's progress, which it writes to
+ * {@link DataDirectory.startProgressFile} while it backs up and migrates
+ * databases before it publishes its discovery file, so a launcher waiting for
+ * it keeps waiting while the start moves rather than ending it at its limit.
+ * The file holds the runtime's process id and a count, readable and writable
+ * only by its owner.
+ */
+export declare class StartProgress {
+  /**
+   * Progress that is reported nowhere, for a database opened outside a
+   * runtime's start.
+   */
+  public static readonly none: StartProgress;
+
+  /**
+   * The file it writes, or null for {@link StartProgress.none}.
+   */
+  public readonly file: string | null;
+
+  /**
+   * Creates the progress.
+   *
+   * @param file The file it writes, or null to write nothing.
+   * @param diagnostics Where it writes a failure to write or remove the
+   * file, which never fails the start; the process's standard error by
+   * default.
+   * @param interval The least time between two writes, in milliseconds; 1
+   * second by default. Reports in between are counted and written with the
+   * next write.
+   * @example
+   * ```ts
+   * import { DataDirectory, StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export const progress = new StartProgress(new DataDirectory("/home/person/.noldova/desktop").startProgressFile);
+   * ```
+   */
+  public constructor(file: string | null, diagnostics?: Writable, interval?: number);
+
+  /**
+   * Counts one step of progress and writes the count when the interval has
+   * passed since the last write; it does nothing once ended.
+   *
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export function step(progress: StartProgress): void {
+   *   progress.report();
+   * }
+   * ```
+   */
+  public report(): void;
+
+  /**
+   * Counts one step of progress and writes at once, whatever the interval,
+   * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
+   * waits for the next write, since the step that follows, such as a
+   * migration or a backup's integrity check, reports nothing until it ends.
+   * It does nothing once ended.
+   *
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export function announce(progress: StartProgress): void {
+   *   progress.reportUnmeasured();
+   * }
+   * ```
+   */
+  public reportUnmeasured(): void;
+
+  /**
+   * Ends the progress once the runtime has published its discovery file or
+   * stopped: it removes the file and reports nothing more. Ending again does
+   * nothing.
+   *
+   * @returns A promise that settles once the file is removed, or the failure
+   * to remove it is written to the diagnostics.
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export function endAsync(progress: StartProgress): Promise<void> {
+   *   return progress.endAsync();
+   * }
+   * ```
+   */
+  public endAsync(): Promise<void>;
+}
+
+/**
  * The running runtime's log, `logs/runtime.log`. Every line is stamped with its time and redacted, and the log is a {@link LogFile}: it stays within its size limit by becoming `logs/runtime.previous.log` when it fills. Opening it under ownership keeps the previous run's log as `logs/runtime.previous.log` and removes the start logs that launchers left behind.
  */
 export declare class RuntimeLog {
@@ -14028,6 +14236,8 @@ export declare class ModuleHost {
    * a set no main process sends to, so no part hears it, by default.
    * @param awake The runtime's open asks to keep the computer awake, which every module's `keepAwake` joins; a tracker no
    * one hears by default.
+   * @param progress What each module's database reports to while it backs up and migrates, so a launcher keeps waiting
+   * for the start while that moves; {@link StartProgress.none} by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -14065,7 +14275,8 @@ export declare class ModuleHost {
     platform?: string,
     noldovaDesktop?: string | null,
     windowKeys?: WindowKeys,
-    awake?: WorkTracker);
+    awake?: WorkTracker,
+    progress?: StartProgress);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
