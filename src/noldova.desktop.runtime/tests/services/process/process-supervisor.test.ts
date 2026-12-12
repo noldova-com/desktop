@@ -497,6 +497,7 @@ export class ProcessSupervisorTests {
       ProcessSupervisorTests.expectingRequest(link, expected, ProgramFixture.ENVIRONMENT));
     const shown = await ProgramFixture.readLineAsync(located);
     await located.exited;
+    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0);
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
     renameSync(link, path.join(folder.path, "unlinked"));
     symlinkSync(other, link, "junction");
