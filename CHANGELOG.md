@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.49
+
+Only a class of a module's own that extends `MigratedDatabase` and calls `migrateAsync` needs to act: that protected method takes a last argument, `made`, the list it adds the backup it makes to, such as a new empty array; the other changes to the packages' API are additive.
+
+- Each database owner, Desktop itself or a module, keeps only its last update backup and its last migration backup, counted apart, instead of 3 of each (#716).
+  The runtime removes the older ones only once it has started, its modules activated and its discovery published, and a start that fails removes nothing; `DatabaseBackup`, `MigratedDatabase` and `UpdateBackup` no longer remove any when they make one.
+  It does this for every owner with a backup in the backups folder, read from the file names, so a module that is off, failed to start or is no longer installed keeps one of each kind too.
+  `DatabaseBackup` writes `<backup>-record` with the published file's file system id, size and modification and change times, and only a backup that still matches its record counts: for each kind, the backup this start made stays, even for a module that then failed to start, or else the newest one that matches, and newer ones without a matching record stay too.
+  Backups dated after the start, by a clock set wrong, stay; a backup in use, such as one locked on Windows, keeps every file and goes at a later start; side files whose backup is gone go then too.
+  `ModuleHost.backups` lists the backups the modules' databases made at this start, and `ModuleDatabase.openAsync` takes an optional last argument, `made`, that gets the one it makes.
+  `DatabaseBackup.createAsync`'s `series` now keeps only the new backup of its series.
+
 ## 0.0.48
 
 Only a module whose tests build their own `IWebViewContents` needs to act: that interface, which the Electron package implements over Electron's web contents, takes `isEditableFocusedAsync` and a `blur` event; the other changes to the packages' API are additive.
