@@ -25,7 +25,8 @@ export class ProcessRequestTests {
     const controller = new AbortController();
     const secret = new SecretInput("sk-test");
 
-    const request = new ProcessRequest("git", launchArguments, ProcessRequestTests.FOLDER, environment, inherit, controller.signal, true, secret);
+    const request = new ProcessRequest("git", launchArguments, ProcessRequestTests.FOLDER, environment, inherit, controller.signal, true, secret,
+      ProcessRequestTests.FOLDER);
     launchArguments.push("--short");
     environment["GIT_DIR"] = ".git";
     inherit.push("HOME");
@@ -38,6 +39,7 @@ export class ProcessRequestTests {
     Assert.areEqual(controller.signal, request.signal);
     Assert.isTrue(request.isVerbatim);
     Assert.areEqual(secret, request.secretInput);
+    Assert.areEqual(ProcessRequestTests.FOLDER, request.expectedFolder);
   }
 
   @TestMethod
@@ -49,6 +51,7 @@ export class ProcessRequestTests {
     Assert.isTrue(Object.isUndefined(request.signal));
     Assert.isFalse(request.isVerbatim);
     Assert.isNull(request.secretInput);
+    Assert.isNull(request.expectedFolder);
   }
 
   @TestMethod
@@ -62,5 +65,7 @@ export class ProcessRequestTests {
     Assert.isTrue(named.message.startsWith("\"A=B\" is not an environment variable's name."), named.message);
     Assert.areEqual("environment", Assert.throws(() => new ProcessRequest("git", [], folder, { "": "c" }), ArgumentException).parameterName);
     Assert.areEqual("inherit", Assert.throws(() => new ProcessRequest("git", [], folder, {}, ["HO\0ME"]), ArgumentException).parameterName);
+    Assert.areEqual("expectedFolder",
+      Assert.throws(() => new ProcessRequest("git", [], folder, {}, [], undefined, false, null, "project"), ArgumentException).parameterName);
   }
 }

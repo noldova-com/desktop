@@ -7,7 +7,7 @@
  */
 
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
@@ -18,10 +18,12 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, ProcessRequest, ProcessSettings, ProcessStartException,
+  DataDirectory, type IPseudoTerminalHandle, type IPseudoTerminalLibrary, ModuleStoppingException, OwnershipLock, PosixProcessApi, ProcessClock, ProcessRequest,
+  ProcessSettings, ProcessStartException,
   ProcessStartFailedException, ProcessSupervisor, type PseudoTerminal, PseudoTerminalBatchRefusedException, PseudoTerminalCommandLineBatchRefusedException,
   PseudoTerminalCommandLineRefusedException, PseudoTerminalCommandLineWithArgumentsException, PseudoTerminalRequest, SecretInput,
-  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException
+  SecretInputRefusedException, SecretInputSpentException, ShellDatabase, ShellMigrations, UpdatePreparingException, WindowsProcessApi,
+  WorkingFolderChangedException
 } from "@noldova/desktop.runtime";
 
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -36,6 +38,7 @@ import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-lib
 import { SecretInputVault } from "../../../src/models/secret-input-vault.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { SimulatedProcessesFixture } from "../../fixtures/simulated-processes.fixture.js";
+import { SpawnClockFixture } from "../../fixtures/spawn-clock.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
@@ -325,8 +328,10 @@ export class ProcessSupervisorTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     using simulated = new SimulatedProcessesFixture();
-    const processes = ProcessSupervisorFixture.createLinux(settings, new ProcessTableFixture([]));
     const controller = new AbortController();
+    const clock = new SpawnClockFixture(ProcessSupervisorFixture.LINUX, () => controller.abort());
+    const processes = ProcessSupervisorFixture.create(settings, "linux", process.env, new ProcessTableFixture([]), clock, WindowsProcessApi.create(),
+      ProcessSupervisorFixture.SIMULATED_LIMITS);
     const secret = "k".repeat(8 * 1024 * 1024);
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, {}, [], controller.signal, false,
       new SecretInput(secret));
@@ -335,9 +340,7 @@ export class ProcessSupervisorTests {
     const closing = mock.method(SecretInputVault, "close");
 
     try {
-      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
-      controller.abort();
-      const owned = await starting;
+      const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
       await owned.exited;
       await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
@@ -358,7 +361,13 @@ export class ProcessSupervisorTests {
   public async writesNoSecretToAProgramWhoseModuleBeganToStopWhileItStartedAndEndsIt(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
-    const processes = ProcessSupervisorFixture.create(settings);
+    const stops: Promise<void>[] = [];
+    let processes: ProcessSupervisor | null = null;
+    const clock = new SpawnClockFixture(ProcessClock.create(process.platform), () => {
+      if (!Object.isNull(processes))
+        stops.push(processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE));
+    });
+    processes = ProcessSupervisorFixture.create(settings, process.platform, process.env, PosixProcessApi.create(process.platform), clock);
     const secret = "sk-test-secret-0123";
     const request = new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.SECRET], folder.path, {}, [], undefined, false,
       new SecretInput(secret));
@@ -367,11 +376,9 @@ export class ProcessSupervisorTests {
     const closing = mock.method(SecretInputVault, "close");
 
     try {
-      const starting = processes.startAsync(ProcessSupervisorFixture.MODULE, request);
-      const stopping = processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
-      const owned = await starting;
+      const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, request);
       const output = ProgramFixture.readAllAsync(owned);
-      await stopping;
+      await Promise.all(stops);
       const read = await output;
 
       Assert.areEqual(0, writing.mock.callCount());
@@ -447,7 +454,7 @@ export class ProcessSupervisorTests {
   }
 
   @TestMethod
-  public async stopsAProgramWhenItsSignalAbortsWhileItRunsOrStarts(): Promise<void> {
+  public async stopsAProgramWhenItsSignalAbortsWhileItRunsAndStartsNoneWhoseSignalAbortsWhileItIsLocated(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -460,11 +467,44 @@ export class ProcessSupervisorTests {
     await owned.exited;
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProgramFixture.request(folder.path, [ProgramFixture.WAIT], starting.signal));
     starting.abort();
-    const aborted = await pending;
-    await aborted.exited;
+    const refused = await Assert.throwsAsync(() => pending, Error);
     await processes.stopOwnedByAsync(ProcessSupervisorFixture.MODULE);
 
     Assert.areEqual(ProgramFixture.READY, ready);
+    Assert.areEqual("AbortError", refused.name);
+    Assert.areEqual(0, processes.programs.length);
+    Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  @TestMethod
+  public async startsInAnExpectedFolderOnlyWhileItsWorkingFolderStillResolvesToIt(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const approved = path.join(folder.path, "approved");
+    const other = path.join(folder.path, "other");
+    const link = path.join(folder.path, "linked");
+    mkdirSync(approved);
+    mkdirSync(other);
+    symlinkSync(approved, link, "junction");
+    const expected = realpathSync.native(approved);
+
+    const owned = await processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
+    const ready = await ProgramFixture.readLineAsync(owned);
+    await owned.stopAsync();
+    await owned.exited;
+    const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
+    renameSync(link, path.join(folder.path, "unlinked"));
+    symlinkSync(other, link, "junction");
+    const refused = await Assert.throwsAsync(() => pending, WorkingFolderChangedException);
+    const vanishing = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
+    renameSync(link, path.join(folder.path, "relinked"));
+    const missing = await Assert.throwsAsync(() => vanishing, ProcessStartFailedException);
+
+    Assert.areEqual(ProgramFixture.READY, ready);
+    Assert.areEqual(JSON.stringify([link, expected, realpathSync.native(other)]),
+      JSON.stringify([refused.workingFolder, refused.expectedFolder, refused.actualFolder]));
+    Assert.areEqual("ENOENT", ErrorCodeFixture.of(missing.cause));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
   }
@@ -515,6 +555,10 @@ export class ProcessSupervisorTests {
     Assert.areEqual("tasks", tasksRunning.join(","));
     Assert.areEqual(0, processes.programs.length);
     Assert.areEqual(0, settings.database.readAll(ProcessSupervisorFixture.RECORDS).length);
+  }
+
+  private static expectingRequest(workingFolder: string, expectedFolder: string): ProcessRequest {
+    return new ProcessRequest(process.execPath, [ProgramFixture.file, ProgramFixture.WAIT], workingFolder, {}, [], undefined, false, null, expectedFolder);
   }
 }
 

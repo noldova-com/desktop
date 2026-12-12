@@ -4119,6 +4119,50 @@ export declare class VerbatimBatchRefusedException extends ProcessStartException
 }
 
 /**
+ * The exception thrown when a process request names an expected folder and its working folder no longer resolves
+ * to it right before the program would spawn.
+ */
+export declare class WorkingFolderChangedException extends ProcessStartException {
+  /**
+   * The program that wasn't started.
+   */
+  public readonly program: string;
+
+  /**
+   * The request's working folder.
+   */
+  public readonly workingFolder: string;
+
+  /**
+   * The real folder the request expected.
+   */
+  public readonly expectedFolder: string;
+
+  /**
+   * The real folder the working folder resolved to.
+   */
+  public readonly actualFolder: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program that wasn't started.
+   * @param workingFolder The request's working folder.
+   * @param expectedFolder The real folder the request expected.
+   * @param actualFolder The real folder the working folder resolved to.
+   * @example
+   * ```ts
+   * import { WorkingFolderChangedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new WorkingFolderChangedException("/bin/sh", "/work/app", "/work/app", "/elsewhere");
+   * }
+   * ```
+   */
+  public constructor(program: string, workingFolder: string, expectedFolder: string, actualFolder: string);
+}
+
+/**
  * The exception thrown when a process request with a secret input starts on Windows, where the program gets no
  * file descriptor 3.
  */
@@ -10587,7 +10631,8 @@ export declare class ProcessRequest {
   public readonly inherit: readonly string[];
 
   /**
-   * Stops the program when it aborts.
+   * Refuses the start when it aborts before the program spawns, checked again right before the spawn, after the
+   * program is located; stops the program when it aborts after.
    */
   public readonly signal: AbortSignal | undefined;
 
@@ -10606,6 +10651,15 @@ export declare class ProcessRequest {
   public readonly secretInput?: SecretInput | null;
 
   /**
+   * The real path the working folder must still resolve to right before the program spawns, or `null`, the
+   * default, for no check; a caller that showed the person a folder passes the real path it showed, so a folder
+   * renamed or replaced by a link while the program was located starts nothing: the start fails with a
+   * `WorkingFolderChangedException` when the folder resolves elsewhere, and with a `ProcessStartFailedException`
+   * carrying the file system's error when it no longer resolves.
+   */
+  public readonly expectedFolder?: string | null;
+
+  /**
    * Creates the request.
    *
    * @param program A name searched for on the PATH, or an absolute path.
@@ -10618,9 +10672,11 @@ export declare class ProcessRequest {
    * they are, joined by spaces; `false` by default.
    * @param secretInput The secret the program reads on its file descriptor 3;
    * `null` by default.
+   * @param expectedFolder The real path the working folder must still resolve
+   * to right before the spawn; `null` by default.
    * @throws {ArgumentException} When the program is empty or whitespace, the
-   * working folder is not absolute, or a variable's name is empty or holds
-   * `=` or a null character.
+   * working folder or the expected folder is not absolute, or a variable's name
+   * is empty or holds `=` or a null character.
    * @example
    * ```ts
    * import { ProcessRequest } from "@noldova/desktop.runtime";
@@ -10638,7 +10694,8 @@ export declare class ProcessRequest {
     inherit?: readonly string[],
     signal?: AbortSignal,
     isVerbatim?: boolean,
-    secretInput?: SecretInput | null);
+    secretInput?: SecretInput | null,
+    expectedFolder?: string | null);
 }
 
 /**
