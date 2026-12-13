@@ -117,7 +117,7 @@ export class WebViewFilteringTests {
     await filtering.injectAsync(guest, { id: 1, url: "https://example.com/old", resourceType: "mainFrame", statusCode: 302 });
     filtering.startLoad({ id: 1, url: "https://example.com/new", resourceType: "mainFrame" });
     await filtering.injectAsync(guest, { id: 9, url: "https://example.com/a.js", resourceType: "script", statusCode: 200 });
-    const superseded = filtering.injectAsync(guest, { id: 1, url: "https://example.com/new", resourceType: "mainFrame", statusCode: 200 });
+    const superseded = filtering.injectAsync(guest, { id: 1, url: "https://example.com/new", resourceType: "mainFrame" });
     const before = guest.debugger.sent.length;
     await WebViewFilteringTests.loadAsync(filtering, guest, 2, "https://example.com/other");
     late.resolve(new WebViewInjection(".late {}", "late"));

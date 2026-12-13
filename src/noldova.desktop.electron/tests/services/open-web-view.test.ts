@@ -781,6 +781,18 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async allowsARequestOfAViewThatHasNoPageYet(): Promise<void> {
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+
+    const allowed = await harness.open.allowsRequestAsync({ id: 1, url: "https://example.com/a.js", resourceType: "script" });
+
+    Assert.isTrue(allowed);
+    Assert.areEqual("null", harness.filterCaller.requests.map(t => t.pageOrigin).join(","));
+  }
+
+  @TestMethod
   public async namesOnlyATargetTheFrameChoseItselfAndKeepsARedirectsAParentsOrARefusedLoadsTargetOutOfThePage(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
