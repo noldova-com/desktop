@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, stat } from "node:fs/promises";
+import { open, readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -69,6 +69,7 @@ export class RuntimeLauncher {
   private readonly ender: HungRuntimeEnder;
   private readonly log: (text: string) => void;
   private isProgressFailureLogged: boolean = false;
+  private progressWritten: number = 0;
 
   public constructor(settings: LaunchSettings, identity: BuildIdentity, installation: Installation, log: (text: string) => void,
     starter: IProcessStarter = new ChildProcessStarter(), presence: ProcessPresence = ProcessPresence.create(process.platform)) {
@@ -131,7 +132,7 @@ export class RuntimeLauncher {
       this.isProgressFailureLogged = false;
       let progress = await this.readProgressAsync();
       if (!Object.isNull(progress))
-        limit = Math.max(limit, await this.readAnnouncedEndAsync(progress) ?? limit);
+        limit = Math.max(limit, this.readAnnouncedEnd(progress) ?? limit);
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
@@ -210,10 +211,17 @@ export class RuntimeLauncher {
   private async readProgressAsync(): Promise<string | null> {
     const file = this.settings.dataDirectory.startProgressFile;
     try {
-      return await readFile(file, Resources.utf8Encoding);
+      const handle = await open(file, Resources.readFlag);
+      try {
+        this.progressWritten = (await handle.stat()).mtimeMs;
+        return await handle.readFile(Resources.utf8Encoding);
+      }
+      finally {
+        await handle.close();
+      }
     }
     catch (error) {
-      if (!SystemErrorCode.is(error, Resources.missingFileErrorCode) && !this.isProgressFailureLogged) {
+      if (!SystemErrorCode.isAny(error, Resources.missingPathCodes) && !this.isProgressFailureLogged) {
         this.isProgressFailureLogged = true;
         this.log(Resources.formatStartProgressNotRead(file, String(error)));
       }
@@ -221,19 +229,11 @@ export class RuntimeLauncher {
     }
   }
 
-  private async readAnnouncedEndAsync(progress: string): Promise<number | null> {
+  private readAnnouncedEnd(progress: string): number | null {
     const announced = Resources.startProgressAnnouncementPattern.exec(progress);
     if (Object.isNull(announced) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !new StartedRuntime(Number(announced[1]), String.empty).isRunning)
       return null;
-    try {
-      const written = await stat(this.settings.dataDirectory.startProgressFile);
-      return written.mtimeMs + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
-    }
-    catch (error) {
-      if (!SystemErrorCode.is(error, Resources.missingFileErrorCode))
-        throw error;
-      return null;
-    }
+    return this.progressWritten + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
   }
 
   private static readPatience(progress: string, launchLimit: number): number {
