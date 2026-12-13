@@ -17,8 +17,9 @@ export interface IPermissionRequest {
   readonly details: readonly IPermissionDetail[];
   readonly risk: ToolRisk;
   readonly isAsking?: boolean | undefined;
+  readonly requiresPerson?: boolean | undefined;
   readonly options: readonly PermissionOption[];
-  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
+  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowOnce | PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
   readonly isRememberedOnly?: boolean | undefined;
   readonly isSessionOwned?: boolean | undefined;
 }
