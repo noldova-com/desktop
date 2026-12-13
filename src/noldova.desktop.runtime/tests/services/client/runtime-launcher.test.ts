@@ -983,6 +983,32 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async failsWithAnyOtherErrorFromTheCheckOfTheProcessThatAnnouncedAStep(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, "999999999 1 600000");
+    const signal = process.kill.bind(process);
+    const failure = Object.assign(new Error("kill EINVAL"), { code: "EINVAL" });
+    const kill = mock.method(process, "kill", (processId: number, name?: string | number) => {
+      if (processId === 999_999_999)
+        throw failure;
+      return signal(processId, name);
+    });
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+
+    try {
+      const thrown = await Assert.throwsAsync(
+        () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()), Error);
+
+      Assert.isTrue(thrown === failure, thrown.message);
+      Assert.areEqual(0, starter.processIds.length);
+    }
+    finally {
+      kill.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async attachesToARunningRuntimeWhoseStartProgressCannotBeRead(): Promise<void> {
     await using launch = await RuntimeLaunchFixture.createAsync();
     const first = await UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter).attachAsync("main", new ClientListenerFixture());

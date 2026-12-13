@@ -241,8 +241,7 @@ export class RuntimeLauncher {
       return new StartedRuntime(processId, String.empty).isRunning;
     }
     catch (error) {
-      if (!SystemErrorCode.is(error, Resources.refusedProcessCode))
-        throw error;
+      SystemErrorCode.expect(error, Resources.refusedProcessCode);
       return false;
     }
   }
