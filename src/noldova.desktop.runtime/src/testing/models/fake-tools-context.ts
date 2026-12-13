@@ -26,6 +26,7 @@ export class FakeToolsContext extends Fake<IToolsContext> implements IToolsConte
 
   public readonly register: IToolsContext["register"] = (...args) => this.registerTo("register", args, this.answers.register);
   public readonly openSession: IToolsContext["openSession"] = (...args) => this.ask("openSession", args, this.answers.openSession);
+  public readonly isSessionActive: IToolsContext["isSessionActive"] = (...args) => this.ask("isSessionActive", args, this.answers.isSessionActive);
   public readonly onSessionEnded: IToolsContext["onSessionEnded"] = listener => this.listenTo("onSessionEnded", listener, this.sessionEnded, this.answers.onSessionEnded);
   public readonly openEndpointAsync: IToolsContext["openEndpointAsync"] = (...args) => this.respondAsync("openEndpointAsync", args, this.answers.openEndpointAsync);
   public readonly stopAll: IToolsContext["stopAll"] = (...args) => this.tell("stopAll", args, this.answers.stopAll);

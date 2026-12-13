@@ -81,6 +81,10 @@ export class ModuleTools implements IToolsContext {
     return ToolEndpoint.openAsync(handler, t => this.sessions.has(t) && this.registry.isOpen(t), this.log, this.stopping, t => this.registrations.push(t), this.blocker);
   }
 
+  public isSessionActive(session: string): boolean {
+    return !this.stopping.aborted && this.registry.isSessionActive(session);
+  }
+
   public onSessionEnded(listener: (session: string) => void): Registration {
     return this.stopping.aborted ? ModuleTools.released() : this.keep(this.registry.onSessionEnded(listener, this.log));
   }
