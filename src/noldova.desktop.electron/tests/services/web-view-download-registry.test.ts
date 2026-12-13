@@ -308,7 +308,7 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual(JSON.stringify([join(folder, "report.pdf")]), JSON.stringify(electron.shell.shownFiles));
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "2").join(","));
       Assert.areEqual("Progressing 0,Cancelled 0", WebViewDownloadRegistryTests.reports(electron, "3").join(","));
-      Assert.isTrue(environment.errors.some(t => t.startsWith("A web view's download was saved without macOS's quarantine mark: Error: ")));
+      Assert.isTrue(environment.errors.includes("A web view's download was saved without macOS's quarantine mark: Error: "));
     }, "darwin");
   }
 

@@ -11,14 +11,18 @@ import { basename } from "node:path";
 import "@noldova/context.core";
 
 import type { IMainProcessEnvironment } from "../interfaces/i-main-process-environment.js";
+import type { IProgramHost } from "../interfaces/i-program-host.js";
 import { Resources } from "../resources.js";
 
 export class WebViewDownloadMark {
-  private readonly process: Pick<IMainProcessEnvironment, "platform" | "execPath" | "env" | "programs">;
+  private readonly process: Pick<IMainProcessEnvironment, "platform" | "execPath" | "env">;
+  private readonly programs: Pick<IProgramHost, "runAsync">;
   private readonly log: (text: string) => void;
 
-  public constructor(process: Pick<IMainProcessEnvironment, "platform" | "execPath" | "env" | "programs">, log: (text: string) => void) {
+  public constructor(process: Pick<IMainProcessEnvironment, "platform" | "execPath" | "env">, programs: Pick<IProgramHost, "runAsync">,
+    log: (text: string) => void) {
     this.process = process;
+    this.programs = programs;
     this.log = log;
   }
 
@@ -29,7 +33,7 @@ export class WebViewDownloadMark {
   public async writeAsync(path: string): Promise<void> {
     const value = Resources.formatQuarantine(Math.floor(Date.now() / 1000), basename(this.process.execPath));
     try {
-      await this.process.programs.runAsync(Resources.attributeProgram, [...Resources.quarantineArguments, value, path], this.process.env);
+      await this.programs.runAsync(Resources.attributeProgram, [...Resources.quarantineArguments, value, path], this.process.env);
     }
     catch (error) {
       this.log(Resources.formatWebViewDownloadNotMarked(String(error)));

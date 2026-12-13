@@ -53,7 +53,7 @@ export class WebViewBridge {
     this.log = options.log;
     this.declarations = undefined;
     const { app, webViews } = options.electron;
-    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, t => options.log.write(t)), t => windows.find(t),
+    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, t => options.log.write(t)), t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       (windowId, event) => this.sendEvent(windowId, event), t => options.log.write(t));
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
