@@ -1125,6 +1125,45 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async recoversTheCommittedDocumentsIconOnceWhenNavigationCancelsTheReportedIcon(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "https://example.com";
+    const first = `${origin}/first.png`;
+    const current = `${origin}/current.png`;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(first, new Uint8Array([1]));
+    session.icons.set(current, new Uint8Array([2]));
+    const held = Promise.withResolvers<void>();
+    session.iconHolds.push(held.promise);
+    contents.show(`${origin}/first`);
+    contents.emit("page-favicon-updated", {}, [first]);
+    await Condition.waitAsync(() => session.iconSignals.length === 1);
+
+    contents.show(`${origin}/next`);
+    held.resolve();
+    const links = Promise.withResolvers<unknown>();
+    contents.onIsolated = () => links.promise;
+    contents.emit("did-stop-loading");
+    contents.emit("did-stop-loading");
+    Assert.isTrue(session.iconSignals[0]?.aborted === true);
+    Assert.areEqual(1, contents.isolated.length);
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    links.resolve([current]);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => t["kind"] === "Favicon"));
+    contents.emit("did-stop-loading");
+
+    Assert.areEqual([first, current].join(), session.iconDispatches.join());
+    Assert.areEqual(2, contents.isolated.length);
+    const images = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
+    Assert.areEqual(`data:image/png;base64,${WebViewHostTests.PNG}`, images.join());
+  }
+
+  @TestMethod
   public async showsAnIconFromASecondPublicHostWithoutAllowingNavigationToIt(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
