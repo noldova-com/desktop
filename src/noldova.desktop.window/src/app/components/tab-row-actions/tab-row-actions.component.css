@@ -9,3 +9,7 @@
 :host {
   display: contents;
 }
+
+button {
+  app-region: no-drag;
+}

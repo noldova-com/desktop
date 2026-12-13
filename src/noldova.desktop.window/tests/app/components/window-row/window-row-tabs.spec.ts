@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Component, type Signal, computed, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type {} from "@vitest/browser-playwright";
+import { userEvent } from "vitest/browser";
 
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -18,9 +19,15 @@ import { TabGroupComponent } from "../../../../src/app/components/tab-group/tab-
 import { WindowRowComponent } from "../../../../src/app/components/window-row/window-row.component";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
+import { CommandContribution } from "../../../../src/app/models/command-contribution";
+import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import type { GroupFrame } from "../../../../src/app/models/layout/group-frame";
 import { Layout } from "../../../../src/app/models/layout/layout";
+import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
+import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
+import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { MenuService } from "../../../../src/app/services/menu.service";
 import { SearchService } from "../../../../src/app/services/search.service";
 import { WindowRowTabsService } from "../../../../src/app/services/window-row-tabs.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
@@ -156,6 +163,43 @@ describe("The document tabs in the window row", () => {
       expect(lastTab().right).toBeLessThanOrEqual(actions.getBoundingClientRect().left + 0.5);
       expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(tabs.getBoundingClientRect().right + 0.5);
       expect(search.left).toBeGreaterThanOrEqual(tabs.getBoundingClientRect().right + AppearanceFixture.toPixels(6) - 0.5);
+    });
+
+  for (const mode of AppearanceFixture.modes)
+    it(`keeps document commands and tab controls clickable in the draggable title row in ${mode} mode`, async () => {
+      useDocumentTabs(true);
+      const menus = MenuDeclarations.fromJson("notes", {
+        places: [{ name: "notes.tabs", title: "Tabs", shows: "menu" }, { name: "notes.templates", title: "Templates", shows: "menu" }],
+        groups: [
+          { name: "notes.actions", place: "notes.tabs", exclusive: false, items: [{ command: "notes.new", arguments: {} }, { submenu: "notes.templates" }] },
+          { name: "notes.choices", place: "notes.templates", exclusive: false, items: [{ command: "notes.new", arguments: {} }] }
+        ]
+      });
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.menus, useValue: [menus] }] });
+      await renderAsync("darwin", prepared, mode);
+      const created = new DocumentTab("notes.note", "new");
+      TestBed.inject(CommandService).setCommands([new CommandContribution("notes.new", "New note", "add", null, async () => {
+        layout.openDocument(created);
+        return null;
+      })]);
+      TestBed.inject(MenuService).setActiveModules(["notes"]);
+      layout.setRegistry(new ViewRegistry(registry.views, ["notes.note", "desktop.settings"], new Map([["notes.note", "notes.tabs"]])));
+      await settleAsync();
+      const tabs = DomFixture.one(row(), ".nol-window-row-tabs");
+      const add = DomFixture.one(tabs, ".nol-tab-row-command");
+      const region = (element: Element): string => getComputedStyle(element).getPropertyValue("app-region");
+
+      expect(region(row())).toBe("drag");
+      expect(region(add)).toBe("no-drag");
+      expect(region(DomFixture.one(tabs, ".nol-tab-row-submenu"))).toBe("no-drag");
+      expect(region(DomFixture.one(tabs, ".nol-tab-group-menu"))).toBe("no-drag");
+      expect([...tabs.querySelectorAll("nol-tab")].map(region)).toEqual(["no-drag", "no-drag"]);
+      expect([...tabs.querySelectorAll(".nol-tab-close")].map(region)).toEqual(["no-drag", "no-drag"]);
+      await userEvent.click(add);
+      await settleAsync();
+      expect(keysIn(tabs)).toEqual([LayoutFixture.plan.key, LayoutFixture.todo.key, created.key]);
+      row().style.width = "42rem";
+      await vi.waitFor(() => expect(region(DomFixture.one(tabs, ".nol-tab-group-overflow"))).toBe("no-drag"));
     });
 
   it("keeps the row a drag region around the tabs and takes only the tabs and the buttons out of it", async () => {

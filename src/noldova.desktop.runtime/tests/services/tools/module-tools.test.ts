@@ -82,6 +82,21 @@ export class ModuleToolsTests {
   }
 
   @TestMethod
+  public seesAnotherPartsLiveSessionDuringDeactivationUntilItsOwnContextIsDisposed(): void {
+    const registry = new ToolRegistry();
+    const stopping = new AbortController();
+    const tools = ModuleToolsTests.create(registry, [], stopping.signal);
+    const session = registry.openSession("conversation", {});
+
+    registry.close(ModuleToolsTests.DECLARATION.id);
+    Assert.isTrue(tools.isSessionActive(session.id));
+    stopping.abort();
+    Assert.isFalse(tools.isSessionActive(session.id));
+    Assert.isTrue(registry.isOpen(session));
+    session.end();
+  }
+
+  @TestMethod
   public endsTheSessionsItOpenedWhenItsRegistrationsEnd(): void {
     const registry = new ToolRegistry();
     const registrations: Disposable[] = [];
