@@ -28,6 +28,7 @@ export class Resources {
   public static readonly boardMarker: string = "board";
   public static readonly wideMarker: string = "wide";
   public static readonly undoMarker: string = "undo";
+  public static readonly tabRowMarker: string = "tab-row";
   public static readonly holdFirstOptionsMarker: string = "hold-first-options";
   public static readonly folderScope: string = "notes.folder";
   public static readonly noteScope: string = "notes.entry";

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { Page } from "@playwright/test";
 import type { Size } from "electron";
 
@@ -127,7 +128,7 @@ async function reopenAsync(mainProcess: MainProcessFixture, size: Size): Promise
 }
 
 test.describe("the browser-style document tabs in the window row", () => {
-  test.use({ mainProcessVariant: BuildVariantFixture.browserTabs });
+  test.use({ mainProcessVariant: BuildVariantFixture.browserTabs, mainProcessDataFiles: { "modules/notes/tab-row": String.empty } });
 
   test("draws equal tabs with the new-tab button after the last, no search field and no Panel actions, and keeps a 6rem drag region before the window's controls @smoke",
     async ({ mainProcess }) => {
