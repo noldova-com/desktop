@@ -399,7 +399,7 @@ describe("TabGroupComponent", () => {
     const titleText = start(title) + Number.parseFloat(title ? getComputedStyle(title).paddingLeft : String.empty) - card(1).left;
     const headerActionEnd = card(1).right - (lastAction(1)?.getBoundingClientRect().right ?? Number.NaN);
 
-    const content = AppearanceFixture.measureLook("tab-inset") * 3 + AppearanceFixture.measureLook("pill-padding");
+    const content = AppearanceFixture.measureLook("tab-inset") * 3 + (AppearanceFixture.measureLook("tab-pill") - AppearanceFixture.measureLook("icon")) / 2;
 
     for (const inset of [firstTab, firstTabReversed])
       AppearanceFixture.expectPixels(inset, AppearanceFixture.toPixels(0.25));
