@@ -19,7 +19,7 @@ export class WebViewFavicon {
   private readonly readAllowed: () => readonly string[];
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly report: (image: string | null) => void;
-  private readonly fetches: string[] = [];
+  private fetch: { readonly url: string; readonly sameOrigin: boolean } | null = null;
   private image: string | null = null;
   private isNamed: boolean = false;
   private read: AbortController = new AbortController();
@@ -33,8 +33,11 @@ export class WebViewFavicon {
     this.report = report;
   }
 
-  public allowsRequest(url: string): boolean {
-    return this.fetches.includes(url) && this.check.allowsNavigation(url, this.readAllowed(), false);
+  public allowsRequest(url: string, address?: string): boolean {
+    if (this.fetch?.url !== url)
+      return false;
+    const allowed = this.fetch.sameOrigin ? this.readAllowed() : [];
+    return this.check.allowsRequest(url, allowed) && (Object.isUndefined(address) || this.check.allowsConnection(url, allowed, address));
   }
 
   public noteNavigation(): void {
@@ -80,32 +83,36 @@ export class WebViewFavicon {
   }
 
   private async readAsync(guest: IWebViewContents, url: string, signal: AbortSignal): Promise<string | null> {
-    if (!await this.allowsAsync(url))
+    const parsed = URL.parse(url);
+    if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
       return null;
-    const bytes = await this.fetchAsync(url, signal);
+    // The page can use its own explicitly allowed local server. A separate icon
+    // origin gets no local exceptions, even when the view may navigate there.
+    const sameOrigin = parsed.origin === URL.parse(guest.getURL())?.origin;
+    const allowed = sameOrigin ? this.readAllowed() : [];
+    if (!this.check.allowsRequest(url, allowed))
+      return null;
+    const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
+    const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
+    if (signal.aborted || addresses.length === 0 || !addresses.every(t => this.check.allowsConnection(url, allowed, t)))
+      return null;
+    const bytes = await this.fetchAsync(url, sameOrigin, signal);
     return Object.isNull(bytes) || signal.aborted ? null : this.decodeAsync(guest, bytes);
   }
 
-  private async allowsAsync(url: string): Promise<boolean> {
-    const parsed = URL.parse(url);
-    if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol) || !this.check.allowsNavigation(url, this.readAllowed(), false))
-      return false;
-    const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
-    const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
-    return addresses.length > 0 && addresses.every(t => this.check.allowsConnection(url, this.readAllowed(), t));
-  }
-
-  private async fetchAsync(url: string, signal: AbortSignal): Promise<Uint8Array | null> {
+  private async fetchAsync(url: string, sameOrigin: boolean, signal: AbortSignal): Promise<Uint8Array | null> {
     const late = new AbortController();
     const deadline = new AbortController();
     void this.waitAsync(Resources.faviconFetchTimeout, deadline.signal).then(() => late.abort(), () => undefined);
-    this.fetches.push(url);
+    const fetch = { url, sameOrigin };
+    this.fetch = fetch;
     try {
       return await this.session.readIconAsync(url, Resources.faviconByteLimit, AbortSignal.any([signal, late.signal])).catch(() => null);
     }
     finally {
       deadline.abort();
-      this.fetches.splice(this.fetches.indexOf(url), 1);
+      if (this.fetch === fetch)
+        this.fetch = null;
     }
   }
 
@@ -120,6 +127,7 @@ export class WebViewFavicon {
   }
 
   private drop(): AbortSignal {
+    this.fetch = null;
     this.read.abort();
     this.read = new AbortController();
     return this.read.signal;

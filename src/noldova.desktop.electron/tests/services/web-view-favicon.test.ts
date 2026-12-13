@@ -63,6 +63,34 @@ class FaviconHarness {
 @TestClass
 export class WebViewFaviconTests {
   @TestMethod
+  public async leavesTheGlobeWhenASecondIconHostResolvesToAPrivateOrMixedAddress(): Promise<void> {
+    const harness = new FaviconHarness();
+    const icon = "https://assets.example.net/site.png";
+    harness.contents.show("https://example.com/");
+    harness.session.icons.set(icon, new Uint8Array([1, 2, 3]));
+
+    for (const addresses of [["10.0.0.5"], ["127.0.0.1"], ["93.184.215.15", "::1"]]) {
+      harness.session.addresses.set("assets.example.net", addresses);
+      await harness.updateAsync(icon);
+    }
+
+    Assert.areEqual(0, harness.session.iconReads.length);
+    Assert.areEqual(0, harness.images.length);
+  }
+
+  @TestMethod
+  public async neverBorrowsALocalExceptionFromAnotherOriginOrSendsUrlCredentials(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.contents.show("http://192.168.1.20/page");
+    harness.allowed = ["http://192.168.1.20", "http://192.168.1.21", "http://192.168.1.20:8080", "http://localhost"];
+    harness.session.addresses.set("localhost", ["127.0.0.1"]);
+
+    await harness.updateAsync("http://192.168.1.21/icon", "http://192.168.1.20:8080/icon", "http://localhost/icon", "https://user@example.com/icon");
+
+    Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
   public async fetchesAnIconInTheViewsProfileUnderItsChecksAndDecodesItInThePagesIsolatedWorld(): Promise<void> {
     const harness = new FaviconHarness();
 
@@ -79,6 +107,7 @@ export class WebViewFaviconTests {
   public async reportsAnIconOnlyWhenItChangesAndReadsOneAtAPrivateAddressTheViewAllowsByThatAddress(): Promise<void> {
     const harness = new FaviconHarness();
     harness.allowed = [...harness.allowed, "http://192.168.1.20"];
+    harness.contents.show("http://192.168.1.20/page");
     harness.session.icons.set("http://192.168.1.20/other.png", new Uint8Array([4, 5, 6]));
 
     await harness.updateAsync(FaviconHarness.ICON);
@@ -94,8 +123,10 @@ export class WebViewFaviconTests {
   public async letsAnIconsRequestThroughUntilTheLastOfItsReadsEnds(): Promise<void> {
     const harness = new FaviconHarness();
     const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    harness.session.ignoresIconAborts = true;
     harness.session.iconHolds.push(first.promise, second.promise);
     const earlier = harness.updateAsync(FaviconHarness.ICON);
+    await Condition.waitAsync(() => harness.session.iconReads.length === 1);
     const later = harness.updateAsync(FaviconHarness.ICON);
     await Condition.waitAsync(() => harness.session.iconReads.length === 2);
 
@@ -110,7 +141,39 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
-  public async refusesAnIconFromAnOriginTheViewDoesntAllowOrAPrivateAddressThatIsntALocalEntryOrANameThatDoesntResolveAndReportsNull(): Promise<void> {
+  public async dropsTheLocalIconExceptionOnNavigationEvenWhenTheReadHasNotReturned(): Promise<void> {
+    const harness = new FaviconHarness();
+    const origin = "http://127.0.0.1:8080";
+    const icon = `${origin}/icon.png`;
+    harness.allowed = [origin];
+    harness.contents.show(origin);
+    const held = Promise.withResolvers<void>();
+    harness.session.ignoresIconAborts = true;
+    harness.session.iconHolds.push(held.promise);
+    const reading = harness.updateAsync(icon);
+    await Condition.waitAsync(() => harness.session.iconReads.length === 1);
+
+    harness.favicon.noteNavigation();
+    Assert.isFalse(harness.favicon.allowsRequest(icon));
+    held.resolve();
+    await reading;
+  }
+
+  @TestMethod
+  public async neverStartsAnIconReadAfterThePageChangedDuringLookup(): Promise<void> {
+    const harness = new FaviconHarness();
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("example.com", lookup.promise);
+    const reading = harness.updateAsync(FaviconHarness.ICON);
+    harness.favicon.noteNavigation();
+    lookup.resolve(["93.184.215.14"]);
+    await reading;
+
+    Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async refusesUnsafeSchemesPrivateAddressesAndNamesThatDontResolveAndReportsNull(): Promise<void> {
     const harness = new FaviconHarness();
     harness.allowed = [...harness.allowed, "https://unknown.example.com"];
     await harness.updateAsync(FaviconHarness.ICON);

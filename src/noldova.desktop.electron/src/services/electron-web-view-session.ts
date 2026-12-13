@@ -70,7 +70,7 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public async readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null> {
-    const response = await this.profile.fetch(url, { redirect: "error", signal });
+    const response = await this.profile.fetch(url, { credentials: "omit", redirect: "error", signal });
     if (!response.ok || Object.isNull(response.body)) {
       await ResponseBody.letGoAsync(response);
       return null;

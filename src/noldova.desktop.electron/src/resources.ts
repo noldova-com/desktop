@@ -2421,11 +2421,26 @@ export class Resources {
 
   public static formatFaviconDecodeScript(source: string): string {
     return `(async () => {
-  const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob("${source}"), t => t.charCodeAt(0))]));
-  const scale = Math.min(1, ${Resources.faviconSide} / Math.max(bitmap.width, bitmap.height));
-  const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  const bytes = Uint8Array.from(atob("${source}"), t => t.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes])).catch(() => null);
+  let canvas;
+  if (bitmap) {
+    const scale = Math.min(1, ${Resources.faviconSide} / Math.max(bitmap.width, bitmap.height));
+    canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+  } else {
+    const icon = new Image();
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
+    try {
+      icon.src = url;
+      await icon.decode();
+      canvas = new OffscreenCanvas(${Resources.faviconSide}, ${Resources.faviconSide});
+      canvas.getContext("2d").drawImage(icon, 0, 0, canvas.width, canvas.height);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   const png = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
   let text = "";
   for (const value of png)
