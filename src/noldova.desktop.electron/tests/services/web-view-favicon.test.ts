@@ -57,6 +57,20 @@ class FaviconHarness {
     return this.favicon.updateAsync(this.contents, candidates);
   }
 
+  public async expectNoRequestAsync(...candidates: string[]): Promise<void> {
+    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
+    try {
+      for (const candidate of candidates) {
+        await this.updateAsync(candidate);
+        Assert.areEqual(0, pinned.mock.callCount());
+        Assert.areEqual(0, this.session.iconReads.length);
+      }
+    }
+    finally {
+      pinned.mock.restore();
+    }
+  }
+
   public describe(): string {
     return this.images.map(t => Object.isNull(t) ? "null" : t === `data:image/png;base64,${FaviconHarness.PNG}` ? "png" : `${t.length}`).join(",");
   }
@@ -73,10 +87,9 @@ export class WebViewFaviconTests {
 
     for (const addresses of [["10.0.0.5"], ["127.0.0.1"], ["93.184.215.15", "::1"]]) {
       harness.session.addresses.set("assets.example.net", addresses);
-      await harness.updateAsync(icon);
+      await harness.expectNoRequestAsync(icon);
     }
 
-    Assert.areEqual(0, harness.session.iconReads.length);
     Assert.areEqual(0, harness.images.length);
   }
 
@@ -87,9 +100,7 @@ export class WebViewFaviconTests {
     harness.allowed = ["http://192.168.1.20", "http://192.168.1.21", "http://192.168.1.20:8080", "http://localhost"];
     harness.session.addresses.set("localhost", ["127.0.0.1"]);
 
-    await harness.updateAsync("http://192.168.1.21/icon", "http://192.168.1.20:8080/icon", "http://localhost/icon", "https://user@example.com/icon");
-
-    Assert.areEqual(0, harness.session.iconReads.length);
+    await harness.expectNoRequestAsync("http://192.168.1.21/icon", "http://192.168.1.20:8080/icon", "http://localhost/icon", "https://user@example.com/icon");
   }
 
   @TestMethod
