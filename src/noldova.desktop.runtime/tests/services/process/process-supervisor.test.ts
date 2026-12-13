@@ -497,9 +497,8 @@ export class ProcessSupervisorTests {
       ProcessSupervisorTests.expectingRequest(link, expected, ProgramFixture.ENVIRONMENT));
     const shown = await ProgramFixture.readLineAsync(located);
     await located.exited;
-    const recordCount = (): number => settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
-    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0 && recordCount() === 0,
-      () => `Remaining ownership records: ${recordCount()}`);
+    await ProcessSupervisorFixture.changedAsync(processes, () => processes.programs.length === 0 && ProcessSupervisorFixture.recordCountOf(settings) === 0,
+      () => `Remaining ownership records: ${ProcessSupervisorFixture.recordCountOf(settings)}`);
     const pending = processes.startAsync(ProcessSupervisorFixture.MODULE, ProcessSupervisorTests.expectingRequest(link, expected));
     renameSync(link, path.join(folder.path, "unlinked"));
     symlinkSync(other, link, "junction");
@@ -514,7 +513,7 @@ export class ProcessSupervisorTests {
       JSON.stringify([refused.workingFolder, refused.expectedFolder, refused.actualFolder]));
     Assert.areEqual("ENOENT", ErrorCodeFixture.of(missing.cause));
     Assert.areEqual(0, processes.programs.length, "Running programs after the rejected starts");
-    Assert.areEqual(0, recordCount(), "Ownership records after the rejected starts");
+    Assert.areEqual(0, ProcessSupervisorFixture.recordCountOf(settings), "Ownership records after the rejected starts");
   }
 
   @TestMethod

@@ -39,6 +39,10 @@ export class ProcessSupervisorFixture {
   public static readonly LINUX: ProcessClock = new ProcessClockFixture(24 * ProcessSupervisorFixture.HOUR, "boot", true);
   public static readonly WINDOWS: ProcessClock = ProcessClock.create("win32");
 
+  public static recordCountOf(settings: SettingsFixture): number {
+    return settings.database.readAll(ProcessSupervisorFixture.RECORDS).length;
+  }
+
   public static readStarted(settings: SettingsFixture): number {
     return Number(settings.database.read("SELECT started FROM owned_processes")?.["started"]);
   }
