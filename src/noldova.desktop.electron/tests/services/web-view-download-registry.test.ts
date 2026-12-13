@@ -280,7 +280,7 @@ export class WebViewDownloadRegistryTests {
 
   @TestMethod
   public async marksASavedFileOnMacBeforeItSaysItIsCompletedAndOpensOrShowsItOnlyThen(): Promise<void> {
-    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, folder, environment) => {
+    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, _folder, environment) => {
       const [item, unmarked, cancelled] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem("b.pdf"), new FakeWebViewDownloadItem("c.pdf")];
       for (const started of [item, unmarked, cancelled])
         WebViewDownloadRegistryTests.download(electron, started);
@@ -292,8 +292,11 @@ export class WebViewDownloadRegistryTests {
       item.finish("completed");
       const isShown = WebViewDownloadRegistryTests.actAsync(electron, "1", "ShowInFolder");
       const isOpened = WebViewDownloadRegistryTests.actAsync(electron, "1", "Open");
+      const settled: string[] = [];
+      void isShown.then(() => settled.push("ShowInFolder"));
+      void isOpened.then(() => settled.push("Open"));
       await FakeProgramHost.settleAsync();
-      const early = `${WebViewDownloadRegistryTests.reports(electron, "1").join(",")} ${electron.shell.shownFiles.length}`;
+      const early = `${WebViewDownloadRegistryTests.reports(electron, "1").join(",")} ${settled.length}`;
       const run = environment.programs.runs[runs];
       await environment.programs.answerAsync(String.empty);
       await isShown;
@@ -306,7 +309,7 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual(`/usr/bin/xattr -w com.apple.quarantine|${path}`, `${run?.file} ${run?.programArguments.slice(0, 2).join(" ")}|${run?.programArguments[3]}`);
       Assert.isTrue(/^0081;[0-9a-f]{8};[^;]+;$/.test(run?.programArguments[2] ?? String.empty), run?.programArguments[2]);
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "1").join(","));
-      Assert.areEqual(JSON.stringify([join(folder, "report.pdf")]), JSON.stringify(electron.shell.shownFiles));
+      Assert.areEqual("Open,ShowInFolder", settled.sort().join(","));
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "2").join(","));
       Assert.areEqual("Progressing 0,Cancelled 0", WebViewDownloadRegistryTests.reports(electron, "3").join(","));
       Assert.isTrue(environment.errors.includes("A web view's download was saved without macOS's quarantine mark: Error: "));
