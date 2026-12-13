@@ -294,6 +294,11 @@ SQLite holds every durable record.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
   When the database hasn't changed since the update backup before it, that backup is the migration's backup, as the update backup's `-source` file shows, so a start after an update doesn't copy and check a large database a second time.
   Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
+  A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
+  The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
+  Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too.
+  SQLite sorts in the system's temporary folder while it builds an index, so when that folder is on another drive and the database's drive had at least 100 MB left, the message names the temporary folder's drive.
+  Both messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
   That removal is best effort: when the guard or a file can't be used, it leaves the files, writes what it left to the runtime's log, and the database opens.
   An unknown or newer schema is refused, never reset, and its module fails with its database untouched.

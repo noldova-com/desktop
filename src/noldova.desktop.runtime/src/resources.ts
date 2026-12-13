@@ -178,6 +178,10 @@ export class Resources {
   public static readonly sourceSuffix: string = "-source";
   public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
   public static readonly backupSpaceMargin: number = 1.1;
+  public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
+  public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
+  public static readonly posixTemporaryVariables: readonly string[] = ["SQLITE_TMPDIR", "TMPDIR"];
+  public static readonly posixTemporaryFolders: readonly string[] = ["/var/tmp", "/usr/tmp", "/tmp"];
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly headerCounterOffset: number = 24;
@@ -267,6 +271,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
     "SQLITE_IOERR_READ",
@@ -1704,6 +1709,10 @@ export class Resources {
     return `The migration ${id} of the ${database} failed and was rolled back.`;
   }
 
+  public static formatMigrationSpaceShort(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space to update the database, and nothing was lost. ${Resources.formatSpaceToFree(folder, needed, free)}`;
+  }
+
   public static formatHistoryNotRecognized(database: string): string {
     return `The ${database}'s migration history is not one this build recognizes.`;
   }
@@ -2217,10 +2226,14 @@ export class Resources {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
   }
 
-  public static formatBackupSpaceShort(file: string, folder: string, needed: number, free: number): string {
-    const neededMegabytes = Math.ceil(needed / Resources.bytesPerMegabyte);
-    const freeMegabytes = Math.floor(free / Resources.bytesPerMegabyte);
-    return `The backup of ${file} needs ${Resources.formatMegabytes(neededMegabytes)} free in ${folder}, but only ${Resources.formatMegabytes(freeMegabytes)} is free, so the database was left as it was. Free up space on that drive and start again.`;
+  public static formatBackupSpaceShort(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space to back up the database, so nothing was changed. ${Resources.formatSpaceToFree(folder, needed, free)}`;
+  }
+
+  public static formatSpaceToFree(folder: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `Free up space until the drive of ${folder} has at least ${neededMegabytes} free (it has ${freeMegabytes} now), then quit and open the app again.`;
   }
 
   public static formatMegabytes(megabytes: number): string {

@@ -379,8 +379,8 @@ export class DatabaseBackupTests {
       const needed = Math.ceil(used * 1.1);
       const located = source.location();
       Assert.areEqual(`${located},${backups},${needed},2000`, [exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(","));
-      Assert.areEqual(`The backup of ${located} needs ${Math.ceil(needed / 1_000_000).toLocaleString("en-US")} MB free in ${backups}, but only 0 MB is free, so the database was left as it was. Free up space on that drive and start again.`,
-        exception.message);
+      Assert.areEqual(`There wasn't enough disk space to back up the database, so nothing was changed. Free up space until the drive of ${backups} has at least `
+        + `${Math.ceil(needed / 1_000_000).toLocaleString("en-US")} MB free (it has 0 MB now), then quit and open the app again.`, exception.message);
       Assert.areEqual(String.empty, (await readdir(backups)).join(","));
       Assert.areEqual("only in the log", source.prepare("SELECT text FROM notes").get()?.["text"]);
     }

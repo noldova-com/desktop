@@ -16,6 +16,8 @@ import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type Settin
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
+import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { EventChannel } from "../../models/event-channel.js";
@@ -323,7 +325,7 @@ export class ModuleHost {
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress);
       }
       catch (error) {
-        const cause = error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
+        const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
         return ModuleHost.describe(declaration, ModuleState.Failed, cause);
       }
@@ -361,6 +363,12 @@ export class ModuleHost {
 
   private static isOff(declaration: ModuleDeclaration, settings: SettingsService): boolean {
     return !Object.isNull(declaration.switchSetting) && settings.read(new SettingKey(QualifiedName.parse(declaration.switchSetting))) === false;
+  }
+
+  private static causeOfDatabase(error: unknown): string {
+    if (error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+      return error.message;
+    return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }
 
   private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null): ModuleStatus {

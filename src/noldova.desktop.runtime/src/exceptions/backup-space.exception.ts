@@ -16,7 +16,7 @@ export class BackupSpaceException extends RuntimeException {
   public readonly freeBytes: number;
 
   public constructor(file: string, folder: string, neededBytes: number, freeBytes: number) {
-    super(Resources.formatBackupSpaceShort(file, folder, neededBytes, freeBytes));
+    super(Resources.formatBackupSpaceShort(folder, neededBytes, freeBytes));
 
     this.file = file;
     this.folder = folder;
