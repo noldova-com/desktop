@@ -32,7 +32,8 @@ export class WebViewEventTests {
     [WebViewEventKind.Zoom, { factor: 1.25 }],
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
-    [WebViewEventKind.Controlled, { isControlled: true }]
+    [WebViewEventKind.Controlled, { isControlled: true }],
+    [WebViewEventKind.FullScreen, { isFullScreen: true }]
   ]);
 
   @TestMethod

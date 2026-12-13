@@ -25,6 +25,7 @@ export class FakeRuntimeWebViewsTests {
     actAsync: ["answered", t => t.actAsync(FakeRuntimeWebViewsTests.VIEW, WebViewAction.Back)],
     setAllowedOriginsAsync: ["answered", t => t.setAllowedOriginsAsync(FakeRuntimeWebViewsTests.VIEW, ["https://example.com"])],
     setControlledAsync: ["answered", t => t.setControlledAsync(FakeRuntimeWebViewsTests.VIEW, true)],
+    leaveFullScreenAsync: ["answered", t => t.leaveFullScreenAsync(FakeRuntimeWebViewsTests.VIEW)],
     clearProfileAsync: ["answered", t => t.clearProfileAsync("notes.preview")],
     onViewEvent: ["registered", t => t.onViewEvent(() => undefined)]
   };

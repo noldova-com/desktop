@@ -19,6 +19,8 @@ import {
   WebViewFailure,
   WebViewFailureKind,
   WebViewInfo,
+  WebViewNavigation,
+  WebViewNavigationKind,
   WebViewPane,
   type IKeyStroke,
   type WebViewCommand,
@@ -55,6 +57,7 @@ export class WebViewHost {
   private readonly deliver: (events: WebViewEvents) => void;
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
+  private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
@@ -82,7 +85,8 @@ export class WebViewHost {
     isConnected: () => boolean,
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
-    readAppearance: (windowId: number) => WindowAppearance | null | undefined) {
+    readAppearance: (windowId: number) => WindowAppearance | null | undefined,
+    fillScreen: (windowId: number, isFullScreen: boolean) => void) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -94,6 +98,7 @@ export class WebViewHost {
     this.deliver = deliver;
     this.log = log;
     this.readAppearance = readAppearance;
+    this.fillScreen = fillScreen;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
@@ -162,6 +167,10 @@ export class WebViewHost {
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
+    if (action === WebViewAction.LeaveFullScreen) {
+      open?.leaveFullScreen();
+      return Object.isNull(open) ? null : new WebViewNavigation(WebViewNavigationKind.Started).toJson();
+    }
     const move = WebViewHost.MOVES.find(t => t === action);
     return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move);
   }
@@ -232,6 +241,12 @@ export class WebViewHost {
     return true;
   }
 
+  public leaveFullScreen(windowId: number): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId)
+        open.leaveFullScreen();
+  }
+
   public closeWindow(windowId: number): void {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
@@ -263,6 +278,9 @@ export class WebViewHost {
       }
       case WebViewAction.SetControlled:
         open.setControlled(command.value === true);
+        return new WebViewAnswered(command.call);
+      case WebViewAction.LeaveFullScreen:
+        open.leaveFullScreen();
         return new WebViewAnswered(command.call);
       case WebViewAction.Send: {
         const send = JsonReader.fromValue(command.value);
@@ -308,9 +326,12 @@ export class WebViewHost {
     if (!Object.isUndefined(known))
       return known;
     const session = this.engine.readSession(partition);
-    session.setPermissionRequestHandler((contents, _permission, callback) => {
-      callback(false);
-      this.findByContents(contents?.id)?.refuse(Resources.permissionRequest);
+    session.setPermissionRequestHandler((contents, permission, callback) => {
+      const open = this.findByContents(contents?.id);
+      const isFullScreen = permission === Resources.fullScreenPermission && !Object.isNull(open);
+      callback(isFullScreen);
+      if (!isFullScreen)
+        open?.refuse(Resources.permissionRequest);
     });
     session.setPermissionCheckHandler(() => false);
     session.setDevicePermissionHandler(() => false);
@@ -457,6 +478,8 @@ export class WebViewHost {
   private report(open: OpenWebView, event: WebViewEvent): void {
     if (event.kind !== WebViewEventKind.Protocol)
       this.sendToWindow(open.windowId, event);
+    if (event.kind === WebViewEventKind.FullScreen)
+      this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
     if (WebViewHost.WINDOW_EVENTS.includes(event.kind))
       return;
     this.backlog.push(event);

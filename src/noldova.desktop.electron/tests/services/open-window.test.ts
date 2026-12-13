@@ -75,6 +75,33 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public async asksAFullScreenPageToLeaveBeforeItAsksThePersonAnythingAndWhenTheWindowLeavesFullScreenOrCloses(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const guard = new FakeCloseGuard();
+    guard.canClose = false;
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "linux");
+    const asked: string[] = [];
+    let step = "enter";
+    open.pageFullScreen.enter(() => asked.push(step));
+
+    step = "clear";
+    open.show(null);
+    step = "question";
+    open.show(new QuitQuestion(["Indexing the project"], true, false));
+    step = "ask";
+    const asking = open.askAsync();
+    open.coordinator.release();
+    await asking;
+    step = "window left";
+    window.change("leave-full-screen");
+    step = "close";
+    window.close();
+    await Condition.waitAsync(() => guard.prompts.length === 1);
+
+    Assert.areEqual("question,ask,window left,close", asked.join(","));
+  }
+
+  @TestMethod
   public tellsItsPageEachTimeTheWindowIsMaximizedOrReturnsToItsNormalSize(): void {
     const window = new FakeMainProcessWindow({}, 1);
     new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");

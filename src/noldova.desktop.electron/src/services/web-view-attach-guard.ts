@@ -50,6 +50,7 @@ export class WebViewAttachGuard {
     preferences.webviewTag = false;
     preferences.navigateOnDragDrop = false;
     preferences.safeDialogs = true;
+    preferences.disableHtmlFullscreenWindowResize = true;
     preferences.zoomMode = Resources.webViewZoomMode;
   }
 

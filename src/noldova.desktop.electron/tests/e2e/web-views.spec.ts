@@ -39,6 +39,7 @@ const fieldPage = "<!doctype html><title>Field</title><body style=\"margin:0\"><
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
+const fullScreenPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"v\" style=\"width:200px;height:100px\">Play</div><script>const v = document.getElementById(\"v\"); let changes = 0; v.addEventListener(\"click\", () => void v.requestFullscreen()); document.addEventListener(\"fullscreenchange\", () => { changes += 1; document.title = `${document.fullscreenElement === null ? \"Windowed\" : \"Full\"} ${changes}`; }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Windowed 0\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
@@ -341,6 +342,22 @@ function countWindowsAsync(mainProcess: MainProcessFixture): Promise<number> {
   return mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 }
 
+function readWindowFillAsync(mainProcess: MainProcessFixture): Promise<{ isFull: boolean; isMaximized: boolean; bounds: unknown } | null> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const [first] = BrowserWindow.getAllWindows();
+    if (first === undefined)
+      return null;
+    const isSimple = process.platform === "darwin" && first.isSimpleFullScreen();
+    return { isFull: isSimple || first.isFullScreen(), isMaximized: first.isMaximized(), bounds: first.getBounds() };
+  });
+}
+
+async function fillFromFirstViewAsync(mainProcess: MainProcessFixture): Promise<void> {
+  expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+  await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
+}
+
 function portOf(server: Server): number {
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
@@ -357,6 +374,10 @@ async function startServerAsync(): Promise<Server> {
     }
     if (request.url === "/access") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(accessPage);
+      return;
+    }
+    if (request.url === "/full") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage);
       return;
     }
     if (request.url === "/keys") {
@@ -2253,6 +2274,72 @@ test.describe("web views", () => {
       await expect.poll(async () => (await listAsync(window)).map(t => before.includes(t.readString("id")))).toEqual([false, false]);
       await expect.poll(() => requestAsync(window, "pages.events", null)).toEqual(expect.arrayContaining(before.map(id => `${id} Closed`)));
       expect((await eventsAsync(window)).filter(t => before.some(id => t === `${id} LoadFailed`))).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view fills the display with its page's full screen on the person's own click, not on a script's or a relayed click's, and Escape, a tab switch, a navigation and closing its tab each put the window back as it was", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Windowed 0");
+      const id = await view(window, 0).getAttribute("data-view");
+      const before = await readWindowFillAsync(mainProcess);
+      expect(before?.isFull).toBe(false);
+
+      const scripted = await mainProcess.application.evaluate(({ webContents }) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        return first?.executeJavaScript("document.getElementById('v').requestFullscreen().then(() => 'full', () => 'refused')");
+      });
+      const changes = scripted === "refused" ? 0 : 2;
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes}`);
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+      await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 2}`);
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+      const refused = await eventsAsync(window);
+      expect(refused).toContain(`${id} RequestRefused`);
+      expect(refused).not.toContain(`${id} FullScreen`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await expect.poll(async () => JSON.stringify(await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]")) === JSON.stringify(await window.evaluate(() => [innerWidth, innerHeight])), { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FullScreen`).length).toBe(1);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FullScreen`).length).toBe(2);
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 4}`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await TabDragFixture.tab(window, noteKey).dispatchEvent("click");
+      await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(() => readPlacesAsync(window)).toEqual([[true, expect.anything()], [false, expect.anything()]]);
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 6}`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("First page");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Windowed 0");
+      await fillFromFirstViewAsync(mainProcess);
+      await pressInFirstViewAsync(mainProcess, "W", [process.platform === "darwin" ? "meta" : "control"]);
+      await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
     }
     finally {
       await stopServerAsync(server);

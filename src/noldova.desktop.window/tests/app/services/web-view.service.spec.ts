@@ -482,6 +482,49 @@ describe("WebViewService", () => {
     ]);
   });
 
+  it("follows its page in and out of full screen, tells the part, and has a page leave when the part asks, when its view hides and when it went full screen while hidden", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const heard: boolean[] = [];
+    handle.subscribe(() => heard.push(handle.isFullScreen));
+    bridge.webViewAnswer = { kind: "Started" };
+    bridge.webViewCalls.length = 0;
+
+    const before = handle.isFullScreen;
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    const shown = [...bridge.webViewCalls];
+    await handle.leaveFullScreenAsync();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false } });
+    const asked = bridge.webViewCalls.splice(0);
+    handle.hide();
+    const hidden = [...bridge.webViewCalls];
+    handle.show();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    handle.hide();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false } });
+    const left = bridge.webViewCalls.splice(0);
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+
+    expect(before).toBe(false);
+    expect(heard).toEqual([true, false, true, false, true]);
+    expect([shown, asked, hidden, left, bridge.webViewCalls]).toEqual([[], ["act notes 1 LeaveFullScreen"], [], ["act notes 1 LeaveFullScreen"], ["act notes 1 LeaveFullScreen"]]);
+    expect(errors).toEqual([]);
+  });
+
+  it("reports a page that couldn't be asked to leave full screen as its view hid", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    bridge.webViewAnswer = { kind: "Vanished" };
+
+    handle.hide();
+    await vi.waitFor(() => expect(errors.length).toBe(1));
+
+    expect(errors[0]).toBeInstanceOf(Error);
+  });
+
   it("passes each view its own events, ignores other modules' and malformed ones, and forgets and removes a view the main process closed", async () => {
     const handle = await openAsync();
     handle.mount(host);

@@ -30,6 +30,7 @@ export interface IWindowContents {
   isLoading(): boolean;
   isCrashed(): boolean;
   isDestroyed(): boolean;
+  focus(): void;
   reload(): void;
   forcefullyCrashRenderer(): void;
   undo(): void;

@@ -16,5 +16,6 @@ export enum WebViewAction {
   SetAllowedOrigins = "SetAllowedOrigins",
   ClearProfile = "ClearProfile",
   Send = "Send",
-  SetControlled = "SetControlled"
+  SetControlled = "SetControlled",
+  LeaveFullScreen = "LeaveFullScreen"
 }

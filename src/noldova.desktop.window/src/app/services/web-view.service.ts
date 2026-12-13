@@ -11,7 +11,7 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Ty
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane } from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
@@ -222,6 +222,8 @@ export class WebViewService {
     const handle = this.handles.get(event.view);
     if (Object.isUndefined(handle) || handle.moduleId !== event.module)
       return;
+    if (event.kind === WebViewEventKind.FullScreen)
+      this.followFullScreen(handle, event.details[Resources.isFullScreenField] === true);
     try {
       handle.receive(event);
     }
@@ -340,6 +342,17 @@ export class WebViewService {
     }
   }
 
+  private followFullScreen(handle: WebViewHandle, isFullScreen: boolean): void {
+    handle.isFullScreen = isFullScreen;
+    if (!handle.isShown)
+      this.leaveFullScreen(handle);
+  }
+
+  private leaveFullScreen(handle: WebViewHandle): void {
+    if (handle.isFullScreen)
+      void this.bridge.actOnWebViewAsync(handle.moduleId, handle.id, WebViewAction.LeaveFullScreen).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   private control(handle: WebViewHandle, isControlled: boolean): void {
     if (handle.isControlled === isControlled)
       return;
@@ -354,6 +367,8 @@ export class WebViewService {
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
+    if (!isShown)
+      this.leaveFullScreen(handle);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
   }

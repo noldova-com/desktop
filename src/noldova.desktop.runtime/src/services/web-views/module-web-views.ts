@@ -58,6 +58,11 @@ export class ModuleWebViews implements IRuntimeWebViews {
     await this.center.commandAsync(this.moduleId, WebViewAction.SetControlled, id, isControlled);
   }
 
+  public async leaveFullScreenAsync(id: string): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.LeaveFullScreen, id);
+  }
+
   public async clearProfileAsync(profileKey: string): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.ClearProfile, null, profileKey);

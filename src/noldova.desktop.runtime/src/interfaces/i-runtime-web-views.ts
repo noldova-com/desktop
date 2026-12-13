@@ -23,6 +23,8 @@ export interface IRuntimeWebViews {
 
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
 
+  leaveFullScreenAsync(id: string): Promise<void>;
+
   clearProfileAsync(profileKey: string): Promise<void>;
 
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;

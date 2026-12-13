@@ -504,7 +504,12 @@ export declare enum WebViewAction {
   /**
    * Marks whether an agent controls the view, which keeps it painted while hidden; its value is a boolean.
    */
-  SetControlled = "SetControlled"
+  SetControlled = "SetControlled",
+
+  /**
+   * Makes the view's page leave full screen; it has no value, and does nothing for a page that isn't full screen.
+   */
+  LeaveFullScreen = "LeaveFullScreen"
 }
 
 /**
@@ -634,7 +639,12 @@ export declare enum WebViewEventKind {
   /**
    * The runtime part marked whether an agent controls the view; its details are `isControlled`. Only the window part gets it.
    */
-  Controlled = "Controlled"
+  Controlled = "Controlled",
+
+  /**
+   * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`.
+   */
+  FullScreen = "FullScreen"
 }
 
 /**

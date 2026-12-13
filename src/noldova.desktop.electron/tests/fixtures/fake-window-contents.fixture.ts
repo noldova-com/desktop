@@ -62,6 +62,10 @@ export class FakeWindowContents implements IWindowContents {
     return this.destroyed;
   }
 
+  public focus(): void {
+    this.calls.push("focus");
+  }
+
   public reload(): void {
     this.calls.push("reload");
   }

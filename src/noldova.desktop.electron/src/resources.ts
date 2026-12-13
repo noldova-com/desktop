@@ -111,6 +111,12 @@ export class Resources {
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
+  public static readonly fullScreenPermission: string = "fullscreen";
+  public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
+  public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
+  public static readonly leaveFullScreenWorld: number = 1999;
+  public static readonly leaveFullScreenScript: string = "(() => { const leave = () => void document.exitFullscreen().catch(() => undefined); if (document.fullscreenElement === null) document.addEventListener(\"fullscreenchange\", leave, { once: true, signal: AbortSignal.timeout(1000) }); else leave(); })()";
   public static readonly matchesField: string = "matches";
   public static readonly activeField: string = "active";
   public static readonly textField: string = "text";

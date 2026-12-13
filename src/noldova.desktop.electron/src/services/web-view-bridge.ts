@@ -51,7 +51,8 @@ export class WebViewBridge {
     this.host = new WebViewHost(options.electron.webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance);
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {
@@ -109,7 +110,16 @@ export class WebViewBridge {
     this.windows.sendTo(windowId, Resources.webViewEventChannel, event.toJson());
   }
 
+  private fillScreen(windowId: number, isFullScreen: boolean): void {
+    const full = this.windows.find(windowId)?.pageFullScreen;
+    if (isFullScreen)
+      full?.enter(() => this.host.leaveFullScreen(windowId));
+    else
+      full?.leave();
+  }
+
   private sendShortcut(windowId: number, stroke: IKeyStroke, press: number): void {
+    this.windows.find(windowId)?.pageFullScreen.askToLeave();
     this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press });
   }
 

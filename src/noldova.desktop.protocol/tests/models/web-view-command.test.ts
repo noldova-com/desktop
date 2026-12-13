@@ -28,7 +28,8 @@ export class WebViewCommandTests {
       [WebViewAction.ClearProfile, null, "workspace-1"],
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
-      [WebViewAction.SetControlled, "7", false]
+      [WebViewAction.SetControlled, "7", false],
+      [WebViewAction.LeaveFullScreen, "7", null]
     ];
 
     for (const [action, view, value] of commands) {
@@ -55,7 +56,8 @@ export class WebViewCommandTests {
       [WebViewAction.Send, { params: {}, timeoutMilliseconds: 100 }],
       [WebViewAction.Send, "Page.enable"],
       [WebViewAction.SetControlled, null],
-      [WebViewAction.SetControlled, "true"]
+      [WebViewAction.SetControlled, "true"],
+      [WebViewAction.LeaveFullScreen, true]
     ];
 
     for (const [action, value] of values)

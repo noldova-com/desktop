@@ -28,6 +28,8 @@ export interface IMainProcessWindow {
   setBounds(bounds: Partial<Rectangle>): void;
   isMaximized(): boolean;
   isFullScreen(): boolean;
+  setFullScreen(isFullScreen: boolean): void;
+  setSimpleFullScreen(isFullScreen: boolean): void;
   maximize(): void;
   unmaximize(): void;
   minimize(): void;

@@ -4041,6 +4041,23 @@ export interface IWebViewContents {
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
 
   /**
+   * Listens for the page going full screen, once the main process allowed its request, or leaving it.
+   *
+   * @param event The event's name.
+   * @param listener Runs on each event.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function watchFullScreen(contents: IWebViewContents, entered: () => void): void {
+   *   contents.on("enter-html-full-screen", entered);
+   * }
+   * ```
+   */
+  on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
+
+  /**
    * Listens for a frame about to navigate, which the listener may cancel.
    *
    * @param event The event's name.
@@ -4900,6 +4917,20 @@ export interface IWindowContents {
   selectAll(): void;
 
   /**
+   * Gives the window's page the keyboard's focus.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeKeys(contents: IWindowContents): void {
+   *   contents.focus();
+   * }
+   * ```
+   */
+  focus(): void;
+
+  /**
    * Replaces the misspelled word around the page's selection, as one step that Undo reverts.
    *
    * @param text The replacement.
@@ -5654,6 +5685,36 @@ export interface IMainProcessWindow {
    * ```
    */
   isFullScreen(): boolean;
+
+  /**
+   * Puts the window in full screen or takes it out. On macOS the window gets a space of its own.
+   *
+   * @param isFullScreen Whether the window is in full screen.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fill(window: IMainProcessWindow): void {
+   *   window.setFullScreen(true);
+   * }
+   * ```
+   */
+  setFullScreen(isFullScreen: boolean): void;
+
+  /**
+   * Fills the display with the window on macOS without a space of its own, or puts it back; does nothing elsewhere.
+   *
+   * @param isFullScreen Whether the window fills the display.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fillInSpace(window: IMainProcessWindow): void {
+   *   window.setSimpleFullScreen(true);
+   * }
+   * ```
+   */
+  setSimpleFullScreen(isFullScreen: boolean): void;
 
   /**
    * Maximizes the window.
@@ -7384,6 +7445,74 @@ export declare class UpdateSaveCoordinator {
 }
 
 /**
+ * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
+ * page itself already covers the window then. On macOS the window fills its display in its own space, without opening a
+ * full-screen space. A window the person had already put in full screen stays so.
+ */
+export declare class PageFullScreen {
+  /**
+   * Creates the state of a window with no page full screen.
+   *
+   * @param window The window.
+   * @param bounds Keeps the window's bounds; it keeps saving those from before the page went full screen until it leaves.
+   * @param platform The operating system's name, as Node reports it.
+   * @example
+   * ```ts
+   * import { type IMainProcessWindow, PageFullScreen, type WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function follow(window: IMainProcessWindow, bounds: WindowBoundsKeeper): PageFullScreen {
+   *   return new PageFullScreen(window, bounds, "linux");
+   * }
+   * ```
+   */
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string);
+
+  /**
+   * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
+   *
+   * @param askPage Asks the page to leave full screen.
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function enter(full: PageFullScreen, askPage: () => void): void {
+   *   full.enter(askPage);
+   * }
+   * ```
+   */
+  public enter(askPage: () => void): void;
+
+  /**
+   * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
+   * didn't fill the display.
+   *
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function leave(full: PageFullScreen): void {
+   *   full.leave();
+   * }
+   * ```
+   */
+  public leave(): void;
+
+  /**
+   * Asks the page that is full screen, when one is, to leave it, as before the window asks the person something.
+   *
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function uncover(full: PageFullScreen): void {
+   *   full.askToLeave();
+   * }
+   * ```
+   */
+  public askToLeave(): void;
+}
+
+/**
  * One open window: it shows once its page has painted and its startup has settled, or unpainted after a limit; asks
  * its guard whether it may close, then its page to save; and keeps its bounds.
  */
@@ -7413,6 +7542,11 @@ export declare class OpenWindow implements IQuitPrompt {
    * Restores and keeps the window's bounds.
    */
   public readonly bounds: WindowBoundsKeeper;
+
+  /**
+   * Fills the display with the window while a web view's page is full screen in it.
+   */
+  public readonly pageFullScreen: PageFullScreen;
 
   /**
    * Limits how many errors from the window's page reach the main process log: ten a minute, then one notice.
@@ -12499,6 +12633,35 @@ export declare class WindowBoundsKeeper {
    * ```
    */
   public show(): void;
+
+  /**
+   * Keeps the window's current size, place and maximized state for every save until {@link WindowBoundsKeeper.release},
+   * so a window that fills the display for a page reopens as it was before.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function beforeFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.keep();
+   * }
+   * ```
+   */
+  public keep(): void;
+
+  /**
+   * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function afterFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.release();
+   * }
+   * ```
+   */
+  public release(): void;
 
   /**
    * Saves the window's current bounds at once, cancelling a pending save; does nothing after the window is gone, or

@@ -119,6 +119,17 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
     return this.isFullScreenNow;
   }
 
+  public setFullScreen(isFullScreen: boolean): void {
+    this.calls.push(`setFullScreen ${isFullScreen}`);
+    this.isFullScreenNow = isFullScreen;
+    this.listeners.emit(isFullScreen ? "enter-full-screen" : "leave-full-screen");
+  }
+
+  public setSimpleFullScreen(isFullScreen: boolean): void {
+    this.calls.push(`setSimpleFullScreen ${isFullScreen}`);
+    this.isMaximizedNow = isFullScreen;
+  }
+
   public maximize(): void {
     this.calls.push("maximize");
     this.isMaximizedNow = true;

@@ -19,6 +19,7 @@ import type { QuitQuestion } from "../models/quit-question.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { CloseCoordinator } from "./close-coordinator.js";
+import { PageFullScreen } from "./page-full-screen.js";
 import { UpdateSaveCoordinator } from "./update-save-coordinator.js";
 import { WindowBoundsKeeper } from "./window-bounds-keeper.js";
 import { WindowErrorLimit } from "./window-error-limit.js";
@@ -44,6 +45,7 @@ export class OpenWindow implements IQuitPrompt {
   public readonly coordinator: CloseCoordinator;
   public readonly updateSaves: UpdateSaveCoordinator;
   public readonly bounds: WindowBoundsKeeper;
+  public readonly pageFullScreen: PageFullScreen;
   public readonly errors: WindowErrorLimit = new WindowErrorLimit(Resources.windowErrorBurst, Resources.windowErrorPeriod);
   public appearance: WindowAppearance | null = null;
 
@@ -56,14 +58,19 @@ export class OpenWindow implements IQuitPrompt {
     this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
+    this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
     this.closing = undefined;
     this.settleTimer = undefined;
     this.paintTimer = undefined;
     window.on(Resources.enterFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, true));
-    window.on(Resources.leaveFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, false));
+    window.on(Resources.leaveFullScreenEvent, () => {
+      window.webContents.send(Resources.fullScreenChannel, false);
+      this.pageFullScreen.askToLeave();
+    });
     window.on(Resources.maximizeEvent, () => window.webContents.send(Resources.maximizedChannel, true));
     window.on(Resources.unmaximizeEvent, () => window.webContents.send(Resources.maximizedChannel, false));
     window.on(Resources.closeEvent, event => {
+      this.pageFullScreen.askToLeave();
       if (this.canClose)
         return;
       event.preventDefault();
@@ -150,11 +157,14 @@ export class OpenWindow implements IQuitPrompt {
   public show(question: QuitQuestion | null): boolean {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
+    if (!Object.isNull(question))
+      this.pageFullScreen.askToLeave();
     this.window.webContents.send(Resources.quitQuestionChannel, question?.toJson() ?? null);
     return true;
   }
 
   public askAsync(): Promise<boolean> {
+    this.pageFullScreen.askToLeave();
     return this.coordinator.requestAsync(CloseRequestKind.Ask);
   }
 
