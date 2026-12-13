@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.53
+
+- A runtime part can call [`context.tools.isSessionActive(id)`](documents/TOOLS.md#events) before acting on a delayed selection, even if another part opened the session (#749).
+  Unknown and ended sessions return false, including inside an end listener.
+  A part can still see live sessions during deactivation until Desktop disposes of its context.
+  The check grants no access and does not reserve the session.
+  Custom implementations of `IToolsContext` must provide this method.
+- When tabs sit in the window title bar, the new-tab button and other tab row commands now accept clicks on macOS (#750).
+  You can still drag the window by the empty space in the row.
+
 ## 0.0.52
 
 Existing apps and modules can upgrade without changing their code.
