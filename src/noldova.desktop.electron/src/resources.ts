@@ -1229,10 +1229,26 @@ export class Resources {
   public static readonly sharedAddressSecondHigh: number = 127;
   public static readonly linkLocalFirst: number = 169;
   public static readonly linkLocalSecond: number = 254;
+  public static readonly secureIconScheme: string = "https:";
+  public static readonly lastSuccessfulStatus: number = 299;
   public static readonly faviconDecodeWorld: number = 1997;
   public static readonly faviconDecodeTimeout: number = 2000;
   public static readonly faviconFetchTimeout: number = 10_000;
   public static readonly faviconCandidateLimit: number = 4;
+  public static readonly faviconLinkLimit: number = 4096;
+  public static readonly faviconLinksScript: string = `(() => {
+  const links = [];
+  for (const link of document.head?.querySelectorAll('link[rel~="icon" i][href]') ?? []) {
+    if (links.length >= ${Resources.faviconCandidateLimit})
+      break;
+    const url = URL.parse(link.href);
+    if (!url || !${JSON.stringify(Resources.webViewSchemes)}.includes(url.protocol) || url.username || url.password || url.href.length > ${Resources.faviconLinkLimit})
+      continue;
+    if (!links.includes(url.href))
+      links.push(url.href);
+  }
+  return links;
+})()`;
   public static readonly faviconByteLimit: number = 1_048_576;
   public static readonly faviconSide: number = 64;
   public static readonly faviconPngLimit: number = 16_384;
@@ -2421,11 +2437,30 @@ export class Resources {
 
   public static formatFaviconDecodeScript(source: string): string {
     return `(async () => {
-  const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob("${source}"), t => t.charCodeAt(0))]));
-  const scale = Math.min(1, ${Resources.faviconSide} / Math.max(bitmap.width, bitmap.height));
-  const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  const bytes = Uint8Array.from(atob("${source}"), t => t.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes])).catch(() => null);
+  const draw = (source, width, height) => {
+    const scale = Math.min(1, ${Resources.faviconSide} / Math.max(width, height));
+    const target = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+    target.getContext("2d").drawImage(source, 0, 0, target.width, target.height);
+    return target;
+  };
+  let canvas;
+  if (bitmap) {
+    canvas = draw(bitmap, bitmap.width, bitmap.height);
+    bitmap.close();
+  } else {
+    const icon = new Image();
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
+    try {
+      icon.src = url;
+      await icon.decode();
+      canvas = icon.naturalWidth && icon.naturalHeight ? draw(icon, icon.naturalWidth, icon.naturalHeight)
+        : draw(icon, ${Resources.faviconSide}, ${Resources.faviconSide});
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   const png = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
   let text = "";
   for (const value of png)

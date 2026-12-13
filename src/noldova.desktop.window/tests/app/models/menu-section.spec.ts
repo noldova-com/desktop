@@ -20,4 +20,16 @@ describe("MenuSection", () => {
     expect(section.group).toBe("notes.create");
     expect(section.rows.map(t => t.title)).toEqual(["New note", "Templates"]);
   });
+
+  it("joins Maximize the dock to the docks right before it, and to nothing else", () => {
+    const row = (title: string): CommandRow => new CommandRow("notes.newNote", {}, title, null, null, true, MenuCheck.None, false);
+    const docks = new MenuSection("desktop.docks", [row("Left dock")]);
+    const maximize = new MenuSection("desktop.maximizeDock", [row("Maximize")]);
+    const notes = new MenuSection("notes.create", [row("New note")]);
+    const describeJoined = (...sections: readonly MenuSection[]): readonly (readonly string[])[] => MenuSection.join(sections).map(t => [t.group, ...t.rows.map(u => u.title)]);
+
+    expect(describeJoined(notes, docks, maximize)).toEqual([["notes.create", "New note"], ["desktop.docks", "Left dock", "Maximize"]]);
+    expect(describeJoined(docks, notes, maximize)).toEqual([["desktop.docks", "Left dock"], ["notes.create", "New note"], ["desktop.maximizeDock", "Maximize"]]);
+    expect(describeJoined(maximize, notes)).toEqual([["desktop.maximizeDock", "Maximize"], ["notes.create", "New note"]]);
+  });
 });

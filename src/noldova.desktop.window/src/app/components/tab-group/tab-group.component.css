@@ -131,7 +131,7 @@
 
 .nol-tab-group-title {
   flex: 1;
-  padding-inline-start: calc(var(--nol-tab-inset) * 2 + var(--nol-pill-padding));
+  padding-inline-start: calc(var(--nol-tab-inset) * 2 + (var(--nol-tab-pill) - var(--nol-icon)) / 2);
   font-size: var(--nol-text-panel);
   font-weight: var(--nol-weight-emphasis);
   color: var(--nol-text-strong);

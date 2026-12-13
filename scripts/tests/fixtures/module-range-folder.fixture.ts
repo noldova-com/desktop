@@ -16,6 +16,7 @@ import { WorkflowStepFixture } from "./workflow-step.fixture.ts";
 
 export class ModuleRangeFolderFixture implements AsyncDisposable {
   public static readonly STEP: string = "Move to Noldova Desktop ${{ steps.choose.outputs.version }}";
+  public static readonly CHOOSE_STEP: string = "Choose the Noldova Desktop version";
 
   private static readonly MANIFEST: string = "package.json";
   private static readonly SCRIPT: string = [
@@ -30,7 +31,17 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "};",
     "if (command === \"view\") {",
     "  const [spec, field] = rest;",
-    "  const value = registry.fields[spec.slice(0, spec.lastIndexOf(\"@\"))]?.[field];",
+    "  const at = spec.lastIndexOf(\"@\");",
+    "  if ((registry.failing ?? []).includes(spec)) {",
+    "    process.stderr.write(\"npm error code E500\\n\");",
+    "    process.exit(1);",
+    "  }",
+    "  if (at <= 0 && !(spec in registry.versions)) {",
+    "    process.stdout.write(JSON.stringify({ error: { code: \"E404\", summary: `No match found for ${spec}` } }));",
+    "    process.stderr.write(\"npm error code E404\\n\");",
+    "    process.exit(1);",
+    "  }",
+    "  const value = at > 0 ? (registry.fields[spec] ?? registry.fields[spec.slice(0, at)])?.[field] : registry.versions[spec];",
     "  process.stdout.write(value === undefined ? \"\" : JSON.stringify(value));",
     "}",
     "if (command === \"install\") {",
@@ -45,6 +56,22 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     "  for (const [name, version] of Object.entries(registry.forced))",
     "    write(name, version);",
     "}"
+  ].join("\n");
+
+  private static readonly COMMAND: string = [
+    "import { appendFileSync } from \"node:fs\";",
+    "const parts = t => t.split(\".\").map(Number);",
+    "const below = (a, b) => { const [x, y] = [parts(a), parts(b)]; const i = x.findIndex((t, n) => t !== y[n]); return i >= 0 && x[i] < y[i]; };",
+    "const [command, folder] = process.argv.slice(2);",
+    "const published = [JSON.parse(process.env.PUBLISHED_VERSIONS)].flat();",
+    "const inside = published.filter(t => !below(t, \"0.0.10\") && below(t, \"0.1.0\"));",
+    "const newest = inside.reduce((a, t) => a === null || below(a, t) ? t : a, null);",
+    "if (command !== \"module-range\" || folder !== \"src/notes\" || newest === null) {",
+    "  process.stdout.write(\"::error::No published version is inside >=0.0.10 <0.1.0.\\n\");",
+    "  process.exit(1);",
+    "}",
+    "process.stdout.write(`The range >=0.0.10 <0.1.0 holds ${inside.length} published versions; the newest is ${newest}.\\n`);",
+    "appendFileSync(process.env.GITHUB_OUTPUT, `range=>=0.0.10 <0.1.0\\nversion=${newest}\\n`);"
   ].join("\n");
 
   public readonly folder: string;
@@ -78,6 +105,22 @@ export class ModuleRangeFolderFixture implements AsyncDisposable {
     const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("module-range.yml", ModuleRangeFolderFixture.STEP), this.folder,
       path.join(this.fake, "bin"), { VERSION: version });
     return new StepRun(result.status, result.output);
+  }
+
+  public async chooseAsync(): Promise<StepRun> {
+    const services = path.join(this.folder, "desktop.build", "package", "services");
+    await mkdir(services, { recursive: true });
+    await writeFile(path.join(services, "release-command-line.js"), ModuleRangeFolderFixture.COMMAND);
+    await writeFile(path.join(services, "package.json"), JSON.stringify({ type: "module" }));
+    const output = path.join(this.fake, "output.txt");
+    await writeFile(output, "");
+    const result = await WorkflowStepFixture.runAsync(WorkflowStepFixture.readRun("module-range.yml", ModuleRangeFolderFixture.CHOOSE_STEP), this.folder,
+      path.join(this.fake, "bin"), { GITHUB_OUTPUT: output, MODULE: "src/notes" });
+    return new StepRun(result.status, `${result.output}${result.errors}`);
+  }
+
+  public async readOutputAsync(): Promise<string> {
+    return await readFile(path.join(this.fake, "output.txt"), "utf8");
   }
 
   public async readInstallsAsync(): Promise<readonly string[]> {

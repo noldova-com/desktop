@@ -164,7 +164,8 @@ export class ModuleCatalog {
         declaration.id,
         new Set([...Resources.shellMenuPlaces, ...reachable.flatMap(t => t.menus.places.map(u => u.name))]),
         new Set(reachable.flatMap(t => t.menus.places.filter(u => !Object.isNull(u.toolbar)).map(u => u.name))),
-        new Set(reachable.flatMap(t => t.contributions.get(Resources.commandsKind) ?? [])));
+        new Set(reachable.flatMap(t => t.contributions.get(Resources.commandsKind) ?? [])),
+        new Map([...Resources.shellMenuGroups, ...reachable.flatMap(t => t.menus.groups).map((t): readonly [string, readonly string[]] => [t.name, [t.place]])]));
     }
   }
 

@@ -39,22 +39,29 @@ export class PermissionRequestChecker {
     const risk = PermissionRequestChecker.tryRead(() => fields.readOneOf(Resources.permissionRiskField, Resources.toolRisks));
     if (Object.isUndefined(risk) || Resources.toolRisks.indexOf(risk) > Resources.toolRisks.indexOf(descriptor.risk.maximum))
       return Resources.formatPermissionRiskInvalid(descriptor.risk.maximum);
+    const requiresPerson = PermissionRequestChecker.readFlag(fields, Resources.permissionRequiresPersonField);
     const isAsking = PermissionRequestChecker.readFlag(fields, Resources.permissionIsAskingField);
     const isRememberedOnly = PermissionRequestChecker.readFlag(fields, Resources.permissionIsRememberedOnlyField);
     const isSessionOwned = PermissionRequestChecker.readFlag(fields, Resources.permissionIsSessionOwnedField);
-    if (Object.isNull(isAsking) || Object.isNull(isRememberedOnly) || Object.isNull(isSessionOwned))
+    if (Object.isNull(requiresPerson) || Object.isNull(isAsking) || Object.isNull(isRememberedOnly) || Object.isNull(isSessionOwned))
       return Resources.permissionFlagsInvalid;
     const options = PermissionRequestChecker.readOptions(fields);
     if (Object.isUndefined(options))
       return Resources.permissionOptionsInvalid;
+    if (requiresPerson === true && (isAsking === false || isRememberedOnly === true || options.some(t => Resources.alwaysPermissionOptions.includes(t))))
+      return Resources.permissionPersonInvalid;
     const labels = PermissionRequestChecker.readLabels(fields, options);
     if (Object.isNull(labels))
       return Resources.permissionLabelsInvalid;
-    const request: IPermissionRequest = { action, subject, title, details, risk, isAsking, options, labels, isRememberedOnly, isSessionOwned };
+    const request: IPermissionRequest = { action, subject, title, details, risk, isAsking, requiresPerson, options, labels, isRememberedOnly, isSessionOwned };
     if (PermissionRequestChecker.isNamedHighRisk(request) && options.some(t => Resources.alwaysPermissionOptions.includes(t)))
       return Resources.permissionAlwaysAtHighRisk;
     if (options.includes(PermissionOption.TakeOver) && Object.isUndefined(labels?.[PermissionOption.TakeOver]))
       return Resources.permissionLabelsInvalid;
+    if (requiresPerson === true) {
+      Object.freeze(options);
+      Object.freeze(request);
+    }
     return request;
   }
 
@@ -72,6 +79,7 @@ export class PermissionRequestChecker {
       ...("title" in input ? { title: input.title } : {}),
       ...("details" in input ? { details: Array.isArray(input.details) ? input.details.map((t: unknown) => PermissionRequestChecker.toPlainDetail(t)) : input.details } : {}),
       ...("risk" in input ? { risk: input.risk } : {}),
+      ...("requiresPerson" in input ? { requiresPerson: input.requiresPerson } : {}),
       ...("isAsking" in input ? { isAsking: input.isAsking } : {}),
       ...("isRememberedOnly" in input ? { isRememberedOnly: input.isRememberedOnly } : {}),
       ...("isSessionOwned" in input ? { isSessionOwned: input.isSessionOwned } : {}),
@@ -144,13 +152,15 @@ export class PermissionRequestChecker {
     const labels = PermissionRequestChecker.tryRead(() => fields.readObject(Resources.permissionLabelsField));
     if (Object.isUndefined(labels) || !Object.keys(labels.toJson()).every(t => Resources.labelledPermissionOptions.some(u => u === t && options.includes(u))))
       return null;
-    const allowAlways = PermissionRequestChecker.readLabel(labels, PermissionOption.AllowAlways);
-    const takeOver = PermissionRequestChecker.readLabel(labels, PermissionOption.TakeOver);
-    if (Object.isNull(allowAlways) || Object.isNull(takeOver))
-      return null;
-    if (Object.isUndefined(allowAlways))
-      return Object.isUndefined(takeOver) ? {} : { [PermissionOption.TakeOver]: takeOver };
-    return Object.isUndefined(takeOver) ? { [PermissionOption.AllowAlways]: allowAlways } : { [PermissionOption.AllowAlways]: allowAlways, [PermissionOption.TakeOver]: takeOver };
+    const result: Partial<Record<PermissionOption, string>> = {};
+    for (const option of Resources.labelledPermissionOptions) {
+      const label = PermissionRequestChecker.readLabel(labels, option);
+      if (Object.isNull(label))
+        return null;
+      if (!Object.isUndefined(label))
+        result[option] = label;
+    }
+    return result;
   }
 
   private static readLabel(labels: JsonReader, option: PermissionOption): string | undefined | null {

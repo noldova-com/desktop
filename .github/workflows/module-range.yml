@@ -133,20 +133,89 @@ jobs:
             tar -xzf "$archive" -C "$RUNNER_TEMP/desktop.build/node_modules/@noldova/$name" --strip-components=1
           done
 
+      - name: Install the dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: npm ci --no-audit --no-fund
+
       - name: Choose the Noldova Desktop version
         id: choose
         env:
           NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           MODULE: ${{ inputs.module }}
         run: |
-          PUBLISHED_VERSIONS=$(npm view @noldova/desktop.build versions --json)
-          export PUBLISHED_VERSIONS
-          node "$RUNNER_TEMP/desktop.build/package/services/release-command-line.js" module-range "$MODULE"
+          node --input-type=module <<'SCRIPT'
+          import { execFileSync, spawnSync } from "node:child_process";
+          import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+          import { dirname, join } from "node:path";
 
-      - name: Install the dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: npm ci --no-audit --no-fund
+          const build = "@noldova/desktop.build";
+          const isCore = name => name.startsWith("@noldova/desktop.");
+          const npm = (...values) => execFileSync("npm", ["view", ...values, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+          const roots = [build];
+          for (const file of execFileSync("git", ["ls-files", "package.json", "**/package.json"], { encoding: "utf8" }).split("\n").filter(t => t !== "")) {
+            const folder = dirname(file).endsWith(".window.app") ? "." : dirname(file);
+            if (!existsSync(join(folder, "node_modules")))
+              continue;
+            const manifest = JSON.parse(readFileSync(file, "utf8"));
+            roots.push(...Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }).filter(isCore));
+          }
+          const lists = new Map();
+          const listOf = name => {
+            if (!lists.has(name)) {
+              let text;
+              try {
+                text = npm(name, "versions");
+              } catch (error) {
+                if (!`${error.stdout ?? ""}${error.stderr ?? ""}`.includes("E404"))
+                  throw error;
+                text = "";
+              }
+              lists.set(name, new Set([JSON.parse(text === "" ? "[]" : text)].flat()));
+            }
+            return lists.get(name);
+          };
+          const missingAt = version => {
+            const read = new Set();
+            const missing = [];
+            const waiting = [...roots];
+            while (waiting.length > 0) {
+              const name = waiting.shift();
+              if (read.has(name))
+                continue;
+              read.add(name);
+              if (!listOf(name).has(version)) {
+                missing.push(name);
+                continue;
+              }
+              for (const field of ["dependencies", "peerDependencies"]) {
+                const text = npm(`${name}@${version}`, field);
+                waiting.push(...Object.keys(text === "" ? {} : JSON.parse(text)).filter(isCore));
+              }
+            }
+            return missing.sort();
+          };
+          const chosen = join(process.env.RUNNER_TEMP, "module-range-outputs.txt");
+          let versions = [...listOf(build)];
+          for (;;) {
+            writeFileSync(chosen, "");
+            const command = join(process.env.RUNNER_TEMP, "desktop.build", "package", "services", "release-command-line.js");
+            const environment = { ...process.env, PUBLISHED_VERSIONS: JSON.stringify(versions), GITHUB_OUTPUT: chosen };
+            const run = spawnSync(process.execPath, [command, "module-range", process.env.MODULE], { encoding: "utf8", env: environment });
+            process.stdout.write(`${run.stdout}${run.stderr}`);
+            if (run.status !== 0)
+              process.exit(run.status ?? 1);
+            const outputs = readFileSync(chosen, "utf8");
+            const version = /^version=(.*)$/m.exec(outputs)?.[1];
+            const missing = missingAt(version);
+            if (missing.length === 0) {
+              appendFileSync(process.env.GITHUB_OUTPUT, outputs);
+              break;
+            }
+            console.log(`::notice::Noldova Desktop ${version} is left out, not yet published by ${missing.join(", ")}.`);
+            versions = versions.filter(t => t !== version);
+          }
+          SCRIPT
 
       - name: Move to Noldova Desktop ${{ steps.choose.outputs.version }}
         env:

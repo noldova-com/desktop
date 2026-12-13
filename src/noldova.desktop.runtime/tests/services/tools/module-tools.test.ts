@@ -63,6 +63,40 @@ export class ModuleToolsTests {
   }
 
   @TestMethod
+  public seesLiveSessionsAcrossPartsAndReportsAnEndedSessionInactiveBeforeNotifyingListeners(): void {
+    const registry = new ToolRegistry();
+    const first = registry.openSession("conversation", {});
+    const tools = ModuleToolsTests.create(registry, []);
+    const other = tools.openSession("conversation", {});
+    const observed: boolean[] = [];
+    tools.onSessionEnded(id => observed.push(tools.isSessionActive(id)));
+
+    Assert.isFalse(tools.isSessionActive("unknown"));
+    Assert.isTrue(tools.isSessionActive(first.id));
+    first.end();
+    Assert.areEqual(1, observed.length);
+    Assert.areEqual(false, observed[0]);
+    Assert.isFalse(tools.isSessionActive(first.id));
+    Assert.isTrue(tools.isSessionActive(other.id));
+    other.end();
+  }
+
+  @TestMethod
+  public seesAnotherPartsLiveSessionDuringDeactivationUntilItsOwnContextIsDisposed(): void {
+    const registry = new ToolRegistry();
+    const stopping = new AbortController();
+    const tools = ModuleToolsTests.create(registry, [], stopping.signal);
+    const session = registry.openSession("conversation", {});
+
+    registry.close(ModuleToolsTests.DECLARATION.id);
+    Assert.isTrue(tools.isSessionActive(session.id));
+    stopping.abort();
+    Assert.isFalse(tools.isSessionActive(session.id));
+    Assert.isTrue(registry.isOpen(session));
+    session.end();
+  }
+
+  @TestMethod
   public endsTheSessionsItOpenedWhenItsRegistrationsEnd(): void {
     const registry = new ToolRegistry();
     const registrations: Disposable[] = [];
@@ -119,6 +153,7 @@ export class ModuleToolsTests {
     ];
     const refused = Assert.throws(() => tools.openSession("conversation-1", {}), ModuleDeactivatedException);
     const session = registry.openSession("conversation-2", {});
+    Assert.isFalse(tools.isSessionActive(session.id));
     registry.stopSession("other", session.id, "The person stopped it.");
     registry.stopAll("The person stopped everything.");
     registry.resumeAll("other");

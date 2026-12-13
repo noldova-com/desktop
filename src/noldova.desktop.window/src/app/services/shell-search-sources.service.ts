@@ -44,7 +44,7 @@ export class ShellSearchSourcesService {
   private readonly rows: SettingsRowsService = inject(SettingsRowsService);
 
   private readonly entries: Signal<readonly CommandSearchEntry[]> = computed(() => [
-    ...this.commands.commands().filter(t => this.commands.isEnabled(t.name))
+    ...this.commands.commands().filter(t => !this.commands.isHidden(t.name) && this.commands.isEnabled(t.name))
       .map(t => new CommandSearchEntry(new QuickInputItem(t.name, t.title, KnownIcon.of(t.icon), this.commands.ownerOf(t.name), this.commands.keyLabel(t.name)), () => this.commands.run(t.name))),
     ...this.menuBar.searchRows().map(t => new CommandSearchEntry(new QuickInputItem(t.id, t.title, t.icon, t.menu, null), () => this.menuBar.run(t.id)))
   ].sort((a, b) => a.item.title.localeCompare(b.item.title) || a.detail.localeCompare(b.detail)));

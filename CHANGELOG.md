@@ -4,6 +4,70 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.53
+
+- A runtime part can call [`context.tools.isSessionActive(id)`](documents/TOOLS.md#events) before acting on a delayed selection, even if another part opened the session (#749).
+  Unknown and ended sessions return false, including inside an end listener.
+  A part can still see live sessions during deactivation until Desktop disposes of its context.
+  The check grants no access and does not reserve the session.
+  Custom implementations of `IToolsContext` must provide this method.
+- When tabs sit in the window title bar, the new-tab button and other tab row commands now accept clicks on macOS (#750).
+  You can still drag the window by the empty space in the row.
+- A [web view](documents/WEB-VIEWS.md) can recover a tab’s icon when a navigation cancels the previous icon request and Chromium sends no new report (#752).
+  When loading stops, Desktop reads the new page’s icon links once and applies the same checks as for icons reported by Chromium.
+
+## 0.0.52
+
+Existing apps and modules can upgrade without changing their code.
+
+- A module can set `requiresPerson` on a [permission request](documents/PERMISSIONS.md) to ask the person directly, even when the app would normally answer automatically (#731).
+  Before sending the request, check that `context.permissions.supportsPersonOnly` is true and refuse the action if the property is absent or false.
+  An answerer that opts in must show the request to the person and deny it if it cannot obtain an answer.
+  Desktop skips remembered approvals and denials and never saves this decision.
+  Modules can also give the `AllowOnce` option a custom label.
+- A [web view](documents/WEB-VIEWS.md) can show a tab icon served by a separate host without granting permission to navigate there (#738).
+  For an icon on another origin, every resolved address must be public and the connection must be direct.
+  Custom sessions that omit `readPinnedIconAsync` skip these icons.
+  An allowed local page can still use an icon from its own origin.
+  Desktop fetches icons without credentials or redirects and preserves the proportions of SVG and raster images.
+
+## 0.0.51
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.79 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.79 <0.1.0` (#724).
+  Angular's packages stay at 22.3.3.
+
+Nothing else needs a module or app to act: the packages' API doesn't change.
+
+- The reusable "Module range" workflow chooses only a Noldova Desktop version that every Desktop package the run reads has published: `desktop.build`, the Desktop packages the module's installed folders name, and their Desktop dependencies and peers at that version (#727, #730).
+  A run that starts while a release is still publishing now stays on the version before it, with a notice naming the packages that haven't published the newer one, instead of failing when it reads a package at a version that isn't there yet.
+  The check runs on the version the module's range picks, so a complete release outside the range can't leave an incomplete one inside it chosen, and a new Desktop dependency that npm has no package for yet counts as unpublished.
+  The workflow installs the module's dependencies before it chooses the version, and a module gets this by moving its `uses:` of `module-range.yml` to this version.
+
+## 0.0.50
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.78 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.78 <0.1.0` (#705).
+  Angular's packages stay at 22.3.3.
+
+Nothing else needs a module or app to act: the other changes to the packages' API are additive.
+
+- A process start checks its signal, and whether its module is stopping or an update is being prepared, again right before it spawns, after it has located the program, so a start cancelled or refused during that lookup spawns nothing instead of spawning and then stopping (#722).
+  `ProcessRequest` takes an optional last argument, `expectedFolder`, an absolute path compared exactly with what `fs.realpathSync.native` gives for the working folder right before the spawn: a mismatch throws the new `WorkingFolderChangedException`, a folder that can no longer be resolved throws `ProcessStartFailedException`, and a match spawns the program in that real folder.
+  Pseudo-terminal starts are unchanged.
+
+## 0.0.49
+
+Only a class of a module's own that extends `MigratedDatabase` and calls `migrateAsync` needs to act: that protected method takes a last argument, `made`, the list it adds the backup it makes to, such as a new empty array; the other changes to the packages' API are additive.
+
+- Each database owner, Desktop itself or a module, keeps only its last update backup and its last migration backup, counted apart, instead of 3 of each (#716).
+  The runtime removes the older ones only once it has started, its modules activated and its discovery published, and a start that fails removes nothing; `DatabaseBackup`, `MigratedDatabase` and `UpdateBackup` no longer remove any when they make one.
+  It does this for every owner with a backup in the backups folder, read from the file names, so a module that is off, failed to start or is no longer installed keeps one of each kind too.
+  `DatabaseBackup` writes `<backup>-record` with the published file's file system id, size and modification and change times, and only a backup that still matches its record counts: for each kind, the backup this start made stays, even for a module that then failed to start, or else the newest one that matches, and newer ones without a matching record stay too.
+  Backups dated after the start, by a clock set wrong, stay; a backup in use, such as one locked on Windows, keeps every file and goes at a later start; side files whose backup is gone go then too.
+  `ModuleHost.backups` lists the backups the modules' databases made at this start, and `ModuleDatabase.openAsync` takes an optional last argument, `made`, that gets the one it makes.
+  `DatabaseBackup.createAsync`'s `series` now keeps only the new backup of its series.
+
 ## 0.0.48
 
 Only a module whose tests build their own `IWebViewContents` needs to act: that interface, which the Electron package implements over Electron's web contents, takes `isEditableFocusedAsync` and a `blur` event; the other changes to the packages' API are additive.

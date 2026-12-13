@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
@@ -36,6 +38,114 @@ export class PermissionCenterTests {
     risk: ToolRisk.Medium,
     options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways]
   };
+
+  private static readonly PERSONAL: IPermissionRequest = { ...PermissionCenterTests.REQUEST, requiresPerson: true, options: [PermissionOption.AllowOnce, PermissionOption.Deny] };
+
+  @TestMethod
+  public asksThePersonWithoutReadingOrWritingEvenWhenAnAllowOrDenyMatches(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async (center, store) => {
+      const request = PermissionCenterTests.PERSONAL;
+      store.remember("notes", request.action, "item-1", "one", PermissionDecision.AllowedAlways);
+      store.remember("notes", request.action, "item-1", "two", PermissionDecision.DeniedAlways);
+      const reads = mock.method(store, "find");
+      const writes = mock.method(store, "remember");
+      const answerer = new PermissionAnswererFixture(undefined, true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
+
+      for (const scope of ["one", "two", "three"])
+        PermissionCenterTests.assertOutcome(PermissionDecision.AllowedOnce, false, await PermissionCenterTests.requestAsync(center, request, scope));
+
+      Assert.areEqual(3, answerer.questions.length);
+      Assert.areEqual(0, reads.mock.callCount());
+      Assert.areEqual(0, writes.mock.callCount());
+    });
+  }
+
+  @TestMethod
+  public deniesInsteadOfCallingAPolicyThatDidNotOptIntoPersonOnlyRequests(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async (center, store) => {
+      const policy = new PermissionAnswererFixture();
+      center.registerAnswerer(PermissionCenterTests.APP, policy, new ModuleLogFixture());
+      const reads = mock.method(store, "find");
+
+      const outcome = await PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL);
+
+      PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
+      Assert.areEqual(0, policy.questions.length);
+      Assert.areEqual(0, reads.mock.callCount());
+      const ordinary = await PermissionCenterTests.requestAsync(center, { ...PermissionCenterTests.PERSONAL, requiresPerson: false });
+      PermissionCenterTests.assertOutcome(PermissionDecision.AllowedOnce, false, ordinary);
+      Assert.areEqual(1, reads.mock.callCount());
+    });
+  }
+
+  @TestMethod
+  public deniesAPersonOnlyAnswerIfTheAnswererLeavesBeforeTheDecisionIsDelivered(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async center => {
+      const answerer = new PermissionAnswererFixture((_question, signal) => {
+        signal.addEventListener("abort", () => registration[Symbol.dispose](), { once: true });
+        return Promise.resolve(PermissionDecision.AllowedOnce);
+      }, true);
+      const registration = center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
+
+      const outcome = await PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL);
+
+      Assert.areEqual(1, answerer.questions.length);
+      PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
+    });
+  }
+
+  @TestMethod
+  public deniesAnApprovalWhenTheCallEndsDuringDeliveryAndPreservesEarlierWithdrawal(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async center => {
+      const call = new AbortController();
+      const answerer = new PermissionAnswererFixture((_question, signal) => {
+        signal.addEventListener("abort", () => call.abort(), { once: true });
+        return Promise.resolve(PermissionDecision.AllowedOnce);
+      }, true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
+      const ask = (signal: AbortSignal): Promise<PermissionOutcome> =>
+        PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL, "one", "notes", new ModuleLogFixture(), signal);
+
+      PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, await ask(call.signal));
+      const second = new AbortController();
+      const pending = ask(second.signal);
+      second.abort();
+      PermissionCenterTests.assertOutcome(PermissionDecision.Withdrawn, false, await pending);
+    });
+  }
+
+  @TestMethod
+  public checksTheOriginalOptionsEvenIfTheAnswererReplacesTheRequest(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async center => {
+      const answerer = new PermissionAnswererFixture(question => {
+        Object.assign(question, { request: PermissionCenterTests.REQUEST });
+        return Promise.resolve(PermissionDecision.AllowedAlways);
+      }, true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
+
+      const outcome = await PermissionCenterTests.requestAsync(center, PermissionCenterTests.PERSONAL);
+
+      Assert.areEqual(1, answerer.questions.length);
+      PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
+    });
+  }
+
+  @TestMethod
+  public forwardsTheOneTimeLabelAndNeverKeepsAnAnswerThatWasNotOffered(): Promise<void> {
+    return PermissionCenterTests.withCenterAsync(async (center, store) => {
+      const answerer = new PermissionAnswererFixture(() => Promise.resolve(PermissionDecision.AllowedAlways), true);
+      center.registerAnswerer(PermissionCenterTests.APP, answerer, new ModuleLogFixture());
+      const writes = mock.method(store, "remember");
+      const labels = { [PermissionOption.AllowOnce]: "Allow for this note" };
+
+      const outcome = await PermissionCenterTests.requestAsync(center, { ...PermissionCenterTests.PERSONAL, labels });
+
+      Assert.areEqual(JSON.stringify(labels), JSON.stringify(answerer.questions[0]?.request.labels));
+      PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
+      Assert.areEqual(0, writes.mock.callCount());
+    });
+  }
 
   @TestMethod
   public asksTheAnswererWithTheCallsSessionAndScopeAndACopyOfTheRequest(): Promise<void> {
@@ -229,9 +339,9 @@ export class PermissionCenterTests {
         [{ ...request, details: [text("x".repeat(80 * 1024))] }, details],
         [{ ...request, risk: ToolRisk.High }, "The risk must be Low, Medium or High, and at most the tool's maximum risk, Medium."],
         [{ ...request, risk: "Severe" }, "The risk must be Low, Medium or High, and at most the tool's maximum risk, Medium."],
-        [{ ...request, isAsking: "yes" }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
-        [{ ...request, isRememberedOnly: 1 }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
-        [{ ...request, isSessionOwned: null }, "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false."],
+        [{ ...request, isAsking: "yes" }, "isAsking, requiresPerson, isRememberedOnly and isSessionOwned, when present, must be true or false."],
+        [{ ...request, isRememberedOnly: 1 }, "isAsking, requiresPerson, isRememberedOnly and isSessionOwned, when present, must be true or false."],
+        [{ ...request, isSessionOwned: null }, "isAsking, requiresPerson, isRememberedOnly and isSessionOwned, when present, must be true or false."],
         [{ ...request, options: [] }, options],
         [{ ...request, options: [PermissionOption.Deny, PermissionOption.Deny] }, options],
         [{ ...request, options: ["Later"] }, options]
@@ -443,7 +553,7 @@ export class PermissionCenterTests {
       const request = PermissionCenterTests.REQUEST;
       const takeOver = [PermissionOption.AllowOnce, PermissionOption.Deny, PermissionOption.TakeOver];
       const cases: readonly unknown[] = [
-        { ...request, labels: { [PermissionOption.AllowOnce]: "Allow" } },
+        { ...request, options: [PermissionOption.Deny], labels: { [PermissionOption.AllowOnce]: "Allow" } },
         { ...request, labels: { [PermissionOption.Deny]: "Not now" } },
         { ...request, options: [PermissionOption.AllowOnce, PermissionOption.Deny], labels: { [PermissionOption.AllowAlways]: "Allow for this chat" } },
         { ...request, labels: { [PermissionOption.AllowAlways]: " " } },
@@ -462,7 +572,7 @@ export class PermissionCenterTests {
         const log = new ModuleLogFixture();
         const outcome = await PermissionCenterTests.requestAsync(center, invalid, "conversation-1", "notes", log);
         PermissionCenterTests.assertOutcome(PermissionDecision.Denied, false, outcome);
-        Assert.areEqual("The permission request for notes_delete was denied: The labels must name only offered AllowAlways or TakeOver options, each one line that "
+        Assert.areEqual("The permission request for notes_delete was denied: The labels must name only offered AllowOnce, AllowAlways or TakeOver options, each one line that "
           + "isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.", log.lines.join("\n"), JSON.stringify(invalid));
       }
       Assert.areEqual(0, answerer.questions.length);

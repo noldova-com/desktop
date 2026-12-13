@@ -30,6 +30,7 @@ export class FakeToolsContextTests {
   private static readonly MEMBERS: Readonly<Record<keyof IToolsContext, FakeMember<IToolsContext>>> = {
     register: ["registered", t => t.register(FakeToolsContextTests.SEARCH, new ToolHandlerFixture())],
     openSession: ["answered", t => t.openSession("notes", { folder: "f1" })],
+    isSessionActive: ["answered", t => t.isSessionActive(FakeToolsContextTests.SESSION)],
     onSessionEnded: ["registered", t => t.onSessionEnded(() => undefined)],
     openEndpointAsync: ["answered", t => t.openEndpointAsync({ handleAsync: () => Promise.resolve() })],
     stopAll: ["told", t => t.stopAll(FakeToolsContextTests.REASON)],

@@ -29,6 +29,10 @@ export class ModulePermissions implements IPermissionsContext {
     this.stopping = stopping;
   }
 
+  public get supportsPersonOnly(): boolean {
+    return !this.stopping.aborted && this.center.supportsPersonOnly;
+  }
+
   public registerAnswerer(answerer: IPermissionAnswerer): Registration {
     this.center.requirePermissionsModule(this.moduleId);
     return this.stopping.aborted ? ModulePermissions.released() : this.keep(this.center.registerAnswerer(this.moduleId, answerer, this.log));

@@ -18,6 +18,7 @@ import { ActionNotConfirmedException } from "../../../src/app/exceptions/action-
 import { CommandNotEnabledException } from "../../../src/app/exceptions/command-not-enabled.exception";
 import { CommandNotFoundException } from "../../../src/app/exceptions/command-not-found.exception";
 import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtime-disconnected.exception";
+import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { CommandKey } from "../../../src/app/models/command-key";
 import { CommandService } from "../../../src/app/services/command.service";
@@ -428,6 +429,18 @@ describe("CommandService", () => {
     service.setCommands([command("notes.newNote", "Mod+Alt+N"), command("notes.sync", null)]);
 
     expect(["desktop.nextTab", "notes.newNote", "notes.sync"].map(t => service.defaultKeysOf(t).map(u => u.text))).toEqual([["Ctrl+Tab", "Mod+Alt+ArrowRight"], ["Mod+Alt+N"], []]);
+  });
+
+  it("leaves a hidden menu group's commands registered without their default keys, unless the person gives one a key", () => {
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.hiddenMenuGroups, useValue: ["desktop.maximizeDock", "desktop.docks"] }] });
+    const service = start("win32");
+    service.setCommands([command("notes.zoom", "Mod+Shift+Quote")]);
+
+    expect(service.commands().some(t => t.name === "desktop.maximizeDock")).toBe(true);
+    expect(["desktop.maximizeDock", "desktop.toggleLeftDock", "notes.zoom"].map(t => service.isHidden(t))).toEqual([true, false, false]);
+    expect([service.defaultKeysOf("desktop.maximizeDock"), service.keyLabel("desktop.maximizeDock")]).toEqual([[], null]);
+    expect(service.keyLabel("notes.zoom")).toBe("Ctrl+Shift+'");
+    expect(service.defaultKeysOf("desktop.toggleLeftDock").length).toBeGreaterThan(0);
   });
 
   it("runs a command by name and reports its failure", async () => {
