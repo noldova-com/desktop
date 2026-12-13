@@ -16,6 +16,7 @@ import type { Migration } from "../../models/migration.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import { MigratedDatabase } from "./migrated-database.js";
 
 export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase {
@@ -25,7 +26,8 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
     migrations: readonly Migration[],
     moment: Date = new Date(),
     diagnostics: Writable = process.stderr,
-    made: string[] = []): Promise<ModuleDatabase> {
+    made: string[] = [],
+    progress: StartProgress = StartProgress.none): Promise<ModuleDatabase> {
     const file = directory.locateModuleDatabase(moduleId);
     await FolderCreation.createAsync(path.dirname(file));
     const [connection, applied] = await MigratedDatabase.migrateAsync(
@@ -36,7 +38,8 @@ export class ModuleDatabase extends MigratedDatabase implements IModuleDatabase 
       moduleId,
       moment,
       diagnostics,
-      made);
+      made,
+      progress);
     return new ModuleDatabase(connection, applied);
   }
 }
