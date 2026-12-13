@@ -27,6 +27,11 @@ describe("MenuGroupOrder", () => {
     expect(order(group("a"), group("b"), group("x", "notes.a"), group("z", "notes.x"), group("y", "notes.a"))).toBe("a x z y b");
   });
 
+  it("keeps groups after the same one in their order when a group stands before the first of them, or after the last before one", () => {
+    expect(order(group("a"), group("x", "notes.a"), group("z", null, "notes.x"), group("y", "notes.a"), group("b"))).toBe("a z x y b");
+    expect(order(group("a"), group("b"), group("x", null, "notes.b"), group("z", "notes.x"), group("y", null, "notes.b"))).toBe("a x z y b");
+  });
+
   it("puts a group that names one the place doesn't have last", () => {
     expect(order(group("x", "notes.gone"), group("a"), group("y", null, "notes.gone"), group("b"))).toBe("a b x y");
   });

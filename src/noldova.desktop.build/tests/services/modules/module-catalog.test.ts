@@ -996,6 +996,22 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  @TestData("desktop.layoutMenu", "after", "desktop.layoutDocks")
+  @TestData("desktop.field", "before", "desktop.fieldEditing")
+  @TestData("desktop.link", "after", "desktop.linkOpen")
+  public async letsAModulePlaceItsGroupInTheLayoutMenuATextFieldsMenuAndALinksMenu(place: string, side: string, anchor: string): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { commands: ["notes.add"] } }),
+      "src/modules/notes/menus.json": JSON.stringify({ places: [], groups: [{ name: "notes.g", place, [side]: anchor, items: [{ command: "notes.add" }] }] })
+    });
+
+    const [notes] = await new ModuleCatalog(tree.path).listBuildAsync(false, []);
+
+    Assert.areEqual(`${place} ${anchor}`, notes?.menus.groups.map(t => `${t.place} ${t.anchor ?? "none"}`).join(", "));
+  }
+
+  @TestMethod
   public async letsAModulePlaceItsGroupNextToOneOfNoldovaDesktopsInTheSamePlaceOnly(): Promise<void> {
     const createAsync = (place: string): Promise<SourceTreeFixture> => SourceTreeFixture.createAsync({
       "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),

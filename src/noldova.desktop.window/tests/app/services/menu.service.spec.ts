@@ -105,6 +105,21 @@ describe("MenuService", () => {
     expect(view).toContain("desktop.maximizeDock");
   });
 
+  for (const hidden of [[], ["desktop.search"]])
+    it(`keeps a module's groups after Search in their order when another stands before the first, with Search ${hidden.length === 0 ? "shown" : "hidden"}`, () => {
+      const group = (name: string, anchor: JsonObject): JsonObject =>
+        ({ name, place: "desktop.view", exclusive: false, items: [{ command: "notes.newNote", arguments: {}, label: name }], ...anchor });
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.hiddenMenuGroups, useValue: hidden }] });
+      const menus = start(MenuDeclarations.fromJson("notes", {
+        places: [],
+        groups: [group("notes.x", { after: "desktop.search" }), group("notes.z", { before: "notes.x" }), group("notes.y", { after: "desktop.search" })]
+      }));
+      menus.setActiveModules(["notes"]);
+
+      const shown = hidden.length === 0 ? ["desktop.search"] : [];
+      expect(menus.resolve("desktop.view").map(t => t.group).slice(0, shown.length + 3)).toEqual([...shown, "notes.z", "notes.x", "notes.y"]);
+    });
+
   it("keeps Maximize or restore the dock in the docks' section while both show", () => {
     const sections = start().resolve("desktop.view");
 

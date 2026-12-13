@@ -289,7 +289,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ### Menu groups
 
-- An app hides any of Noldova Desktop's own menu groups with `desktop.product.hiddenMenuGroups` in the root `package.json`, as [BUILD.md](BUILD.md) says, and a module places its own groups next to them with `after` and `before`, as [MODULES.md](MODULES.md#menus-and-toolbars) says.
+- An app hides any of Noldova Desktop's own menu groups with `desktop.product.hiddenMenuGroups` in the root `package.json`, as [BUILD.md](BUILD.md) says, and a module places its own groups next to those in the places it may add to with `after` and `before`, as [MODULES.md](MODULES.md#menus-and-toolbars) says.
   These names are public; they are, place by place:
   - `desktop.file`: `desktop.new` and `desktop.close`.
   - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.

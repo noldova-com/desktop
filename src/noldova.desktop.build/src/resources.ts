@@ -84,7 +84,8 @@ export class Resources {
   public static readonly settingScopesKind: string = "settingScopes";
   public static readonly settingsPagesKind: string = "settingsPages";
   public static readonly webViewsFileName: string = "webViews.json";
-  public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab"];
+  public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab",
+    "desktop.field", "desktop.link", "desktop.layoutMenu"];
   public static readonly shellMenuGroups: ReadonlyMap<string, readonly string[]> = new Map([
     ["desktop.updates", ["desktop.app", "desktop.help"]],
     ["desktop.new", ["desktop.file"]],
