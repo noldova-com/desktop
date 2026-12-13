@@ -16227,6 +16227,23 @@ export interface IToolsContext {
   openSession(scope: string, bindings: JsonObject): ToolSession;
 
   /**
+   * Checks whether a session is open, including one opened by another part.
+   * Returns false once this part starts deactivating. This check grants no access.
+   *
+   * @param session The session id supplied by the host.
+   * @returns True for an open session. Unknown and ended ids return false.
+   * @example
+   * ```ts
+   * import type { IToolsContext } from "@noldova/desktop.runtime";
+   *
+   * export function stillOpen(tools: IToolsContext, id: string): boolean {
+   *   return tools.isSessionActive(id);
+   * }
+   * ```
+   */
+  isSessionActive(session: string): boolean;
+
+  /**
    * Listens for the end of every agent session, so the part drops the session's references, holds and requests
    * within 5 seconds. A listener that throws is written to the module's log and stops no other listener.
    *
@@ -18354,6 +18371,22 @@ export declare class ToolRegistry implements IToolSessionHost {
    * ```
    */
   public openSession(scope: string, bindings: JsonObject): ToolSession;
+
+  /**
+   * Checks the live sessions before any end listeners run. See {@link IToolsContext.isSessionActive}.
+   *
+   * @param session The session id supplied by the host.
+   * @returns True for an open session. Unknown and ended ids return false.
+   * @example
+   * ```ts
+   * import type { ToolRegistry } from "@noldova/desktop.runtime";
+   *
+   * export function stillOpen(tools: ToolRegistry, id: string): boolean {
+   *   return tools.isSessionActive(id);
+   * }
+   * ```
+   */
+  public isSessionActive(session: string): boolean;
 
   /**
    * Whether an agent session is open: opened by the registry and not yet ended.
