@@ -138,6 +138,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return this.page.insertText(text);
   }
 
+  public async insertUserStylesAsync(styles: string): Promise<void> {
+    await this.page.insertCSS(styles, { cssOrigin: Resources.userCssOrigin });
+  }
+
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     return this.page.executeJavaScriptInIsolatedWorld(worldId, scripts);
   }

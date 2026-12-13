@@ -120,8 +120,29 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  @TestData({ requests: true })
+  @TestData({ requests: false, inject: true })
+  public async keepsTheFilterTheModuleDeclares(filter: Readonly<Record<string, boolean>>): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ filter }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], filter }), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("true")
+  @TestData("{}")
+  @TestData("{\"requests\":false}")
+  @TestData("{\"requests\":true,\"inject\":1}")
+  @TestData("{\"block\":true}")
+  public refusesAFilterThatDoesNothingOrIsNotTrueOrFalse(filter: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ filter: JSON.parse(filter) }, `${ModuleWebViewsTests.FILE}must give filter requests, inject or both as true or false, at least one of them true.\n`);
+  }
+
+  @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows and loadingKeys.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys and filter.\n`);
   }
 
   @TestMethod

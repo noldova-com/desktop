@@ -18,5 +18,6 @@
     { "name": "previous", "keys": ["Shift+F9"] },
     { "name": "mark", "keys": ["Shift+F8"] }
   ],
-  "newWindows": true
+  "newWindows": true,
+  "filter": { "requests": true, "inject": true }
 }

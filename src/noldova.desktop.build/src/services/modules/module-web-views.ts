@@ -43,7 +43,7 @@ export class ModuleWebViews {
     const newWindows = top.has(Resources.newWindowsField) ? top.get(Resources.newWindowsField) : false;
     if (!Object.isBoolean(newWindows))
       throw fail(Resources.webViewNewWindowsNotBoolean);
-    const windows = newWindows ? { newWindows } : {};
+    const windows = { ...newWindows ? { newWindows } : {}, ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readFilter(top.get(Resources.filterField), fail) } : {} };
     if (!top.has(Resources.keysField) && !top.has(Resources.loadingKeysField))
       return { methods, events, ...windows };
     const keys = ModuleWebViews.readKeys(top, Resources.keysField, fail);
@@ -57,6 +57,14 @@ export class ModuleWebViews {
         throw fail(Resources.formatWebViewKeyRepeated(platform));
     }
     return { methods, events, keys, ...windows, ...loadingKeys.length > 0 ? { loadingKeys } : {} };
+  }
+
+  private static readFilter(value: unknown, fail: (problem: string) => BuildException): Readonly<Record<string, unknown>> {
+    const record = ModuleWebViews.readRecord(value, Resources.webViewFilterFields, fail, Resources.webViewFilterInvalid);
+    const values = [...record.values()];
+    if (!values.every(t => Object.isBoolean(t)) || !values.includes(true))
+      throw fail(Resources.webViewFilterInvalid);
+    return Object.fromEntries(record);
   }
 
   private static readKeys(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly IWebViewKeyJson[] {

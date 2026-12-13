@@ -114,6 +114,8 @@ import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js"
 import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
+import { WebViewFilterRequestMethod } from "../web-views/web-view-filter-request-method.js";
+import { WebViewInjectRequestMethod } from "../web-views/web-view-inject-request-method.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
 import { WindowStateForgetMethod } from "../window-state/window-state-forget-method.js";
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
@@ -251,6 +253,8 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.webViewEvents, new WebViewEventsMethod(this.webViews));
     this.methods.register(ShellMethods.readWebViewBlockedPorts, new ReadWebViewBlockedPortsMethod(this.webViews));
     this.methods.register(ShellMethods.webViewPortsBlocked, new WebViewPortsBlockedMethod(this.webViews));
+    this.methods.register(ShellMethods.webViewFilterRequest, new WebViewFilterRequestMethod(this.webViews));
+    this.methods.register(ShellMethods.webViewInjectRequest, new WebViewInjectRequestMethod(this.webViews));
     this.methods.register(ShellMethods.grantFile, new GrantFileMethod(this.grants));
     this.methods.register(ShellMethods.discardFileGrants, new DiscardFileGrantsMethod(this.grants));
     this.methods.register(ShellMethods.endFileGrants, new EndFileGrantsMethod(this.grants));

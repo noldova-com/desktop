@@ -46,6 +46,7 @@ import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { Resources } from "../resources.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
+import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
@@ -63,6 +64,7 @@ export class OpenWebView {
   private readonly input: (kind: string) => void;
   private readonly refusedPage: WebViewRefusedPage;
   private readonly log: (text: string) => void;
+  private readonly filtering: WebViewFiltering;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
@@ -149,7 +151,8 @@ export class OpenWebView {
     lost: () => void,
     input: (kind: string) => void,
     refusedPage: WebViewRefusedPage,
-    log: (text: string) => void) {
+    log: (text: string) => void,
+    filtering: WebViewFiltering) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -166,6 +169,7 @@ export class OpenWebView {
     this.input = input;
     this.refusedPage = refusedPage;
     this.log = log;
+    this.filtering = filtering;
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastLinkPress = undefined;
@@ -283,6 +287,13 @@ export class OpenWebView {
 
   public setAllowedOrigins(origins: readonly string[]): void {
     this.allowed = [...origins];
+  }
+
+  public setFiltered(isFiltered: boolean): boolean {
+    if (Object.isNull(this.filtering.declaration))
+      return false;
+    this.filtering.setFiltered(isFiltered);
+    return true;
   }
 
   public setControlled(isControlled: boolean): void {
@@ -411,14 +422,19 @@ export class OpenWebView {
       && await this.connectsAsync(request.url);
     if (!allows)
       this.refuseLoad(request, isRedirect);
-    return allows;
+    if (allows && isPage)
+      this.filtering.startLoad(request);
+    return allows && (isAdmitted || await this.filtering.allowsAsync(request, this.guest?.getURL() ?? String.empty));
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
     const isRedirect = this.redirects.delete(request.id);
     const allows = await this.reachesAllowedAsync(request);
+    const guest = this.guest;
     if (!allows)
       this.refuseLoad(request, isRedirect);
+    else if (!Object.isNull(guest))
+      await this.filtering.injectAsync(guest, request);
     return allows;
   }
 
@@ -674,6 +690,7 @@ export class OpenWebView {
     guest.on(Resources.didNavigateEvent, () => {
       if (!this.isBound(guest))
         return;
+      this.filtering.noteNavigation(guest);
       this.endNavigation();
       this.noteCommitted(guest);
       this.watchLinks(guest);

@@ -28,6 +28,7 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { MainProcessLog } from "./main-process-log.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
+import { WebViewFilterCaller } from "./web-view-filter-caller.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 
@@ -51,7 +52,8 @@ export class WebViewBridge {
     this.host = new WebViewHost(options.electron.webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance);
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance,
+      new WebViewFilterCaller(runtime, t => options.log.write(t)));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

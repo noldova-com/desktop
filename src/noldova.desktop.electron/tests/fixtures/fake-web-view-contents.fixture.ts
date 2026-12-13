@@ -45,6 +45,8 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly inputs: IWebViewKeyEvent[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
+  public readonly styles: string[] = [];
+  public stylesFailure: Error | null = null;
   public readonly isolated: string[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
   public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
@@ -171,6 +173,11 @@ export class FakeWebViewContents implements IWebViewContents {
   public insertText(text: string): Promise<void> {
     this.texts.push(text);
     return this.onText(text);
+  }
+
+  public insertUserStylesAsync(styles: string): Promise<void> {
+    this.styles.push(styles);
+    return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);
   }
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {

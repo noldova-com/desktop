@@ -52,6 +52,7 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
   isEditableFocusedAsync(): Promise<boolean>;
   insertText(text: string): Promise<void>;
+  insertUserStylesAsync(styles: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;

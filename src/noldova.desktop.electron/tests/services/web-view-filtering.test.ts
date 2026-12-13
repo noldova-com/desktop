@@ -1,0 +1,213 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { WebViewFilterDeclaration, WebViewInjection } from "@noldova/desktop.protocol";
+
+import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
+import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
+import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
+
+@TestClass
+export class WebViewFilteringTests {
+  private static readonly PAGE: string = "https://example.com/";
+  private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
+  private static readonly REMOVE: string = "Page.removeScriptToEvaluateOnNewDocument";
+
+  private readonly caller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
+  private readonly logs: string[] = [];
+
+  @TestMethod
+  public async asksAboutEachRequestButThePageWithItsKindAndTheOriginsOfItsPageAndDocument(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(true));
+    const page = new FakeWebViewFrame(1, "https://example.com");
+    const frame = new FakeWebViewFrame(2, "https://frame.example", page);
+    const requests: IWebViewRequest[] = [
+      { id: 1, url: "https://a.example/1", resourceType: "mainFrame", frame: page },
+      { id: 2, url: "https://a.example/2", resourceType: "subFrame", frame },
+      { id: 3, url: "https://a.example/3", resourceType: "script", frame },
+      { id: 4, url: "https://a.example/4", resourceType: "webSocket", frame: null },
+      { id: 5, url: "https://a.example/5", resourceType: "speech", frame: new FakeWebViewFrame(3) },
+      { id: 6, url: "https://a.example/6", resourceType: "subFrame" }
+    ];
+    this.caller.blocked.add("https://a.example/3");
+    const allows: boolean[] = [];
+
+    for (const request of requests)
+      allows.push(await filtering.allowsAsync(request, request.id === 6 ? String.empty : WebViewFilteringTests.PAGE));
+
+    Assert.areEqual("true,true,false,true,true,true", allows.join(","));
+    Assert.areEqual([
+      "1 https://a.example/2 SubFrame https://example.com https://example.com",
+      "1 https://a.example/3 Script https://example.com https://frame.example",
+      "1 https://a.example/4 WebSocket https://example.com null",
+      "1 https://a.example/5 Other https://example.com null",
+      "1 https://a.example/6 SubFrame null null"
+    ].join("|"), this.caller.requests.map(t => `${t.viewId} ${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
+  }
+
+  @TestMethod
+  public async asksNothingForAModuleThatDoesNotDeclareItOrAViewTurnedOff(): Promise<void> {
+    const guest = new FakeWebViewContents(5);
+    const request = { id: 1, url: "https://a.example/1", resourceType: "script" };
+    const injectOnly = this.create(new WebViewFilterDeclaration(false, true));
+    const requestsOnly = this.create(new WebViewFilterDeclaration(true));
+    const none = this.create(null);
+    const off = this.create(new WebViewFilterDeclaration(true, true));
+    off.setFiltered(false);
+
+    const allows = [await injectOnly.allowsAsync(request, WebViewFilteringTests.PAGE), await none.allowsAsync(request, WebViewFilteringTests.PAGE), await off.allowsAsync(request, WebViewFilteringTests.PAGE)];
+    for (const filtering of [requestsOnly, none, off])
+      await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
+    const asked = this.caller.requests.length + this.caller.documents.length;
+    off.setFiltered(true);
+    await off.allowsAsync(request, WebViewFilteringTests.PAGE);
+
+    Assert.areEqual("true,true,true", allows.join(","));
+    Assert.areEqual(0, asked);
+    Assert.areEqual(0, guest.debugger.sent.length);
+    Assert.areEqual(1, this.caller.requests.length);
+  }
+
+  @TestMethod
+  public async setsThePagesScriptOnItsResponseAndItsStylesOnceItCommitsAndReplacesThemOnTheNextLoad(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    const guest = this.createGuest();
+    const injections = [new WebViewInjection(".ad {}", "globalThis.fixed = 1; // first"), new WebViewInjection(null), null];
+    this.caller.injection = () => Promise.resolve(injections.shift() ?? null);
+
+    await WebViewFilteringTests.loadAsync(filtering, guest, 1, "https://example.com/first");
+    const before = guest.styles.length;
+    guest.url = "https://example.com/first";
+    filtering.noteNavigation(guest);
+    filtering.noteNavigation(guest);
+    await WebViewFilteringTests.loadAsync(filtering, guest, 2, "https://example.com/second");
+    filtering.noteNavigation(guest);
+    await WebViewFilteringTests.loadAsync(filtering, guest, 3, "https://example.com/third");
+    filtering.noteNavigation(guest);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(".ad {}", guest.styles.join("|"));
+    Assert.areEqual("1 https://example.com/first,1 https://example.com/second,1 https://example.com/third", this.caller.documents.map(t => `${t.viewId} ${t.url}`).join(","));
+    Assert.areEqual(JSON.stringify([
+      [WebViewFilteringTests.ADD, { source: "if (self.origin === \"https://example.com\") (() => {\nglobalThis.fixed = 1; // first\n})();" }],
+      [WebViewFilteringTests.REMOVE, { identifier: "script-1" }]
+    ]), JSON.stringify(guest.debugger.sent));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async injectsOnlyOnTheLoadsOwnLastResponseAndOnlyForTheNewestLoad(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    const guest = this.createGuest();
+    const late = Promise.withResolvers<WebViewInjection | null>();
+    const injections = [Promise.resolve(new WebViewInjection(null, "redirected")), late.promise, Promise.resolve(new WebViewInjection(null, "newest"))];
+    this.caller.injection = () => injections.shift() ?? Promise.resolve(null);
+
+    filtering.startLoad({ id: 1, url: "https://example.com/old", resourceType: "mainFrame" });
+    await filtering.injectAsync(guest, { id: 1, url: "https://example.com/old", resourceType: "mainFrame", statusCode: 302 });
+    filtering.startLoad({ id: 1, url: "https://example.com/new", resourceType: "mainFrame" });
+    await filtering.injectAsync(guest, { id: 9, url: "https://example.com/a.js", resourceType: "script", statusCode: 200 });
+    const superseded = filtering.injectAsync(guest, { id: 1, url: "https://example.com/new", resourceType: "mainFrame", statusCode: 200 });
+    const before = guest.debugger.sent.length;
+    await WebViewFilteringTests.loadAsync(filtering, guest, 2, "https://example.com/other");
+    late.resolve(new WebViewInjection(".late {}", "late"));
+    await superseded;
+    await filtering.injectAsync(guest, { id: 2, url: "https://example.com/other", resourceType: "mainFrame", statusCode: 200 });
+    guest.url = "https://example.com/other";
+    filtering.noteNavigation(guest);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual("newest", guest.debugger.sent.map(t => String(Reflect.get(t[1], "source")).split("\n")[1]).join(","));
+    Assert.areEqual(0, guest.styles.length);
+  }
+
+  @TestMethod
+  public async removesAReplacedScriptWhoseIdentifierComesLate(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    const guest = this.createGuest();
+    const added = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set(WebViewFilteringTests.ADD, () => added.promise);
+    guest.debugger.replies.set(WebViewFilteringTests.REMOVE, () => Promise.reject(new Error("No script.")));
+    const injections = [new WebViewInjection(null, "void 0;"), null];
+    this.caller.injection = () => Promise.resolve(injections.shift() ?? null);
+
+    await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
+    await WebViewFilteringTests.loadAsync(filtering, guest, 2, WebViewFilteringTests.PAGE);
+    const before = guest.debugger.methods().join(",");
+    added.resolve({ identifier: "late" });
+    await Condition.waitAsync(() => guest.debugger.sent.length === 2);
+
+    Assert.areEqual(WebViewFilteringTests.ADD, before);
+    Assert.areEqual(JSON.stringify([WebViewFilteringTests.REMOVE, { identifier: "late" }]), JSON.stringify(guest.debugger.sent[1]));
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async givesNoStylesToAPageOfAnotherOriginAndDropsStylesThePageCannotTake(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    const guest = this.createGuest();
+    this.caller.injection = () => Promise.resolve(new WebViewInjection(".ad {}"));
+
+    await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
+    guest.url = "https://example.net/";
+    filtering.noteNavigation(guest);
+    const other = guest.styles.length;
+    await WebViewFilteringTests.loadAsync(filtering, guest, 2, WebViewFilteringTests.PAGE);
+    guest.url = WebViewFilteringTests.PAGE;
+    guest.stylesFailure = new Error("The page has gone.");
+    filtering.noteNavigation(guest);
+    await Promise.resolve();
+
+    Assert.areEqual(0, other);
+    Assert.areEqual(1, guest.styles.length);
+  }
+
+  @TestMethod
+  public async loadsThePageWithoutItsInjectionAndLogsWhyWhenItCannotBeReadOrThePageDoesNotTakeIt(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(false, true));
+    const guest = this.createGuest();
+
+    this.caller.injection = () => Promise.reject(new Error("Not an injection."));
+    await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
+    this.caller.injection = () => Promise.resolve(new WebViewInjection(null, "void 0;"));
+    for (const reply of [() => Promise.reject(new Error("No target.")), () => Promise.resolve({}), () => Promise.resolve(null)]) {
+      guest.debugger.replies.set(WebViewFilteringTests.ADD, reply);
+      const logged = this.logs.length;
+      await WebViewFilteringTests.loadAsync(filtering, guest, 2, WebViewFilteringTests.PAGE);
+      await Condition.waitAsync(() => this.logs.length > logged);
+    }
+
+    const script = (reason: string): string => `Web view 1 loads a page without its module's script: ${reason}`;
+    Assert.areEqual(["Web view 1 loads a page without its module's injection: Error: Not an injection.", script("Error: No target."), script("the engine gave it no identifier"), script("the engine gave it no identifier")].join("|"),
+      this.logs.join("|"));
+  }
+
+  private static async loadAsync(filtering: WebViewFiltering, guest: FakeWebViewContents, id: number, url: string): Promise<void> {
+    filtering.startLoad({ id, url, resourceType: "mainFrame" });
+    await filtering.injectAsync(guest, { id, url, resourceType: "mainFrame", statusCode: 200 });
+  }
+
+  private create(declaration: WebViewFilterDeclaration | null): WebViewFiltering {
+    return new WebViewFiltering("1", declaration, this.caller, t => this.logs.push(t));
+  }
+
+  private createGuest(): FakeWebViewContents {
+    const guest = new FakeWebViewContents(5);
+    let scripts = 0;
+    guest.debugger.replies.set(WebViewFilteringTests.ADD, () => {
+      scripts += 1;
+      return Promise.resolve({ identifier: `script-${scripts}` });
+    });
+    return guest;
+  }
+}

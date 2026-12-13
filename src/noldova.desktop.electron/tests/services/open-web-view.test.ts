@@ -14,11 +14,13 @@ import { WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEv
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
+import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
 import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
+import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
 
@@ -56,6 +58,7 @@ class OpenWebViewHarness {
   public readonly view: FakeWebView = new FakeWebView(7, 3, OpenWebViewHarness.PARTITION);
   public readonly session: FakeWebViewSession = new FakeWebViewSession();
   public readonly waits: FakeWaits = new FakeWaits();
+  public readonly filterCaller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly events: WebViewEvent[] = [];
   public readonly presses: string[] = [];
   public readonly shortcuts: string[] = [];
@@ -85,7 +88,7 @@ class OpenWebViewHarness {
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
         this.inputs.push(t);
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t));
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)));
   }
 
   public get contents(): FakeWebView["contents"] {

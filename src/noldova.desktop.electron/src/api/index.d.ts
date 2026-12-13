@@ -2468,6 +2468,16 @@ export interface IWebViewFrame {
   readonly frameTreeNodeId: number;
 
   /**
+   * The origin of the document the frame shows, `"null"` for an opaque one; left out when the engine gives none.
+   */
+  readonly origin?: string;
+
+  /**
+   * The frame that holds this one, or `null` for the page itself; left out when the engine gives none.
+   */
+  readonly parent?: IWebViewFrame | null;
+
+  /**
    * Runs code in the frame's page, as the host does to send a frame to its refused page.
    *
    * @param code - The code to run.
@@ -4013,6 +4023,14 @@ export interface IWebViewContents {
   insertText(text: string): Promise<void>;
 
   /**
+   * Adds styles to the page that it can't override or remove, until it navigates.
+   *
+   * @param styles The styles.
+   * @returns A promise that settles once the page has them, and rejects when it can't take them.
+   */
+  insertUserStylesAsync(styles: string): Promise<void>;
+
+  /**
    * Runs scripts in an isolated world of the page's main frame, which the page's own scripts can't reach.
    *
    * @param worldId The isolated world's id.
@@ -4486,6 +4504,11 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * The response's status, such as `200`; left out before there is one.
+   */
+  readonly statusCode?: number;
 }
 
 /**
