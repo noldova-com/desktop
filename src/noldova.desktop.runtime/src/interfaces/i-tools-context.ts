@@ -22,6 +22,8 @@ export interface IToolsContext {
 
   openSession(scope: string, bindings: JsonObject): ToolSession;
 
+  isSessionActive(session: string): boolean;
+
   onSessionEnded(listener: (session: string) => void): Registration;
 
   openEndpointAsync(handler: IToolEndpointHandler): Promise<IToolEndpoint>;

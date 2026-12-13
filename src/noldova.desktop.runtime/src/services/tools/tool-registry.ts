@@ -162,7 +162,7 @@ export class ToolRegistry implements IToolSessionHost {
     ToolRegistry.checkReason(reason);
     if (this.stopDepth > 0)
       throw new AgentControlException(AgentControlFailure.SessionStopRefused, moduleId);
-    const stopped = [...this.sessions].find(t => t.id === session);
+    const stopped = this.findSession(session);
     if (Object.isUndefined(stopped))
       return;
     this.stopDepth++;
@@ -203,6 +203,10 @@ export class ToolRegistry implements IToolSessionHost {
     if (this.sessions.size === 1)
       this.reportControl();
     return session;
+  }
+
+  public isSessionActive(session: string): boolean {
+    return !Object.isUndefined(this.findSession(session));
   }
 
   public isOpen(session: ToolSession): boolean {
@@ -398,6 +402,13 @@ export class ToolRegistry implements IToolSessionHost {
     if (!Number.isInteger(milliseconds) || milliseconds < 1 || milliseconds > tool.descriptor.deadline.maximum)
       return Resources.formatToolDeadlineInvalid(tool.descriptor.deadline.maximum);
     return this.schemas.findProblem(tool.descriptor.inputSchema, input);
+  }
+
+  private findSession(id: string): ToolSession | undefined {
+    for (const session of this.sessions)
+      if (session.id === id)
+        return session;
+    return undefined;
   }
 
   private reportControl(): void {
