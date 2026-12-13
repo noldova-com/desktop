@@ -419,8 +419,8 @@ export class ModuleHostTests {
     }
 
     const described = ModuleHostTests.describe(host);
-    Assert.isTrue(described.includes(`backup Failed The backup of ${directory.locateModuleDatabase("backup")} needs 1 MB free in ${directory.backupsFolder}, but only 0 MB is free`), described);
-    Assert.isTrue(described.includes("full Failed The migration create-tags of the database of the module full ran out of disk space and was rolled back. Make sure at least "), described);
+    Assert.isTrue(described.includes(`backup Failed There wasn't enough disk space to back up the database, so nothing was changed. Free up space until the drive of ${directory.backupsFolder} has at least 1 MB free`), described);
+    Assert.isTrue(described.includes("full Failed There wasn't enough disk space to update the database, and nothing was lost. Free up space until the drive of "), described);
   }
 
   @TestMethod

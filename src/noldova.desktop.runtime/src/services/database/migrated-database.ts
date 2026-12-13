@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, fsyncSync, openSync, statfsSync } from "node:fs";
+import { closeSync, fsyncSync, openSync } from "node:fs";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementResultingChanges } from "node:sqlite";
@@ -18,7 +18,6 @@ import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions
 import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
-import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
@@ -28,6 +27,7 @@ import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
+import { MigrationSpace } from "./migration-space.js";
 import { SourceStamp } from "./source-stamp.js";
 
 export class MigratedDatabase implements Disposable {
@@ -150,6 +150,7 @@ export class MigratedDatabase implements Disposable {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
+    let appliedCount = 0;
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
       connection.exec(Resources.secureDeleteStatement);
@@ -158,15 +159,16 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
+      appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
         const created = await MigratedDatabase.backUpAsync(connection, file, backupsFolder, backupOwner, applied.length + 1, moment, diagnostics, progress);
         MigratedDatabase.backups.set(connection, created);
         made.push(created);
       }
-      const needed = await BackupSpace.measureNeededAsync(file);
-      for (const [index, migration] of pending.entries()) {
+      for (const migration of pending) {
         progress.reportUnmeasured();
-        MigratedDatabase.apply(connection, name, file, migration, applied.length + index + 1, needed);
+        MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
+        appliedCount++;
         progress.report();
       }
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
@@ -179,8 +181,19 @@ export class MigratedDatabase implements Disposable {
       return [connection, migrations.map(t => t.id)];
     }
     catch (error) {
-      connection.close();
-      throw DatabaseIo.describe(error, file);
+      if (!(error instanceof MigrationException) || !MigratedDatabase.hasCode(error.cause, Resources.fullErrorCode)) {
+        connection.close();
+        throw DatabaseIo.describe(error, file);
+      }
+      let leftBytes: number;
+      try {
+        leftBytes = await BackupSpace.measureFreeAsync(path.dirname(file));
+      }
+      finally {
+        connection.close();
+      }
+      const isCopiedNext = appliedCount > 0 && Object.isNull(await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics));
+      throw await MigrationSpace.describeAsync(error, file, leftBytes, isCopiedNext ? backupsFolder : null);
     }
   }
 
@@ -330,7 +343,7 @@ export class MigratedDatabase implements Disposable {
     return known.slice(0, history.length);
   }
 
-  private static apply(connection: DatabaseSync, name: string, file: string, migration: Migration, position: number, needed: number): void {
+  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
     connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
@@ -341,11 +354,7 @@ export class MigratedDatabase implements Disposable {
     catch (error) {
       if (connection.isTransaction)
         connection.exec(Resources.rollbackStatement);
-      if (!MigratedDatabase.hasCode(error, Resources.fullErrorCode))
-        throw new MigrationException(name, migration.id, new ExceptionOptions(error));
-      const space = statfsSync(path.dirname(file));
-      const free = space.bavail * space.bsize;
-      throw new MigrationSpaceException(name, migration.id, file, Math.max(needed, free + Resources.minimumMigrationSpaceBytes), free, new ExceptionOptions(error));
+      throw new MigrationException(name, migration.id, new ExceptionOptions(error));
     }
   }
 

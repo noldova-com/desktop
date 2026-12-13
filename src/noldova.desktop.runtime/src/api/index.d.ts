@@ -122,8 +122,8 @@ export declare class BackupSpaceException extends RuntimeException {
   public readonly freeBytes: number;
 
   /**
-   * Creates the exception; its message names the database, the folder and
-   * both amounts in megabytes.
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive.
    *
    * @param file The database the backup would have copied.
    * @param folder The backups folder.
@@ -427,37 +427,45 @@ export declare class MigrationSpaceException extends RuntimeException {
   public readonly file: string;
 
   /**
-   * The free space to ask for, in bytes: the database and its write-ahead log
-   * before the migrations, plus a tenth, and at least 100 MB more than the drive
-   * had free, since SQLite doesn't say how much was missing.
+   * A folder on the drive that was full: the database's, or the one SQLite
+   * sorts in when that is on another drive and the database's drive had room.
+   */
+  public readonly folder: string;
+
+  /**
+   * The free space to ask for, in bytes: the database and its write-ahead log,
+   * plus a tenth, and at least 100 MB more than is free, since SQLite doesn't
+   * say how much was missing; and as much again as the database, its log and a
+   * tenth when the next open copies them to the same drive first.
    */
   public readonly neededBytes: number;
 
   /**
-   * The free space the database's drive had after the rollback, in bytes.
+   * The free space that drive had once the database was closed, in bytes.
    */
   public readonly freeBytes: number;
 
   /**
-   * Creates the exception; its message names the migration, the database and
-   * both amounts in megabytes.
+   * Creates the exception; its message tells the person how much space to
+   * free and on which drive. The migration stays in its properties and its
+   * cause, for the log.
    *
-   * @param database The database's name in the message, such as `shell database`.
    * @param migrationId The id of the migration that ran out of space.
    * @param file The database.
+   * @param folder A folder on the drive that was full.
    * @param neededBytes The free space to ask for, in bytes.
-   * @param freeBytes The free space the database's drive had, in bytes.
-   * @param options The SQLite failure, if any.
+   * @param freeBytes The free space that drive has, in bytes.
+   * @param options The migration's failure, if any.
    * @example
    * ```ts
    * import { MigrationSpaceException } from "@noldova/desktop.runtime";
    *
    * export function fail(): never {
-   *   throw new MigrationSpaceException("shell database", "create-settings", "/home/person/.noldova/desktop/desktop.sqlite", 100_000_000, 1_000_000);
+   *   throw new MigrationSpaceException("create-settings", "/home/person/.noldova/desktop/desktop.sqlite", "/home/person/.noldova/desktop", 100_000_000, 1_000_000);
    * }
    * ```
    */
-  public constructor(database: string, migrationId: string, file: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
+  public constructor(migrationId: string, file: string, folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
 }
 
 /**

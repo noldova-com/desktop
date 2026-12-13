@@ -307,9 +307,7 @@ export class ModuleDatabaseTests {
 
     Assert.areEqual("create-tags", exception.migrationId);
     Assert.areEqual(file, exception.file);
-    Assert.areEqual(exception.freeBytes + 100_000_000, exception.neededBytes);
-    Assert.isTrue(exception.freeBytes > 0);
-    Assert.isTrue(exception.message.includes("ran out of disk space and was rolled back. Make sure at least "), exception.message);
+    Assert.isTrue(exception.message.startsWith("There wasn't enough disk space to update the database, and nothing was lost. "), exception.message);
     Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(file));
     using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
     Assert.areEqual("create-notes,create-tags", reopened.appliedMigrations.join(","));

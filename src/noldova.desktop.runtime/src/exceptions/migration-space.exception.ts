@@ -14,14 +14,16 @@ import { RuntimeException } from "./runtime.exception.js";
 export class MigrationSpaceException extends RuntimeException {
   public readonly migrationId: string;
   public readonly file: string;
+  public readonly folder: string;
   public readonly neededBytes: number;
   public readonly freeBytes: number;
 
-  public constructor(database: string, migrationId: string, file: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions) {
-    super(Resources.formatMigrationSpaceShort(database, migrationId, file, neededBytes, freeBytes), options);
+  public constructor(migrationId: string, file: string, folder: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions) {
+    super(Resources.formatMigrationSpaceShort(folder, neededBytes, freeBytes), options);
 
     this.migrationId = migrationId;
     this.file = file;
+    this.folder = folder;
     this.neededBytes = neededBytes;
     this.freeBytes = freeBytes;
   }

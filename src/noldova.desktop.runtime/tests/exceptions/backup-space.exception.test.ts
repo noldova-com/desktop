@@ -16,8 +16,8 @@ export class BackupSpaceExceptionTests {
   public keepsItsFactsAndNamesBothAmountsInWholeMegabytes(): void {
     const exception = new BackupSpaceException("/data/notes.sqlite", "/data/backups", 10_120_000_001, 1_999_999);
 
-    Assert.areEqual("The backup of /data/notes.sqlite needs 10,121 MB free in /data/backups, but only 1 MB is free, so the database was left as it was. "
-      + "Free up space on that drive and start again.", exception.message);
+    Assert.areEqual("There wasn't enough disk space to back up the database, so nothing was changed. "
+      + "Free up space until the drive of /data/backups has at least 10,121 MB free (it has 1 MB now), then quit and open the app again.", exception.message);
     Assert.areEqual("/data/notes.sqlite,/data/backups,10120000001,1999999",
       [exception.file, exception.folder, exception.neededBytes, exception.freeBytes].join(","));
     Assert.isUndefined(exception.cause);
