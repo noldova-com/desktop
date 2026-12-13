@@ -390,7 +390,7 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
-  public async reportsItsProgressWhileItCopiesAndAnnouncesItsCheckWithTheLongerWait(): Promise<void> {
+  public async reportsItsProgressWhileItCopiesAndEndsItsChecksLongerWaitOnceTheCheckIsDone(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const progressFile = path.join(folder.path, "start-progress.txt");
     const output = new TextOutputFixture();
@@ -404,10 +404,10 @@ export class DatabaseBackupTests {
       source.close();
     }
 
-    const [processId, count, wait] = (await readFile(progressFile, "utf8")).split(" ").map(t => Number(t));
+    const [processId, count, ...wait] = (await readFile(progressFile, "utf8")).split(" ").map(t => Number(t));
     Assert.areEqual(process.pid, processId);
-    Assert.isTrue(Number(count) >= 3, String(count));
-    Assert.areEqual(900_000, wait);
+    Assert.isTrue(Number(count) >= 4, String(count));
+    Assert.areEqual(0, wait.length);
     Assert.areEqual(String.empty, output.text);
   }
 

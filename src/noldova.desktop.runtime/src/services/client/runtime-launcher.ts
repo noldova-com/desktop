@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm } from "node:fs/promises";
+import { readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -68,6 +68,7 @@ export class RuntimeLauncher {
   private readonly presence: ProcessPresence;
   private readonly ender: HungRuntimeEnder;
   private readonly log: (text: string) => void;
+  private isProgressFailureLogged: boolean = false;
 
   public constructor(settings: LaunchSettings, identity: BuildIdentity, installation: Installation, log: (text: string) => void,
     starter: IProcessStarter = new ChildProcessStarter(), presence: ProcessPresence = ProcessPresence.create(process.platform)) {
@@ -127,7 +128,10 @@ export class RuntimeLauncher {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
       let started: StartedRuntime | null = null;
-      let progress = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
+      this.isProgressFailureLogged = false;
+      let progress = await this.readProgressAsync();
+      if (!Object.isNull(progress))
+        limit = Math.max(limit, await this.readAnnouncedEndAsync(progress) ?? limit);
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
@@ -167,7 +171,7 @@ export class RuntimeLauncher {
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
-        const reported = await RuntimeLauncher.readProgressAsync(this.settings.dataDirectory.startProgressFile);
+        const reported = await this.readProgressAsync();
         if (!Object.isNull(reported) && reported !== progress)
           limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
         progress = reported;
@@ -203,11 +207,31 @@ export class RuntimeLauncher {
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
   }
 
-  private static async readProgressAsync(file: string): Promise<string | null> {
+  private async readProgressAsync(): Promise<string | null> {
+    const file = this.settings.dataDirectory.startProgressFile;
     try {
       return await readFile(file, Resources.utf8Encoding);
     }
-    catch {
+    catch (error) {
+      if (!SystemErrorCode.is(error, Resources.missingFileErrorCode) && !this.isProgressFailureLogged) {
+        this.isProgressFailureLogged = true;
+        this.log(Resources.formatStartProgressNotRead(file, String(error)));
+      }
+      return null;
+    }
+  }
+
+  private async readAnnouncedEndAsync(progress: string): Promise<number | null> {
+    const announced = Resources.startProgressAnnouncementPattern.exec(progress);
+    if (Object.isNull(announced) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !new StartedRuntime(Number(announced[1]), String.empty).isRunning)
+      return null;
+    try {
+      const written = await stat(this.settings.dataDirectory.startProgressFile);
+      return written.mtimeMs + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
+    }
+    catch (error) {
+      if (!SystemErrorCode.is(error, Resources.missingFileErrorCode))
+        throw error;
       return null;
     }
   }

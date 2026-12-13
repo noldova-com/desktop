@@ -90,7 +90,7 @@ export class ModuleDatabaseTests {
       `${ModuleDatabaseTests.UPDATE_BACKUP}-record`, `${ModuleDatabaseTests.UPDATE_BACKUP}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual(`The migration of ${directory.locateModuleDatabase("notes")} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`,
       output.text);
-    Assert.areEqual(`${process.pid} 1 900000`, await readFile(directory.startProgressFile, "utf8"));
+    Assert.areEqual(`${process.pid} 2`, await readFile(directory.startProgressFile, "utf8"));
   }
 
   @TestMethod

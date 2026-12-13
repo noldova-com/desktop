@@ -35,7 +35,7 @@ export class StartProgressTests {
   }
 
   @TestMethod
-  public async announcesAStepItCannotMeasureAtOnceWithTheLongerWait(): Promise<void> {
+  public async announcesAStepItCannotMeasureAndItsEndAtOnce(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
     const progress = new StartProgress(file, new TextOutputFixture(), 60_000);
@@ -44,9 +44,12 @@ export class StartProgressTests {
     progress.reportUnmeasured();
     const announced = await readFile(file, "utf8");
     progress.report();
+    const ended = await readFile(file, "utf8");
+    progress.report();
 
     Assert.areEqual(`${process.pid} 2 900000`, announced);
-    Assert.areEqual(`${process.pid} 2 900000`, await readFile(file, "utf8"));
+    Assert.areEqual(`${process.pid} 3`, ended);
+    Assert.areEqual(`${process.pid} 3`, await readFile(file, "utf8"));
   }
 
   @TestMethod

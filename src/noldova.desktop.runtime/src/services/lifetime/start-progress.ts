@@ -22,6 +22,7 @@ export class StartProgress {
   private count: number = 0;
   private written: number = Number.NEGATIVE_INFINITY;
   private isEnded: boolean = false;
+  private isUnmeasured: boolean = false;
 
   public readonly file: string | null;
 
@@ -36,15 +37,15 @@ export class StartProgress {
       return;
     this.count++;
     const now = Date.now();
-    if (now - this.written >= this.interval)
-      this.write(this.file, Resources.formatStartProgress(process.pid, this.count), now);
+    if (this.isUnmeasured || now - this.written >= this.interval)
+      this.write(this.file, Resources.formatStartProgress(process.pid, this.count), now, false);
   }
 
   public reportUnmeasured(): void {
     if (Object.isNull(this.file) || this.isEnded)
       return;
     this.count++;
-    this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now());
+    this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now(), true);
   }
 
   public async endAsync(): Promise<void> {
@@ -59,8 +60,9 @@ export class StartProgress {
     }
   }
 
-  private write(file: string, text: string, now: number): void {
+  private write(file: string, text: string, now: number, isUnmeasured: boolean): void {
     this.written = now;
+    this.isUnmeasured = isUnmeasured;
     try {
       writeFileSync(file, text, { mode: Resources.privateFileMode });
     }

@@ -146,6 +146,7 @@ export class DatabaseBackup {
       });
       progress.reportUnmeasured();
       DatabaseBackup.verify(temporary);
+      progress.report();
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });

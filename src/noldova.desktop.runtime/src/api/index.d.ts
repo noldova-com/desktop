@@ -12289,7 +12289,9 @@ export declare class StartProgress {
 
   /**
    * Counts one step of progress and writes the count when the interval has
-   * passed since the last write; it does nothing once ended.
+   * passed since the last write, or at once when the last write announced a
+   * step it couldn't measure, so the longer wait ends with that step; it does
+   * nothing once ended.
    *
    * @example
    * ```ts
