@@ -107,7 +107,7 @@ test.describe("the window's look", () => {
     expect(lines.tops.slice(1).every((top, index) => top - (lines.tops[index] ?? 0) >= lines.fontSize)).toBe(true);
   });
 
-  test("pads a page 0.75rem across, starting its content on its first tab's icon, a document's 1rem down and a docked view's 0.5rem, but not a view that turns it off", async ({ mainProcess }) => {
+  test("pads a page 0.625rem across, starting its content on its first tab's icon, a document's 1rem down and a docked view's 0.5rem, but not a view that turns it off", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const expectPaddingAsync = async (tab: string, page: string, padding: readonly number[], isOnIcon: boolean): Promise<void> => {
       await window.locator(`nol-tab[data-tab-key='${tab}']`).click();
@@ -132,8 +132,8 @@ test.describe("the window's look", () => {
       })).toEqual([...padding, isOnIcon]);
     };
 
-    await expectPaddingAsync("document/notes.note/1", "nol-notes-note", [1, 0.75, 1, 0.75], true);
-    await expectPaddingAsync("view/clock.face", "nol-clock-face", [0.5, 0.75, 0.5, 0.75], true);
+    await expectPaddingAsync("document/notes.note/1", "nol-notes-note", [1, 0.625, 1, 0.625], true);
+    await expectPaddingAsync("view/clock.face", "nol-clock-face", [0.5, 0.625, 0.5, 0.625], true);
     await expectPaddingAsync("view/notes.outline", "nol-notes-outline", [0, 0, 0, 0], false);
   });
 });
