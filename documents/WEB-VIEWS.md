@@ -171,10 +171,11 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `LoadFailed` | The address, the engine's code and its description. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
+| `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download`, `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
 
 ### A refused page navigation
@@ -231,6 +232,24 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
 - The module answers by opening the address in a view of its own, such as a new view in the same pane, with `openAsync` and `navigateAsync`, where the origin check runs as on every navigation.
 - The new page never gets the opener's `window.opener` or any reference back to it, since the host opens no window for it.
 - Each view takes up to 5 requests a second; the host refuses the rest with `RequestRefused`, and so it does an address longer than [the limit](#limits).
+
+## Downloads
+
+A view is opened with one of three choices for the files its page downloads, a `WebViewDownloads`:
+
+| Choice | Does |
+|---|---|
+| `Refuse` | Refuses each download with `RequestRefused`; the default. |
+| `Ask` | Asks the person where to save each file, in the system's save dialog, which starts in their downloads folder with the file's name. |
+| `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, the download is refused. |
+
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
+  The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms.
+- The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
+  `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
+- The page never learns where a file was saved, and the runtime part gets no `Download` event.
+- A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
+  The host keeps a window's list of downloads until that window closes, and nothing of it after.
 
 ## The relay
 
@@ -312,7 +331,7 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 |---|---|
 | `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory` | They load, replace or rewrite a document; navigation goes through the bridge and the controls, where the origin check runs. |
 | `Page.setInterceptFileChooserDialog`, `Page.disable` | The host refuses file choosers through the page domain, which stays on. |
-| `Page.setDownloadBehavior` | The host refuses downloads. |
+| `Page.setDownloadBehavior` | The host decides on [downloads](#downloads). |
 | `Page.close`, `Page.crash` | The host owns the view's lifetime. |
 | `Network.setRequestInterception`, `Network.continueInterceptedRequest` | They rewrite requests past the origin check. |
 | `DOM.setFileInputFiles`, `Input.dispatchDragEvent` | They hand the page files from the person's disk, which only the person chooses. |
@@ -351,8 +370,8 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access, notifications, downloads, new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
+- The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
+  So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
   An address passes only when its origin is one of the view's allowed origins.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
