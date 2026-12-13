@@ -479,6 +479,23 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public removesTheProgressAnEarlierStartLeftBeforeItActivatesItsModules(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const first = await fixture.startAsync();
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      const file = fixture.dataDirectory.startProgressFile;
+      await writeFile(file, `${process.pid} 1 900000`);
+
+      const second = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDiscoveryProbePart([file]))]));
+      second.requestStop("test");
+      await second.waitForStopAsync();
+
+      Assert.areEqual("absent", await readFile(path.join(fixture.dataDirectory.locateModuleFolder("notes"), "probe"), "utf8"));
+    });
+  }
+
+  @TestMethod
   public listsTheProgramsItsModulesRunAndEndsThemWhenItStops(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("clock", RuntimeHostTests.createProgramPart())]));
