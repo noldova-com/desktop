@@ -173,7 +173,7 @@ export class RuntimeLauncher {
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
         const reported = await this.readProgressAsync();
-        if (!Object.isNull(reported) && reported !== progress)
+        if (reported !== progress)
           limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
         progress = reported;
         const now = Date.now();
@@ -187,7 +187,7 @@ export class RuntimeLauncher {
           await RuntimeLauncher.forgetAsync(started);
           throw timeout;
         }
-        await watch.waitAsync((now < deadline ? deadline : limit) - Date.now(), () => this.isLost(started));
+        await watch.waitAsync(Math.min(now < deadline ? deadline : limit, now + this.settings.launchLimit) - Date.now(), () => this.isLost(started));
       }
     }
     finally {
@@ -231,13 +231,24 @@ export class RuntimeLauncher {
 
   private readAnnouncedEnd(progress: string): number | null {
     const announced = Resources.startProgressAnnouncementPattern.exec(progress);
-    if (Object.isNull(announced) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !new StartedRuntime(Number(announced[1]), String.empty).isRunning)
+    if (Object.isNull(announced) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(announced[1])))
       return null;
-    return this.progressWritten + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
+    return Math.min(this.progressWritten, Date.now()) + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
   }
 
-  private static readPatience(progress: string, launchLimit: number): number {
-    const wait = Resources.startProgressWaitPattern.exec(progress)?.[1];
+  private static isRunning(processId: number): boolean {
+    try {
+      return new StartedRuntime(processId, String.empty).isRunning;
+    }
+    catch (error) {
+      if (!SystemErrorCode.is(error, Resources.refusedProcessCode))
+        throw error;
+      return false;
+    }
+  }
+
+  private static readPatience(progress: string | null, launchLimit: number): number {
+    const wait = Resources.startProgressWaitPattern.exec(progress ?? String.empty)?.[1];
     return Object.isUndefined(wait) ? launchLimit : Math.max(launchLimit, Math.min(Number(wait), Resources.unmeasuredStepLimit));
   }
 

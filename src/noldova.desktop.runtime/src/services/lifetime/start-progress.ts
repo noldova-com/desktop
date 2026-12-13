@@ -32,6 +32,11 @@ export class StartProgress {
     this.interval = interval;
   }
 
+  public async clearAsync(): Promise<void> {
+    if (!Object.isNull(this.file))
+      await this.removeAsync(this.file);
+  }
+
   public report(): void {
     if (Object.isNull(this.file) || this.isEnded)
       return;
@@ -52,11 +57,15 @@ export class StartProgress {
     if (Object.isNull(this.file) || this.isEnded)
       return;
     this.isEnded = true;
+    await this.removeAsync(this.file);
+  }
+
+  private async removeAsync(file: string): Promise<void> {
     try {
-      await rm(this.file, { force: true });
+      await rm(file, { force: true });
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatStartProgressNotWritten(this.file, String(error)));
+      this.diagnostics.write(Resources.formatStartProgressNotWritten(file, String(error)));
     }
   }
 

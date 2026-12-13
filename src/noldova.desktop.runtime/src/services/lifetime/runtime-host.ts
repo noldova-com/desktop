@@ -304,6 +304,7 @@ export class RuntimeHost implements IIdleParticipant {
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
+      await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
       timeline.mark(Resources.startupLogOpened);
       await RuntimeHost.joinInstallationAsync(options, lock, presence);

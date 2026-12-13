@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import fs, { mkdir, readdir, writeFile } from "node:fs/promises";
+import fs, { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
@@ -876,8 +876,8 @@ export class RuntimeLauncherTests {
   public async waitsTheRestOfAStepTheRuntimeAnnouncedBeforeTheLauncherCame(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
-    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 4000`);
     const started = Date.now();
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 4000`);
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
 
     await Assert.throwsAsync(
@@ -887,7 +887,7 @@ export class RuntimeLauncherTests {
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
-    Assert.isTrue(elapsed >= 2_500, `The launcher gave up after ${elapsed} ms, while the runtime had announced a step of 4 s just before it came.`);
+    Assert.isTrue(elapsed >= 3_900, `The launcher gave up after ${elapsed} ms, while the runtime had announced a step of 4 s just before it came.`);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
 
@@ -908,6 +908,77 @@ export class RuntimeLauncherTests {
     process.kill(processId);
 
     Assert.isTrue(elapsed < 60_000, `The launcher waited ${elapsed} ms for a step announced by a runtime that had exited.`);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async waitsNoLongerThanTheAnnouncedStepWhenItsFileIsDatedInTheFuture(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 3000`);
+    const future = new Date(Date.now() + 3_600_000);
+    await utimes(fake.dataDirectory.startProgressFile, future, future);
+    const started = Date.now();
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+
+    await Assert.throwsAsync(
+      () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("second", new ClientListenerFixture()),
+      LaunchLimitReachedException);
+    const elapsed = Date.now() - started;
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.isTrue(elapsed >= 2_900 && elapsed < 600_000, `The launcher gave up after ${elapsed} ms, while the step was announced as 3 s.`);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async waitsOnlyItsLimitOnceTheOwnerRemovesAStepAnotherLiveProcessAnnounced(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 600000`);
+    const file = JSON.stringify(fake.dataDirectory.startProgressFile);
+    const started = Date.now();
+    const starter = new ScriptedStarterFixture(`require("node:fs").rmSync(${file}); setInterval(() => {}, 1000);`);
+
+    await Assert.throwsAsync(
+      () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
+      LaunchLimitReachedException);
+    const elapsed = Date.now() - started;
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.isTrue(elapsed < 300_000, `The launcher waited ${elapsed} ms for a step another process had announced.`);
+    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  @TestMethod
+  public async waitsOnlyItsLimitForAStepAnnouncedByAProcessItMayNotSignal(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, "999999999 1 600000");
+    const signal = process.kill.bind(process);
+    const kill = mock.method(process, "kill", (processId: number, name?: string | number) => {
+      if (processId === 999_999_999)
+        throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+      return signal(processId, name);
+    });
+    const started = Date.now();
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
+
+    try {
+      await Assert.throwsAsync(
+        () => UpdateBarrierFixture.createLauncher(fake.createSettings(200, 1_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture()),
+        LaunchLimitReachedException);
+    }
+    finally {
+      kill.mock.restore();
+    }
+    const elapsed = Date.now() - started;
+    const processId = Number(starter.processIds[0]);
+    process.kill(processId);
+
+    Assert.isTrue(elapsed < 300_000, `The launcher waited ${elapsed} ms for a step it could not tie to a runtime.`);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
 

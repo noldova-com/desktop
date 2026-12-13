@@ -53,6 +53,21 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async removesTheFileAnEarlierStartLeftAndStillReports(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    await writeFile(file, "1 1 900000");
+    const progress = new StartProgress(file, new TextOutputFixture(), 60_000);
+
+    await progress.clearAsync();
+    const isLeft = existsSync(file);
+    progress.report();
+
+    Assert.isFalse(isLeft);
+    Assert.areEqual(`${process.pid} 1`, await readFile(file, "utf8"));
+  }
+
+  @TestMethod
   public async removesItsFileOnceEndedAndThenReportsNothing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");

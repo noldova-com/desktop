@@ -12288,6 +12288,22 @@ export declare class StartProgress {
   public constructor(file: string | null, diagnostics?: Writable, interval?: number);
 
   /**
+   * Removes the file an earlier start left, so a launcher never takes another
+   * runtime's step for one of the runtime that now owns the data directory; a
+   * failure goes to the diagnostics.
+   *
+   * @example
+   * ```ts
+   * import type { StartProgress } from "@noldova/desktop.runtime";
+   *
+   * export async function begin(progress: StartProgress): Promise<void> {
+   *   await progress.clearAsync();
+   * }
+   * ```
+   */
+  public clearAsync(): Promise<void>;
+
+  /**
    * Counts one step of progress and writes the count when the interval has
    * passed since the last write, or at once when the last write announced a
    * step it couldn't measure, so the longer wait ends with that step; it does

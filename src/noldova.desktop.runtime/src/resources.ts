@@ -187,7 +187,7 @@ export class Resources {
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
   public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
-  public static readonly startProgressAnnouncementPattern: RegExp = /^(\d+) \d+ (\d+)$/u;
+  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)$/u;
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
