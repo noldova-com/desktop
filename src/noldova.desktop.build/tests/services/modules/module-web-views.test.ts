@@ -9,6 +9,7 @@
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildCommandLine } from "@noldova/desktop.build";
 import { KeyChord, ShellKeys, WebViewDeclaration } from "@noldova/desktop.protocol";
@@ -124,6 +125,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   @TestData("{}", "must list its watchedKeys as an array.")
+  @TestData("null", "must list its watchedKeys as an array.")
   @TestData("[\"pan\"]", "must describe watchedKeys[0] with a name and its keys.")
   @TestData("[{\"name\":\"pan\",\"keys\":[\"Space\"],\"macKeys\":[\"Space\"]}]", "must describe watchedKeys[0] with a name and its keys.")
   @TestData("[{\"name\":\"Pan\",\"keys\":[\"Space\"]}]", "must name watchedKeys[0] with a lowercase letter followed by letters and digits.")
@@ -163,6 +165,17 @@ export class ModuleWebViewsTests {
   @TestData("null")
   public refusesNewWindowsThatAreNotTrueOrFalse(value: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ newWindows: JSON.parse(value) }, `${ModuleWebViewsTests.FILE}must say newWindows as true or false.\n`);
+  }
+
+  @TestMethod
+  @TestData("methods")
+  @TestData("events")
+  @TestData("keys")
+  @TestData("loadingKeys")
+  @TestData("watchedKeys")
+  public refusesAListDeclaredNullAsTheProtocolDoes(field: string): Promise<void> {
+    Assert.throws(() => WebViewDeclaration.fromJson({ [field]: null }), JsonException);
+    return ModuleWebViewsTests.assertOutputAsync({ [field]: null }, `${ModuleWebViewsTests.FILE}must list its ${field} as an array.\n`);
   }
 
   @TestMethod

@@ -34,11 +34,11 @@ export class ModuleWebViews {
     }
     const fail = (problem: string): BuildException => new BuildException(Resources.formatModuleFileProblem(file, problem));
     const top = ModuleWebViews.readRecord(value, Resources.webViewFields, fail, Resources.webViewFileInvalid);
-    const methods = ModuleWebViews.readArray(top.get(Resources.methodsKind) ?? [], fail, Resources.methodsKind).map((t, index) => ModuleWebViews.readMethod(t, index, fail));
+    const methods = ModuleWebViews.readList(top, Resources.methodsKind, fail).map((t, index) => ModuleWebViews.readMethod(t, index, fail));
     const names = methods.map(t => String(t[Resources.nameField]));
     if (new Set(names).size !== names.length)
       throw fail(Resources.webViewMethodRepeated);
-    const events = ModuleWebViews.readArray(top.get(Resources.eventsKind) ?? [], fail, Resources.eventsKind);
+    const events = ModuleWebViews.readList(top, Resources.eventsKind, fail);
     if (!events.every(t => Object.isString(t) && Resources.webViewMethodPattern.test(t)) || new Set(events).size !== events.length)
       throw fail(Resources.webViewEventsInvalid);
     const newWindows = top.has(Resources.newWindowsField) ? top.get(Resources.newWindowsField) : false;
@@ -64,7 +64,7 @@ export class ModuleWebViews {
   }
 
   private static readKeys(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly IWebViewKeyJson[] {
-    return top.has(field) ? ModuleWebViews.readArray(top.get(field), fail, field).map((t, index) => ModuleWebViews.readKey(t, field, index, fail)) : [];
+    return ModuleWebViews.readList(top, field, fail).map((t, index) => ModuleWebViews.readKey(t, field, index, fail));
   }
 
   private static readKey(value: unknown, field: string, index: number, fail: (problem: string) => BuildException): IWebViewKeyJson {
@@ -84,7 +84,7 @@ export class ModuleWebViews {
   }
 
   private static readWatchedKeys(top: ReadonlyMap<string, unknown>, fail: (problem: string) => BuildException): readonly IWebViewWatchedKeyJson[] {
-    return ModuleWebViews.readArray(top.get(Resources.watchedKeysField) ?? [], fail, Resources.watchedKeysField).map((t, index) => ModuleWebViews.readWatchedKey(t, index, fail));
+    return ModuleWebViews.readList(top, Resources.watchedKeysField, fail).map((t, index) => ModuleWebViews.readWatchedKey(t, index, fail));
   }
 
   private static readWatchedKey(value: unknown, index: number, fail: (problem: string) => BuildException): IWebViewWatchedKeyJson {
@@ -178,6 +178,10 @@ export class ModuleWebViews {
     if (!Object.isPlainObject(value) || Object.keys(value).some(t => !fields.includes(t)))
       throw fail(problem);
     return new Map(Object.entries(value));
+  }
+
+  private static readList(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly unknown[] {
+    return top.has(field) ? ModuleWebViews.readArray(top.get(field), fail, field) : [];
   }
 
   private static readArray(value: unknown, fail: (problem: string) => BuildException, field: string): readonly unknown[] {
