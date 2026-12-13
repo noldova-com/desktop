@@ -46,7 +46,6 @@ export class WebViewFavicon {
     this.drop();
   }
 
-  // Chromium can report icons just before a new document commits and never repeat the report.
   public async noteStopAsync(guest: IWebViewContents): Promise<void> {
     if (!this.needsLinks)
       return;
