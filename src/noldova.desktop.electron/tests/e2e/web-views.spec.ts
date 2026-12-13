@@ -435,7 +435,7 @@ async function startServerAsync(): Promise<Server> {
     if (request.url === "/vector.svg") {
       iconRequests.push(request.headers.cookie === undefined && request.headers.authorization === undefined ? "anonymous" : "credentials");
       response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="blue"/></svg>');
+        '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="64" viewBox="0 0 32 16"><circle cx="8" cy="8" r="7" fill="blue"/></svg>');
       return;
     }
     if (request.url === "/icon.ico") {
@@ -1300,7 +1300,7 @@ test.describe("web views", () => {
       await expect.poll(() => iconRequests.length).toBeGreaterThan(0);
       expect(iconRequests).toEqual(["anonymous"]);
       await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
-      expect(await readIconSizeAsync(window)).toBe("64x64");
+      expect(await readIconSizeAsync(window)).toBe("64x32");
     }
     finally {
       await stopServerAsync(server);

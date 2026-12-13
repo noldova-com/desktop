@@ -4377,7 +4377,7 @@ export interface IWebViewSession {
   resolveProxyAsync(url: string): Promise<string>;
 
   /**
-   * Fetches a page's icon in the session, with its cookies and cache, without following a redirect; the session's own request checks still judge the request.
+   * Fetches a page's same-origin icon in the session without credentials or redirects; the session's own request checks still judge the request.
    *
    * @param url The icon's address.
    * @param byteLimit The most bytes it reads.

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -16,6 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebViewCommand, WebViewDeclaration } from "@noldova/desktop.protocol";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
+import { FaviconFetch } from "../../src/services/favicon-fetch.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -1136,26 +1138,35 @@ export class WebViewHostTests {
     const fallback = "https://example.com/favicon.ico";
     session.addresses.set("assets.example.net", ["93.184.215.15"]);
     session.addresses.set("example.com", ["93.184.215.14"]);
-    session.iconAddresses.set(icon, "93.184.215.15");
+    session.iconAddresses.set(icon, "10.0.0.1");
     session.icons.set(icon, new Uint8Array([1, 2, 3]));
     session.icons.set(fallback, new Uint8Array([4, 5, 6]));
     contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
     contents.show("https://example.com/", "Example");
     const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
 
-    const held = Promise.withResolvers<void>();
-    session.iconHolds.push(held.promise);
-    contents.emit("page-favicon-updated", {}, [icon, fallback]);
-    await Condition.waitAsync(() => session.iconReads.length === 1);
-    const main = await session.requestAsync({ id: 3, url: icon, resourceType: "mainFrame" });
-    const frame = await session.requestAsync({ id: 4, url: icon, resourceType: "subFrame" });
-    const other = await session.requestAsync({ id: 5, url: fallback, resourceType: "other" });
-    held.resolve();
-    await Condition.waitAsync(() => icons().length === 1);
+    const held = Promise.withResolvers<Uint8Array>();
+    const sent: string[] = [];
+    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", function(this: FaviconFetch, address: string) {
+      sent.push(`${this.url} ${address}`);
+      return held.promise;
+    });
+    try {
+      contents.emit("page-favicon-updated", {}, [icon, fallback]);
+      await Condition.waitAsync(() => sent.length === 1);
+      const main = await session.requestAsync({ id: 3, url: icon, resourceType: "mainFrame" });
+      const frame = await session.requestAsync({ id: 4, url: icon, resourceType: "subFrame" });
+      const other = await session.requestAsync({ id: 5, url: icon, resourceType: "other" });
+      held.resolve(new Uint8Array([1, 2, 3]));
+      await Condition.waitAsync(() => icons().length === 1);
 
-    Assert.areEqual("false,false,false", [main, frame, other].join(","));
-
-    Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));
+      Assert.areEqual("false,false,false", [main, frame, other].join(","));
+      Assert.areEqual(`${icon} 93.184.215.15`, sent.join(","));
+      Assert.areEqual(0, session.iconDispatches.length);
+    }
+    finally {
+      pinned.mock.restore();
+    }
     Assert.areEqual(`data:image/png;base64,${WebViewHostTests.PNG}`, icons()[0]);
     Assert.isFalse(await session.requestAsync({ id: 1, url: icon, webContentsId: contents.id, resourceType: "mainFrame" }));
     Assert.isFalse(await session.requestAsync({ id: 2, url: icon, resourceType: "other" }));
@@ -1175,11 +1186,22 @@ export class WebViewHostTests {
     session.icons.set(icon, new Uint8Array([1, 2, 3]));
     contents.show("https://example.com/", "Example");
 
-    contents.emit("page-favicon-updated", {}, [icon]);
-    await Condition.waitAsync(() => session.iconReads.length === 1);
+    const fallback = "https://example.com/favicon.ico";
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(fallback, new Uint8Array([4]));
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
+    try {
+      contents.emit("page-favicon-updated", {}, [icon, fallback]);
+      await Condition.waitAsync(() => contents.isolated.length === 1);
 
-    Assert.areEqual(`${icon} refused`, session.iconReads.join(","));
-    Assert.areEqual(0, contents.isolated.length);
+      Assert.areEqual(0, pinned.mock.callCount());
+      Assert.areEqual(fallback, session.iconDispatches.join());
+      Assert.areEqual(fallback, session.iconResponses.join());
+    }
+    finally {
+      pinned.mock.restore();
+    }
   }
 
   @TestMethod
@@ -1438,6 +1460,7 @@ export class WebViewHostTests {
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
     await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
     session.addresses.set("example.com", ["93.184.215.14"]);
+    contents.show("https://example.com/", "Example");
     session.icons.set("https://example.com/private.png", new Uint8Array([4, 5, 6]));
     session.icons.set("https://example.com/favicon.ico", new Uint8Array([1, 2, 3]));
     session.iconAddresses.set("https://example.com/private.png", "127.0.0.1");
@@ -1450,6 +1473,8 @@ export class WebViewHostTests {
     const unasked = await session.receiveAsync({ id: 1, url: "https://example.com/favicon.ico", resourceType: "other", ip: "93.184.215.14" });
     const stray = await session.receiveAsync({ id: 2, url: "https://example.com/favicon.ico", webContentsId: 999, resourceType: "other", ip: "93.184.215.14" });
 
+    Assert.areEqual("https://example.com/private.png,https://example.com/favicon.ico", session.iconDispatches.join());
+    Assert.areEqual("https://example.com/favicon.ico", session.iconResponses.join());
     Assert.areEqual("https://example.com/private.png refused,https://example.com/favicon.ico allowed", session.iconReads.join(","));
     Assert.areEqual(JSON.stringify([`data:image/png;base64,${WebViewHostTests.PNG}`]), JSON.stringify(icons()));
     Assert.areEqual("false,false", [unasked, stray].join(","));

@@ -26,6 +26,8 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly proxies: Map<string, string | Error> = new Map();
   public readonly iconAddresses: Map<string, string> = new Map();
   public readonly icons: Map<string, Uint8Array | Error> = new Map();
+  public readonly iconDispatches: string[] = [];
+  public readonly iconResponses: string[] = [];
   public readonly iconReads: string[] = [];
   public readonly iconHolds: Promise<void>[] = [];
   public readonly iconSignals: AbortSignal[] = [];
@@ -86,7 +88,12 @@ export class FakeWebViewSession implements IWebViewSession {
   public async readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null> {
     const request: IWebViewRequest = { id: -1 - this.iconReads.length, url, resourceType: "other" };
     const ip = this.iconAddresses.get(url);
-    const isAllowed = await this.requestAsync(request) && (Object.isUndefined(ip) || await this.receiveAsync({ ...request, ip }));
+    const sent = await this.requestAsync(request);
+    if (sent)
+      this.iconDispatches.push(url);
+    const isAllowed = sent && (Object.isUndefined(ip) || await this.receiveAsync({ ...request, ip }));
+    if (isAllowed)
+      this.iconResponses.push(url);
     this.iconReads.push(`${url} ${isAllowed ? "allowed" : "refused"}`);
     this.iconSignals.push(signal);
     if (!isAllowed)

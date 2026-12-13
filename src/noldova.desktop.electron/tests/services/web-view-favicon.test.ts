@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { mock } from "node:test";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "../../src/resources.js";
+import { FaviconFetch } from "../../src/services/favicon-fetch.js";
 import { WebViewFavicon } from "../../src/services/web-view-favicon.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -31,6 +32,7 @@ class FaviconHarness {
       this.waits.push(resolve);
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
     }), t => this.images.push(t));
+    this.contents.show("https://example.com/");
     this.session.onBeforeRequest((request, callback) => callback({ cancel: !this.favicon.allowsRequest(request.url) }));
     this.session.addresses.set("example.com", ["93.184.215.14"]);
     this.session.addresses.set("private.example.com", ["10.0.0.5"]);
@@ -107,12 +109,12 @@ export class WebViewFaviconTests {
   public async reportsAnIconOnlyWhenItChangesAndReadsOneAtAPrivateAddressTheViewAllowsByThatAddress(): Promise<void> {
     const harness = new FaviconHarness();
     harness.allowed = [...harness.allowed, "http://192.168.1.20"];
-    harness.contents.show("http://192.168.1.20/page");
     harness.session.icons.set("http://192.168.1.20/other.png", new Uint8Array([4, 5, 6]));
 
     await harness.updateAsync(FaviconHarness.ICON);
     await harness.updateAsync(FaviconHarness.ICON);
     harness.decodeTo(FaviconHarness.png(24));
+    harness.contents.show("http://192.168.1.20/page");
     await harness.updateAsync("http://192.168.1.20/other.png");
 
     Assert.areEqual(`png,${"data:image/png;base64,".length + 32}`, harness.describe());
@@ -166,10 +168,63 @@ export class WebViewFaviconTests {
     harness.session.lookups.set("example.com", lookup.promise);
     const reading = harness.updateAsync(FaviconHarness.ICON);
     harness.favicon.noteNavigation();
-    lookup.resolve(["93.184.215.14"]);
     await reading;
+    lookup.resolve(["93.184.215.14"]);
+    await lookup.promise;
 
     Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async skipsAStalledLookupByTheCandidateDeadlineAndNeverSendsItsLateAnswer(): Promise<void> {
+    const harness = new FaviconHarness();
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("slow.example.com", lookup.promise);
+    const reading = harness.updateAsync("https://slow.example.com/icon.png", FaviconHarness.ICON);
+
+    harness.waits[0]?.();
+    await reading;
+    lookup.resolve(["93.184.215.14"]);
+    await lookup.promise;
+
+    Assert.areEqual(FaviconHarness.ICON, harness.session.iconDispatches.join());
+    Assert.areEqual("png", harness.describe());
+  }
+
+  @TestMethod
+  public async neverDispatchesALateDirectRouteAfterTheViewCloses(): Promise<void> {
+    const harness = new FaviconHarness();
+    const route = Promise.withResolvers<string>();
+    const proxy = mock.method(harness.session, "resolveProxyAsync", () => route.promise);
+    const dispatch = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
+    try {
+      const reading = harness.updateAsync("https://93.184.215.15/icon.png");
+      await Condition.waitAsync(() => proxy.mock.callCount() === 1);
+      harness.favicon.close();
+      await reading;
+      route.resolve("DIRECT");
+      await route.promise;
+
+      Assert.areEqual(0, dispatch.mock.callCount());
+      Assert.areEqual(0, harness.session.iconDispatches.length);
+    }
+    finally {
+      proxy.mock.restore();
+      dispatch.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async skipsAnIconWhenTheProxyCannotBeDeterminedOrTheNameHasNoAddresses(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.session.addresses.set("assets.example.com", ["93.184.215.15"]);
+    harness.session.addresses.set("empty.example.com", []);
+    harness.session.proxies.set("assets.example.com", new Error("Proxy unavailable"));
+
+    await harness.updateAsync("https://assets.example.com/image", "https://empty.example.com/image", FaviconHarness.ICON);
+
+    Assert.areEqual(FaviconHarness.ICON, harness.session.iconDispatches.join());
+    Assert.areEqual("png", harness.describe());
   }
 
   @TestMethod
