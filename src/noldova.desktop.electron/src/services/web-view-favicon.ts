@@ -86,8 +86,6 @@ export class WebViewFavicon {
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
       return null;
-    // The page can use its own explicitly allowed local server. A separate icon
-    // origin gets no local exceptions, even when the view may navigate there.
     const sameOrigin = parsed.origin === URL.parse(guest.getURL())?.origin;
     const allowed = sameOrigin ? this.readAllowed() : [];
     if (!this.check.allowsRequest(url, allowed))

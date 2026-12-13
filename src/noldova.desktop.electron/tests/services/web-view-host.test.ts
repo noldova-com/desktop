@@ -1183,27 +1183,30 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async fetchesAPagesIconThroughItsProfileLettingOnlyThatRequestPassWhileItRunsAndReportsItAndAnIconlessPageToTheWindowAlone(): Promise<void> {
+  public async fetchesALocalPagesOwnIconThroughItsProfileLettingOnlyThatRequestPassWhileItRunsAndReportsItAndAnIconlessPageToTheWindowAlone(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
     await WebViewHostTests.openAsync(electron);
     const contents = WebViewHostTests.view(electron, 0).contents;
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
-    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
-    session.addresses.set("example.com", ["93.184.215.14"]);
-    session.icons.set("https://example.com/favicon.ico", new Uint8Array([1, 2, 3]));
+    const origin = "http://192.168.1.20";
+    const icon = `${origin}/favicon.ico`;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    contents.show(`${origin}/page`);
+    session.iconAddresses.set(icon, "192.168.1.20");
+    session.icons.set(icon, new Uint8Array([1, 2, 3]));
     contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
     const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
 
-    const before = await session.requestAsync({ id: 1, url: "https://example.com/favicon.ico", resourceType: "other" });
-    contents.emit("page-favicon-updated", {}, ["https://example.com/favicon.ico"]);
+    const before = await session.requestAsync({ id: 1, url: icon, resourceType: "other" });
+    contents.emit("page-favicon-updated", {}, [icon]);
     await Condition.waitAsync(() => icons().length === 1);
-    const after = await session.requestAsync({ id: 2, url: "https://example.com/favicon.ico", resourceType: "other" });
+    const after = await session.requestAsync({ id: 2, url: icon, resourceType: "other" });
     contents.emit("did-navigate");
     contents.emit("did-stop-loading");
 
     Assert.areEqual("false,false", [before, after].join(","));
-    Assert.areEqual("https://example.com/favicon.ico allowed", session.iconReads.join(","));
+    Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));
     Assert.areEqual(JSON.stringify([`data:image/png;base64,${WebViewHostTests.PNG}`, null]), JSON.stringify(icons()));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "Favicon"));
   }
