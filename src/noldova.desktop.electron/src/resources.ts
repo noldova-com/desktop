@@ -91,6 +91,8 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
+  public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
+  public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -409,6 +411,14 @@ export class Resources {
   public static readonly selectClientCertificateEvent: "select-client-certificate" = "select-client-certificate";
   public static readonly loginEvent: "login" = "login";
   public static readonly willDownloadEvent: "will-download" = "will-download";
+  public static readonly downloadUpdatedEvent: "updated" = "updated";
+  public static readonly downloadDoneEvent: "done" = "done";
+  public static readonly downloadCompletedState: string = "completed";
+  public static readonly downloadCancelledState: string = "cancelled";
+  public static readonly downloadInterruptedState: string = "interrupted";
+  public static readonly webViewDownloadName: string = "download";
+  public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
+  public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
@@ -435,6 +445,7 @@ export class Resources {
   public static readonly paneField: string = "pane";
   public static readonly profileKeyField: string = "profileKey";
   public static readonly viewField: string = "view";
+  public static readonly downloadField: string = "download";
   public static readonly moduleField: string = "module";
   public static readonly partitionField: string = "partition";
   public static readonly keysField: string = "keys";
@@ -879,6 +890,8 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewDownloadAct: Resources.webViewDownloadActChannel,
+    webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -1585,6 +1598,14 @@ export class Resources {
 
   public static formatWebViewScrollScriptFailed(error: string): string {
     return `its scroll script failed (${error})`;
+  }
+
+  public static formatWebViewDownloadCopy(name: string, copy: number, extension: string): string {
+    return `${name} (${copy})${extension}`;
+  }
+
+  public static formatWebViewDownloadsFolderUnread(error: string): string {
+    return `The Downloads folder could not be found for a web view's download: ${error}`;
   }
 
   public static formatWebViewGuestLost(module: string, view: string): string {

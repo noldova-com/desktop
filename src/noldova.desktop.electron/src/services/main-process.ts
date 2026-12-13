@@ -219,8 +219,9 @@ export class MainProcess {
       handoverFolders: MainProcess.readHandoverFolders(process, options.argv),
       findPromptAsync: () => this.findPromptAsync()
     });
-    this.webViews = new WebViewBridge(options, this.windows, this.runtime, () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
+    this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
+      () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
@@ -240,6 +241,7 @@ export class MainProcess {
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,
+      webViewDownloads: this.webViews.downloads,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice),
@@ -654,6 +656,7 @@ export class MainProcess {
       this.surface.closeWindow(contentsId);
       this.windows.endPage(contentsId);
       this.webViews.host.closeWindow(contentsId);
+      this.webViews.downloads.closeWindow(contentsId);
       void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       this.closeToBackground();
       this.followDock();
@@ -768,6 +771,7 @@ export class MainProcess {
   private exit(): void {
     this.phase.isExiting = true;
     this.startup.close();
+    this.webViews.downloads.cancelAll();
     for (const open of this.windows.all)
       open.closeNow();
     this.options.electron.app.quit();
@@ -780,6 +784,7 @@ export class MainProcess {
   private exitNow(): void {
     this.phase.isExiting = true;
     this.startup.close();
+    this.webViews.downloads.cancelAll();
     this.release();
     this.options.log.flush();
     void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));

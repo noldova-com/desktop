@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -164,9 +164,9 @@ export class FakeWebViewSession implements IWebViewSession {
     return isRefused;
   }
 
-  public download(url: string, contentsId: number | null): boolean {
+  public download(item: IWebViewDownloadItem, contentsId: number | null): boolean {
     const event = new FakePreventableEvent();
-    this.listeners.emit("will-download", event, url, contentsId);
+    this.listeners.emit("will-download", event, item, contentsId);
     return event.isPrevented;
   }
 
