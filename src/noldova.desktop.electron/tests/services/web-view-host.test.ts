@@ -1248,6 +1248,7 @@ export class WebViewHostTests {
     const after = await session.requestAsync({ id: 2, url: icon, resourceType: "other" });
     contents.emit("did-navigate");
     contents.emit("did-stop-loading");
+    await Condition.waitAsync(() => icons().length === 2);
 
     Assert.areEqual("false,false", [before, after].join(","));
     Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));

@@ -1304,10 +1304,16 @@ test.describe("web views", () => {
         return true;
       })).toBe(true);
 
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none ");
+
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?small.png` })).toEqual({ kind: "Started", origin: null });
-      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none png ");
       expect(iconRequests).toEqual([`${address}/small.png`]);
       expect(await readIconSizeAsync(window)).toBe("16x16");
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?/small.png` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none png png ");
     }
     finally {
       await stopServerAsync(server);

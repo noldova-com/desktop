@@ -21,7 +21,7 @@ export class WebViewFavicon {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly report: (image: string | null) => void;
   private fetch: FaviconFetch | null = null;
-  private image: string | null = null;
+  private image: string | null | undefined = null;
   private needsLinks: boolean = false;
   private read: AbortController = new AbortController();
 
@@ -42,6 +42,7 @@ export class WebViewFavicon {
   }
 
   public noteNavigation(): void {
+    this.image = undefined;
     this.needsLinks = true;
     this.drop();
   }
@@ -51,10 +52,11 @@ export class WebViewFavicon {
       return;
     this.needsLinks = false;
     const signal = this.read.signal;
-    this.show(null);
     const links: unknown = await guest.executeJavaScriptInIsolatedWorld(Resources.faviconDecodeWorld, [{ code: Resources.faviconLinksScript }]).catch(() => null);
-    if (signal.aborted || !Array.isArray(links) || !links.length || links.length > Resources.faviconCandidateLimit || !links.every(t => Object.isString(t)))
+    if (signal.aborted)
       return;
+    if (!Array.isArray(links) || !links.length || links.length > Resources.faviconCandidateLimit || !links.every(t => Object.isString(t)))
+      return this.show(null);
     await this.updateAsync(guest, links);
   }
 
