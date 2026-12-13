@@ -215,6 +215,7 @@ export class OpenWebView {
     if (!Object.isNull(previous) && previous.id === guest.id)
       return true;
     if (!Object.isNull(previous)) {
+      this.favicon.close();
       this.settleLoadStop(previous);
       this.endFind();
       this.end(WebViewFailureKind.Unavailable);
@@ -687,7 +688,7 @@ export class OpenWebView {
         return;
       this.endNavigation();
       this.watchLinks(guest);
-      this.favicon.noteStop();
+      void this.favicon.noteStopAsync(guest);
     });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))
@@ -725,6 +726,7 @@ export class OpenWebView {
     if (!this.isBound(guest))
       return;
     this.releaseWatchedKeys();
+    this.favicon.close();
     this.guest = null;
     this.refocusGuest = null;
     this.settleLoadStop(guest);

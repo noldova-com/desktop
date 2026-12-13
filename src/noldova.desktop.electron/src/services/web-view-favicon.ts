@@ -22,7 +22,7 @@ export class WebViewFavicon {
   private readonly report: (image: string | null) => void;
   private fetch: FaviconFetch | null = null;
   private image: string | null = null;
-  private isNamed: boolean = false;
+  private needsLinks: boolean = false;
   private read: AbortController = new AbortController();
 
   public constructor(session: IWebViewSession, check: WebViewOriginCheck, readAllowed: () => readonly string[],
@@ -42,23 +42,30 @@ export class WebViewFavicon {
   }
 
   public noteNavigation(): void {
-    this.isNamed = false;
+    this.needsLinks = true;
     this.drop();
   }
 
-  public noteStop(): void {
-    if (this.isNamed)
+  // Chromium can report icons just before a new document commits and never repeat the report.
+  public async noteStopAsync(guest: IWebViewContents): Promise<void> {
+    if (!this.needsLinks)
       return;
-    this.drop();
+    this.needsLinks = false;
+    const signal = this.read.signal;
     this.show(null);
+    const links: unknown = await guest.executeJavaScriptInIsolatedWorld(Resources.faviconDecodeWorld, [{ code: Resources.faviconLinksScript }]).catch(() => null);
+    if (signal.aborted || !Array.isArray(links) || !links.length || links.length > Resources.faviconCandidateLimit || !links.every(t => Object.isString(t)))
+      return;
+    await this.updateAsync(guest, links);
   }
 
   public close(): void {
+    this.needsLinks = false;
     this.drop();
   }
 
   public async updateAsync(guest: IWebViewContents, candidates: readonly string[]): Promise<void> {
-    this.isNamed = true;
+    this.needsLinks = false;
     const signal = this.drop();
     for (const url of candidates.slice(0, Resources.faviconCandidateLimit)) {
       const image = await this.readAsync(guest, url, signal);
