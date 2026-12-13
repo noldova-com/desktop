@@ -17,6 +17,7 @@ import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebV
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
+import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -2598,8 +2599,9 @@ export class WebViewHostTests {
   }
 
   private static createDownloads(): WebViewDownloadRegistry {
-    const opener = new ShellOpener(new FakeShellHost(), "linux", new FakeMainProcessEnvironment("linux").files, "logs", "licenses", () => undefined);
-    return new WebViewDownloadRegistry(opener, () => null, () => "Downloads", () => 0, () => undefined, () => undefined);
+    const environment = new FakeMainProcessEnvironment("linux");
+    const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
+    return new WebViewDownloadRegistry(opener, new WebViewDownloadMark(environment, () => undefined), () => null, () => "Downloads", () => 0, () => undefined, () => undefined);
   }
 
   private static async startAsync(declarations: Readonly<Record<string, WebViewDeclaration>> = { browser: WebViewHostTests.DECLARATION }, platform: string = "linux",
