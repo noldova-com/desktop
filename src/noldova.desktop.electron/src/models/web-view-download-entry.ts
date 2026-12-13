@@ -53,7 +53,8 @@ export class WebViewDownloadEntry {
     const name = WebViewDownloadEntry.nameOf(isSaved ? path : item.getFilename());
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
-    return new WebViewDownload(this.id, this.view, item.getURL(), name, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(), item.getTotalBytes(),
+    return new WebViewDownload(this.id, this.view, item.getURL(), name, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
+      item.getTotalBytes(),
       item.canResume(), state, reason);
   }
 
