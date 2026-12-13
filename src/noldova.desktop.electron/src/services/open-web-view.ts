@@ -428,9 +428,7 @@ export class OpenWebView {
       this.refuseLoad(request, isRedirect);
     if (allows && isPage)
       this.filtering.startLoad(request);
-    if (allows && !isPage)
-      await this.commit.settleAsync();
-    return allows && (isAdmitted || await this.filtering.allowsAsync(request, this.guest?.getURL() ?? String.empty));
+    return allows && (isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync()));
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -449,6 +447,10 @@ export class OpenWebView {
   public allowsIconRequest(request: IWebViewRequest): boolean {
     return request.resourceType !== Resources.mainFrameResource && request.resourceType !== Resources.subFrameResource
       && this.favicon.allowsRequest(request.url, request.ip);
+  }
+
+  private async readPageAsync(): Promise<string | null> {
+    return await this.commit.isShownAsync() ? this.guest?.getURL() ?? String.empty : null;
   }
 
   private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {

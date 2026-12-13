@@ -40,13 +40,14 @@ export class WebViewFiltering {
     this.isFiltered = isFiltered;
   }
 
-  public async allowsAsync(request: IWebViewRequest, page: string): Promise<boolean> {
+  public async allowsAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>): Promise<boolean> {
     if (!this.isFiltered || this.declaration?.requests !== true || request.resourceType === Resources.mainFrameResource)
       return true;
+    const page = await readPageAsync();
     const frame = request.frame ?? null;
     const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
     return await this.caller.allowsAsync(new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page), WebViewFiltering.readOrigin(source)));
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) ? null : WebViewFiltering.readOrigin(source)));
   }
 
   public startLoad(request: IWebViewRequest): void {

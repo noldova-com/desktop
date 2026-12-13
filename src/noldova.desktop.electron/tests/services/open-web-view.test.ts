@@ -781,7 +781,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownAndNotWhileARedirectGoesOn(): Promise<void> {
+  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownOrWithoutAPageAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
     const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
     const { contents, filterCaller, open } = harness;
     open.setAllowedOrigins(["https://example.com", "https://example.org"]);
@@ -806,9 +806,16 @@ export class OpenWebViewTests {
     const heldAgain = filterCaller.requests.length;
     contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.org/file", true);
     await failed;
+    await receiveAsync(200);
+    const late = askAsync();
+    harness.waits.elapse(250);
+    await late;
+    await askAsync();
+    contents.show("https://example.com/");
+    await askAsync();
 
     Assert.areEqual("1,2", [held, heldAgain].join(","));
-    Assert.areEqual("https://example.com,https://example.org,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
+    Assert.areEqual("https://example.com,https://example.org,https://example.org,null,null,https://example.com", filterCaller.requests.map(t => t.pageOrigin).join(","));
   }
 
   @TestMethod

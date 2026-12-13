@@ -3193,7 +3193,8 @@ export declare class WebViewRequest {
   public readonly resourceType: WebViewResourceType;
 
   /**
-   * The origin of the view's page, `"null"` for a page without one.
+   * The origin of the view's page, `"null"` for a page without one and while the engine hasn't shown a new page in time,
+   * never the last page's.
    */
   public readonly pageOrigin: string;
 

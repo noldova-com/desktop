@@ -10,30 +10,31 @@ import { Resources } from "../resources.js";
 
 export class WebViewCommit {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-  private committed: Promise<void> = Promise.resolve();
-  private finish: () => void = () => undefined;
+  private shown: Promise<boolean> = Promise.resolve(true);
+  private finish: (isShown: boolean) => void = () => undefined;
 
   public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
     this.waitAsync = waitAsync;
   }
 
   public start(): void {
-    this.finish();
+    this.finish(false);
     const abort = new AbortController();
-    const ended = Promise.withResolvers<void>();
-    this.committed = ended.promise;
-    this.finish = () => {
+    const ended = Promise.withResolvers<boolean>();
+    this.shown = ended.promise;
+    this.finish = isShown => {
       abort.abort();
-      ended.resolve();
+      ended.resolve(isShown);
     };
-    void this.waitAsync(Resources.webViewCommitTimeout, abort.signal).then(ended.resolve, () => undefined);
+    void this.waitAsync(Resources.webViewCommitTimeout, abort.signal).then(() => ended.resolve(false), () => undefined);
   }
 
   public end(): void {
-    this.finish();
+    this.finish(true);
+    this.shown = Promise.resolve(true);
   }
 
-  public settleAsync(): Promise<void> {
-    return this.committed;
+  public isShownAsync(): Promise<boolean> {
+    return this.shown;
   }
 }

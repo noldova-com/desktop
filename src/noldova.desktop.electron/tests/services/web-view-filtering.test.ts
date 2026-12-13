@@ -37,21 +37,24 @@ export class WebViewFilteringTests {
       { id: 3, url: "https://a.example/3", resourceType: "script", frame },
       { id: 4, url: "https://a.example/4", resourceType: "webSocket", frame: null },
       { id: 5, url: "https://a.example/5", resourceType: "speech", frame: new FakeWebViewFrame(3) },
-      { id: 6, url: "https://a.example/6", resourceType: "subFrame" }
+      { id: 6, url: "https://a.example/6", resourceType: "subFrame" },
+      { id: 7, url: "https://a.example/7", resourceType: "script", frame }
     ];
     this.caller.blocked.add("https://a.example/3");
+    const pages = new Map([2, 3, 4, 5].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
     const allows: boolean[] = [];
 
     for (const request of requests)
-      allows.push(await filtering.allowsAsync(request, request.id === 6 ? String.empty : WebViewFilteringTests.PAGE));
+      allows.push(await filtering.allowsAsync(request, () => Promise.resolve(pages.get(request.id) ?? null)));
 
-    Assert.areEqual("true,true,false,true,true,true", allows.join(","));
+    Assert.areEqual("true,true,false,true,true,true,true", allows.join(","));
     Assert.areEqual([
       "1 https://a.example/2 SubFrame https://example.com https://example.com",
       "1 https://a.example/3 Script https://example.com https://frame.example",
       "1 https://a.example/4 WebSocket https://example.com null",
       "1 https://a.example/5 Other https://example.com null",
-      "1 https://a.example/6 SubFrame null null"
+      "1 https://a.example/6 SubFrame null null",
+      "1 https://a.example/7 Script null null"
     ].join("|"), this.caller.requests.map(t => `${t.viewId} ${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
   }
 
@@ -65,12 +68,12 @@ export class WebViewFilteringTests {
     const off = this.create(new WebViewFilterDeclaration(true, true));
     off.setFiltered(false);
 
-    const allows = [await injectOnly.allowsAsync(request, WebViewFilteringTests.PAGE), await none.allowsAsync(request, WebViewFilteringTests.PAGE), await off.allowsAsync(request, WebViewFilteringTests.PAGE)];
+    const allows = [await injectOnly.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE)), await none.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE)), await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE))];
     for (const filtering of [requestsOnly, none, off])
       await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
     const asked = this.caller.requests.length + this.caller.documents.length;
     off.setFiltered(true);
-    await off.allowsAsync(request, WebViewFilteringTests.PAGE);
+    await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE));
 
     Assert.areEqual("true,true,true", allows.join(","));
     Assert.areEqual(0, asked);
