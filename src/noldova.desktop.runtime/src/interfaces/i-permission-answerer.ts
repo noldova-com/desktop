@@ -10,5 +10,7 @@ import type { PermissionDecision } from "../enums/permission-decision.js";
 import type { PermissionQuestion } from "../models/permission-question.js";
 
 export interface IPermissionAnswerer {
+  readonly supportsPersonOnly?: boolean | undefined;
+
   answerAsync(question: PermissionQuestion, signal: AbortSignal): Promise<PermissionDecision>;
 }

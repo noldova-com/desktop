@@ -155,6 +155,7 @@ export class RuntimeApiTests {
       "SecretInputRefusedException",
       "SecretInputSpentException",
       "VerbatimBatchRefusedException",
+      "WorkingFolderChangedException",
       "ProcessSupervisor",
       "ProductFileException",
       "ProductInfo",

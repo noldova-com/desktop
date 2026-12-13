@@ -22,6 +22,7 @@ export interface IWebViewSession {
   on(event: "will-download", listener: (event: IPreventableEvent, url: string, webContentsId: number | null) => void): unknown;
   resolveHostAsync(host: string): Promise<readonly string[]>;
   resolveProxyAsync(url: string): Promise<string>;
+  readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;
   readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null>;
   clearStorageDataAsync(): Promise<void>;
 }

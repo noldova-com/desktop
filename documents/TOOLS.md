@@ -155,6 +155,13 @@ An aborted call fails with the code its reason and its progress give; a resumabl
 
 ## Events
 
+A runtime part can check `context.tools.isSessionActive(id)` before acting on a delayed selection, even if another part opened the session.
+It returns false for unknown ids and for ended sessions, even inside an end listener.
+During deactivation and process cleanup, the querying part can still see live sessions.
+Once Desktop disposes of that part's context, the check always returns false.
+The check grants no access and does not reserve the session.
+Use `onSessionEnded` to release anything already held.
+
 | Event | Reaches | When |
 |---|---|---|
 | `sessionEnded(session)` | Every runtime part that listens with `context.tools.onSessionEnded(listener)` | The app ends the session or its connection closes; each part drops the session's references, holds and requests within 5 seconds. |

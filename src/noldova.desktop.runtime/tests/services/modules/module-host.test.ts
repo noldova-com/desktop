@@ -14,8 +14,9 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
-  DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration, ModuleHost, type OwnedProcess,
-  ProcessSettings, RequestContext, SettingsService, StartupTimeline, type ToolFailure, type ToolResult, ToolRisk, WorkTracker
+  DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
+  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartupTimeline, type ToolFailure,
+  type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
@@ -193,13 +194,15 @@ export class ModuleHostTests {
   }
 
   @TestMethod
-  public async endsTheProgramsOfAPartThatFailsToActivateOrDeactivates(): Promise<void> {
+  public async endsTheProgramsOfAPartThatDeactivatesAndStartsNoneAPartAskedForBeforeItFailedToActivate(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const log: string[] = [];
     const started: Promise<OwnedProcess>[] = [];
     const start = (context: IRuntimePartContext): void => {
-      started.push(context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT])));
+      const launch = context.startProcessAsync(ProgramFixture.request(folder.path, [ProgramFixture.WAIT]));
+      void launch.catch(() => undefined);
+      started.push(launch);
     };
     const parts = new Map<string, IRuntimePart>([
       ["failing-runtime", new RuntimePartFixture("failing", log, t => {
@@ -214,14 +217,16 @@ export class ModuleHostTests {
     ], parts);
 
     await host.activateAsync(settings.service, settings.processes);
-    const [failed, notes] = await Promise.all(started);
+    const [failed, notes] = started;
+    Assert.isDefined(failed);
+    Assert.isDefined(notes);
+    await Assert.throwsAsync(() => failed, ModuleStoppingException);
+    const running = await notes;
     const runningAfterActivation = settings.processes.programs.map(t => t.moduleId).join(",");
-    const failedEnded = failed?.hasExited === true;
     await host.deactivateAsync();
 
     Assert.areEqual("notes", runningAfterActivation);
-    Assert.isTrue(failedEnded);
-    Assert.isTrue(notes?.hasExited === true);
+    Assert.isTrue(running.hasExited);
     Assert.areEqual(0, settings.processes.programs.length);
   }
 

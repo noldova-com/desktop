@@ -12,11 +12,15 @@ export class PermissionAnswererFixture implements IPermissionAnswerer {
   private readonly answer: (question: PermissionQuestion, signal: AbortSignal) => Promise<PermissionDecision>;
   private readonly arrivals: (() => void)[] = [];
 
+  public readonly supportsPersonOnly: boolean;
   public readonly questions: PermissionQuestion[] = [];
   public readonly signals: AbortSignal[] = [];
 
-  public constructor(answer: (question: PermissionQuestion, signal: AbortSignal) => Promise<PermissionDecision> = () => Promise.resolve(PermissionDecision.AllowedOnce)) {
+  public constructor(
+    answer: (question: PermissionQuestion, signal: AbortSignal) => Promise<PermissionDecision> = () => Promise.resolve(PermissionDecision.AllowedOnce),
+    supportsPersonOnly: boolean = false) {
     this.answer = answer;
+    this.supportsPersonOnly = supportsPersonOnly;
   }
 
   public static never(): Promise<PermissionDecision> {

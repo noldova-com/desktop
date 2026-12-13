@@ -19,9 +19,11 @@ import { ActionNotConfirmedException } from "../exceptions/action-not-confirmed.
 import { CommandNotEnabledException } from "../exceptions/command-not-enabled.exception.js";
 import { CommandNotFoundException } from "../exceptions/command-not-found.exception.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
+import { BuildTokens } from "../models/build-tokens.js";
 import type { CommandContribution } from "../models/command-contribution.js";
 import { CommandKey } from "../models/command-key.js";
 import { KeyBindings } from "../models/key-bindings.js";
+import { ShellMenus } from "../models/shell-menus.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
@@ -43,6 +45,7 @@ export class CommandService {
   private readonly shell: ShellCommandsService = inject(ShellCommandsService);
   private readonly startup: StartupService = inject(StartupService);
   private readonly undo: UndoService = inject(UndoService);
+  private readonly hidden: ReadonlySet<string> = ShellMenus.commandsHiddenBy(inject(BuildTokens.hiddenMenuGroups), this.bridge.isMac);
   private readonly shellCommands: readonly CommandContribution[] = this.shell.commands;
   private readonly moduleCommands: WritableSignal<readonly CommandContribution[]> = signal([]);
   private readonly settingValues: Signal<ReadonlyMap<string, JsonValue>> = inject(SettingsService).values;
@@ -52,7 +55,7 @@ export class CommandService {
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
   public readonly bindings: Signal<KeyBindings> = computed(() => KeyBindings.fromJson(this.bindingsValue()));
   public readonly shortcuts: Signal<ShortcutMap> = computed(() => new ShortcutMap(this.shell.keys(this.bridge.platform), this.commands(), this.bindings().list, this.bridge.platform,
-    this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform)));
+    this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform), this.hidden));
 
   public constructor() {
     const document = inject(DOCUMENT);
@@ -116,6 +119,10 @@ export class CommandService {
     return this.ask(() => this.find(name).isApplicable(commandArguments));
   }
 
+  public isHidden(name: string): boolean {
+    return this.hidden.has(name);
+  }
+
   public titleOf(name: string): string {
     return this.find(name).title;
   }
@@ -127,6 +134,8 @@ export class CommandService {
 
   public defaultKeysOf(name: string): readonly KeyChord[] {
     const command = this.find(name);
+    if (this.isHidden(command.name))
+      return [];
     return [...this.shell.keys(this.bridge.platform).filter(t => t[1] === command.name).map(t => t[0]), ...Object.isNull(command.defaultKey) ? [] : [command.defaultKey]];
   }
 

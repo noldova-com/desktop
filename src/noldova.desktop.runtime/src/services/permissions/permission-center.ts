@@ -21,6 +21,7 @@ import type { IPermissionRequest } from "../../interfaces/i-permission-request.j
 import { PermissionOutcome } from "../../models/permission-outcome.js";
 import { PermissionQuestion } from "../../models/permission-question.js";
 import { PermissionRevocation } from "../../models/permission-revocation.js";
+import { RegisteredAnswerer } from "../../models/registered-answerer.js";
 import { Registration } from "../../models/registration.js";
 import type { RememberedPermission } from "../../models/remembered-permission.js";
 import type { ToolDescriptor } from "../../models/tool-descriptor.js";
@@ -35,11 +36,15 @@ export class PermissionCenter {
   private readonly waiting: Map<(decision: PermissionDecision) => void, { readonly owner: object; readonly log: IModuleLog; readonly action: string }> = new Map();
   private readonly revokedListeners: Map<string, Set<(revocation: PermissionRevocation) => void>> = new Map();
   private store: RememberedPermissionStore | null = null;
-  private answerer: { readonly answerer: IPermissionAnswerer; readonly log: IModuleLog } | null = null;
+  private answerer: RegisteredAnswerer | null = null;
 
   public constructor(permissionsModule: string | null = null, waitMilliseconds: number = Resources.permissionWaitMilliseconds) {
     this.permissionsModule = permissionsModule;
     this.waitMilliseconds = waitMilliseconds;
+  }
+
+  public get supportsPersonOnly(): boolean {
+    return this.answerer?.supportsPersonOnly === true;
   }
 
   public open(store: RememberedPermissionStore): void {
@@ -67,16 +72,26 @@ export class PermissionCenter {
       return PermissionCenter.deny(log, descriptor.name, request, id);
 
     const subject = request.subject ?? null;
-    const remembered = this.findRemembered(moduleId, log, request.action, subject, session.scope);
-    if (!Object.isNull(remembered) && !(remembered === PermissionDecision.AllowedAlways && PermissionRequestChecker.isNamedHighRisk(request)))
-      return new PermissionOutcome(remembered, true, id);
-    if (request.isRememberedOnly === true)
-      return new PermissionOutcome(PermissionDecision.Denied, false, id);
+    const requiresPerson = request.requiresPerson === true;
+    if (!requiresPerson) {
+      const remembered = this.findRemembered(moduleId, log, request.action, subject, session.scope);
+      if (!Object.isNull(remembered) && !(remembered === PermissionDecision.AllowedAlways && PermissionRequestChecker.isNamedHighRisk(request)))
+        return new PermissionOutcome(remembered, true, id);
+      if (request.isRememberedOnly === true)
+        return new PermissionOutcome(PermissionDecision.Denied, false, id);
+    }
     const answerer = this.answerer;
     if (Object.isNull(answerer))
       return PermissionCenter.deny(log, request.action, Resources.permissionNoAnswerer, id);
 
+    if (requiresPerson && !answerer.supportsPersonOnly)
+      return PermissionCenter.deny(log, request.action, Resources.permissionPersonUnsupported, id);
+
     const decision = await this.askAsync(answerer, log, new PermissionQuestion(moduleId, session.id, session.scope, request, id), signal);
+    if (requiresPerson) {
+      const late = this.answerer !== answerer || (signal.aborted && decision !== PermissionDecision.Withdrawn);
+      return new PermissionOutcome(late ? PermissionDecision.Denied : decision, false, id);
+    }
     return new PermissionOutcome(this.keep(moduleId, log, request.action, subject, session.scope, decision), false, id);
   }
 
@@ -89,7 +104,7 @@ export class PermissionCenter {
     this.requirePermissionsModule(module);
     if (!Object.isNull(this.answerer))
       throw new AnswererRegisteredException(module);
-    const registered = { answerer, log };
+    const registered = new RegisteredAnswerer(answerer, log);
     this.answerer = registered;
     return new Registration(() => {
       if (this.answerer !== registered)
@@ -139,11 +154,12 @@ export class PermissionCenter {
   }
 
   private askAsync(
-    registered: { readonly answerer: IPermissionAnswerer; readonly log: IModuleLog },
+    registered: RegisteredAnswerer,
     requester: IModuleLog,
     question: PermissionQuestion,
     signal: AbortSignal): Promise<PermissionDecision> {
-    const action = question.request.action;
+    const request = question.request;
+    const action = request.action;
     const log = registered.log;
     return new Promise(resolve => {
       const controller = new AbortController();
@@ -160,7 +176,7 @@ export class PermissionCenter {
       this.waiting.set(finish, { owner: registered, log: requester, action });
       signal.addEventListener(Resources.abortEvent, withdraw, { once: true });
       new Promise<PermissionDecision>(t => t(registered.answerer.answerAsync(question, controller.signal))).then(
-        t => finish(PermissionCenter.checkAnswer(log, question.request, t)),
+        t => finish(PermissionCenter.checkAnswer(log, request, t)),
         (error: unknown) => {
           log.write(Resources.formatPermissionAnswererFailed(action, inspect(error)));
           finish(PermissionDecision.Denied);

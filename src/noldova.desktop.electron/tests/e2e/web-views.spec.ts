@@ -428,6 +428,16 @@ async function startServerAsync(): Promise<Server> {
       response.writeHead(200, { "Content-Type": "image/png" }).end(png(request.url === "/large.png" ? 128 : 16));
       return;
     }
+    if (request.url === "/vector-page") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "fixture=present; Path=/" }).end(iconPage("Vector", "/vector.svg"));
+      return;
+    }
+    if (request.url === "/vector.svg") {
+      iconRequests.push(request.headers.cookie === undefined && request.headers.authorization === undefined ? "anonymous" : "credentials");
+      response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="64" viewBox="0 0 32 16"><circle cx="8" cy="8" r="7" fill="blue"/></svg>');
+      return;
+    }
     if (request.url === "/icon.ico") {
       iconRequests.push(request.url);
       response.writeHead(200, { "Content-Type": "image/x-icon" }).end(ico());
@@ -1235,7 +1245,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module's web view reports its page's icon to the window part, scaled to at most 64 pixels, again when the page changes it, none for a page without one, and never fetches an icon from an origin it doesn't allow", async ({ mainProcess }) => {
+  test("a module's web view reports its page's icon to the window part, scaled to at most 64 pixels, again when the page changes it, none for a page without one, and never fetches an icon from another loopback origin", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
@@ -1267,6 +1277,61 @@ test.describe("web views", () => {
       expect(await readIconSizeAsync(window)).toBe("16x16");
       expect(iconRequests.filter(t => t.startsWith("localhost"))).toEqual([]);
       await expect(window.locator("[data-fixture-content=pages-failure]")).toHaveText(String.empty);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a web view resolves a relative icon link when Chromium sends no icon report", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const address = `${host}:${portOf(server)}`;
+      const origin = `http://${address}`;
+      iconRequests.length = 0;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => {
+        const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        if (!guest?.listenerCount("page-favicon-updated"))
+          return false;
+        guest.removeAllListeners("page-favicon-updated");
+        return true;
+      })).toBe(true);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?small.png` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      expect(iconRequests).toEqual([`${address}/small.png`]);
+      expect(await readIconSizeAsync(window)).toBe("16x16");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view reads an SVG icon without credentials and scales it to the tab size", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      iconRequests.length = 0;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/vector-page` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => iconRequests.length).toBeGreaterThan(0);
+      expect(iconRequests).toEqual(["anonymous"]);
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      expect(await readIconSizeAsync(window)).toBe("64x32");
     }
     finally {
       await stopServerAsync(server);

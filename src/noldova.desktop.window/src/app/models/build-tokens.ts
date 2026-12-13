@@ -34,4 +34,7 @@ export class BuildTokens {
   public static readonly layout: InjectionToken<IProductLayout> = new InjectionToken<IProductLayout>(
     Resources.productLayoutToken,
     { providedIn: "root", factory: () => BuildTokens.noLayout });
+  public static readonly hiddenMenuGroups: InjectionToken<readonly string[]> = new InjectionToken<readonly string[]>(
+    Resources.productHiddenMenuGroupsToken,
+    { providedIn: "root", factory: () => [] });
 }

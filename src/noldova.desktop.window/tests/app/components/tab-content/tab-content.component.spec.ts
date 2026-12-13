@@ -785,7 +785,7 @@ describe("TabContentComponent", () => {
         fixture.detectChanges();
         const docked = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
 
-        AppearanceFixture.expectPixels(Number.parseFloat(style.paddingLeft), AppearanceFixture.measureLook("tab-inset") * 3 + AppearanceFixture.measureLook("pill-padding"));
+        AppearanceFixture.expectPixels(Number.parseFloat(style.paddingLeft), AppearanceFixture.measureLook("tab-inset") * 3 + (AppearanceFixture.measureLook("tab-pill") - AppearanceFixture.measureLook("icon")) / 2);
         for (const [values, block, inline] of [[middle, "document-padding-block", "content-padding-inline"], [docked, "view-padding-block", "content-padding-inline"]] as const)
           for (const [index, property] of ["padding-top", "padding-right", "padding-bottom", "padding-left"].entries())
             AppearanceFixture.expectLook(DomFixture.present(values[index]), theme, index % 2 === 0 ? block : inline, property);

@@ -215,6 +215,7 @@ export class OpenWebView {
     if (!Object.isNull(previous) && previous.id === guest.id)
       return true;
     if (!Object.isNull(previous)) {
+      this.favicon.close();
       this.settleLoadStop(previous);
       this.endFind();
       this.end(WebViewFailureKind.Unavailable);
@@ -422,11 +423,12 @@ export class OpenWebView {
     return allows;
   }
 
-  public allowsIconRequest(url: string): boolean {
-    return this.favicon.allowsRequest(url);
+  public allowsIconRequest(request: IWebViewRequest): boolean {
+    return request.resourceType !== Resources.mainFrameResource && request.resourceType !== Resources.subFrameResource
+      && this.favicon.allowsRequest(request.url, request.ip);
   }
 
-  public async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
+  private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
     const ip = request.ip ?? String.empty;
     return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.allowed, ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
@@ -686,7 +688,7 @@ export class OpenWebView {
         return;
       this.endNavigation();
       this.watchLinks(guest);
-      this.favicon.noteStop();
+      void this.favicon.noteStopAsync(guest);
     });
     guest.on(Resources.pageFaviconUpdatedEvent, (_event, favicons) => {
       if (this.isBound(guest))
@@ -724,6 +726,7 @@ export class OpenWebView {
     if (!this.isBound(guest))
       return;
     this.releaseWatchedKeys();
+    this.favicon.close();
     this.guest = null;
     this.refocusGuest = null;
     this.settleLoadStop(guest);

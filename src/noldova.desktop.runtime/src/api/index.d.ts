@@ -4233,6 +4233,50 @@ export declare class VerbatimBatchRefusedException extends ProcessStartException
 }
 
 /**
+ * The exception thrown when a process request names an expected folder and its working folder no longer resolves
+ * to it right before the program would spawn.
+ */
+export declare class WorkingFolderChangedException extends ProcessStartException {
+  /**
+   * The program that wasn't started.
+   */
+  public readonly program: string;
+
+  /**
+   * The request's working folder.
+   */
+  public readonly workingFolder: string;
+
+  /**
+   * The real folder the request expected.
+   */
+  public readonly expectedFolder: string;
+
+  /**
+   * The real folder the working folder resolved to.
+   */
+  public readonly actualFolder: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param program The program that wasn't started.
+   * @param workingFolder The request's working folder.
+   * @param expectedFolder The real folder the request expected.
+   * @param actualFolder The real folder the working folder resolved to.
+   * @example
+   * ```ts
+   * import { WorkingFolderChangedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new WorkingFolderChangedException("/bin/sh", "/work/app", "/work/app", "/elsewhere");
+   * }
+   * ```
+   */
+  public constructor(program: string, workingFolder: string, expectedFolder: string, actualFolder: string);
+}
+
+/**
  * The exception thrown when a process request with a secret input starts on Windows, where the program gets no
  * file descriptor 3.
  */
@@ -8758,16 +8802,19 @@ export interface IRuntimePartContext {
    * and what it started when the part deactivates or the runtime stops,
    * giving it 3 seconds to exit first, and ends what a crashed runtime left
    * running on its next start. Aborting the request's signal stops the
-   * program the same way; a signal already aborted rejects with its reason.
+   * program the same way; a signal that aborts before the program spawns
+   * rejects with its reason, and nothing starts.
    *
    * @param request The program, its arguments, working folder, environment,
-   * abort signal and secret input.
+   * abort signal, secret input and expected folder.
    * @returns A promise of the running program, once it has started.
    * @throws {ProcessStartException} Rejected when the program is a relative
    * path, is not found or cannot start, when a batch file's argument holds
    * a line break or a null character, when a batch file is asked for
    * verbatim arguments on Windows, when a secret input is given on Windows
-   * or was taken by an earlier start, or once the part is deactivating.
+   * or was taken by an earlier start, when the working folder no longer
+   * resolves to the request's expected folder or no longer resolves at all,
+   * or once the part is deactivating.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated, and nothing starts.
    * @example
@@ -10704,7 +10751,8 @@ export declare class ProcessRequest {
   public readonly inherit: readonly string[];
 
   /**
-   * Stops the program when it aborts.
+   * Refuses the start when it aborts before the program spawns, checked again right before the spawn, after the
+   * program is located; stops the program when it aborts after.
    */
   public readonly signal: AbortSignal | undefined;
 
@@ -10723,6 +10771,19 @@ export declare class ProcessRequest {
   public readonly secretInput?: SecretInput | null;
 
   /**
+   * The real path the working folder must still resolve to right before the program spawns, or `null`, the
+   * default, for no check; a caller that showed the person a folder passes the real path it showed, so a folder
+   * renamed or replaced by a link while the program was located starts nothing: the start fails with a
+   * `WorkingFolderChangedException` when the folder resolves elsewhere, and with a `ProcessStartFailedException`
+   * carrying the file system's error when it no longer resolves. It is compared, exactly, with what
+   * `fs.realpathSync.native` returns for the working folder, so pass that form, as `fs.promises.realpath` gives it.
+   * Once it matches, the program spawns in this real path rather than in the working folder, so a link moved after
+   * the check changes nothing; a real folder above it renamed in that moment still can, since a program can't be
+   * spawned from an open folder handle.
+   */
+  public readonly expectedFolder?: string | null;
+
+  /**
    * Creates the request.
    *
    * @param program A name searched for on the PATH, or an absolute path.
@@ -10735,9 +10796,11 @@ export declare class ProcessRequest {
    * they are, joined by spaces; `false` by default.
    * @param secretInput The secret the program reads on its file descriptor 3;
    * `null` by default.
+   * @param expectedFolder The real path the working folder must still resolve
+   * to right before the spawn; `null` by default.
    * @throws {ArgumentException} When the program is empty or whitespace, the
-   * working folder is not absolute, or a variable's name is empty or holds
-   * `=` or a null character.
+   * working folder or the expected folder is not absolute, or a variable's name
+   * is empty or holds `=` or a null character.
    * @example
    * ```ts
    * import { ProcessRequest } from "@noldova/desktop.runtime";
@@ -10755,7 +10818,8 @@ export declare class ProcessRequest {
     inherit?: readonly string[],
     signal?: AbortSignal,
     isVerbatim?: boolean,
-    secretInput?: SecretInput | null);
+    secretInput?: SecretInput | null,
+    expectedFolder?: string | null);
 }
 
 /**
@@ -15491,8 +15555,11 @@ export declare class ProcessSupervisor {
    * @returns A promise of the running program, once it has started and is
    * recorded.
    * @throws {ProcessStartException} Rejected when the program cannot start or
-   * is a batch file asked for verbatim arguments on Windows, or once the
-   * module's programs or all programs are being stopped.
+   * is a batch file asked for verbatim arguments on Windows, when the working
+   * folder no longer resolves to the request's expected folder or no longer
+   * resolves at all, or once the module's programs or all programs are being
+   * stopped; a signal that aborts before the program spawns rejects with its
+   * reason, and nothing starts.
    * @example
    * ```ts
    * import { type OwnedProcess, ProcessRequest, type ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -16389,6 +16456,23 @@ export interface IToolsContext {
   openSession(scope: string, bindings: JsonObject): ToolSession;
 
   /**
+   * Checks whether a session is open, including one opened by another part.
+   * Returns false once this part starts deactivating. This check grants no access.
+   *
+   * @param session The session id supplied by the host.
+   * @returns True for an open session. Unknown and ended ids return false.
+   * @example
+   * ```ts
+   * import type { IToolsContext } from "@noldova/desktop.runtime";
+   *
+   * export function stillOpen(tools: IToolsContext, id: string): boolean {
+   *   return tools.isSessionActive(id);
+   * }
+   * ```
+   */
+  isSessionActive(session: string): boolean;
+
+  /**
    * Listens for the end of every agent session, so the part drops the session's references, holds and requests
    * within 5 seconds. A listener that throws is written to the module's log and stops no other listener.
    *
@@ -16719,15 +16803,21 @@ export interface IPermissionRequest {
   readonly isAsking?: boolean | undefined;
 
   /**
+   * When true, only the person may answer. The runtime skips remembered decisions and requires an answerer
+   * that supports person-only requests. Omit persistent options and leave isAsking true.
+   */
+  readonly requiresPerson?: boolean | undefined;
+
+  /**
    * The answers the person may give, distinct and not empty; a High-risk request that gives labels or offers `TakeOver` offers neither `AllowAlways` nor `DenyAlways`.
    */
   readonly options: readonly PermissionOption[];
 
   /**
-   * The module's own words for an offered `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
+   * The module's own words for an offered `AllowOnce`, `AllowAlways` or `TakeOver` option, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, such as
    * "Allow for this chat" or "I'll type it myself"; `TakeOver` requires one, the answerer gets them exactly as given, and an empty object counts as none.
    */
-  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
+  readonly labels?: Readonly<Partial<Record<PermissionOption.AllowOnce | PermissionOption.AllowAlways | PermissionOption.TakeOver, string>>> | undefined;
 
   /**
    * When `true`, only a remembered answer decides, and without one the request is denied without asking anyone.
@@ -16773,6 +16863,11 @@ export interface IToolCallPermissions {
  */
 export interface IPermissionAnswerer {
   /**
+   * Set to true only if the answerer asks the person directly for every request with requiresPerson and denies it when the card cannot be shown.
+   */
+  readonly supportsPersonOnly?: boolean | undefined;
+
+  /**
    * Answers one request that no remembered answer decides.
    *
    * @param question The request, with the module that raised it and the call's session and scope.
@@ -16798,6 +16893,11 @@ export interface IPermissionAnswerer {
  * register the answerer, list remembered answers and revoke them.
  */
 export interface IPermissionsContext {
+  /**
+   * True while the runtime has an answerer that supports person-only requests. Treat absence as unsupported.
+   */
+  readonly supportsPersonOnly?: boolean | undefined;
+
   /**
    * Registers the app's answerer while the part is active.
    *
@@ -17229,6 +17329,11 @@ export declare class PermissionCenter {
   public constructor(permissionsModule?: string | null, waitMilliseconds?: number);
 
   /**
+   * True while a registered answerer supports person-only requests.
+   */
+  public get supportsPersonOnly(): boolean;
+
+  /**
    * Gives the center the store of remembered answers, once the shell's database is open.
    *
    * @param store The store.
@@ -17244,7 +17349,7 @@ export declare class PermissionCenter {
   public open(store: RememberedPermissionStore): void;
 
   /**
-   * Resolves one request of a tool's call: a remembered answer decides it, or else the answerer within the wait.
+   * Resolves a tool request. Person-only requests bypass memory and require an answerer that explicitly supports them.
    *
    * @param moduleId The id of the module whose tool raised it.
    * @param descriptor The tool's descriptor, whose maximum risk bounds the request's.
@@ -18495,6 +18600,22 @@ export declare class ToolRegistry implements IToolSessionHost {
    * ```
    */
   public openSession(scope: string, bindings: JsonObject): ToolSession;
+
+  /**
+   * Checks the live sessions before any end listeners run. See {@link IToolsContext.isSessionActive}.
+   *
+   * @param session The session id supplied by the host.
+   * @returns True for an open session. Unknown and ended ids return false.
+   * @example
+   * ```ts
+   * import type { ToolRegistry } from "@noldova/desktop.runtime";
+   *
+   * export function stillOpen(tools: ToolRegistry, id: string): boolean {
+   *   return tools.isSessionActive(id);
+   * }
+   * ```
+   */
+  public isSessionActive(session: string): boolean;
 
   /**
    * Whether an agent session is open: opened by the registry and not yet ended.

@@ -54,6 +54,7 @@ export class ProductIdentity {
   public readonly iconsPackage: ProductIconsPackage | null;
   public readonly hasWindowOpacity: boolean;
   public readonly layout: ProductLayout;
+  public readonly hiddenMenuGroups: readonly string[];
 
   public constructor(
     name: string,
@@ -77,7 +78,8 @@ export class ProductIdentity {
     isManyWindows: boolean = false,
     iconsPackage: ProductIconsPackage | null = null,
     hasWindowOpacity: boolean = false,
-    layout: ProductLayout = ProductLayout.NONE) {
+    layout: ProductLayout = ProductLayout.NONE,
+    hiddenMenuGroups: readonly string[] = []) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -112,6 +114,8 @@ export class ProductIdentity {
     ProductIdentity.require(Object.isNull(titleBarName) || (titleBarName.trim().length > 0 && !Resources.productLineBreakPattern.test(titleBarName)),
       Resources.productTitleBarNameField, Resources.productTitleBarNameExpected);
     ProductIdentity.require(Object.isNull(titleBarIcon) || ProductIdentity.isTitleBarIcon(titleBarIcon), Resources.productTitleBarIconField, Resources.productTitleBarIconExpected);
+    ProductIdentity.require(hiddenMenuGroups.every((t, index) => Resources.shellMenuGroups.has(t) && hiddenMenuGroups.indexOf(t) === index),
+      Resources.productHiddenMenuGroupsField, Resources.productHiddenMenuGroupsExpected);
     tray?.forEach((t, index) => ProductIdentity.requireTrayItem(t, index, tray.slice(0, index)));
 
     this.name = name;
@@ -141,6 +145,7 @@ export class ProductIdentity {
     this.iconsPackage = iconsPackage;
     this.hasWindowOpacity = hasWindowOpacity;
     this.layout = layout;
+    this.hiddenMenuGroups = [...hiddenMenuGroups];
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -195,7 +200,8 @@ export class ProductIdentity {
       isManyWindows,
       iconsPackage,
       ProductIdentity.readFlag(product, Resources.productWindowOpacityField, Resources.productWindowOpacityExpected),
-      ProductLayout.read(product));
+      ProductLayout.read(product),
+      ProductIdentity.readHiddenMenuGroups(product));
   }
 
   public get updateFeed(): string {
@@ -323,6 +329,15 @@ export class ProductIdentity {
       return null;
     const value = record.readValue(field);
     return Object.isString(value) ? value : String.empty;
+  }
+
+  private static readHiddenMenuGroups(product: JsonReader): readonly string[] {
+    if (!product.hasField(Resources.productHiddenMenuGroupsField))
+      return [];
+    const groups = product.readValue(Resources.productHiddenMenuGroupsField);
+    if (!Array.isArray(groups) || !groups.every(t => Object.isString(t)))
+      throw new BuildException(Resources.formatProductFieldInvalid(Resources.productHiddenMenuGroupsField, Resources.productHiddenMenuGroupsExpected));
+    return groups;
   }
 
   private static readFlag(record: JsonReader, field: string, expected: string): boolean {

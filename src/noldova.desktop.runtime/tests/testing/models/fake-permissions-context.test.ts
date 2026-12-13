@@ -18,6 +18,7 @@ import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fi
 @TestClass
 export class FakePermissionsContextTests {
   private static readonly MEMBERS: Readonly<Record<keyof IPermissionsContext, FakeMember<IPermissionsContext>>> = {
+    supportsPersonOnly: ["property", t => t.supportsPersonOnly],
     registerAnswerer: ["registered", t => t.registerAnswerer(new PermissionAnswererFixture())],
     listRemembered: ["answered", t => t.listRemembered()],
     revoke: ["answered", t => t.revoke("permission-1")],

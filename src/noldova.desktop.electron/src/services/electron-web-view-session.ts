@@ -16,6 +16,7 @@ import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ResponseBody } from "../models/response-body.js";
+import { FaviconFetch } from "./favicon-fetch.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
@@ -69,8 +70,12 @@ export class ElectronWebViewSession implements IWebViewSession {
     return this.profile.resolveProxy(url);
   }
 
+  public readPinnedIconAsync(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null> {
+    return new FaviconFetch(url).readPinnedAsync(address, signal);
+  }
+
   public async readIconAsync(url: string, byteLimit: number, signal: AbortSignal): Promise<Uint8Array | null> {
-    const response = await this.profile.fetch(url, { redirect: "error", signal });
+    const response = await this.profile.fetch(url, { credentials: "omit", redirect: "error", signal });
     if (!response.ok || Object.isNull(response.body)) {
       await ResponseBody.letGoAsync(response);
       return null;

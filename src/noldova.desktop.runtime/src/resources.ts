@@ -1025,6 +1025,7 @@ export class Resources {
   public static readonly clockOffsetColumn: string = "clock_offset";
   public static readonly programParameterName: string = "program";
   public static readonly workingFolderParameterName: string = "workingFolder";
+  public static readonly expectedFolderParameterName: string = "expectedFolder";
   public static readonly environmentParameterName: string = "environment";
   public static readonly inheritParameterName: string = "inherit";
   public static readonly valueParameterName: string = "value";
@@ -1046,6 +1047,7 @@ export class Resources {
   public static readonly terminalWatchMillisecondsParameterName: string = "terminalWatchMilliseconds";
   public static readonly terminalReportMillisecondsParameterName: string = "terminalReportMilliseconds";
   public static readonly workingFolderNotAbsolute: string = "The working folder must be an absolute path.";
+  public static readonly expectedFolderNotAbsolute: string = "The expected folder must be an absolute path.";
   public static readonly processExitInvalid: string = "A process exit has either an exit code or a signal, not both.";
   public static readonly pseudoTerminalExitUnreported: string = "The program ended, but its pseudo-terminal library didn't report its exit, so it ended without a code.";
   public static readonly clockStepped: string =
@@ -1485,6 +1487,7 @@ export class Resources {
   public static readonly permissionDetailValueField: string = "value";
   public static readonly permissionDetailIsBareField: string = "isBare";
   public static readonly permissionRiskField: string = "risk";
+  public static readonly permissionRequiresPersonField: string = "requiresPerson";
   public static readonly permissionIsAskingField: string = "isAsking";
   public static readonly permissionIsRememberedOnlyField: string = "isRememberedOnly";
   public static readonly permissionIsSessionOwnedField: string = "isSessionOwned";
@@ -1492,7 +1495,7 @@ export class Resources {
   public static readonly permissionLabelsField: string = "labels";
   public static readonly permissionOptions: readonly PermissionOption[] =
     [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways, PermissionOption.TakeOver];
-  public static readonly labelledPermissionOptions: readonly PermissionOption[] = [PermissionOption.AllowAlways, PermissionOption.TakeOver];
+  public static readonly labelledPermissionOptions: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.TakeOver];
   public static readonly alwaysPermissionOptions: readonly PermissionOption[] = [PermissionOption.AllowAlways, PermissionOption.DenyAlways];
   public static readonly maximumPermissionLabelLength: number = 40;
   public static readonly permissionDetailKinds: readonly PermissionDetailKind[] =
@@ -1512,12 +1515,14 @@ export class Resources {
   public static readonly permissionTitleInvalid: string = "The title must be one line that isn't blank, of at most 200 characters, with no control or bidirectional control characters.";
   public static readonly permissionDetailsInvalid: string =
     "The details must be at most 64 items, each with a label that isn't blank and has no control or bidirectional control characters, a kind of Text, Code, Secret or AgentText, a string value and, when present, an isBare of true or false, and at most 80 KiB as JSON.";
-  public static readonly permissionFlagsInvalid: string = "isAsking, isRememberedOnly and isSessionOwned, when present, must be true or false.";
+  public static readonly permissionFlagsInvalid: string = "isAsking, requiresPerson, isRememberedOnly and isSessionOwned, when present, must be true or false.";
   public static readonly permissionOptionsInvalid: string = "The options must be a list of distinct options from AllowOnce, AllowAlways, Deny, DenyAlways and TakeOver, and not empty.";
   public static readonly permissionAlwaysAtHighRisk: string = "A High-risk request that gives labels or offers TakeOver may offer neither AllowAlways nor DenyAlways.";
   public static readonly permissionLabelsInvalid: string =
-    "The labels must name only offered AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
+    "The labels must name only offered AllowOnce, AllowAlways or TakeOver options, each one line that isn't blank, of at most 40 characters, with no control or bidirectional control characters, and TakeOver must have one.";
   public static readonly permissionNotRaised: string = "A call of a read-only tool whose maximum risk is Low raises no request.";
+  public static readonly permissionPersonInvalid: string = "A person-only request must ask the person and cannot require or offer a remembered decision.";
+  public static readonly permissionPersonUnsupported: string = "The answerer does not support person-only requests.";
   public static readonly permissionNoAnswerer: string =
     "No module answers permission requests: the app names none in desktop.product.permissionsModule, or that module registered no answerer.";
   public static readonly permissionAnswererWithdrawn: string = "The module that answers permission requests withdrew its answerer while the request waited.";
@@ -2406,6 +2411,10 @@ export class Resources {
   public static formatSecretInputRefused(program: string): string {
     return `${program} was given a secret input, which a program gets on its file descriptor 3 only on macOS and Linux; `
       + "on Windows, hand the secret over another way.";
+  }
+
+  public static formatWorkingFolderChanged(program: string, workingFolder: string, expectedFolder: string, actualFolder: string): string {
+    return `${program} wasn't started: its working folder ${workingFolder} now resolves to ${actualFolder}, not ${expectedFolder}.`;
   }
 
   public static formatVerbatimBatchRefused(program: string): string {

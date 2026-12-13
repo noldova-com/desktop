@@ -23,6 +23,7 @@ export class ProcessRequest {
   public readonly signal: AbortSignal | undefined;
   public readonly isVerbatim: boolean;
   public readonly secretInput?: SecretInput | null;
+  public readonly expectedFolder?: string | null;
 
   public constructor(
     program: string,
@@ -32,10 +33,13 @@ export class ProcessRequest {
     inherit: readonly string[] = [],
     signal?: AbortSignal,
     isVerbatim: boolean = false,
-    secretInput: SecretInput | null = null) {
+    secretInput: SecretInput | null = null,
+    expectedFolder: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(program, Resources.programParameterName);
     if (!path.isAbsolute(workingFolder))
       throw new ArgumentException(Resources.workingFolderNotAbsolute, Resources.workingFolderParameterName);
+    if (!Object.isNull(expectedFolder) && !path.isAbsolute(expectedFolder))
+      throw new ArgumentException(Resources.expectedFolderNotAbsolute, Resources.expectedFolderParameterName);
     ProcessRequest.requireNames(Object.keys(environment), Resources.environmentParameterName);
     ProcessRequest.requireNames(inherit, Resources.inheritParameterName);
 
@@ -47,6 +51,7 @@ export class ProcessRequest {
     this.signal = signal;
     this.isVerbatim = isVerbatim;
     this.secretInput = secretInput;
+    this.expectedFolder = expectedFolder;
   }
 
   private static requireNames(names: readonly string[], parameterName: string): void {

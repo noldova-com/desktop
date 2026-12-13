@@ -42,6 +42,7 @@ export class ModuleMenusTests {
       { name: "notes.recentItems", place: "notes.recent", dynamic: true }
     ]
   };
+  private static readonly GROUPS: ReadonlyMap<string, readonly string[]> = new Map([["shell.open", ["shell.file", "shell.edit"]]]);
   private static readonly FILE_PLACE: Readonly<Record<string, unknown>> = { name: "notes.file", title: "File" };
 
   @TestMethod
@@ -117,6 +118,12 @@ export class ModuleMenusTests {
   @TestData([{ name: "notes.g", place: 1, items: [{ command: "notes.run" }] }], Resources.formatMenusGroupPlaceInvalid("notes.g"))
   @TestData([{ name: "notes.g", place: "shell.file", exclusive: "yes", items: [{ command: "notes.run" }] }], Resources.formatMenusGroupExclusiveInvalid("notes.g"))
   @TestData([{ name: "notes.g", place: "shell.file", dynamic: 1 }], Resources.formatMenusGroupDynamicInvalid("notes.g"))
+  @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, after: "shell.a", before: "shell.b" }], Resources.formatMenusGroupAnchorsRepeated("notes.g"))
+  @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, after: "Shell" }], Resources.formatMenusGroupAnchorInvalid("notes.g", "after"))
+  @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, after: "notes.g" }], Resources.formatMenusGroupAnchorInvalid("notes.g", "after"))
+  @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, before: 1 }], Resources.formatMenusGroupAnchorInvalid("notes.g", "before"))
+  @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, after: "notes.h" }, { name: "notes.h", place: "shell.file", dynamic: true, before: "notes.g" }],
+    Resources.formatMenusGroupAnchorCycle("notes.g", ["notes.g", "notes.h"]))
   @TestData([{ name: "notes.g", place: "shell.file", dynamic: true, items: [] }], Resources.formatMenusDynamicGroupItems("notes.g"))
   @TestData([{ name: "notes.g", place: "shell.file" }], Resources.formatModuleListMissing(Resources.formatMenusGroupItemsLabel("notes.g")))
   @TestData([{ name: "notes.g", place: "shell.file", items: [] }], Resources.formatMenusGroupEmpty("notes.g"))
@@ -139,6 +146,23 @@ export class ModuleMenusTests {
   }
 
   @TestMethod
+  public async placesAGroupNextToOneInTheSamePlaceAndRefusesOneThatIsNotThereAsync(): Promise<void> {
+    const readAsync = (place: string, after: string): Promise<ModuleMenus> => ModuleMenusTests.readAsync({
+      places: [], groups: [{ name: "notes.g", place, after, items: [{ command: "notes.run" }] }, { name: "notes.h", place, before: "notes.g", dynamic: true }]
+    }, []);
+    const groups = new Map<string, readonly string[]>([...ModuleMenusTests.GROUPS, ["notes.g", ["shell.edit"]]]);
+    const check = (menus: ModuleMenus): void => menus.checkReferences(ModuleMenusTests.ID, new Set(["shell.edit", "shell.view"]), new Set(), new Set(["notes.run"]), groups);
+    const beside = await readAsync("shell.edit", "shell.open");
+    const elsewhere = await readAsync("shell.view", "shell.open");
+    const unknown = await readAsync("shell.edit", "shell.gone");
+
+    Assert.doesNotThrow(() => check(beside));
+    Assert.areEqual("shell.open, notes.g", beside.groups.map(t => t.after ?? t.before).join(", "));
+    Assert.areEqual(Resources.formatMenusGroupAnchorUnknown(ModuleMenusTests.OWNER, "notes.g", "shell.open", "shell.view"), Assert.throws(() => check(elsewhere), BuildException).message);
+    Assert.areEqual(Resources.formatMenusGroupAnchorUnknown(ModuleMenusTests.OWNER, "notes.g", "shell.gone", "shell.edit"), Assert.throws(() => check(unknown), BuildException).message);
+  }
+
+  @TestMethod
   public async refusesAPlaceThatOpensInsideItselfAsync(): Promise<void> {
     const menus = {
       places: [ModuleMenusTests.FILE_PLACE, { name: "notes.recent", title: "Recent" }],
@@ -153,7 +177,7 @@ export class ModuleMenusTests {
   public async acceptsReferencesToKnownPlacesToolbarsAndCommandsAsync(): Promise<void> {
     const menus = await ModuleMenusTests.readAsync(ModuleMenusTests.MENUS, ModuleMenusTests.DECLARED);
 
-    Assert.doesNotThrow(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["shell.file", "notes.recent"]), new Set(["shell.main", "notes.tools"]), new Set(["notes.export", "notes.print"])));
+    Assert.doesNotThrow(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["shell.file", "notes.recent"]), new Set(["shell.main", "notes.tools"]), new Set(["notes.export", "notes.print"]), ModuleMenusTests.GROUPS));
   }
 
   @TestMethod
@@ -163,10 +187,10 @@ export class ModuleMenusTests {
     const toolbars = new Set(["shell.main", "notes.tools"]);
     const commands = new Set(["notes.export", "notes.print"]);
 
-    const anchor = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, new Set(["notes.tools"]), commands), BuildException);
-    const before = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, new Set(["shell.main"]), commands), BuildException);
-    const place = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["notes.recent"]), toolbars, commands), BuildException);
-    const command = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, toolbars, new Set(["notes.export"])), BuildException);
+    const anchor = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, new Set(["notes.tools"]), commands, ModuleMenusTests.GROUPS), BuildException);
+    const before = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, new Set(["shell.main"]), commands, ModuleMenusTests.GROUPS), BuildException);
+    const place = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["notes.recent"]), toolbars, commands, ModuleMenusTests.GROUPS), BuildException);
+    const command = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, places, toolbars, new Set(["notes.export"]), ModuleMenusTests.GROUPS), BuildException);
 
     Assert.areEqual(Resources.formatMenusToolbarAnchorUnknown(ModuleMenusTests.OWNER, "notes.tools", "shell.main"), anchor.message);
     Assert.areEqual(Resources.formatMenusToolbarAnchorUnknown(ModuleMenusTests.OWNER, "notes.view", "notes.tools"), before.message);
@@ -181,7 +205,7 @@ export class ModuleMenusTests {
       groups: [{ name: "notes.g", place: "shell.file", items: [{ submenu: "notes.tools" }] }]
     }, ["notes.tools"]);
 
-    const error = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["shell.file"]), new Set(), new Set()), BuildException);
+    const error = Assert.throws(() => menus.checkReferences(ModuleMenusTests.ID, new Set(["shell.file"]), new Set(), new Set(), ModuleMenusTests.GROUPS), BuildException);
 
     Assert.areEqual(Resources.formatMenusToolbarAsMenu(ModuleMenusTests.OWNER, "notes.tools", "notes.g"), error.message);
   }
