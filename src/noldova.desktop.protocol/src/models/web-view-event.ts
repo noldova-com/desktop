@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
+import { WebViewDownload } from "./web-view-download.js";
 import { WebViewPane } from "./web-view-pane.js";
 
 export class WebViewEvent {
@@ -55,7 +56,8 @@ export class WebViewEvent {
     [WebViewEventKind.Zoom]: new Map([[Resources.factorField, WebViewEvent.FACTOR]]),
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),
-    [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]])
+    [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]]),
+    [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]])
   };
 
   public readonly module: string;
@@ -108,8 +110,19 @@ export class WebViewEvent {
     return (Object.isUndefined(profileKey) || Resources.profileKeyPattern.test(String(profileKey)))
       && (Object.isUndefined(request) || Resources.webViewRefusedRequests.includes(String(request)))
       && (kind !== WebViewEventKind.Opened || WebViewEvent.isPane(details[Resources.paneField]))
+      && (kind !== WebViewEventKind.Download || WebViewEvent.isDownload(details[Resources.downloadField]))
       && (kind !== WebViewEventKind.Dropped || Number(details[Resources.countField]) > 0)
       && (kind !== WebViewEventKind.Found || Number(details[Resources.activeField]) <= Number(details[Resources.matchesField]));
+  }
+
+  private static isDownload(value: unknown): boolean {
+    try {
+      WebViewDownload.fromJson(value);
+      return true;
+    }
+    catch {
+      return false;
+    }
   }
 
   private static isPane(value: unknown): boolean {
