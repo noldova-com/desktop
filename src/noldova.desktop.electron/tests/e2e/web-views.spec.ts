@@ -1283,6 +1283,37 @@ test.describe("web views", () => {
     }
   });
 
+  test("a web view resolves a relative icon link when Chromium sends no icon report", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const address = `${host}:${portOf(server)}`;
+      const origin = `http://${address}`;
+      iconRequests.length = 0;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => {
+        const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        if (!guest?.listenerCount("page-favicon-updated"))
+          return false;
+        guest.removeAllListeners("page-favicon-updated");
+        return true;
+      })).toBe(true);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?small.png` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      expect(iconRequests).toEqual([`${address}/small.png`]);
+      expect(await readIconSizeAsync(window)).toBe("16x16");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view reads an SVG icon without credentials and scales it to the tab size", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
