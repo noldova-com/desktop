@@ -8,6 +8,7 @@
 
 import type { IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
 
+import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
@@ -23,17 +24,28 @@ export class FakeWebViewSession implements IWebViewSession {
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
   public readonly lookups: Map<string, Promise<readonly string[]>> = new Map();
-  public readonly proxies: Map<string, string | Error> = new Map();
+  public readonly proxyRequests: string[] = [];
+  public readonly proxies: Map<string, string | Error | Promise<string>> = new Map();
   public readonly iconAddresses: Map<string, string> = new Map();
   public readonly icons: Map<string, Uint8Array | Error> = new Map();
   public readonly iconDispatches: string[] = [];
   public readonly iconResponses: string[] = [];
+  public readonly pinnedIconReads: string[] = [];
   public readonly iconReads: string[] = [];
   public readonly iconHolds: Promise<void>[] = [];
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public clearFailure: Error | null = null;
+  public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
+
+  public constructor(supportsPinning: boolean = true) {
+    if (supportsPinning)
+      this.readPinnedIconAsync = (url, address, signal) => {
+        this.pinnedIconReads.push(`${url} ${address}`);
+        return this.readBytesAsync(url, signal, Resources.faviconByteLimit);
+      };
+  }
 
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
     this.permissionHandler = handler;
@@ -81,6 +93,7 @@ export class FakeWebViewSession implements IWebViewSession {
   }
 
   public resolveProxyAsync(url: string): Promise<string> {
+    this.proxyRequests.push(url);
     const proxy = this.proxies.get(new URL(url).hostname) ?? "DIRECT";
     return proxy instanceof Error ? Promise.reject(proxy) : Promise.resolve(proxy);
   }
@@ -95,21 +108,9 @@ export class FakeWebViewSession implements IWebViewSession {
     if (isAllowed)
       this.iconResponses.push(url);
     this.iconReads.push(`${url} ${isAllowed ? "allowed" : "refused"}`);
-    this.iconSignals.push(signal);
     if (!isAllowed)
       throw new Error("net::ERR_BLOCKED_BY_CLIENT");
-    const aborted = new Promise<void>((_resolve, reject) => {
-      if (this.ignoresIconAborts)
-        return;
-      if (signal.aborted)
-        reject(new Error("The read was aborted."));
-      signal.addEventListener("abort", () => reject(new Error("The read was aborted.")), { once: true });
-    });
-    await Promise.race([this.iconHolds.shift(), aborted]);
-    const icon = this.icons.get(url);
-    if (icon instanceof Error)
-      throw icon;
-    return Object.isUndefined(icon) || icon.length > byteLimit ? null : icon;
+    return this.readBytesAsync(url, signal, byteLimit);
   }
 
   public clearStorageDataAsync(): Promise<void> {
@@ -167,5 +168,21 @@ export class FakeWebViewSession implements IWebViewSession {
     const event = new FakePreventableEvent();
     this.listeners.emit("will-download", event, url, contentsId);
     return event.isPrevented;
+  }
+
+  private async readBytesAsync(url: string, signal: AbortSignal, byteLimit: number): Promise<Uint8Array | null> {
+    this.iconSignals.push(signal);
+    const aborted = new Promise<void>((_resolve, reject) => {
+      if (this.ignoresIconAborts)
+        return;
+      if (signal.aborted)
+        reject(new Error("The read was aborted."));
+      signal.addEventListener("abort", () => reject(new Error("The read was aborted.")), { once: true });
+    });
+    await Promise.race([this.iconHolds.shift(), aborted]);
+    const icon = this.icons.get(url);
+    if (icon instanceof Error)
+      throw icon;
+    return Object.isUndefined(icon) || icon.length > byteLimit ? null : icon;
   }
 }

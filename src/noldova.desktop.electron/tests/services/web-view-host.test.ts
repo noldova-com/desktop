@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mock } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -17,7 +16,6 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebViewCommand, WebViewDeclaration } from "@noldova/desktop.protocol";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
-import { FaviconFetch } from "../../src/services/favicon-fetch.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -1145,28 +1143,19 @@ export class WebViewHostTests {
     contents.show("https://example.com/", "Example");
     const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
 
-    const held = Promise.withResolvers<Uint8Array>();
-    const sent: string[] = [];
-    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", function(this: FaviconFetch, address: string) {
-      sent.push(`${this.url} ${address}`);
-      return held.promise;
-    });
-    try {
-      contents.emit("page-favicon-updated", {}, [icon, fallback]);
-      await Condition.waitAsync(() => sent.length === 1);
-      const main = await session.requestAsync({ id: 3, url: icon, resourceType: "mainFrame" });
-      const frame = await session.requestAsync({ id: 4, url: icon, resourceType: "subFrame" });
-      const other = await session.requestAsync({ id: 5, url: icon, resourceType: "other" });
-      held.resolve(new Uint8Array([1, 2, 3]));
-      await Condition.waitAsync(() => icons().length === 1);
+    const held = Promise.withResolvers<void>();
+    session.iconHolds.push(held.promise);
+    contents.emit("page-favicon-updated", {}, [icon, fallback]);
+    await Condition.waitAsync(() => session.pinnedIconReads.length === 1);
+    const main = await session.requestAsync({ id: 3, url: icon, resourceType: "mainFrame" });
+    const frame = await session.requestAsync({ id: 4, url: icon, resourceType: "subFrame" });
+    const other = await session.requestAsync({ id: 5, url: icon, resourceType: "other" });
+    held.resolve();
+    await Condition.waitAsync(() => icons().length === 1);
 
-      Assert.areEqual("false,false,false", [main, frame, other].join(","));
-      Assert.areEqual(`${icon} 93.184.215.15`, sent.join(","));
-      Assert.areEqual(0, session.iconDispatches.length);
-    }
-    finally {
-      pinned.mock.restore();
-    }
+    Assert.areEqual("false,false,false", [main, frame, other].join(","));
+    Assert.areEqual(`${icon} 93.184.215.15`, session.pinnedIconReads.join(","));
+    Assert.areEqual(0, session.iconDispatches.length);
     Assert.areEqual(`data:image/png;base64,${WebViewHostTests.PNG}`, icons()[0]);
     Assert.isFalse(await session.requestAsync({ id: 1, url: icon, webContentsId: contents.id, resourceType: "mainFrame" }));
     Assert.isFalse(await session.requestAsync({ id: 2, url: icon, resourceType: "other" }));
@@ -1190,18 +1179,12 @@ export class WebViewHostTests {
     session.addresses.set("example.com", ["93.184.215.14"]);
     session.icons.set(fallback, new Uint8Array([4]));
     contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
-    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
-    try {
-      contents.emit("page-favicon-updated", {}, [icon, fallback]);
-      await Condition.waitAsync(() => contents.isolated.length === 1);
+    contents.emit("page-favicon-updated", {}, [icon, fallback]);
+    await Condition.waitAsync(() => contents.isolated.length === 1);
 
-      Assert.areEqual(0, pinned.mock.callCount());
-      Assert.areEqual(fallback, session.iconDispatches.join());
-      Assert.areEqual(fallback, session.iconResponses.join());
-    }
-    finally {
-      pinned.mock.restore();
-    }
+    Assert.areEqual(0, session.pinnedIconReads.length);
+    Assert.areEqual(fallback, session.iconDispatches.join());
+    Assert.areEqual(fallback, session.iconResponses.join());
   }
 
   @TestMethod

@@ -10,7 +10,6 @@ import "@noldova/context.core";
 import { mock } from "node:test";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "../../src/resources.js";
-import { FaviconFetch } from "../../src/services/favicon-fetch.js";
 import { WebViewFavicon } from "../../src/services/web-view-favicon.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -20,14 +19,15 @@ import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js
 class FaviconHarness {
   public static readonly PNG: string = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   public static readonly ICON: string = "https://example.com/favicon.ico";
-  public readonly session: FakeWebViewSession = new FakeWebViewSession();
+  public readonly session: FakeWebViewSession;
   public readonly contents: FakeWebViewContents = new FakeWebViewContents(7);
   public readonly images: (string | null)[] = [];
   public readonly waits: (() => void)[] = [];
   public readonly favicon: WebViewFavicon;
   public allowed: readonly string[] = ["https://example.com", "https://private.example.com"];
 
-  public constructor() {
+  public constructor(session: FakeWebViewSession = new FakeWebViewSession()) {
+    this.session = session;
     this.favicon = new WebViewFavicon(this.session, new WebViewOriginCheck(), () => this.allowed, (_milliseconds, signal) => new Promise((resolve, reject) => {
       this.waits.push(resolve);
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
@@ -58,16 +58,10 @@ class FaviconHarness {
   }
 
   public async expectNoRequestAsync(...candidates: string[]): Promise<void> {
-    const pinned = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
-    try {
-      for (const candidate of candidates) {
-        await this.updateAsync(candidate);
-        Assert.areEqual(0, pinned.mock.callCount());
-        Assert.areEqual(0, this.session.iconReads.length);
-      }
-    }
-    finally {
-      pinned.mock.restore();
+    for (const candidate of candidates) {
+      await this.updateAsync(candidate);
+      Assert.areEqual(0, this.session.pinnedIconReads.length);
+      Assert.areEqual(0, this.session.iconReads.length);
     }
   }
 
@@ -206,23 +200,28 @@ export class WebViewFaviconTests {
   public async neverDispatchesALateDirectRouteAfterTheViewCloses(): Promise<void> {
     const harness = new FaviconHarness();
     const route = Promise.withResolvers<string>();
-    const proxy = mock.method(harness.session, "resolveProxyAsync", () => route.promise);
-    const dispatch = mock.method(FaviconFetch.prototype, "readPinnedAsync", () => Promise.resolve(null));
-    try {
-      const reading = harness.updateAsync("https://93.184.215.15/icon.png");
-      await Condition.waitAsync(() => proxy.mock.callCount() === 1);
-      harness.favicon.close();
-      await reading;
-      route.resolve("DIRECT");
-      await route.promise;
+    harness.session.proxies.set("93.184.215.15", route.promise);
+    const reading = harness.updateAsync("https://93.184.215.15/icon.png");
+    await Condition.waitAsync(() => harness.session.proxyRequests.length === 1);
+    harness.favicon.close();
+    await reading;
+    route.resolve("DIRECT");
+    await route.promise;
 
-      Assert.areEqual(0, dispatch.mock.callCount());
-      Assert.areEqual(0, harness.session.iconDispatches.length);
-    }
-    finally {
-      proxy.mock.restore();
-      dispatch.mock.restore();
-    }
+    Assert.areEqual(0, harness.session.pinnedIconReads.length);
+    Assert.areEqual(0, harness.session.iconDispatches.length);
+  }
+
+  @TestMethod
+  public async skipsAnotherOriginWhenTheSessionCannotPinTheConnection(): Promise<void> {
+    const harness = new FaviconHarness(new FakeWebViewSession(false));
+    harness.session.addresses.set("assets.example.com", ["93.184.215.15"]);
+
+    await harness.updateAsync("https://assets.example.com/image", FaviconHarness.ICON);
+
+    Assert.areEqual(0, harness.session.proxyRequests.length);
+    Assert.areEqual(FaviconHarness.ICON, harness.session.iconDispatches.join());
+    Assert.areEqual("png", harness.describe());
   }
 
   @TestMethod

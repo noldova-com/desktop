@@ -120,9 +120,9 @@ export class WebViewFavicon {
     if (signal.aborted || Object.isUndefined(address) || !addresses.every(t => this.check.allowsConnection(fetch.url, allowed, t)))
       return null;
     if (!sameOrigin) {
-      if (await this.session.resolveProxyAsync(fetch.url) !== Resources.directProxy || signal.aborted)
+      if (Object.isUndefined(this.session.readPinnedIconAsync) || await this.session.resolveProxyAsync(fetch.url) !== Resources.directProxy || signal.aborted)
         return null;
-      return await fetch.readPinnedAsync(address, signal);
+      return await this.session.readPinnedIconAsync(fetch.url, address, signal);
     }
     this.fetch = fetch;
     return await this.session.readIconAsync(fetch.url, Resources.faviconByteLimit, signal);
