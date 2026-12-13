@@ -11,7 +11,7 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildCommandLine } from "@noldova/desktop.build";
-import { KeyChord, ShellKeys } from "@noldova/desktop.protocol";
+import { KeyChord, ShellKeys, WebViewDeclaration } from "@noldova/desktop.protocol";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { Resources } from "../../../src/resources.js";
@@ -105,6 +105,52 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"Space\",\"F6\"]}]")
+  @TestData("[]")
+  public acceptsWatchedKeys(watchedKeys: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ keys: [{ name: "reload", keys: ["F5"] }], watchedKeys: JSON.parse(watchedKeys) }, ModuleWebViewsTests.NO_PRODUCT);
+  }
+
+  @TestMethod
+  public async keepsTheWatchedKeysAsTheProtocolReadsThem(): Promise<void> {
+    const watchedKeys = [{ name: "pan", keys: ["Space"] }, { name: "regions", keys: ["F6"] }];
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ watchedKeys }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], keys: [], watchedKeys }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify(read), JSON.stringify(WebViewDeclaration.fromJson(read).toJson()));
+  }
+
+  @TestMethod
+  @TestData("{}", "must list its watchedKeys as an array.")
+  @TestData("[\"pan\"]", "must describe watchedKeys[0] with a name and its keys.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"Space\"],\"macKeys\":[\"Space\"]}]", "must describe watchedKeys[0] with a name and its keys.")
+  @TestData("[{\"name\":\"Pan\",\"keys\":[\"Space\"]}]", "must name watchedKeys[0] with a lowercase letter followed by letters and digits.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[]}]", "must give pan.keys one to 4 keys.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"Nope\"]}]", "gives pan.keys Nope, which is not a key in Noldova Desktop's format, such as Mod+R or F5.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"Space\",\"Space\"]}]", "gives a key more than once on Windows and Linux.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"F5\"]}]", "gives a key more than once on Windows and Linux.")
+  @TestData("[{\"name\":\"pan\",\"keys\":[\"F7\"]}]", "gives a key more than once on macOS.")
+  @TestData("[{\"name\":\"reload\",\"keys\":[\"Space\"]}]", "must name at most 4 watched keys, each with a name no other key has.")
+  @TestData("[{\"name\":\"a\",\"keys\":[\"F1\"]},{\"name\":\"b\",\"keys\":[\"F2\"]},{\"name\":\"c\",\"keys\":[\"F3\"]},{\"name\":\"d\",\"keys\":[\"F4\"]},{\"name\":\"e\",\"keys\":[\"F8\"]}]",
+    "must name at most 4 watched keys, each with a name no other key has.")
+  public refusesWatchedKeysThatAreNotWellFormed(watchedKeys: string, problem: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ keys: [{ name: "reload", keys: ["F5"], macKeys: ["F7"] }], watchedKeys: JSON.parse(watchedKeys) }, `${ModuleWebViewsTests.FILE}${problem}\n`);
+  }
+
+  @TestMethod
+  @TestData("A")
+  @TestData("Enter")
+  @TestData("Escape")
+  @TestData("Shift+Space")
+  @TestData("Mod+F6")
+  public refusesToWatchAKeyThatTellsWhatThePersonTypes(key: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ watchedKeys: [{ name: "pan", keys: [key] }] },
+      `${ModuleWebViewsTests.FILE}gives pan.keys ${key}, which cannot be watched: it must be Space or a function key, with no modifier, and not a key that the operating system or Noldova Desktop holds.\n`);
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public acceptsNewWindowsDeclaredTrueOrFalse(value: boolean): Promise<void> {
@@ -121,7 +167,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows and loadingKeys.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys and watchedKeys.\n`);
   }
 
   @TestMethod

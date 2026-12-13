@@ -883,7 +883,9 @@ export class Resources {
   public static readonly keysField: string = "keys";
   public static readonly macKeysField: string = "macKeys";
   public static readonly loadingKeysField: string = "loadingKeys";
+  public static readonly watchedKeysField: string = "watchedKeys";
   public static readonly escapeKey: string = "Escape";
+  public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
   public static readonly parametersField: string = "parameters";
   public static readonly valuesField: string = "values";
@@ -1114,6 +1116,7 @@ export class Resources {
   public static readonly webViewStopAgentControlKey: string = "Mod+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewChordsLimit: number = 4;
+  public static readonly webViewWatchedKeysLimit: number = 4;
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -1122,21 +1125,23 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
   public static readonly webViewKeyFields: readonly string[] = [Resources.nameField, Resources.keysField, Resources.macKeysField];
+  public static readonly webViewWatchedKeyFields: readonly string[] = [Resources.nameField, Resources.keysField];
   public static readonly webViewRuleFields: readonly string[] = [
     Resources.requiredField, Resources.valuesField, Resources.minimumField, Resources.maximumField, Resources.maxLengthField, Resources.fieldsField
   ];
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField} and ${Resources.loadingKeysField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField} and ${Resources.watchedKeysField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
+  public static readonly webViewWatchedKeysInvalid: string = `must name at most ${Resources.webViewWatchedKeysLimit} watched keys, each with a name no other key has`;
   public static readonly modulePackageFixturesFolder: string = `${Resources.moduleFixtureFolder}/packages`;
   public static readonly modulesSourceFolder: string = `${Resources.sourceFolder}/modules`;
   public static readonly angularCorePackage: string = "@angular/core";
@@ -3605,6 +3610,14 @@ export class Resources {
 
   public static formatWebViewKeyNameInvalid(field: string, index: number): string {
     return `must name ${field}[${index}] with a lowercase letter followed by letters and digits`;
+  }
+
+  public static formatWebViewWatchedKeyInvalid(index: number): string {
+    return `must describe ${Resources.watchedKeysField}[${index}] with a name and its keys`;
+  }
+
+  public static formatWebViewWatchedKeyRefused(where: string, text: string): string {
+    return `gives ${where} ${text}, which cannot be watched: it must be ${Resources.spaceKey} or a function key, with no modifier, and not a key that the operating system or Noldova Desktop holds`;
   }
 
   public static formatWebViewChordsInvalid(where: string): string {
