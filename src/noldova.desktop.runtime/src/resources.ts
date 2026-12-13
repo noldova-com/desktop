@@ -178,6 +178,7 @@ export class Resources {
   public static readonly sourceSuffix: string = "-source";
   public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
   public static readonly backupSpaceMargin: number = 1.1;
+  public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly headerCounterOffset: number = 24;
@@ -267,6 +268,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
     "SQLITE_IOERR_READ",
@@ -1697,6 +1699,12 @@ export class Resources {
 
   public static formatMigrationFailed(database: string, id: string): string {
     return `The migration ${id} of the ${database} failed and was rolled back.`;
+  }
+
+  public static formatMigrationSpaceShort(database: string, id: string, file: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `The migration ${id} of the ${database} ran out of disk space and was rolled back. Make sure at least ${neededMegabytes} is free on the drive of ${file}, where ${freeMegabytes} is free now, and start again.`;
   }
 
   public static formatHistoryNotRecognized(database: string): string {

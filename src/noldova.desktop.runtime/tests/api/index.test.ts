@@ -108,6 +108,7 @@ export class RuntimeApiTests {
       "Migration",
       "MigratedDatabase",
       "MigrationException",
+      "MigrationSpaceException",
       "ModuleActivationException",
       "ModuleContext",
       "MacFolderProtector",

@@ -15,7 +15,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, Migration, MigrationException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
+import { DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
@@ -289,6 +289,43 @@ export class ModuleDatabaseTests {
 
     Assert.areEqual("The migration create-broken of the database of the module notes failed and was rolled back.", exception.message);
     Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(directory.locateModuleDatabase("notes")));
+  }
+
+  @TestMethod
+  public async rollsBackAMigrationThatRunsOutOfSpaceSaysHowMuchToFreeAndFinishesItOnceThereIsRoom(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    {
+      using before = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+      before.run("INSERT INTO notes (title) VALUES (?)", "Kept");
+    }
+    const filled = new Migration("create-tags", ["PRAGMA max_page_count = 1", ...ModuleDatabaseTests.TAGS.statements, "CREATE TABLE filler (value BLOB) STRICT",
+      "INSERT INTO filler VALUES (zeroblob(1000000))"]);
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, filled]), MigrationSpaceException);
+
+    Assert.areEqual("create-tags", exception.migrationId);
+    Assert.areEqual(file, exception.file);
+    Assert.areEqual(exception.freeBytes + 100_000_000, exception.neededBytes);
+    Assert.isTrue(exception.freeBytes > 0);
+    Assert.isTrue(exception.message.includes("ran out of disk space and was rolled back. Make sure at least "), exception.message);
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(file));
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+    Assert.areEqual("create-notes,create-tags", reopened.appliedMigrations.join(","));
+    Assert.areEqual("Kept", reopened.readAll("SELECT title FROM notes").map(t => t["title"]).join());
+  }
+
+  @TestMethod
+  public async namesTheFailureOfAMigrationWhoseTransactionEndedByItself(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const ended = new Migration("create-broken", ["ROLLBACK", "INSERT INTO missing VALUES (1)"]);
+
+    const exception = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ended]), MigrationException);
+
+    Assert.areEqual("create-broken", exception.migrationId);
+    Assert.isTrue(String(exception.cause).includes("missing"), String(exception.cause));
   }
 
   @TestMethod

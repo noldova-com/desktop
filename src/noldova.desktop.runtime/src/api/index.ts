@@ -77,6 +77,7 @@ export { MainProcessRefusedAgainException } from "../exceptions/main-process-ref
 export { MethodFailureException } from "../exceptions/method-failure.exception.js";
 export { MethodRegisteredException } from "../exceptions/method-registered.exception.js";
 export { MigrationException } from "../exceptions/migration.exception.js";
+export { MigrationSpaceException } from "../exceptions/migration-space.exception.js";
 export { ModuleActivationException } from "../exceptions/module-activation.exception.js";
 export { ModuleDatabaseException } from "../exceptions/module-database.exception.js";
 export { ModuleDeactivatedException } from "../exceptions/module-deactivated.exception.js";

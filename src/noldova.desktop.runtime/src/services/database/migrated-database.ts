@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, fsyncSync, openSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, statfsSync } from "node:fs";
 import { mkdir, open, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementResultingChanges } from "node:sqlite";
@@ -18,11 +18,13 @@ import { ArgumentException, ExceptionOptions } from "@noldova/context.exceptions
 import { UnknownSchemaFailure } from "../../enums/unknown-schema-failure.js";
 import { DatabaseBusyException } from "../../exceptions/database-busy.exception.js";
 import { MigrationException } from "../../exceptions/migration.exception.js";
+import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
@@ -118,7 +120,7 @@ export class MigratedDatabase implements Disposable {
       }
     }
     catch (error) {
-      if (MigratedDatabase.isBusy(error))
+      if (MigratedDatabase.hasCode(error, Resources.busyErrorCode))
         throw new DatabaseBusyException(this.file);
       throw error;
     }
@@ -161,9 +163,10 @@ export class MigratedDatabase implements Disposable {
         MigratedDatabase.backups.set(connection, created);
         made.push(created);
       }
+      const needed = await BackupSpace.measureNeededAsync(file);
       for (const [index, migration] of pending.entries()) {
         progress.reportUnmeasured();
-        MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
+        MigratedDatabase.apply(connection, name, file, migration, applied.length + index + 1, needed);
         progress.report();
       }
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
@@ -225,8 +228,8 @@ export class MigratedDatabase implements Disposable {
     connection.prepare(Resources.truncateLogStatement).get();
   }
 
-  private static isBusy(error: unknown): boolean {
-    return Object.isObject(error) && Resources.errorCodeField in error && Number(error[Resources.errorCodeField]) % Resources.sqlitePrimaryCodeModulus === Resources.busyErrorCode;
+  private static hasCode(error: unknown, code: number): boolean {
+    return Object.isObject(error) && Resources.errorCodeField in error && Number(error[Resources.errorCodeField]) % Resources.sqlitePrimaryCodeModulus === code;
   }
 
   private static async prepareFileAsync(file: string, moment: Date, diagnostics: Writable): Promise<boolean> {
@@ -327,7 +330,7 @@ export class MigratedDatabase implements Disposable {
     return known.slice(0, history.length);
   }
 
-  private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
+  private static apply(connection: DatabaseSync, name: string, file: string, migration: Migration, position: number, needed: number): void {
     connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
@@ -336,8 +339,13 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.commitStatement);
     }
     catch (error) {
-      connection.exec(Resources.rollbackStatement);
-      throw new MigrationException(name, migration.id, new ExceptionOptions(error));
+      if (connection.isTransaction)
+        connection.exec(Resources.rollbackStatement);
+      if (!MigratedDatabase.hasCode(error, Resources.fullErrorCode))
+        throw new MigrationException(name, migration.id, new ExceptionOptions(error));
+      const space = statfsSync(path.dirname(file));
+      const free = space.bavail * space.bsize;
+      throw new MigrationSpaceException(name, migration.id, file, Math.max(needed, free + Resources.minimumMigrationSpaceBytes), free, new ExceptionOptions(error));
     }
   }
 

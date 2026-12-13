@@ -18,12 +18,16 @@ export class BackupSpace {
   public static async requireAsync(file: string | null, folder: string): Promise<void> {
     if (Object.isNull(file))
       return;
-    const used = await BackupSpace.measureAsync(file) + await BackupSpace.measureAsync(`${file}${Resources.writeAheadLogSuffix}`);
-    const needed = Math.ceil(used * Resources.backupSpaceMargin);
+    const needed = await BackupSpace.measureNeededAsync(file);
     const status = await statfs(folder);
     const free = status.bavail * status.bsize;
     if (free < needed)
       throw new BackupSpaceException(file, folder, needed, free);
+  }
+
+  public static async measureNeededAsync(file: string): Promise<number> {
+    const used = await BackupSpace.measureAsync(file) + await BackupSpace.measureAsync(`${file}${Resources.writeAheadLogSuffix}`);
+    return Math.ceil(used * Resources.backupSpaceMargin);
   }
 
   private static async measureAsync(file: string): Promise<number> {

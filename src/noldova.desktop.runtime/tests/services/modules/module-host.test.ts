@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import fs, { existsSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -388,6 +390,37 @@ export class ModuleHostTests {
       new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])
     ]);
     Assert.areEqual("create-items,create-tags", kept.appliedMigrations.join(","));
+  }
+
+  @TestMethod
+  public async saysHowMuchSpaceToFreeForAModuleWhoseBackupOrMigrationHasNoRoom(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "backup", [items])).close();
+    const parts = new Map<string, IRuntimePart>([
+      ["backup-runtime", new RuntimePartFixture("backup", [], () => undefined, null, [items, new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])])],
+      ["full-runtime", new RuntimePartFixture("full", [], () => undefined, null, [items, new Migration("create-tags", ["PRAGMA max_page_count = 1", "CREATE TABLE tags (name TEXT) STRICT"])])]
+    ]);
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("backup", [], "backup-runtime"),
+      ModuleHostFixture.declare("full", [], "full-runtime")
+    ], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+    const measuring = mock.method(fs.promises, "statfs", (): Promise<fs.StatsFs> =>
+      Promise.resolve({ type: 0, bsize: 1_000, frsize: 1_000, blocks: 10, bfree: 3, bavail: 2, files: 10, ffree: 5 }));
+    syncBuiltinESMExports();
+    try {
+      await host.activateAsync(settings.service, settings.processes);
+    }
+    finally {
+      measuring.mock.restore();
+      syncBuiltinESMExports();
+    }
+
+    const described = ModuleHostTests.describe(host);
+    Assert.isTrue(described.includes(`backup Failed The backup of ${directory.locateModuleDatabase("backup")} needs 1 MB free in ${directory.backupsFolder}, but only 0 MB is free`), described);
+    Assert.isTrue(described.includes("full Failed The migration create-tags of the database of the module full ran out of disk space and was rolled back. Make sure at least "), described);
   }
 
   @TestMethod

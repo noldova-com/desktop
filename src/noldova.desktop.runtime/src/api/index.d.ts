@@ -411,6 +411,56 @@ export declare class MigrationException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when a migration of the shell's or a module's database
+ * runs out of disk space. Its changes and its history row were rolled back
+ * together, and the next open runs it again.
+ */
+export declare class MigrationSpaceException extends RuntimeException {
+  /**
+   * The id of the migration that ran out of space.
+   */
+  public readonly migrationId: string;
+
+  /**
+   * The database.
+   */
+  public readonly file: string;
+
+  /**
+   * The free space to ask for, in bytes: the database and its write-ahead log
+   * before the migrations, plus a tenth, and at least 100 MB more than the drive
+   * had free, since SQLite doesn't say how much was missing.
+   */
+  public readonly neededBytes: number;
+
+  /**
+   * The free space the database's drive had after the rollback, in bytes.
+   */
+  public readonly freeBytes: number;
+
+  /**
+   * Creates the exception; its message names the migration, the database and
+   * both amounts in megabytes.
+   *
+   * @param database The database's name in the message, such as `shell database`.
+   * @param migrationId The id of the migration that ran out of space.
+   * @param file The database.
+   * @param neededBytes The free space to ask for, in bytes.
+   * @param freeBytes The free space the database's drive had, in bytes.
+   * @param options The SQLite failure, if any.
+   * @example
+   * ```ts
+   * import { MigrationSpaceException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new MigrationSpaceException("shell database", "create-settings", "/home/person/.noldova/desktop/desktop.sqlite", 100_000_000, 1_000_000);
+   * }
+   * ```
+   */
+  public constructor(database: string, migrationId: string, file: string, neededBytes: number, freeBytes: number, options?: ExceptionOptions);
+}
+
+/**
  * The exception a module's runtime part throws from its activation to tell the
  * person why the module didn't start; its message becomes the module's cause,
  * shown in the window, so it names no path, secret or error text.
@@ -1920,6 +1970,7 @@ export declare class MigratedDatabase implements Disposable {
    * no migration has run.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
@@ -2000,6 +2051,8 @@ export declare class ShellDatabase extends MigratedDatabase {
    * fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails;
    * earlier migrations stay applied.
+   * @throws {MigrationSpaceException} The promise rejects when a migration runs
+   * out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to
    * read or write the database's files or its backup's copy outside a
    * migration.
@@ -2041,6 +2094,7 @@ export declare class ModuleDatabase extends MigratedDatabase implements IModuleD
    * no migration has run.
    * @throws {BackupVerificationException} The promise rejects when the backup fails verification; no migration has run.
    * @throws {MigrationException} The promise rejects when a migration fails; earlier migrations stay applied.
+   * @throws {MigrationSpaceException} The promise rejects when a migration runs out of disk space; earlier migrations stay applied.
    * @throws {DatabaseIoException} The promise rejects when SQLite fails to read or write the database's files or its backup's copy outside a migration.
    * @example
    * ```ts
