@@ -1125,27 +1125,93 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async fetchesAPagesIconThroughItsProfileLettingOnlyThatRequestPassWhileItRunsAndReportsItAndAnIconlessPageToTheWindowAlone(): Promise<void> {
+  public async showsAnIconFromASecondPublicHostWithoutAllowingNavigationToIt(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
     await WebViewHostTests.openAsync(electron);
     const contents = WebViewHostTests.view(electron, 0).contents;
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
-    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    const icon = "https://assets.example.net/site.png";
+    const fallback = "https://example.com/favicon.ico";
+    session.addresses.set("assets.example.net", ["93.184.215.15"]);
     session.addresses.set("example.com", ["93.184.215.14"]);
-    session.icons.set("https://example.com/favicon.ico", new Uint8Array([1, 2, 3]));
+    session.iconAddresses.set(icon, "10.0.0.1");
+    session.icons.set(icon, new Uint8Array([1, 2, 3]));
+    session.icons.set(fallback, new Uint8Array([4, 5, 6]));
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    contents.show("https://example.com/", "Example");
+    const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
+
+    const held = Promise.withResolvers<void>();
+    session.iconHolds.push(held.promise);
+    contents.emit("page-favicon-updated", {}, [icon, fallback]);
+    await Condition.waitAsync(() => session.pinnedIconReads.length === 1);
+    const main = await session.requestAsync({ id: 3, url: icon, resourceType: "mainFrame" });
+    const frame = await session.requestAsync({ id: 4, url: icon, resourceType: "subFrame" });
+    const other = await session.requestAsync({ id: 5, url: icon, resourceType: "other" });
+    held.resolve();
+    await Condition.waitAsync(() => icons().length === 1);
+
+    Assert.areEqual("false,false,false", [main, frame, other].join(","));
+    Assert.areEqual(`${icon} 93.184.215.15`, session.pinnedIconReads.join(","));
+    Assert.areEqual(0, session.iconDispatches.length);
+    Assert.areEqual(`data:image/png;base64,${WebViewHostTests.PNG}`, icons()[0]);
+    Assert.isFalse(await session.requestAsync({ id: 1, url: icon, webContentsId: contents.id, resourceType: "mainFrame" }));
+    Assert.isFalse(await session.requestAsync({ id: 2, url: icon, resourceType: "other" }));
+  }
+
+  @TestMethod
+  public async refusesAPrivateIconConnectionAfterAPublicLookupEvenWithAProxy(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+    const icon = "https://assets.example.net/icon.png";
+    session.addresses.set("assets.example.net", ["93.184.215.15"]);
+    session.proxies.set("assets.example.net", "PROXY 10.0.0.1:8080");
+    session.iconAddresses.set(icon, "10.0.0.1");
+    session.icons.set(icon, new Uint8Array([1, 2, 3]));
+    contents.show("https://example.com/", "Example");
+
+    const fallback = "https://example.com/favicon.ico";
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(fallback, new Uint8Array([4]));
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    contents.emit("page-favicon-updated", {}, [icon, fallback]);
+    await Condition.waitAsync(() => contents.isolated.length === 1);
+
+    Assert.areEqual(0, session.pinnedIconReads.length);
+    Assert.areEqual(fallback, session.iconDispatches.join());
+    Assert.areEqual(fallback, session.iconResponses.join());
+  }
+
+  @TestMethod
+  public async fetchesALocalPagesOwnIconThroughItsProfileLettingOnlyThatRequestPassWhileItRunsAndReportsItAndAnIconlessPageToTheWindowAlone(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "http://192.168.1.20";
+    const icon = `${origin}/favicon.ico`;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    contents.show(`${origin}/page`);
+    session.iconAddresses.set(icon, "192.168.1.20");
+    session.icons.set(icon, new Uint8Array([1, 2, 3]));
     contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
     const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
 
-    const before = await session.requestAsync({ id: 1, url: "https://example.com/favicon.ico", resourceType: "other" });
-    contents.emit("page-favicon-updated", {}, ["https://example.com/favicon.ico"]);
+    const before = await session.requestAsync({ id: 1, url: icon, resourceType: "other" });
+    contents.emit("page-favicon-updated", {}, [icon]);
     await Condition.waitAsync(() => icons().length === 1);
-    const after = await session.requestAsync({ id: 2, url: "https://example.com/favicon.ico", resourceType: "other" });
+    const after = await session.requestAsync({ id: 2, url: icon, resourceType: "other" });
     contents.emit("did-navigate");
     contents.emit("did-stop-loading");
 
     Assert.areEqual("false,false", [before, after].join(","));
-    Assert.areEqual("https://example.com/favicon.ico allowed", session.iconReads.join(","));
+    Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));
     Assert.areEqual(JSON.stringify([`data:image/png;base64,${WebViewHostTests.PNG}`, null]), JSON.stringify(icons()));
     Assert.isFalse(WebViewHostTests.runtimeEvents(connection).some(t => t["kind"] === "Favicon"));
   }
@@ -1377,6 +1443,7 @@ export class WebViewHostTests {
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
     await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
     session.addresses.set("example.com", ["93.184.215.14"]);
+    contents.show("https://example.com/", "Example");
     session.icons.set("https://example.com/private.png", new Uint8Array([4, 5, 6]));
     session.icons.set("https://example.com/favicon.ico", new Uint8Array([1, 2, 3]));
     session.iconAddresses.set("https://example.com/private.png", "127.0.0.1");
@@ -1389,6 +1456,8 @@ export class WebViewHostTests {
     const unasked = await session.receiveAsync({ id: 1, url: "https://example.com/favicon.ico", resourceType: "other", ip: "93.184.215.14" });
     const stray = await session.receiveAsync({ id: 2, url: "https://example.com/favicon.ico", webContentsId: 999, resourceType: "other", ip: "93.184.215.14" });
 
+    Assert.areEqual("https://example.com/private.png,https://example.com/favicon.ico", session.iconDispatches.join());
+    Assert.areEqual("https://example.com/favicon.ico", session.iconResponses.join());
     Assert.areEqual("https://example.com/private.png refused,https://example.com/favicon.ico allowed", session.iconReads.join(","));
     Assert.areEqual(JSON.stringify([`data:image/png;base64,${WebViewHostTests.PNG}`]), JSON.stringify(icons()));
     Assert.areEqual("false,false", [unasked, stray].join(","));

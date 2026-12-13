@@ -4377,7 +4377,26 @@ export interface IWebViewSession {
   resolveProxyAsync(url: string): Promise<string>;
 
   /**
-   * Fetches a page's icon in the session, with its cookies and cache, without following a redirect; the session's own request checks still judge the request.
+   * Reads an icon on another origin over a direct connection to the checked public address, preserving the URL's host and TLS checks.
+   * Sessions without this capability skip that icon. The request must send no credentials and follow no redirects.
+   *
+   * @param url The HTTP or HTTPS icon URL.
+   * @param address The public IP address already checked by the host.
+   * @param signal Stops the request and body read.
+   * @returns The bytes or null for an unsuccessful or oversized response. A failed or cancelled read rejects.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export async function readCheckedIconAsync(session: IWebViewSession, url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null> {
+   *   return await session.readPinnedIconAsync?.(url, address, signal) ?? null;
+   * }
+   * ```
+   */
+  readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;
+
+  /**
+   * Fetches a page's same-origin icon in the session without credentials or redirects; the session's own request checks still judge the request.
    *
    * @param url The icon's address.
    * @param byteLimit The most bytes it reads.

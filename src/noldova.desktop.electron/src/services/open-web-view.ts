@@ -422,11 +422,12 @@ export class OpenWebView {
     return allows;
   }
 
-  public allowsIconRequest(url: string): boolean {
-    return this.favicon.allowsRequest(url);
+  public allowsIconRequest(request: IWebViewRequest): boolean {
+    return request.resourceType !== Resources.mainFrameResource && request.resourceType !== Resources.subFrameResource
+      && this.favicon.allowsRequest(request.url, request.ip);
   }
 
-  public async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
+  private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
     const ip = request.ip ?? String.empty;
     return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.allowed, ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
