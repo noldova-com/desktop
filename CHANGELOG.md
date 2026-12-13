@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.52
+
+Existing apps and modules can upgrade without changing their code.
+
+- A module can set `requiresPerson` on a [permission request](documents/PERMISSIONS.md) to ask the person directly, even when the app would normally answer automatically (#731).
+  Before sending the request, check that `context.permissions.supportsPersonOnly` is true and refuse the action if the property is absent or false.
+  An answerer that opts in must show the request to the person and deny it if it cannot obtain an answer.
+  Desktop skips remembered approvals and denials and never saves this decision.
+  Modules can also give the `AllowOnce` option a custom label.
+- A [web view](documents/WEB-VIEWS.md) can show a tab icon served by a separate host without granting permission to navigate there (#738).
+  For an icon on another origin, every resolved address must be public and the connection must be direct.
+  Custom sessions that omit `readPinnedIconAsync` skip these icons.
+  An allowed local page can still use an icon from its own origin.
+  Desktop fetches icons without credentials or redirects and preserves the proportions of SVG and raster images.
+
 ## 0.0.51
 
 An app must act on one point:
