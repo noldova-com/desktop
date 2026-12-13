@@ -13,6 +13,8 @@ Each version's section is written by the pull request that changes the version, 
   Custom implementations of `IToolsContext` must provide this method.
 - When tabs sit in the window title bar, the new-tab button and other tab row commands now accept clicks on macOS (#750).
   You can still drag the window by the empty space in the row.
+- A [web view](documents/WEB-VIEWS.md) can recover a tab’s icon when a navigation cancels the previous icon request and Chromium sends no new report (#752).
+  When loading stops, Desktop reads the new page’s icon links once and applies the same checks as for icons reported by Chromium.
 
 ## 0.0.52
 
