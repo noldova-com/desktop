@@ -18,6 +18,7 @@ import type { MenuDeclarations } from "../models/menu-declarations.js";
 import type { MenuGroup } from "../models/menu-group.js";
 import type { MenuItem } from "../models/menu-item.js";
 import type { MenuPlace } from "../models/menu-place.js";
+import { MenuGroupOrder } from "../models/menu-group-order.js";
 import { MenuSection } from "../models/menu-section.js";
 import { SubmenuRow } from "../models/submenu-row.js";
 import { ShellMenus } from "../models/shell-menus.js";
@@ -31,6 +32,7 @@ export class MenuService {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly icons: UnknownIconsService = inject(UnknownIconsService);
   private readonly declarations: readonly MenuDeclarations[] = inject(BuildTokens.menus);
+  private readonly hidden: readonly string[] = inject(BuildTokens.hiddenMenuGroups);
   private readonly activeValue: WritableSignal<readonly string[]> = signal([]);
   private readonly providers: WritableSignal<ReadonlyMap<string, (context: JsonObject) => readonly MenuItem[]>> = signal(new Map());
   private readonly counts: WritableSignal<ReadonlyMap<string, (context: JsonObject) => string | null>> = signal(new Map());
@@ -71,11 +73,10 @@ export class MenuService {
   }
 
   public resolve(place: string, context: JsonObject = {}): readonly MenuSection[] {
-    return this.active()
-      .flatMap(t => t.groups)
-      .filter(t => t.place === place)
+    return MenuSection.join(MenuGroupOrder.of(this.active().flatMap(t => t.groups).filter(t => t.place === place))
+      .filter(t => !this.hidden.includes(t.name))
       .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context))))
-      .filter(t => t.rows.length > 0);
+      .filter(t => t.rows.length > 0));
   }
 
   private itemsOf(group: MenuGroup, context: JsonObject): readonly MenuItem[] {

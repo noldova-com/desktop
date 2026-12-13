@@ -168,6 +168,15 @@ export interface IWindowInputs {
   readonly layout?: IProductLayout;
 
   /**
+   * The names of Noldova Desktop's own menu groups the app leaves out of the
+   * menus, with their commands' default keys and their rows in the command
+   * list, unless a group it shows runs the same command. The build writes
+   * them as `productHiddenMenuGroups`, from the app's
+   * `desktop.product.hiddenMenuGroups`; every group shows when it is left out.
+   */
+  readonly hiddenMenuGroups?: readonly string[];
+
+  /**
    * Where each module with a window part loads it from, in the order the
    * build lists the modules.
    */

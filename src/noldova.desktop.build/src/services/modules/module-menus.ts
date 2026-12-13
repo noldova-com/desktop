@@ -61,10 +61,12 @@ export class ModuleMenus {
     if (new Set(groupNames).size < groupNames.length)
       throw fail(Resources.menusGroupRepeated);
     ModuleMenus.refuseCycles(groups, fail);
+    ModuleMenus.refuseAnchorCycles(groups, fail);
     return new ModuleMenus(places, groups);
   }
 
-  public checkReferences(id: string, places: ReadonlySet<string>, toolbars: ReadonlySet<string>, commands: ReadonlySet<string>): void {
+  public checkReferences(id: string, places: ReadonlySet<string>, toolbars: ReadonlySet<string>, commands: ReadonlySet<string>,
+    groupPlaces: ReadonlyMap<string, readonly string[]>): void {
     const file = Resources.formatMenusOwner(id);
     const own = new Set(this.places.filter(t => !Object.isNull(t.toolbar)).map(t => t.name));
     for (const place of this.places)
@@ -74,6 +76,8 @@ export class ModuleMenus {
     for (const group of this.groups) {
       if (!places.has(group.place))
         throw new BuildException(Resources.formatMenusGroupPlaceUnknown(file, group.name, group.place));
+      if (!Object.isNull(group.anchor) && !(groupPlaces.get(group.anchor) ?? []).includes(group.place))
+        throw new BuildException(Resources.formatMenusGroupAnchorUnknown(file, group.name, group.anchor, group.place));
       for (const item of group.items) {
         if (!Object.isNull(item.command) && !commands.has(item.command))
           throw new BuildException(Resources.formatMenusCommandUnknown(file, item.command));
@@ -148,15 +152,28 @@ export class ModuleMenus {
     const isDynamic = record.get(Resources.dynamicField) ?? false;
     if (!Object.isBoolean(isDynamic))
       throw fail(Resources.formatMenusGroupDynamicInvalid(name));
+    if (Resources.menuAnchorFields.every(t => record.has(t)))
+      throw fail(Resources.formatMenusGroupAnchorsRepeated(name));
+    const after = ModuleMenus.readGroupAnchor(record, name, Resources.afterField, fail);
+    const before = ModuleMenus.readGroupAnchor(record, name, Resources.beforeField, fail);
     if (isDynamic) {
       if (record.has(Resources.itemsField))
         throw fail(Resources.formatMenusDynamicGroupItems(name));
-      return new MenuGroup(name, place, exclusive, [], true);
+      return new MenuGroup(name, place, exclusive, [], true, after, before);
     }
     const items = ModuleMenus.readArray(record.get(Resources.itemsField), fail, Resources.formatMenusGroupItemsLabel(name));
     if (items.length === 0)
       throw fail(Resources.formatMenusGroupEmpty(name));
-    return new MenuGroup(name, place, exclusive, items.map(t => ModuleMenus.readItem(t, name, declared, fail)));
+    return new MenuGroup(name, place, exclusive, items.map(t => ModuleMenus.readItem(t, name, declared, fail)), false, after, before);
+  }
+
+  private static readGroupAnchor(record: ReadonlyMap<string, unknown>, name: string, field: string, fail: (problem: string) => BuildException): string | null {
+    if (!record.has(field))
+      return null;
+    const anchor = record.get(field);
+    if (!Object.isString(anchor) || !Resources.qualifiedNamePattern.test(anchor) || anchor === name)
+      throw fail(Resources.formatMenusGroupAnchorInvalid(name, field));
+    return anchor;
   }
 
   private static readItem(value: unknown, group: string, declared: readonly string[], fail: (problem: string) => BuildException): MenuItem {
@@ -202,6 +219,18 @@ export class ModuleMenus {
     };
     for (const place of edges.keys())
       visit(place, []);
+  }
+
+  private static refuseAnchorCycles(groups: readonly MenuGroup[], fail: (problem: string) => BuildException): void {
+    const anchors = new Map(groups.map(t => [t.name, t.anchor]));
+    for (const group of groups) {
+      const path = [group.name];
+      for (let next = anchors.get(group.name) ?? null; !Object.isNull(next); next = anchors.get(next) ?? null) {
+        if (path.includes(next))
+          throw fail(Resources.formatMenusGroupAnchorCycle(next, path));
+        path.push(next);
+      }
+    }
   }
 
   private static readRecord(value: unknown, fields: readonly string[], fail: (problem: string) => BuildException, problem: string): ReadonlyMap<string, unknown> {

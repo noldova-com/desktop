@@ -308,6 +308,22 @@ export class ProductIdentityTests {
       Resources.productLayoutCollapsedDocksExpected);
   }
 
+  @TestMethod
+  public readsTheMenuGroupsTheAppHidesAndNoneWhenItSaysNothing(): void {
+    const hiddenMenuGroups = ["desktop.docks", "desktop.layoutDocks"];
+
+    Assert.areEqual("desktop.docks, desktop.layoutDocks", ProductIdentityTests.read({ hiddenMenuGroups }).hiddenMenuGroups.join(", "));
+    Assert.areEqual(0, ProductIdentityTests.read({}).hiddenMenuGroups.length);
+  }
+
+  @TestMethod
+  public refusesHiddenMenuGroupsThatAreNoListOfNoldovaDesktopsGroupsEachNamedOnce(): void {
+    for (const hiddenMenuGroups of ["desktop.docks", null, [1], ["notes.files"], ["desktop.file"], ["desktop.docks", "desktop.docks"]]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ hiddenMenuGroups }), BuildException);
+      Assert.areEqual(`The root package.json's desktop.product.hiddenMenuGroups must be ${Resources.productHiddenMenuGroupsExpected}.`, refusal.message, JSON.stringify(hiddenMenuGroups));
+    }
+  }
+
   private static refusesLayouts(layouts: readonly unknown[], field: string, expected: string): void {
     for (const layout of layouts) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ layout }), BuildException);

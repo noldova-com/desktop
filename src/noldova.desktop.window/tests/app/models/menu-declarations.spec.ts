@@ -46,4 +46,16 @@ describe("MenuDeclarations", () => {
     expect(menus.groups[0]?.items[0]?.choice).toBe("notes.sorting");
     expect([menus.groups[1]?.isDynamic, menus.groups[1]?.isExclusive, menus.groups[1]?.items, menus.groups[2]?.isDynamic]).toEqual([true, true, [], false]);
   });
+
+  it("reads the group a group stands after or before", () => {
+    const menus = MenuDeclarations.fromJson("notes", {
+      places: [],
+      groups: [
+        { name: "notes.create", place: "desktop.file", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }], after: "desktop.new" },
+        { name: "notes.recent", place: "desktop.file", exclusive: false, dynamic: true, before: "desktop.close" }
+      ]
+    });
+
+    expect(menus.groups.map(t => [t.after, t.before])).toEqual([["desktop.new", null], [null, "desktop.close"]]);
+  });
 });
