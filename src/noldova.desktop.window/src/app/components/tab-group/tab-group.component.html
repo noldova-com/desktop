@@ -20,9 +20,10 @@ LICENSE file in the root directory of this source tree.
     <ng-container [ngTemplateOutlet]="bar" />
   }
   <ng-template #bar>
-    <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" data-drop-tabs [attr.data-drop-group]="group().id"
+    <div #barElement class="nol-tab-group-bar nol-tab-group-tabs" [class.nol-tab-group-in-window-row]="isInWindowRow()" [class.nol-tab-group-browser]="isBrowserStyle()" data-drop-tabs [attr.data-drop-group]="group().id"
       (focusin)="layout.focusGroup(group().id)">
-      <div #scroller="nolTabScroller" class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length">
+      <div #scroller="nolTabScroller" class="nol-tab-group-scroller" [nolTabScroller]="actionBar" [nolTabScrollerThumb]="thumb" [nolTabScrollerFrame]="frame()" [nolTabScrollerRows]="rowActions().length"
+        [nolTabScrollerShrinks]="isBrowserStyle()">
         <div class="nol-tab-group-strip" role="tablist" (keydown)="onStripKey($event)">
           @for (tab of group().tabs; track tab.key; let index = $index) {
             @let label = labels.of(tab);
@@ -36,10 +37,15 @@ LICENSE file in the root directory of this source tree.
               [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
               (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
           }
-          <span class="nol-tab-group-end" [class.nol-drop-line-before]="isDropAtEnd() && !scroller.isOverflowing()"></span>
+          @if (isBrowserStyle()) {
+            <span class="nol-tab-group-row-end" [class.nol-drop-line-before]="isDropAtEnd()">
+              <nol-tab-row-actions [group]="group()" />
+            </span>
+          }
+          <span class="nol-tab-group-end" [class.nol-drop-line-before]="isDropAtEnd() && !scroller.isOverflowing() && !isBrowserStyle()"></span>
         </div>
-        <div #actionBar class="nol-tab-group-actions" [class.nol-tab-group-actions-shell]="isShell()" [class.nol-drop-line-before]="isDropAtEnd() && scroller.isOverflowing()">
-          @if (!scroller.isOverflowing()) {
+        <div #actionBar class="nol-tab-group-actions" [class.nol-tab-group-actions-shell]="isShell()" [class.nol-drop-line-before]="isDropAtEnd() && scroller.isOverflowing() && !isBrowserStyle()">
+          @if (!scroller.isOverflowing() && !isBrowserStyle()) {
             <nol-tab-row-actions [group]="group()" />
           }
           @if (scroller.isOverflowing()) {
@@ -47,7 +53,7 @@ LICENSE file in the root directory of this source tree.
               [label]="resources.overflowLabel" [nolTooltip]="resources.overflowLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="overflow" [nolMenuAlignment]="end"></button>
             <ng-template #overflow>
               <nol-menu class="nol-tab-group-overflow-menu">
-                @for (row of rowActions(); track $index) {
+                @for (row of foldedRows(); track $index) {
                   @if (row.isSubmenu) {
                     <nol-place-menu #nested [place]="row.place" [context]="row.context" />
                     <button nol-menu-item class="nol-tab-row-menu-submenu" [attr.data-submenu]="row.place" [icon]="row.icon ?? resources.tabRowSubmenuGlyph" [label]="row.title" [nolMenuTriggerFor]="nested.menu()"></button>
@@ -56,7 +62,7 @@ LICENSE file in the root directory of this source tree.
                       [shortcut]="row.key" [disabled]="!row.isEnabled" (triggered)="tabRows.run(row)"></button>
                   }
                 }
-                @if (group().active; as active) {
+                @if (hasPanelActions() && group().active; as active) {
                   <nol-place-menu #folded [place]="resources.tabMenu" [context]="{ tab: active.key }" />
                   <button nol-menu-item class="nol-tab-group-overflow-actions" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel" [nolMenuTriggerFor]="folded.menu()"></button>
                   <nol-menu-separator />
@@ -82,7 +88,7 @@ LICENSE file in the root directory of this source tree.
     </div>
   </ng-template>
   <ng-template #groupActions let-folded>
-    @if (!folded && group().active; as active) {
+    @if (!folded && hasPanelActions() && group().active; as active) {
       <nol-place-menu #actions [place]="resources.tabMenu" [context]="{ tab: active.key }" />
       <button type="button" nol-icon-button class="nol-tab-group-menu" [icon]="resources.panelActionsGlyph" [label]="resources.panelActionsLabel"
         [nolTooltip]="resources.panelActionsLabel" [nolTooltipSide]="below" [nolMenuTriggerFor]="actions.menu()" [nolMenuAlignment]="end"></button>

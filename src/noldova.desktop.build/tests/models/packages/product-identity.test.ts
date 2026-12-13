@@ -165,6 +165,36 @@ export class ProductIdentityTests {
   }
 
   @TestMethod
+  public readsTheTabStyleAndWhetherThePanelActionsStandAndGivesPanelTabsWithActionsWhenTheAppSaysNothing(): void {
+    const browser = ProductIdentityTests.read({ titleBarDocumentTabs: true, titleBarTabStyle: "browser", titleBarPanelActions: false });
+    const panel = ProductIdentityTests.read({ titleBarTabStyle: "panel", titleBarPanelActions: true });
+    const none = ProductIdentityTests.read({});
+
+    Assert.areEqual(JSON.stringify([["browser", false], ["panel", true], ["panel", true]]),
+      JSON.stringify([browser, panel, none].map(t => [t.titleBarTabStyle, t.hasTitleBarPanelActions])));
+  }
+
+  @TestMethod
+  public refusesATabStyleThatIsNotPanelOrBrowserAndBrowserTabsWithoutTheDocumentTabs(): void {
+    const cases = [{ titleBarTabStyle: "Browser", titleBarDocumentTabs: true }, { titleBarTabStyle: "tabs" }, { titleBarTabStyle: String.empty }, { titleBarTabStyle: 1 },
+      { titleBarTabStyle: null }, { titleBarTabStyle: "browser" }, { titleBarTabStyle: "browser", titleBarDocumentTabs: false }];
+
+    for (const fields of cases) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read(fields), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.titleBarTabStyle must be \"panel\" or \"browser\", and \"browser\" only with titleBarDocumentTabs true.",
+        refusal.message, JSON.stringify(fields));
+    }
+  }
+
+  @TestMethod
+  public refusesATitleBarPanelActionsValueThatIsNotTrueOrFalse(): void {
+    for (const titleBarPanelActions of ["true", 1, 0, null, String.empty, []]) {
+      const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarPanelActions }), BuildException);
+      Assert.areEqual("The root package.json's desktop.product.titleBarPanelActions must be true or false.", refusal.message, JSON.stringify(titleBarPanelActions));
+    }
+  }
+
+  @TestMethod
   public refusesATitleBarNameThatIsNotOneLineOfText(): void {
     for (const titleBarName of ["Sample\nNotes", "Sample\rNotes", " ", String.empty, 42]) {
       const refusal = Assert.throws(() => ProductIdentityTests.read({ titleBarName }), BuildException);

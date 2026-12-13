@@ -65,8 +65,10 @@ export interface IProductLogo {
 
 /**
  * What an app shows in the title bar, from its `desktop.product.titleBarName`,
- * `titleBarIcon` and `titleBarDocumentTabs`: the name and icon at its start,
- * each null when the app gives none, and whether the document tabs stand in it.
+ * `titleBarIcon`, `titleBarDocumentTabs`, `titleBarTabStyle` and
+ * `titleBarPanelActions`: the name and icon at its start, each null when the
+ * app gives none, whether the document tabs stand in it, how they are drawn
+ * and whether the Panel actions stand beside them.
  */
 export interface IProductTitleBar {
   /**
@@ -89,6 +91,24 @@ export interface IProductTitleBar {
    * the search field in the title bar's centre.
    */
   readonly documentTabs: boolean;
+
+  /**
+   * How the document tabs in the title bar are drawn. `"panel"`, the default,
+   * keeps each tab its own width, folds the tabs that do not fit into the
+   * overflow menu and keeps the search field after the tab row. `"browser"`,
+   * only with `documentTabs`, shrinks every tab equally down to a minimum
+   * width before any folds, shows each tab's close button, keeps the new-tab
+   * button after the last tab, keeps an empty drag area after the row's
+   * actions and leaves the search field out of the title bar.
+   */
+  readonly tabStyle: "panel" | "browser";
+
+  /**
+   * Whether the Panel actions, the group's menu and its views' own actions,
+   * stand after the document tabs in the title bar; true, the default. False
+   * leaves them out of the title bar's tab row, while the new-tab button stays.
+   */
+  readonly panelActions: boolean;
 }
 
 /**

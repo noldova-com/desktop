@@ -251,3 +251,28 @@
 .nol-tab-group-in-window-row :is(nol-tab, button, .nol-tab-group-thumb) {
   app-region: no-drag;
 }
+
+.nol-tab-group-browser .nol-tab-group-scroller {
+  contain-intrinsic-inline-size: none;
+}
+
+.nol-tab-group-browser .nol-tab-group-strip {
+  flex: 1 0 auto;
+}
+
+.nol-tab-group-browser .nol-tab-group-strip > nol-tab {
+  flex: 0 1 var(--nol-tab-max-width);
+  min-width: var(--nol-tab-browser-minimum);
+  max-width: var(--nol-tab-max-width);
+  contain: inline-size;
+  --nol-tab-browser-minimum: 4.5rem;
+}
+
+.nol-tab-group-row-end {
+  position: sticky;
+  inset-inline-end: var(--nol-tab-group-actions-width, 0px);
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  background-color: var(--nol-window-row-actions);
+}

@@ -39,6 +39,7 @@ export class TabScrollerDirective {
   public readonly thumb = input.required<HTMLElement>({ alias: "nolTabScrollerThumb" });
   public readonly frame = input.required<GroupFrame>({ alias: "nolTabScrollerFrame" });
   public readonly rowCount = input<number>(0, { alias: "nolTabScrollerRows" });
+  public readonly shrinks = input<boolean>(false, { alias: "nolTabScrollerShrinks" });
   public readonly isOverflowing: Signal<boolean> = this.isOverflowingValue.asReadonly();
 
   public constructor() {
@@ -59,7 +60,7 @@ export class TabScrollerDirective {
     afterRenderEffect(() => {
       const frame = this.frame();
       const view = [frame.group.active?.key, frame.bounds.width, this.isOverflowingValue(), appearance.typography()];
-      const buttons = [this.rowCount(), appearance.typography()];
+      const buttons = [this.rowCount(), appearance.typography(), this.shrinks()];
       const isStale = buttons.some((t, index) => t !== this.measured[index]);
       this.measured = buttons;
       if (isStale && this.isOverflowingValue()) {
@@ -137,7 +138,8 @@ export class TabScrollerDirective {
     tabs.filter(t => !this.observed.includes(t)).forEach(t => this.observer.observe(t));
     this.observed = tabs;
     const start = this.startOf();
-    const tabsWidth = tabs.reduce((sum, t) => sum + TabScrollerDirective.widthOf(t), 0);
+    const isShrinking = this.shrinks();
+    const tabsWidth = tabs.reduce((sum, t) => sum + (isShrinking ? TabScrollerDirective.minimumOf(t) : TabScrollerDirective.widthOf(t)), this.rowEndWidth());
     this.host.style.setProperty(Resources.tabsWidthProperty, Resources.formatPixels(start + tabsWidth + this.unfoldedWidth));
     const overflows = tabsWidth > this.host.clientWidth - start - this.unfoldedWidth + TabScrollerDirective.TOLERANCE;
     if (overflows !== this.isOverflowingValue())
@@ -166,12 +168,17 @@ export class TabScrollerDirective {
   private shiftOf(tab: HTMLElement): number {
     const [row, box] = [this.host.getBoundingClientRect(), tab.getBoundingClientRect()];
     const [from, to] = this.isRightToLeft() ? [row.right - box.right, row.right - box.left] : [box.left - row.left, box.right - row.left];
-    const [start, end] = [this.startOf(), this.host.clientWidth - this.actionsWidth];
+    const [start, end] = [this.startOf(), this.host.clientWidth - this.actionsWidth - this.rowEndWidth()];
     return from < start ? from - start : to > end ? Math.min(to - end, from - start) : 0;
   }
 
   private isRightToLeft(): boolean {
     return getComputedStyle(this.host).direction === Resources.rightToLeft;
+  }
+
+  private rowEndWidth(): number {
+    const rowEnd = this.host.querySelector<HTMLElement>(Resources.tabRowEndSelector);
+    return Object.isNull(rowEnd) ? 0 : TabScrollerDirective.widthOf(rowEnd);
   }
 
   private startOf(): number {
@@ -181,6 +188,11 @@ export class TabScrollerDirective {
   private static widthOf(tab: HTMLElement): number {
     const style = getComputedStyle(tab);
     return tab.getBoundingClientRect().width + (parseFloat(style.marginInlineStart) || 0) + (parseFloat(style.marginInlineEnd) || 0);
+  }
+
+  private static minimumOf(tab: HTMLElement): number {
+    const style = getComputedStyle(tab);
+    return parseFloat(style.minWidth) + (parseFloat(style.marginInlineStart) || 0) + (parseFloat(style.marginInlineEnd) || 0);
   }
 
   private static readonly TOLERANCE: number = 0.5;

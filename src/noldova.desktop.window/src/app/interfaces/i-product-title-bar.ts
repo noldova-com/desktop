@@ -10,4 +10,6 @@ export interface IProductTitleBar {
   readonly name: string | null;
   readonly icon: string | null;
   readonly documentTabs: boolean;
+  readonly tabStyle: "panel" | "browser";
+  readonly panelActions: boolean;
 }

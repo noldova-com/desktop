@@ -17,7 +17,7 @@ import { Resources } from "../../resources.js";
 
 export class BuildTokens {
   public static readonly noAbout: IProductAbout = { description: null, website: null, releases: null, licenses: null, logo: null };
-  public static readonly noTitleBar: IProductTitleBar = { name: null, icon: null, documentTabs: false };
+  public static readonly noTitleBar: IProductTitleBar = { name: null, icon: null, documentTabs: false, tabStyle: "panel", panelActions: true };
   public static readonly noLayout: IProductLayout = { views: {}, collapsedDocks: [] };
   public static readonly sources: InjectionToken<readonly WindowPartSource[]> = new InjectionToken<readonly WindowPartSource[]>(
     Resources.windowPartSourcesToken,

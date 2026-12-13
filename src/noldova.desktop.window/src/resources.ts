@@ -139,6 +139,8 @@ export class Resources {
   public static readonly selectedTabSelector: string = ".nol-tab-selected";
   public static readonly tabActionsWidthProperty: string = "--nol-tab-group-actions-width";
   public static readonly tabsWidthProperty: string = "--nol-tab-group-tabs-width";
+  public static readonly tabRowEndSelector: string = ".nol-tab-group-row-end";
+  public static readonly browserTabStyle: string = "browser";
   public static readonly arrowLeftKey: string = "ArrowLeft";
   public static readonly arrowRightKey: string = "ArrowRight";
   public static readonly homeKey: string = "Home";

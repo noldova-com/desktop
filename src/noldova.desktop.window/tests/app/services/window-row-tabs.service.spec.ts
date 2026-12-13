@@ -49,11 +49,22 @@ describe("WindowRowTabsService", () => {
   });
 
   it("names the first document group in reading order when the app asks for the document tabs", async () => {
-    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name: null, icon: null, documentTabs: true } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true } }] });
     const layout = await LayoutServiceFixture.prepareAsync(registry, Layout.createDefault(registry).openDocument(LayoutFixture.plan));
     const service = TestBed.inject(WindowRowTabsService);
 
     expect([service.isEnabled, service.groupId()]).toEqual([true, layout.layout().documentGroups[0]?.id]);
+  });
+
+  it("draws the panel style with the Panel actions unless the app asks otherwise, and the browser style only with the document tabs", () => {
+    const read = [{}, { documentTabs: true, tabStyle: "browser", panelActions: false }, { documentTabs: false, tabStyle: "browser" }].map(fields => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, ...fields } }] });
+      const service = TestBed.inject(WindowRowTabsService);
+      return [service.isBrowserStyle, service.hasPanelActions];
+    });
+
+    expect(read).toEqual([[false, true], [true, false], [false, true]]);
   });
 
   it("keeps the bar shown last and withdraws only that bar", async () => {

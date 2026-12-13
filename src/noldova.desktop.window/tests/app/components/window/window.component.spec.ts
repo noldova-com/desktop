@@ -98,7 +98,7 @@ describe("WindowComponent", () => {
     for (const theme of AppearanceFixture.themes)
       it(`draws the window row, the toolbar band and the status bar at the window opacity once each, the row's tab actions and the page at none, and reports the title bar at that opacity, in the ${theme.id} theme in ${mode} mode`, async () => {
         AppearanceFixture.apply(theme, mode);
-        TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { name: null, icon: null, documentTabs: true } }] });
+        TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true } }] });
         const bridge = PreloadBridgeFixture.install();
         bridge.responses.set("desktop.settings", {
           payload: new SettingsSnapshot([SettingsFixture.windowOpacity], [new SettingEntry(SettingsFixture.windowOpacity.name, 60, true)]).toJson()
