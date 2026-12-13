@@ -70,6 +70,7 @@ export class WebViewDownloadRegistryTests {
       item.finish("cancelled");
       const areLaterPrevented = [WebViewDownloadRegistryTests.download(electron, unnamed)];
       unnamed.setSavePath(join(folder, "download"));
+      electron.webViews.views[0]?.contents.inputInPage("mouseDown");
       areLaterPrevented.push(WebViewDownloadRegistryTests.download(electron, new FakeWebViewDownloadItem("last.pdf")));
       const asked = [item.defaultPath, unnamed.defaultPath, path];
       const listed = await WebViewDownloadRegistryTests.listAsync(electron);

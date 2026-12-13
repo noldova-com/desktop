@@ -244,7 +244,7 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, the download is refused. |
 
 - A page starts up to 5 downloads a second, and up to 3 in a row without the person's input in its view in the last 5 seconds, a key, mouse button or touch; the next input lets it start 3 more.
-  With `Ask`, a view has one save dialog open at a time.
+  With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
   The host refuses the rest with `RequestRefused`.
 - A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
 - A saved file is marked as coming from the web, so the system checks a program the first time it is opened.
