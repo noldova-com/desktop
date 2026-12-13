@@ -1247,6 +1247,20 @@ export class Resources {
   public static readonly faviconDecodeTimeout: number = 2000;
   public static readonly faviconFetchTimeout: number = 10_000;
   public static readonly faviconCandidateLimit: number = 4;
+  public static readonly faviconLinkLimit: number = 4096;
+  public static readonly faviconLinksScript: string = `(() => {
+  const links = [];
+  for (const link of document.head?.querySelectorAll('link[rel~="icon" i][href]') ?? []) {
+    if (links.length >= ${Resources.faviconCandidateLimit})
+      break;
+    const url = URL.parse(link.href);
+    if (!url || !${JSON.stringify(Resources.webViewSchemes)}.includes(url.protocol) || url.username || url.password || url.href.length > ${Resources.faviconLinkLimit})
+      continue;
+    if (!links.includes(url.href))
+      links.push(url.href);
+  }
+  return links;
+})()`;
   public static readonly faviconByteLimit: number = 1_048_576;
   public static readonly faviconSide: number = 64;
   public static readonly faviconPngLimit: number = 16_384;

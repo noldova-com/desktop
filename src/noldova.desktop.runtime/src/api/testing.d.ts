@@ -1307,6 +1307,26 @@ export declare class FakeToolsContext extends Fake<IToolsContext> implements ITo
   public readonly openSession: IToolsContext["openSession"];
 
   /**
+   * Stands in for {@link IToolsContext.isSessionActive}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IToolsContext } from "@noldova/desktop.runtime";
+   * import type { FakeToolsContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerIsSessionActive(fake: FakeToolsContext, value: ReturnType<IToolsContext["isSessionActive"]>): void {
+   *   fake.answer("isSessionActive", () => value);
+   * }
+   * ```
+   */
+  public readonly isSessionActive: IToolsContext["isSessionActive"];
+
+  /**
    * Stands in for {@link IToolsContext.onSessionEnded}. Records each listener,
    * which {@link Fake.activeCallsOf} lists until the {@link Registration} it
    * returns is disposed, and which {@link FakeToolsContext.raiseSessionEnded}

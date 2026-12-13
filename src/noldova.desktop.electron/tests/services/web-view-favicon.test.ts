@@ -313,16 +313,62 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
+  public async skipsTheDocumentLookupWhenChromiumReportsAnIconBeforeLoadingStops(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.favicon.noteNavigation();
+    const reading = harness.updateAsync(FaviconHarness.ICON);
+    await harness.favicon.noteStopAsync(harness.contents);
+    await reading;
+
+    Assert.areEqual("png", harness.describe());
+    Assert.areEqual(1, harness.session.iconReads.length);
+    Assert.areEqual(1, harness.contents.isolated.length);
+  }
+
+  @TestMethod
+  public async ignoresDocumentLinksAfterNavigationClosureOrANewerIconReport(): Promise<void> {
+    const harness = new FaviconHarness();
+    for (const change of [() => harness.favicon.noteNavigation(), () => harness.updateAsync(FaviconHarness.ICON), () => harness.favicon.close()]) {
+      const links = Promise.withResolvers<unknown>();
+      harness.contents.onIsolated = () => links.promise;
+      harness.favicon.noteNavigation();
+      const pending = harness.favicon.noteStopAsync(harness.contents);
+      harness.decodeTo(FaviconHarness.PNG);
+      await change();
+      links.resolve([FaviconHarness.ICON]);
+      await pending;
+    }
+
+    Assert.areEqual(1, harness.session.iconReads.length);
+    Assert.areEqual("png,null", harness.describe());
+  }
+
+  @TestMethod
+  public async ignoresMissingMalformedOrUnreadableIconLinksWithoutReadingAgain(): Promise<void> {
+    const harness = new FaviconHarness();
+    const replies = [[], [FaviconHarness.ICON, 1], Array(5).fill(FaviconHarness.ICON), new Error("Document gone")];
+    for (const reply of replies) {
+      harness.favicon.noteNavigation();
+      harness.contents.onIsolated = () => reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
+      await harness.favicon.noteStopAsync(harness.contents);
+      await harness.favicon.noteStopAsync(harness.contents);
+    }
+
+    Assert.areEqual(replies.length, harness.contents.isolated.length);
+    Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
   public async reportsNullOnceForAPageThatNamesNoIconByTheTimeItStopsLoading(): Promise<void> {
     const harness = new FaviconHarness();
     await harness.updateAsync(FaviconHarness.ICON);
 
     harness.favicon.noteNavigation();
-    harness.favicon.noteStop();
-    harness.favicon.noteStop();
+    await harness.favicon.noteStopAsync(harness.contents);
+    await harness.favicon.noteStopAsync(harness.contents);
     harness.favicon.noteNavigation();
     await harness.updateAsync(FaviconHarness.ICON);
-    harness.favicon.noteStop();
+    await harness.favicon.noteStopAsync(harness.contents);
 
     Assert.areEqual("png,null,png", harness.describe());
   }
@@ -349,9 +395,9 @@ export class WebViewFaviconTests {
     const stops: (() => Promise<void> | void)[] = [
       () => harness.favicon.noteNavigation(),
       () => harness.updateAsync("https://example.com/other.ico"),
-      () => {
+      async () => {
         harness.favicon.noteNavigation();
-        harness.favicon.noteStop();
+        await harness.favicon.noteStopAsync(harness.contents);
       },
       () => harness.favicon.close()
     ];
@@ -366,7 +412,7 @@ export class WebViewFaviconTests {
     }
 
     Assert.areEqual("true,true,true,true", [0, 1, 3, 4].map(t => harness.session.iconSignals[t]?.aborted).join(","));
-    Assert.areEqual(0, harness.contents.isolated.length);
+    Assert.areEqual(1, harness.contents.isolated.length);
     Assert.areEqual(String.empty, harness.describe());
   }
 
