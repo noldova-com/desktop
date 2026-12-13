@@ -414,6 +414,7 @@ export class Resources {
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
+  public static readonly webViewCommitTimeout: number = 250;
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly webViewInjectTimeout: number = 1_500;
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];

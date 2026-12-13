@@ -245,6 +245,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
 - The host asks only after its own origin and address checks let the request through, so a filter blocks more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
+- A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then, 250 ms at most, they wait, and the filter is told their own page's origin, not the last one's.
 - A view's own page is never asked about, since the person or the module opened it, and neither is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
 - A redirect is asked about again, with its new address.
 - A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.

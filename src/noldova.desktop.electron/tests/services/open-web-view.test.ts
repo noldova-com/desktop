@@ -781,6 +781,37 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownAndNotWhileARedirectGoesOn(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    for (const name of ["example.com", "example.org"])
+      harness.session.addresses.set(name, ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    const receiveAsync = (statusCode?: number): Promise<boolean> =>
+      open.allowsResponseAsync({ id: 1, url: "https://example.org/", resourceType: "mainFrame", ...Object.isUndefined(statusCode) ? {} : { statusCode } });
+    const askAsync = (): Promise<boolean> => open.allowsRequestAsync({ id: 2, url: "https://example.org/a.js", resourceType: "script" });
+
+    await receiveAsync(302);
+    await askAsync();
+    await receiveAsync(200);
+    const first = askAsync();
+    await OpenWebViewTests.drainAsync();
+    const held = filterCaller.requests.length;
+    contents.show("https://example.org/");
+    await first;
+    await receiveAsync();
+    const failed = askAsync();
+    await OpenWebViewTests.drainAsync();
+    const heldAgain = filterCaller.requests.length;
+    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.org/file", true);
+    await failed;
+
+    Assert.areEqual("1,2", [held, heldAgain].join(","));
+    Assert.areEqual("https://example.com,https://example.org,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
+  }
+
+  @TestMethod
   public async allowsARequestOfAViewThatHasNoPageYet(): Promise<void> {
     const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
     harness.open.setAllowedOrigins(["https://example.com"]);

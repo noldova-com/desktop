@@ -2320,4 +2320,32 @@ test.describe("web views", () => {
       await stopServerAsync(server);
     }
   });
+
+  test("a module's filter is told the page and the document each request belongs to from a page's first request on, while the view goes from one site to another", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origins = [`http://${host}:${portOf(server)}`, `http://localhost:${portOf(server)}`];
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", origins);
+      await requestAsync(window, "pages.filter", { blocked: [], isFiltered: true });
+
+      for (let round = 0; round < 10; round += 1)
+        for (const origin of origins) {
+          const url = `${origin}/filtered?${round}`;
+          expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+          const judged = await requestAsync(window, "pages.filtered", null);
+          expect(judged).toEqual(expect.arrayContaining([`Script ${origin}/ads/unwanted.js ${origin} ${origin}`, `Script ${origin}/wanted.js ${origin} ${origin}`, `SubFrame ${origin}/filtered-frame ${origin} ${origin}`]));
+          expect(judged).toHaveLength(3);
+        }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
 });

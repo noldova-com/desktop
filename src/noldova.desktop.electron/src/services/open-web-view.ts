@@ -44,6 +44,7 @@ import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { Resources } from "../resources.js";
+import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
@@ -65,6 +66,7 @@ export class OpenWebView {
   private readonly refusedPage: WebViewRefusedPage;
   private readonly log: (text: string) => void;
   private readonly filtering: WebViewFiltering;
+  private readonly commit: WebViewCommit;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
@@ -170,6 +172,7 @@ export class OpenWebView {
     this.refusedPage = refusedPage;
     this.log = log;
     this.filtering = filtering;
+    this.commit = new WebViewCommit(waitAsync);
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastLinkPress = undefined;
@@ -425,6 +428,8 @@ export class OpenWebView {
       this.refuseLoad(request, isRedirect);
     if (allows && isPage)
       this.filtering.startLoad(request);
+    if (allows && !isPage)
+      await this.commit.settleAsync();
     return allows && (isAdmitted || await this.filtering.allowsAsync(request, this.guest?.getURL() ?? String.empty));
   }
 
@@ -436,6 +441,8 @@ export class OpenWebView {
       this.refuseLoad(request, isRedirect);
     else if (!Object.isNull(guest))
       await this.filtering.injectAsync(guest, request);
+    if (allows && request.resourceType === Resources.mainFrameResource && !Resources.redirectStatuses.includes(request.statusCode ?? 0))
+      this.commit.start();
     return allows;
   }
 
@@ -679,8 +686,10 @@ export class OpenWebView {
           this.reportState();
       });
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame) => {
-      if (this.isBound(guest) && isMainFrame)
+      if (this.isBound(guest) && isMainFrame) {
+        this.commit.end();
         this.endNavigation();
+      }
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url))
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
     });
@@ -691,6 +700,7 @@ export class OpenWebView {
     guest.on(Resources.didNavigateEvent, () => {
       if (!this.isBound(guest))
         return;
+      this.commit.end();
       this.filtering.noteNavigation(guest);
       this.endNavigation();
       this.noteCommitted(guest);
