@@ -44,6 +44,19 @@ describe("ShortcutMap", () => {
     expect(mac.keyOf("notes.toggle")?.text).toBe("Ctrl+Alt+T");
   });
 
+  it("leaves a command without its default keys, which go to the next command, but keeps the key the person gave it", () => {
+    const commands = [command("desktop.search", null), command("desktop.close", "Mod+Alt+W"), command("notes.find", "Mod+Alt+K"), command("notes.shut", "Mod+Alt+W")];
+    const unkeyed = new Set(["desktop.search", "desktop.close"]);
+    const shellKeys = [[KeyChord.parse("Mod+Alt+K"), "desktop.search"]] as const;
+
+    const defaults = new ShortcutMap(shellKeys, commands, [], "win32", [], [], unkeyed);
+    const bound = new ShortcutMap(shellKeys, commands, [new ShortcutBinding("desktop.search", KeyChord.parse("F6"))], "win32", [], [], unkeyed);
+
+    expect(commands.map(t => defaults.keyOf(t.name)?.text)).toEqual([undefined, undefined, "Mod+Alt+K", "Mod+Alt+W"]);
+    expect(defaults.collisions).toEqual([]);
+    expect(bound.keyOf("desktop.search")?.text).toBe("F6");
+  });
+
   it("gives the shell's keys before modules' defaults, several per command with the first shown, and only to commands that exist", () => {
     const commands = [command("desktop.nextTab", null), command("notes.next", "Ctrl+PageDown"), command("notes.newNote", "Mod+Alt+N")];
     const shellKeys = [[KeyChord.parse("Ctrl+Tab"), "desktop.nextTab"], [KeyChord.parse("Ctrl+PageDown"), "desktop.nextTab"], [KeyChord.parse("Mod+W"), "desktop.closeTab"]] as const;

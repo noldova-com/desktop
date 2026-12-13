@@ -287,6 +287,23 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
 - Spell checking runs only from the dictionaries the app ships, and never downloads one; on macOS the system chooses the languages.
 
+### Menu groups
+
+- An app hides any of Noldova Desktop's own menu groups with `desktop.product.hiddenMenuGroups` in the root `package.json`, as [BUILD.md](BUILD.md) says, and a module places its own groups next to them with `after` and `before`, as [MODULES.md](MODULES.md#menus-and-toolbars) says.
+  These names are public; they are, place by place:
+  - `desktop.file`: `desktop.new` and `desktop.close`.
+  - `desktop.edit`, on Windows and Linux, since macOS gives its own Edit menu: `desktop.editing`.
+  - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
+  - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates`.
+  - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
+  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
+  - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
+  - `desktop.link`: `desktop.linkOpen`.
+  - `desktop.layoutMenu`: `desktop.layoutDocks`, `desktop.layoutViews` and `desktop.layoutReset`; the window row shows no layout button when the menu has no rows.
+  - `desktop.toolbars`: `desktop.toolbarList`; `desktop.toolbar`: `desktop.toolbarMove`, `desktop.toolbarHide` and `desktop.toolbarsSubmenu`.
+- A command that only hidden groups run also loses its default keys, which go to the next command that asks for them, and its row in the command list; it stays registered, so a key the person gives it, a button or a module that may run it still does.
+  A command that a shown group also runs keeps both: the docks' switches stand in `desktop.docks` and in `desktop.layoutDocks`, so an app that wants them gone hides both.
+
 ## Search
 
 - The window row shows one search field in its middle, centred across the window and 27.5rem wide: a magnifier, the placeholder "Search" followed by the sources' names in order, such as "Search chats, messages, commands and settings", and the key of `desktop.search`, Ctrl+K, or Cmd+K on macOS.

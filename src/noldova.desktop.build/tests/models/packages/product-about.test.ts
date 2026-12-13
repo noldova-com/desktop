@@ -193,6 +193,7 @@ export class ProductAboutTests {
       `export const productAbout: IProductAbout = ${JSON.stringify(about)};`,
       "export const productTitleBar: IProductTitleBar = {\"name\":null,\"icon\":null,\"documentTabs\":false};",
       "export const productLayout: IProductLayout = {\"views\":{},\"collapsedDocks\":[]};",
+      "export const productHiddenMenuGroups: readonly string[] = [];",
       String.empty
     ].join("\n");
   }

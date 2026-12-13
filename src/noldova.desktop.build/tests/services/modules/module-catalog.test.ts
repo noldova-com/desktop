@@ -996,6 +996,23 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async letsAModulePlaceItsGroupNextToOneOfNoldovaDesktopsInTheSamePlaceOnly(): Promise<void> {
+    const createAsync = (place: string): Promise<SourceTreeFixture> => SourceTreeFixture.createAsync({
+      "package.json": JSON.stringify({ desktop: { modules: ["notes"] } }),
+      "src/modules/notes/module.json": ModuleCatalogTests.declare("notes", [], { contributes: { commands: ["notes.add"] } }),
+      "src/modules/notes/menus.json": JSON.stringify({ places: [], groups: [{ name: "notes.g", place, after: "desktop.new", items: [{ command: "notes.add" }] }] })
+    });
+    await using beside = await createAsync("desktop.file");
+    await using elsewhere = await createAsync("desktop.edit");
+
+    const [notes] = await new ModuleCatalog(beside.path).listBuildAsync(false, []);
+    const error = await Assert.throwsAsync(() => new ModuleCatalog(elsewhere.path).listBuildAsync(false, []), BuildException);
+
+    Assert.areEqual("desktop.new", notes?.menus.groups[0]?.after);
+    Assert.areEqual("notes's menus.json puts the group notes.g next to desktop.new, which is not a group in desktop.edit of the shell's, its own or a dependency's.", error.message);
+  }
+
+  @TestMethod
   public async refusesAToolbarBesideAPlaceOfAModuleItDoesNotDependOn(): Promise<void> {
     await using tree = await ModuleCatalogTests.createMenusAsync({});
 

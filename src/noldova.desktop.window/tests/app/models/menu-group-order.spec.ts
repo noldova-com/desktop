@@ -1,0 +1,33 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { MenuGroup } from "../../../src/app/models/menu-group";
+import { MenuGroupOrder } from "../../../src/app/models/menu-group-order";
+
+describe("MenuGroupOrder", () => {
+  const group = (name: string, after: string | null = null, before: string | null = null): MenuGroup => MenuGroup.dynamic(`notes.${name}`, "notes.tools", false, after, before);
+  const order = (...groups: readonly MenuGroup[]): string => MenuGroupOrder.of(groups).map(t => t.name.slice("notes.".length)).join(" ");
+
+  it("keeps groups that name no other in their order", () => {
+    expect(order(group("a"), group("b"), group("c"))).toBe("a b c");
+  });
+
+  it("puts a group right after or before the one it names, and several beside one in their own order", () => {
+    expect(order(group("a"), group("b"), group("x", "notes.a"), group("y", "notes.a"))).toBe("a x y b");
+    expect(order(group("a"), group("b"), group("x", null, "notes.b"), group("y", null, "notes.b"))).toBe("a x y b");
+  });
+
+  it("follows a group that names one which itself names another, whichever comes first", () => {
+    expect(order(group("x", "notes.y"), group("y", "notes.a"), group("a"), group("b"))).toBe("a y x b");
+    expect(order(group("a"), group("b"), group("x", "notes.a"), group("z", "notes.x"), group("y", "notes.a"))).toBe("a x z y b");
+  });
+
+  it("puts a group that names one the place doesn't have last", () => {
+    expect(order(group("x", "notes.gone"), group("a"), group("y", null, "notes.gone"), group("b"))).toBe("a b x y");
+  });
+});

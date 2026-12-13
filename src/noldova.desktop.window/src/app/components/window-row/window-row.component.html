@@ -53,9 +53,11 @@ LICENSE file in the root directory of this source tree.
   @for (action of bars.startActions(); track action.name) {
     <ng-container [ngTemplateOutlet]="actionButton" [ngTemplateOutletContext]="{ $implicit: action }" />
   }
-  <nol-place-menu #layoutMenu [place]="resources.layoutMenu" />
-  <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-layout" [icon]="resources.layoutMenuGlyph" [label]="resources.layoutMenuTitle"
-    [nolTooltip]="resources.layoutMenuTitle" [nolTooltipSide]="below" [nolMenuTriggerFor]="layoutMenu.menu()"></button>
+  @if (hasLayoutMenu()) {
+    <nol-place-menu #layoutMenu [place]="resources.layoutMenu" />
+    <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-layout" [icon]="resources.layoutMenuGlyph" [label]="resources.layoutMenuTitle"
+      [nolTooltip]="resources.layoutMenuTitle" [nolTooltipSide]="below" [nolMenuTriggerFor]="layoutMenu.menu()"></button>
+  }
   @let canOpenSettings = isAvailable(resources.openSettingsCommand, null);
   <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-settings" [icon]="resources.settingsGlyph" [label]="resources.settingsTitle"
     [attr.aria-disabled]="canOpenSettings ? null : resources.trueValue" [nolTooltip]="canOpenSettings ? withKey(resources.openSettingsCommand, resources.settingsTitle) : resources.settingsReason" [nolTooltipSide]="below"

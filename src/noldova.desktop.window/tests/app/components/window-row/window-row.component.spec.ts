@@ -1496,6 +1496,18 @@ describe("WindowRowComponent", () => {
     }
   });
 
+  it("shows no layout button when the app hides every group of the layout menu", () => {
+    const layoutGroups = ["desktop.layoutDocks", "desktop.layoutViews", "desktop.layoutReset"];
+    TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.hiddenMenuGroups, useValue: layoutGroups }] });
+    PreloadBridgeFixture.install("win32");
+    apply();
+
+    const row = render();
+
+    expect(row.querySelector(".nol-window-row-layout")).toBeNull();
+    expect(row.querySelector(".nol-window-row-settings")).not.toBeNull();
+  });
+
   it("opens the layout menu below its button, with the docks, every view without instances checked while it is open, and Reset the layout, and shows a view chosen there", async () => {
     PreloadBridgeFixture.install("win32");
     apply();
