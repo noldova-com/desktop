@@ -243,6 +243,14 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `Ask` | Asks the person where to save each file, in the system's save dialog, which starts in their downloads folder with the file's name. |
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, the download is refused. |
 
+- A page starts up to 5 downloads a second, and up to 3 in a row without the person's input in its view in the last 5 seconds, a key, mouse button or touch; the next input lets it start 3 more.
+  With `Ask`, a view has one save dialog open at a time.
+  The host refuses the rest with `RequestRefused`.
+- A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
+- A saved file is marked as coming from the web, so the system checks a program the first time it is opened.
+  On macOS the host writes the `com.apple.quarantine` mark with `xattr` before the `Completed` event, since Electron has no call for it, and `Open` and `ShowInFolder` wait for it; when the mark can't be written, the download still completes and the app's log says why.
+  On Windows the engine writes the `Zone.Identifier` mark itself.
+  Linux has no such mark.
 - A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
   The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
@@ -405,6 +413,8 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
+| Downloads | Up to 5 a second per view, up to 3 in a row without the person's input in the last 5 seconds, and one save dialog at a time; the host refuses the rest. |
+| A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |

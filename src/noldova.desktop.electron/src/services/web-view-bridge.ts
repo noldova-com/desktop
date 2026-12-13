@@ -29,6 +29,7 @@ import { Resources } from "../resources.js";
 import type { MainProcessLog } from "./main-process-log.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
+import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
@@ -52,7 +53,8 @@ export class WebViewBridge {
     this.log = options.log;
     this.declarations = undefined;
     const { app, webViews } = options.electron;
-    this.downloads = new WebViewDownloadRegistry(opener, t => windows.find(t), () => app.getPath(Resources.downloadsPath), () => webViews.now(),
+    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, t => options.log.write(t)), t => windows.find(t),
+      () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       (windowId, event) => this.sendEvent(windowId, event), t => options.log.write(t));
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),

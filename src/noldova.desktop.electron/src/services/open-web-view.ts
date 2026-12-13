@@ -75,6 +75,8 @@ export class OpenWebView {
   private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
+  private downloadRequests: readonly number[] = [];
+  private unpressedDownloads: number = 0;
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
@@ -487,6 +489,18 @@ export class OpenWebView {
       return;
     this.refusals = new Map([...this.refusals, [key, now]]);
     this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
+  }
+
+  public takeDownload(): boolean {
+    const now = this.now();
+    this.downloadRequests = this.downloadRequests.filter(t => now - t < Resources.downloadRequestMilliseconds);
+    if (this.hadInput(now))
+      this.unpressedDownloads = 0;
+    if (this.downloadRequests.length >= Resources.downloadRequestLimit || this.unpressedDownloads >= Resources.unpressedDownloadLimit)
+      return false;
+    this.downloadRequests = [...this.downloadRequests, now];
+    this.unpressedDownloads += 1;
+    return true;
   }
 
   public clearProfile(): void {
@@ -1099,7 +1113,7 @@ export class OpenWebView {
     const origin = URL.parse(details.referrer.url)?.origin ?? Resources.nullOrigin;
     const request: JsonObject = {
       [Resources.addressField]: details.url,
-      [Resources.hadRecentInputField]: !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds,
+      [Resources.hadRecentInputField]: this.hadInput(now),
       [Resources.originField]: origin === Resources.nullOrigin ? null : origin,
       ...Object.isUndefined(details.disposition) ? {} : { [Resources.dispositionField]: details.disposition },
       [Resources.fromPressField]: this.takePress(now)
@@ -1137,6 +1151,10 @@ export class OpenWebView {
 
   private watchLinks(guest: IWebViewContents): void {
     void guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.linkRecordScript).catch(() => undefined);
+  }
+
+  private hadInput(now: number): boolean {
+    return !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds;
   }
 
   private takePress(now: number): boolean {

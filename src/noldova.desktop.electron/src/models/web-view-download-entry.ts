@@ -6,13 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { basename } from "node:path";
-
 import "@noldova/context.core";
 import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
 
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import { Resources } from "../resources.js";
+import { WebViewDownloadName } from "./web-view-download-name.js";
 
 export class WebViewDownloadEntry {
   private finished: WebViewDownload | null = null;
@@ -24,6 +23,7 @@ export class WebViewDownloadEntry {
   public readonly item: IWebViewDownloadItem;
   public sentAt: number = 0;
   public sentState: WebViewDownloadState | null = null;
+  public marking: Promise<void> = Promise.resolve();
 
   public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem) {
     this.id = id;
@@ -41,16 +41,11 @@ export class WebViewDownloadEntry {
     this.finished = this.read(true);
   }
 
-  public static nameOf(file: string): string {
-    const name = basename(file);
-    return String.isNullOrWhitespace(name) ? Resources.webViewDownloadName : name;
-  }
-
   private read(isDone: boolean): WebViewDownload {
     const item = this.item;
     const path = item.getSavePath();
     const isSaved = path.length > 0;
-    const name = WebViewDownloadEntry.nameOf(isSaved ? path : item.getFilename());
+    const name = WebViewDownloadName.of(isSaved ? path : item.getFilename()).text;
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
     return new WebViewDownload(this.id, this.view, item.getURL(), name, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),

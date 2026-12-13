@@ -417,6 +417,10 @@ export class Resources {
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
   public static readonly webViewDownloadName: string = "download";
+  public static readonly webViewDownloadNameLimit: number = 255;
+  public static readonly webViewDownloadExtensionLimit: number = 32;
+  public static readonly attributeProgram: string = "/usr/bin/xattr";
+  public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
   public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
@@ -479,6 +483,9 @@ export class Resources {
   public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
+  public static readonly downloadRequestLimit: number = 5;
+  public static readonly downloadRequestMilliseconds: number = 1000;
+  public static readonly unpressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
@@ -1600,8 +1607,16 @@ export class Resources {
     return `its scroll script failed (${error})`;
   }
 
-  public static formatWebViewDownloadCopy(name: string, copy: number, extension: string): string {
-    return `${name} (${copy})${extension}`;
+  public static formatWebViewDownloadCopy(copy: number, extension: string): string {
+    return ` (${copy})${extension}`;
+  }
+
+  public static formatQuarantine(seconds: number, app: string): string {
+    return `0081;${seconds.toString(16)};${app};`;
+  }
+
+  public static formatWebViewDownloadNotMarked(error: string): string {
+    return `A web view's download was saved without macOS's quarantine mark: ${error}`;
   }
 
   public static formatWebViewDownloadsFolderUnread(error: string): string {

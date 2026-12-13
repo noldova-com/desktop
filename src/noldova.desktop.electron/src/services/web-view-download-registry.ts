@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { join, parse } from "node:path";
+import { join } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -15,12 +15,15 @@ import { WebViewDownloadAction, WebViewDownloads, WebViewDownloadState, WebViewE
 
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import { WebViewDownloadEntry } from "../models/web-view-download-entry.js";
+import { WebViewDownloadName } from "../models/web-view-download-name.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
 import type { ShellOpener } from "./shell-opener.js";
+import type { WebViewDownloadMark } from "./web-view-download-mark.js";
 
 export class WebViewDownloadRegistry {
   private readonly opener: ShellOpener;
+  private readonly mark: WebViewDownloadMark;
   private readonly findWindow: (windowId: number) => OpenWindow | null;
   private readonly readDownloadsFolder: () => string;
   private readonly now: () => number;
@@ -29,9 +32,10 @@ export class WebViewDownloadRegistry {
   private readonly entries: Map<string, WebViewDownloadEntry> = new Map();
   private lastId: number = 0;
 
-  public constructor(opener: ShellOpener, findWindow: (windowId: number) => OpenWindow | null, readDownloadsFolder: () => string, now: () => number,
-    send: (windowId: number, event: WebViewEvent) => void, log: (text: string) => void) {
+  public constructor(opener: ShellOpener, mark: WebViewDownloadMark, findWindow: (windowId: number) => OpenWindow | null, readDownloadsFolder: () => string,
+    now: () => number, send: (windowId: number, event: WebViewEvent) => void, log: (text: string) => void) {
     this.opener = opener;
+    this.mark = mark;
     this.findWindow = findWindow;
     this.readDownloadsFolder = readDownloadsFolder;
     this.now = now;
@@ -40,21 +44,23 @@ export class WebViewDownloadRegistry {
   }
 
   public start(windowId: number, module: string, view: string, item: IWebViewDownloadItem, downloads: WebViewDownloads): boolean {
-    const name = WebViewDownloadEntry.nameOf(item.getFilename());
+    const name = WebViewDownloadName.of(item.getFilename());
     const folder = this.findFolder();
     if (downloads === WebViewDownloads.Refuse || (downloads === WebViewDownloads.ToDownloads && Object.isNull(folder)))
+      return false;
+    if (downloads === WebViewDownloads.Ask && this.isAsking(view))
       return false;
     if (downloads === WebViewDownloads.ToDownloads && !Object.isNull(folder))
       item.setSavePath(this.findFreePath(folder, name));
     else
-      item.setSaveDialogOptions({ defaultPath: Object.isNull(folder) ? name : join(folder, name) });
+      item.setSaveDialogOptions({ defaultPath: Object.isNull(folder) ? name.text : join(folder, name.text) });
     this.lastId += 1;
     const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item);
     this.entries.set(entry.id, entry);
     item.on(Resources.downloadUpdatedEvent, () => this.report(entry));
     item.once(Resources.downloadDoneEvent, () => {
       entry.finish();
-      this.report(entry);
+      this.end(entry);
     });
     this.report(entry);
     return true;
@@ -75,10 +81,14 @@ export class WebViewDownloadRegistry {
       entry.item.resume();
     else if (action === WebViewDownloadAction.Cancel && isActive)
       entry.item.cancel();
-    else if (action === WebViewDownloadAction.Open && state === WebViewDownloadState.Completed)
+    else if (action === WebViewDownloadAction.Open && state === WebViewDownloadState.Completed) {
+      await entry.marking;
       return Object.isNull(await this.opener.openFileAsync(this.findWindow(windowId), path));
-    else if (action === WebViewDownloadAction.ShowInFolder && state === WebViewDownloadState.Completed)
+    }
+    else if (action === WebViewDownloadAction.ShowInFolder && state === WebViewDownloadState.Completed) {
+      await entry.marking;
       return Object.isNull(await this.opener.showInFolderAsync(this.findWindow(windowId), path));
+    }
     else
       return false;
     this.report(entry);
@@ -95,6 +105,18 @@ export class WebViewDownloadRegistry {
   public cancelAll(): void {
     for (const entry of this.entries.values())
       WebViewDownloadRegistry.cancel(entry);
+  }
+
+  private end(entry: WebViewDownloadEntry): void {
+    const { state, path } = entry.download;
+    if (state !== WebViewDownloadState.Completed || Object.isNull(path) || !this.mark.isNeeded)
+      return this.report(entry);
+    entry.marking = this.mark.writeAsync(path);
+    void entry.marking.then(() => this.report(entry));
+  }
+
+  private isAsking(view: string): boolean {
+    return [...this.entries.values()].map(t => t.download).some(t => t.view === view && t.isActive && Object.isNull(t.path));
   }
 
   private report(entry: WebViewDownloadEntry): void {
@@ -118,12 +140,11 @@ export class WebViewDownloadRegistry {
     }
   }
 
-  private findFreePath(folder: string, name: string): string {
-    const parts = parse(name);
+  private findFreePath(folder: string, name: WebViewDownloadName): string {
     const taken = [...this.entries.values()].filter(t => t.download.isActive).map(t => t.download.path?.toLowerCase());
-    let path = join(folder, name);
+    let path = join(folder, name.text);
     for (let copy = 1; existsSync(path) || taken.includes(path.toLowerCase()); copy += 1)
-      path = join(folder, Resources.formatWebViewDownloadCopy(parts.name, copy, parts.ext));
+      path = join(folder, name.copy(copy));
     return path;
   }
 
