@@ -9,9 +9,11 @@
 import { lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 
+import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupFileName } from "./backup-file-name.js";
@@ -19,19 +21,20 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 
 export class BackupRetention {
-  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable): Promise<void> {
-    await BackupRetention.removeOlderAsync(folder, null, kept, Resources.formatTimestamp(moment), diagnostics);
+  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable, activeModules: ReadonlySet<string>): Promise<void> {
+    const owners = new Set([Resources.reservedModuleId, ...activeModules]);
+    await BackupRetention.removeOlderAsync(folder, names => BackupRetention.listSeries(names, owners), kept, Resources.formatTimestamp(moment), diagnostics);
   }
 
   public static async trimSeriesAsync(file: string, series: string, diagnostics: Writable): Promise<void> {
     const name = BackupFileName.parse(path.basename(file), series);
     if (!Object.isNull(name))
-      await BackupRetention.removeOlderAsync(path.dirname(file), [series], [file], name.stamp, diagnostics);
+      await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
   }
 
   private static async removeOlderAsync(
     folder: string,
-    series: readonly string[] | null,
+    listSeries: (names: readonly string[]) => readonly string[],
     kept: readonly string[],
     through: string,
     diagnostics: Writable): Promise<void> {
@@ -46,7 +49,7 @@ export class BackupRetention {
       try {
         const names = await readdir(folder);
         const resolved = kept.map(t => path.resolve(t));
-        for (const start of Object.isNull(series) ? BackupRetention.listSeries(names) : series)
+        for (const start of listSeries(names))
           await BackupRetention.removeSeriesAsync(folder, names, start, resolved, through, diagnostics);
       }
       finally {
@@ -58,12 +61,15 @@ export class BackupRetention {
     }
   }
 
-  private static listSeries(names: readonly string[]): readonly string[] {
+  private static listSeries(names: readonly string[], owners: ReadonlySet<string>): readonly string[] {
     const series = new Set<string>();
     for (const name of names) {
       const match = Resources.backupSeriesPattern.exec(name);
-      if (!Object.isNull(match))
-        series.add(String(match[1]));
+      if (Object.isNull(match))
+        continue;
+      const start = String(match[1]);
+      if (start.endsWith(Resources.updateBackupInfix) || owners.has(start.slice(0, -Resources.backupInfix.length)))
+        series.add(start);
     }
     return [...series];
   }
@@ -103,10 +109,24 @@ export class BackupRetention {
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {
     try {
       for (const suffix of suffixes)
-        await rm(`${file}${suffix}`, { force: true });
+        await BackupRetention.discardAsync(`${file}${suffix}`);
     }
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupNotRemoved(file, String(error)));
+    }
+  }
+
+  private static async discardAsync(file: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rm(file, { force: true });
+        return;
+      }
+      catch (error) {
+        if (attempt >= Resources.replaceAttempts || !SystemErrorCode.isAny(error, Resources.busyFileErrorCodes))
+          throw error;
+      }
+      await delay(Resources.replaceRetryDelay);
     }
   }
 }

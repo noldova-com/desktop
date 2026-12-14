@@ -112,6 +112,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
+- When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
 - As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
   It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
 - The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
