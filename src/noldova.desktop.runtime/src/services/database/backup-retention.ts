@@ -9,9 +9,11 @@
 import { lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 
+import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { BackupFileName } from "./backup-file-name.js";
@@ -103,10 +105,24 @@ export class BackupRetention {
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {
     try {
       for (const suffix of suffixes)
-        await rm(`${file}${suffix}`, { force: true });
+        await BackupRetention.discardAsync(`${file}${suffix}`);
     }
     catch (error) {
       diagnostics.write(Resources.formatOlderBackupNotRemoved(file, String(error)));
+    }
+  }
+
+  private static async discardAsync(file: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rm(file, { force: true });
+        return;
+      }
+      catch (error) {
+        if (attempt >= Resources.replaceAttempts || !SystemErrorCode.isAny(error, Resources.busyFileErrorCodes))
+          throw error;
+      }
+      await delay(Resources.replaceRetryDelay);
     }
   }
 }

@@ -175,7 +175,6 @@ export class Resources {
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly recordSeparator: string = " ";
-  public static readonly sourceSuffix: string = "-source";
   public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
@@ -184,8 +183,6 @@ export class Resources {
   public static readonly posixTemporaryFolders: readonly string[] = ["/var/tmp", "/usr/tmp", "/tmp"];
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
-  public static readonly headerCounterOffset: number = 24;
-  public static readonly headerCounterLength: number = 4;
   public static readonly backupPagesPerStep: number = 1024;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
@@ -1766,15 +1763,15 @@ export class Resources {
   }
 
   public static formatBackupName(owner: string, position: number, timestamp: string): string {
-    return `${Resources.formatBackupSeries(owner)}${position}-${timestamp}${Resources.backupExtension}`;
+    return `${Resources.formatBackupSeries(owner, position)}${timestamp}${Resources.backupExtension}`;
   }
 
   public static formatUpdateBackupName(owner: string, timestamp: string): string {
     return `${Resources.formatUpdateBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
   }
 
-  public static formatBackupSeries(owner: string): string {
-    return `${owner}${Resources.backupInfix}`;
+  public static formatBackupSeries(owner: string, position: number): string {
+    return `${owner}${Resources.backupInfix}${position}-`;
   }
 
   public static formatUpdateBackupSeries(owner: string): string {
@@ -2240,20 +2237,8 @@ export class Resources {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
 
-  public static formatUpdateBackupReused(file: string, backup: string, linked: string): string {
-    return `The migration of ${file} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`;
-  }
-
   public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {
-    return `The runtime could not keep the update's backup ${backup} as ${target} too, so the migration makes its own backup: ${reason}\n`;
-  }
-
-  public static formatUpdateBackupNotChecked(file: string, reason: string): string {
-    return `The runtime could not check whether the update's backup of ${file} still matches it, so the migration makes its own backup: ${reason}\n`;
-  }
-
-  public static formatSourceNotRecorded(file: string, reason: string): string {
-    return `The runtime could not note which database the backup ${file} copied, so a migration makes its own backup: ${reason}\n`;
+    return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {

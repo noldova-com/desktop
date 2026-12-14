@@ -207,6 +207,19 @@ export class BackupRetentionTests {
     await BackupRetentionTests.assertStuckKeptAsync(folder.path, stuck, output);
   }
 
+  @TestMethod
+  public async retriesRemovalWhenThePreviousBackupIsMomentarilyBusy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const stuck = await BackupRetentionTests.writeStuckAsync(folder.path);
+    const output = new TextOutputFixture();
+
+    await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, stuck),
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output), 1);
+
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], [BackupRetentionTests.NEWEST]), (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual(String.empty, output.text);
+  }
+
   private static async writeStuckAsync(folder: string): Promise<string> {
     const stuck = "desktop-before-update-20261001T080910Z.sqlite";
     for (const name of [stuck, BackupRetentionTests.NEWEST])
@@ -224,9 +237,9 @@ export class BackupRetentionTests {
     Assert.isTrue(output.text.startsWith(said), output.text);
   }
 
-  private static async failingRemovalAsync(file: string, action: () => Promise<void>): Promise<void> {
+  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY): Promise<void> {
     const rm = fs.promises.rm;
-    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file
+    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file && failures-- > 0
       ? Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }))
       : rm(target, options));
     syncBuiltinESMExports();
