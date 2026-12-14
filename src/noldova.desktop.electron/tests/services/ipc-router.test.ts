@@ -15,6 +15,7 @@ import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -95,6 +96,25 @@ export class IpcRouterTests {
     const hidden = electron.windows[windows];
     Assert.isDefined(hidden);
     Assert.areEqual(JSON.stringify([null, [], false, true]), JSON.stringify([refused.returnValue, trusted.returnValue, hidden.options.show, hidden.loadedUrl?.endsWith("/file-origin-storage.js")]));
+  }
+
+  @TestMethod
+  public async recordsOnlyForItsOwnWindowThatItsPageKeptItsStorageAndLogsWhenAPageAsksAgain(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const files = new FakeDeviceFiles();
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const readLosses = (): readonly string[] => MainProcessStartFixture.readErrors(process, "The window's page asked again for the localStorage keys");
+
+    electron.ipcMain.send("desktop:windowStorageKept", { sender: { id: 1 }, senderFrame: null });
+    const refusedReads = files.windowStorage.reads;
+    electron.ipcMain.send("desktop:windowStorageKept", trusted);
+    await Condition.waitAsync(() => files.windowStorage.writes.length > 0);
+    const before = readLosses().length;
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    await Condition.waitAsync(() => readLosses().length > 0);
+
+    Assert.areEqual(JSON.stringify([0, [{ isKept: true }], 0, 1]), JSON.stringify([refusedReads, files.windowStorage.writes, before, readLosses().length]));
   }
 
   @TestMethod

@@ -101,6 +101,7 @@ import { WindowList } from "./window-list.js";
 import { WindowPageServer } from "./window-page-server.js";
 import { WindowPlacement } from "./window-placement.js";
 import { WindowRecovery } from "./window-recovery.js";
+import { WindowStorageRecord } from "./window-storage-record.js";
 import { WindowTextLog } from "./window-text-log.js";
 
 export class MainProcess {
@@ -237,7 +238,8 @@ export class MainProcess {
       clipboard: this.services.clipboard,
       shellOpener: this.services.shellOpener,
       fileDialogs: this.services.fileDialogs,
-      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, this.deviceState, t => log.write(t)),
+      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
+      windowStorage: new WindowStorageRecord(options.createDeviceFile(options.profileFolder, Resources.formatInstanceFile(Resources.windowStorageFile, settings.isElevated)), t => log.write(t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,
@@ -362,6 +364,7 @@ export class MainProcess {
         isElevated),
       taskbar,
       dataDirectory,
+      profileFolder,
       deviceFolder,
       isPackaged,
       log,

@@ -9,11 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
-import { DeviceState } from "../../src/services/device-state.js";
 import { FileOriginStorage } from "../../src/services/file-origin-storage.js";
-import { Condition } from "../fixtures/condition.fixture.js";
 import { FailingLoadWindow } from "../fixtures/failing-load-window.fixture.js";
-import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 
 @TestClass
@@ -23,7 +20,7 @@ export class FileOriginStorageTests {
   @TestMethod
   public async readsTheFileOriginsKeysInAHiddenSandboxedPageAtItsAddressAndClosesIt(): Promise<void> {
     const electron = new FakeElectron();
-    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[[\"git.recentRepositories\",\"[\\\"/a\\\"]\"],[\"theme\",\"dark\"]]"), FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), () => undefined);
+    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[[\"git.recentRepositories\",\"[\\\"/a\\\"]\"],[\"theme\",\"dark\"]]"), FileOriginStorageTests.ADDRESS, () => undefined);
 
     const entries = await storage.readAsync();
 
@@ -41,7 +38,7 @@ export class FileOriginStorageTests {
   @TestMethod
   public async readsOnceForTheWindowsThatAskTogetherAndAgainForALaterAsk(): Promise<void> {
     const electron = new FakeElectron();
-    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[]"), FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), () => undefined);
+    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[]"), FileOriginStorageTests.ADDRESS, () => undefined);
 
     const [first, second] = await Promise.all([storage.readAsync(), storage.readAsync()]);
     const together = electron.windows.length;
@@ -53,7 +50,7 @@ export class FileOriginStorageTests {
   @TestMethod
   public async leavesOutWhatIsNotAKeyAndItsText(): Promise<void> {
     const electron = new FakeElectron();
-    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[[\"kept\",\"1\"],[\"short\"],[\"number\",2],[3,\"key\"],\"text\",[\"long\",\"1\",\"2\"]]"), FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), () => undefined);
+    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[[\"kept\",\"1\"],[\"short\"],[\"number\",2],[3,\"key\"],\"text\",[\"long\",\"1\",\"2\"]]"), FileOriginStorageTests.ADDRESS, () => undefined);
 
     Assert.areEqual(JSON.stringify([{ key: "kept", value: "1" }]), JSON.stringify(await storage.readAsync()));
   }
@@ -66,7 +63,7 @@ export class FileOriginStorageTests {
       const window = new FailingLoadWindow(t, 1);
       windows.push(window);
       return window;
-    }, FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), t => logged.push(t));
+    }, FileOriginStorageTests.ADDRESS, t => logged.push(t));
 
     const entries = await storage.readAsync();
 
@@ -76,32 +73,10 @@ export class FileOriginStorageTests {
   }
 
   @TestMethod
-  public async logsOnceARunThatThePagesStorageDidNotKeepTheKeysAnEarlierStartGaveIt(): Promise<void> {
-    const store = new FakeDeviceFileStore();
-    const logged: string[] = [];
-    const electron = new FakeElectron();
-    const start = (): FileOriginStorage =>
-      new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "[]"), FileOriginStorageTests.ADDRESS, new DeviceState(store, () => undefined), t => logged.push(t));
-
-    const first = start();
-    await first.readAsync();
-    await first.readAsync();
-    await Condition.waitAsync(() => store.writes.length > 0);
-    const before = logged.length;
-    const second = start();
-    await second.readAsync();
-    await second.readAsync();
-    await Condition.waitAsync(() => logged.length > 0);
-
-    Assert.areEqual(JSON.stringify([0, [{ fileOriginStorageGiven: true }]]), JSON.stringify([before, store.writes]));
-    Assert.areEqual(JSON.stringify(["The window's page asked again for the localStorage keys an earlier start gave it, so its localStorage didn't keep what that start stored, or couldn't be read."]), JSON.stringify(logged));
-  }
-
-  @TestMethod
   public async answersNothingAndLogsWhyWhenThePageAnswersWithSomethingOtherThanAList(): Promise<void> {
     const logged: string[] = [];
     const electron = new FakeElectron();
-    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "{\"key\":\"value\"}"), FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), t => logged.push(t));
+    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, "{\"key\":\"value\"}"), FileOriginStorageTests.ADDRESS, t => logged.push(t));
 
     Assert.isNull(await storage.readAsync());
     Assert.areEqual(JSON.stringify(["The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: TypeError: The window session's file:// localStorage didn't read as a list."]), JSON.stringify(logged));
@@ -111,7 +86,7 @@ export class FileOriginStorageTests {
   public async answersNothingWhenThePageAnswersWithNoText(): Promise<void> {
     const logged: string[] = [];
     const electron = new FakeElectron();
-    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, null), FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), t => logged.push(t));
+    const storage = new FileOriginStorage(t => FileOriginStorageTests.created(electron, t, null), FileOriginStorageTests.ADDRESS, t => logged.push(t));
 
     Assert.isNull(await storage.readAsync());
     Assert.areEqual(1, logged.length);
@@ -122,7 +97,7 @@ export class FileOriginStorageTests {
     const logged: string[] = [];
     const storage = new FileOriginStorage(() => {
       throw new Error("No window");
-    }, FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), t => logged.push(t));
+    }, FileOriginStorageTests.ADDRESS, t => logged.push(t));
 
     Assert.isNull(await storage.readAsync());
     Assert.areEqual(JSON.stringify(["The window's localStorage under file:// couldn't be read, so its keys stay there for the next start: Error: No window"]), JSON.stringify(logged));
@@ -138,15 +113,11 @@ export class FileOriginStorageTests {
         return Promise.resolve("[[\"kept\",\"1\"]]");
       };
       return window;
-    }, FileOriginStorageTests.ADDRESS, FileOriginStorageTests.state(), () => undefined);
+    }, FileOriginStorageTests.ADDRESS, () => undefined);
 
     const entries = await storage.readAsync();
 
     Assert.areEqual(JSON.stringify([[{ key: "kept", value: "1" }], false]), JSON.stringify([entries, electron.windows[0]?.calls.includes("close")]));
-  }
-
-  private static state(): DeviceState {
-    return new DeviceState(new FakeDeviceFileStore(), () => undefined);
   }
 
   private static created(electron: FakeElectron, options: Parameters<FakeElectron["createWindow"]>[0], answer: unknown): ReturnType<FakeElectron["createWindow"]> {

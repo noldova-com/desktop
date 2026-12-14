@@ -13,7 +13,6 @@ import type { BrowserWindowConstructorOptions } from "electron";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import { StorageEntry } from "../models/storage-entry.js";
 import { Resources } from "../resources.js";
-import type { DeviceState } from "./device-state.js";
 
 export class FileOriginStorage {
   private static readonly READ: string =
@@ -22,15 +21,12 @@ export class FileOriginStorage {
 
   private readonly createWindow: (options: BrowserWindowConstructorOptions) => IMainProcessWindow;
   private readonly address: string;
-  private readonly deviceState: DeviceState;
   private readonly log: (text: string) => void;
-  private hasNoted: boolean = false;
   private reading: Promise<readonly StorageEntry[] | null> | null = null;
 
-  public constructor(createWindow: (options: BrowserWindowConstructorOptions) => IMainProcessWindow, address: string, deviceState: DeviceState, log: (text: string) => void) {
+  public constructor(createWindow: (options: BrowserWindowConstructorOptions) => IMainProcessWindow, address: string, log: (text: string) => void) {
     this.createWindow = createWindow;
     this.address = address;
-    this.deviceState = deviceState;
     this.log = log;
   }
 
@@ -56,25 +52,12 @@ export class FileOriginStorage {
     return entries;
   }
 
-  private async noteGivenAsync(): Promise<void> {
-    if (this.hasNoted)
-      return;
-    this.hasNoted = true;
-    const state = await this.deviceState.readAsync();
-    if (state[Resources.fileOriginStorageStateKey] === true)
-      this.log(Resources.windowStorageNotKept);
-    else
-      await this.deviceState.rememberAsync(Resources.fileOriginStorageStateKey, true);
-  }
-
   private async readOnceAsync(): Promise<readonly StorageEntry[] | null> {
     let window: IMainProcessWindow | null = null;
     try {
       window = this.createWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
       await window.loadURL(this.address);
-      const entries = FileOriginStorage.toEntries(await window.webContents.executeJavaScript(FileOriginStorage.READ));
-      void this.noteGivenAsync();
-      return entries;
+      return FileOriginStorage.toEntries(await window.webContents.executeJavaScript(FileOriginStorage.READ));
     }
     catch (error: unknown) {
       this.log(Resources.formatFileOriginStorageUnread(String(error)));

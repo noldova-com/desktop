@@ -17,6 +17,7 @@ export class FakeDeviceFiles {
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly windowStorage: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
 
   public create(folder: string, fileName: string): FakeDeviceFileStore {
@@ -32,6 +33,8 @@ export class FakeDeviceFiles {
         return this.windowState;
       case "window-list.json":
         return this.windowList;
+      case "window-storage.json":
+        return this.windowStorage;
       default:
         return this.createWindowState(fileName);
     }

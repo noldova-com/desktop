@@ -61,8 +61,10 @@ class Preload {
   public takeFileOriginStorage(): void {
     try {
       const storage = globalThis.localStorage;
-      if (storage.getItem(Preload.STORAGE_MOVED_KEY) !== null)
+      if (storage.getItem(Preload.STORAGE_MOVED_KEY) !== null) {
+        this.send("windowStorageKept");
         return;
+      }
       const entries: unknown = this.sendSync("fileOriginStorage");
       if (!Array.isArray(entries))
         return;
@@ -74,6 +76,7 @@ class Preload {
           storage.setItem(key, value);
       }
       storage.setItem(Preload.STORAGE_MOVED_KEY, Preload.STORAGE_MOVED);
+      this.send("windowStorageKept");
     }
     catch (error: unknown) {
       this.send("windowError", null, `${Preload.STORAGE_NOT_MOVED}${String(error)}`);
