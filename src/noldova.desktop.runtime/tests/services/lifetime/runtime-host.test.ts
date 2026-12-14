@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -439,15 +440,23 @@ export class RuntimeHostTests {
     return RuntimeHostFixture.runAsync(async fixture => {
       const failing = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
         + "throw { [Symbol.for(\"nodejs.util.inspect.custom\")]() { throw new Error(\"unread\"); } }; } }";
+      const slow = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "const allowed = new Promise(resolve => process.once(\"notes-may-stop\", resolve)); process.emit(\"notes-stopping\"); await allowed; } }";
       const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([
-        new ModuleSourceFixture("notes", RuntimeHostFixture.PART), new ModuleSourceFixture("tasks", failing)
+        new ModuleSourceFixture("notes", slow), new ModuleSourceFixture("tasks", failing)
       ]));
+      const signals: EventEmitter = process;
+      const stopping = once(signals, "notes-stopping");
 
       host.requestStop("test");
-      const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+      const stopped = Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+      await Promise.race([stopping, stopped]);
+      const isOwnedMeanwhile = OwnershipLock.isOwned(fixture.dataDirectory);
+      signals.emit("notes-may-stop");
+      const failure = await stopped;
 
       Assert.areEqual("One or more runtime parts failed to deactivate.", failure.message);
-      Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "modules", "notes", "deactivated")), "the other module stopped");
+      Assert.isTrue(isOwnedMeanwhile, "the data folder is owned while the other module stops");
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("an error the runtime cannot describe"));
     });

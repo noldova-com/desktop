@@ -367,6 +367,17 @@ export class RuntimeEntryTests {
     Assert.areEqual("an error the runtime cannot describe\n", RuntimeEntryTests.read(error));
   }
 
+  @TestMethod
+  public async settlesWithAFailureWhenARejectedRunsErrorCannotBeWritten(): Promise<void> {
+    const error = new PassThrough({ encoding: "utf8" });
+    error.write = () => { throw new Error("The standard error cannot be written."); };
+    const exit: Pick<NodeJS.Process, "exitCode"> = { exitCode: undefined };
+
+    await RuntimeEntry.settleAsync(Promise.reject(new RangeError("The run broke.")), error, exit);
+
+    Assert.areEqual(1, exit.exitCode);
+  }
+
   private static endsWithATimerLeftAsync(program: readonly string[]): Promise<void> {
     return RuntimeEntryTests.runAsync(async fixture => {
       const [code, lines] = await RuntimeEntryTests.endAsync(program, fixture);

@@ -80,8 +80,17 @@ export class RuntimeEntry {
       exit.exitCode = await run;
     }
     catch (failure) {
-      error.write(Resources.formatFailureLine(ErrorText.describe(failure)));
       exit.exitCode = Resources.failureExitCode;
+      RuntimeEntry.report(error, failure);
+    }
+  }
+
+  private static report(error: Writable, failure: unknown): void {
+    try {
+      error.write(Resources.formatFailureLine(ErrorText.describe(failure)));
+    }
+    catch {
+      return;
     }
   }
 
