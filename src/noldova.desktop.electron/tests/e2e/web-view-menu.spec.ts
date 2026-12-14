@@ -158,7 +158,8 @@ test.describe("web view menus", () => {
     expect([picture.readString("media"), picture.readStringArray("actions").includes("CopyImage")]).toEqual(["Image", true]);
     await mainProcess.application.evaluate(({ clipboard }) => clipboard.clear());
     expect(await actAsync(window, view, "CopyImage")).toBe(true);
-    await expect.poll(() => mainProcess.application.evaluate(({ clipboard }) => clipboard.readImage().isEmpty())).toBe(false);
+    await expect.poll(() => mainProcess.application.evaluate(async ({ clipboard }) =>
+      (await clipboard.read()).some(t => t.types.includes("image/png")))).toBe(true);
 
     await pressAsync(mainProcess, 250, 20);
     await expect.poll(() => readAsync(mainProcess, "globalThis.owned === true")).toBe(true);
