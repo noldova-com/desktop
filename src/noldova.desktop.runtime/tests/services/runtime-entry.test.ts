@@ -21,6 +21,7 @@ import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fix
 import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
+import { UnreadableErrorFixture } from "../fixtures/unreadable-error.fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass
@@ -353,6 +354,17 @@ export class RuntimeEntryTests {
 
     Assert.areEqual(1, exit.exitCode);
     Assert.isTrue(RuntimeEntryTests.read(error).startsWith("RangeError: The run broke.\n    at "));
+  }
+
+  @TestMethod
+  public async exitsWithAFailureWhenARejectedRunsErrorCannotBeDescribed(): Promise<void> {
+    const error = new PassThrough({ encoding: "utf8" });
+    const exit: Pick<NodeJS.Process, "exitCode"> = { exitCode: undefined };
+
+    await RuntimeEntry.settleAsync(Promise.reject(new UnreadableErrorFixture("unread")), error, exit);
+
+    Assert.areEqual(1, exit.exitCode);
+    Assert.areEqual("an error the runtime cannot describe\n", RuntimeEntryTests.read(error));
   }
 
   private static endsWithATimerLeftAsync(program: readonly string[]): Promise<void> {

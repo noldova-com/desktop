@@ -9,7 +9,6 @@
 import type { EventEmitter } from "node:events";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 
 import "@noldova/context.core";
 
@@ -18,6 +17,7 @@ import { UpdateInProgressException } from "../exceptions/update-in-progress.exce
 import { RuntimeOptions } from "../models/runtime-options.js";
 import { SystemErrorCode } from "../models/system-error-code.js";
 import { Resources } from "../resources.js";
+import { ErrorText } from "./diagnostics/error-text.js";
 import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
 import { ExitGuard } from "./lifetime/exit-guard.js";
@@ -58,7 +58,7 @@ export class RuntimeEntry {
     if (!Object.isNull(note))
       host.log.writeLine(note);
     const stop = (): void => host.requestStop(Resources.stoppedBySignal);
-    const report = (failure: unknown): void => host.log.writeLine(inspect(failure));
+    const report = (failure: unknown): void => host.log.writeLine(ErrorText.describe(failure));
     for (const signal of Resources.stopSignals)
       signals.on(signal, stop);
     signals.on(Resources.uncaughtExceptionEvent, report);
@@ -80,7 +80,7 @@ export class RuntimeEntry {
       exit.exitCode = await run;
     }
     catch (failure) {
-      error.write(Resources.formatFailureLine(inspect(failure)));
+      error.write(Resources.formatFailureLine(ErrorText.describe(failure)));
       exit.exitCode = Resources.failureExitCode;
     }
   }
@@ -97,7 +97,7 @@ export class RuntimeEntry {
       return responsibility?.describe(process.pid) ?? null;
     }
     catch (failure) {
-      return inspect(failure);
+      return ErrorText.describe(failure);
     }
   }
 }

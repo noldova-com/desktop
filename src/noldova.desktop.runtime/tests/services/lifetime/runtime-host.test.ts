@@ -435,6 +435,25 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public waitsForEveryModulesStopBeforeItReleasesOwnershipWhenOneFailsWithAnErrorItCannotDescribe(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const failing = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "throw { [Symbol.for(\"nodejs.util.inspect.custom\")]() { throw new Error(\"unread\"); } }; } }";
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([
+        new ModuleSourceFixture("notes", RuntimeHostFixture.PART), new ModuleSourceFixture("tasks", failing)
+      ]));
+
+      host.requestStop("test");
+      const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+
+      Assert.areEqual("One or more runtime parts failed to deactivate.", failure.message);
+      Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "modules", "notes", "deactivated")), "the other module stopped");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("an error the runtime cannot describe"));
+    });
+  }
+
+  @TestMethod
   public writesItsDiagnosticsToItsLog(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync();

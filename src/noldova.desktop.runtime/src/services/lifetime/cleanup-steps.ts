@@ -6,16 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { inspect } from "node:util";
-
 import { Resources } from "../../resources.js";
+import { ErrorText } from "../diagnostics/error-text.js";
 import type { RuntimeLog } from "./runtime-log.js";
 
 export class CleanupSteps {
-  private readonly log: RuntimeLog | null;
+  private readonly log: Pick<RuntimeLog, "writeLine"> | null;
   private readonly failures: unknown[] = [];
 
-  public constructor(log: RuntimeLog | null) {
+  public constructor(log: Pick<RuntimeLog, "writeLine"> | null) {
     this.log = log;
   }
 
@@ -25,7 +24,7 @@ export class CleanupSteps {
     }
     catch (error) {
       this.failures.push(error);
-      this.log?.writeLine(inspect(error));
+      this.report(error);
     }
   }
 
@@ -34,5 +33,14 @@ export class CleanupSteps {
       throw new AggregateError(this.failures, Resources.formatStopStepsFailed(this.failures.length));
     if (this.failures.length > 0)
       throw this.failures[0];
+  }
+
+  private report(error: unknown): void {
+    try {
+      this.log?.writeLine(ErrorText.describe(error));
+    }
+    catch (failure) {
+      this.failures.push(failure);
+    }
   }
 }
