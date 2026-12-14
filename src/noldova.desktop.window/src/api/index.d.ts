@@ -525,7 +525,8 @@ export interface IDocumentOptions {
    * short name whose tooltip tells where it belongs. It shows whenever the
    * pointer or the keyboard focus rests on the tab, and a screen reader reads
    * it after the tab's name; the tab's row in the list of all tabs does the
-   * same. Left out, an open document keeps its tooltip, and one that isn't
+   * same. It stands in place of the title's own tooltip, so let it say the
+   * title too, since a long one is cut. Left out, an open document keeps its tooltip, and one that isn't
    * open has none: a tab without one shows its title as the tooltip only
    * while it is cut. It must not be blank.
    */
