@@ -521,6 +521,17 @@ export interface IDocumentOptions {
   readonly marker?: IDocumentMarker;
 
   /**
+   * The tab's tooltip, for a title that doesn't say everything, such as a
+   * short name whose tooltip tells where it belongs. It shows whenever the
+   * pointer or the keyboard focus rests on the tab, and a screen reader reads
+   * it after the tab's name; the tab's row in the list of all tabs does the
+   * same. Left out, an open document keeps its tooltip, and one that isn't
+   * open has none: a tab without one shows its title as the tooltip only
+   * while it is cut. It must not be blank.
+   */
+  readonly tooltip?: string;
+
+  /**
    * Ignored: a document tab no longer carries an underline. It goes at the
    * next minor version.
    *
@@ -727,6 +738,12 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly marker?: IDocumentMarker | null;
+
+  /**
+   * The new tooltip, as {@link IDocumentOptions.tooltip} describes it; null
+   * removes it.
+   */
+  readonly tooltip?: string | null;
 
   /**
    * Ignored: a document tab no longer carries an underline. It goes at the

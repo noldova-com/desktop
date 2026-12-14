@@ -473,14 +473,15 @@ describe("WindowPartContext", () => {
   });
 
   it("gives the host the look a document opens or updates with, and refuses a look its tab can't show", () => {
-    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     context.updateDocument("notes.note", "1", { title: "Note one" });
     context.updateDocument("notes.note", "1", { status: { glyph: "error", description: "Gone" } });
 
     expect(() => context.openDocument("notes.note", "2", "Note 2", { image: "https://example.com/a.png" })).toThrowError(ArgumentException);
     expect(() => context.updateDocument("notes.note", "1", { imageGlyph: " " })).toThrowError(ArgumentException);
+    expect(() => context.updateDocument("notes.note", "1", { tooltip: " " })).toThrowError(ArgumentException);
     expect(host.looks.map(t => t.call)).toEqual(["open notes notes.note 1", "update notes.note 1"]);
-    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     expect(host.looks[1]?.change).toEqual({ status: { glyph: "error", description: "Gone" } });
     expect(host.calls.filter(t => t.startsWith("open"))).toEqual(["open notes notes.note 1 Note 1"]);
   });

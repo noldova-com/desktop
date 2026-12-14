@@ -216,6 +216,11 @@ describe("TabGroupComponent", () => {
     return find(host, `nol-tab[data-tab-key="${key}"]`);
   }
 
+  function descriptionsOf(element: HTMLElement): readonly string[] {
+    const ids = (element.getAttribute("aria-describedby") ?? String.empty).split(" ").filter(t => t.length > 0);
+    return ids.map(t => document.getElementById(t)?.textContent ?? String.empty);
+  }
+
   function rem(): number {
     return Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
@@ -483,6 +488,31 @@ describe("TabGroupComponent", () => {
 
     expect(fitting).toBeUndefined();
     expect(cut?.getBoundingClientRect().top).toBeGreaterThan(target.getBoundingClientRect().bottom);
+  });
+
+  it("shows the tooltip a document gives while its title fits and reads it after the tab's name, through a new title and a new tooltip, until it is removed", async () => {
+    await renderAsync();
+    const labels = TestBed.inject(TabLabelService);
+    const plan = tabOf(LayoutFixture.plan.key);
+    const titled = plan.getAttribute("aria-label");
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ tooltip: "Garden, Spring, Plan" }));
+    update();
+    await vi.waitFor(() => expect(descriptionsOf(plan)).toEqual(["Garden, Spring, Plan"]));
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Spring, Plan");
+
+    labels.setTitle(LayoutFixture.plan, "Beds");
+    update();
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Spring, Plan");
+    const renamed = [plan.getAttribute("aria-label"), ...descriptionsOf(plan)];
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ tooltip: "Garden, Summer, Beds" }));
+    update();
+    await TooltipFixture.expectTooltipAsync(plan, "Garden, Summer, Beds");
+    labels.setLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan).updated({ tooltip: null }));
+    update();
+
+    await vi.waitFor(() => expect(descriptionsOf(plan)).toEqual([]));
+    expect(titled).toBe(LayoutFixture.plan.instance);
+    expect(renamed).toEqual(["Beds", "Garden, Spring, Plan"]);
   });
 
   for (const theme of AppearanceFixture.themes)
@@ -1270,10 +1300,12 @@ describe("TabGroupComponent", () => {
     const overflow = DomFixture.oneOf(group(0), ".nol-tab-group-overflow", HTMLButtonElement);
     expect(overflow.getAttribute("aria-label")).toBe("Show all tabs");
     await TooltipFixture.expectTooltipAsync(overflow, "Show all tabs");
+    TestBed.inject(TabLabelService).setLook(DomFixture.present(many[1]), DocumentLook.none.updated({ tooltip: "Garden, Notes" }));
     overflow.click();
     update();
     await fixture.whenStable();
     const choices = [...document.querySelectorAll<HTMLButtonElement>(".cdk-overlay-container .nol-tab-group-overflow-tab")];
+    await TooltipFixture.expectTooltipAsync(DomFixture.present(choices[1]), "Garden, Notes");
     const list = document.querySelector<HTMLElement>(".cdk-overlay-container .nol-tab-group-overflow-menu");
     expect(choices.map(t => t.querySelector(".nol-menu-item-label")?.textContent)).toEqual(many.map(t => t.instance));
     expect(choices.map(t => t.getAttribute("aria-current"))).toEqual(many.map((_, index) => index === many.length - 1 ? "true" : null));
