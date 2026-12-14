@@ -635,6 +635,7 @@ export class WebViewHostTests {
     contents.emit("enter-html-full-screen");
     const entered = WebViewHostTests.screenFills(window);
     contents.emit("leave-html-full-screen");
+    ask();
     contents.emit("enter-html-full-screen");
     await WebViewHostTests.escapedAsync(contents, 3);
 

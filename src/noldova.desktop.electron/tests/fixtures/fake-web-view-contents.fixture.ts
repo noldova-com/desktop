@@ -18,6 +18,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakeWebViewContents implements IWebViewContents {
   public static readonly MAIN_FRAME: string = "main";
   public static readonly PROCESS: number = 7;
+  private static readonly FULL_SCREEN_WORLD: number = 1996;
   private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
@@ -50,10 +51,12 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly styles: string[] = [];
   public stylesFailure: Error | null = null;
   public readonly isolated: string[] = [];
+  public readonly entries: (string | null)[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
   public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
   public onText: (text: string) => Promise<void> = () => Promise.resolve();
   public onIsolated: () => Promise<unknown> = () => Promise.resolve(0);
+  public onEntry: () => Promise<unknown> = () => Promise.resolve(true);
   public onEditableFocused: () => Promise<boolean> = () => Promise.resolve(false);
   public readonly links: string[] = [];
   public isKeyboardOnHostValue: boolean = false;
@@ -192,6 +195,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     this.isolated.push(`${worldId} ${scripts.map(t => t.code).join(";")}`);
+    if (worldId === FakeWebViewContents.FULL_SCREEN_WORLD) {
+      this.entries.push(null);
+      return this.onEntry();
+    }
     return this.onIsolated();
   }
 
@@ -207,6 +214,12 @@ export class FakeWebViewContents implements IWebViewContents {
   public executeJavaScriptInMainFrame(code: string): Promise<unknown> {
     this.isolated.push(`${FakeWebViewContents.MAIN_FRAME} ${code}`);
     return this.onIsolated();
+  }
+
+  public executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
+    this.isolated.push(`${url} ${code}`);
+    this.entries.push(url);
+    return this.onEntry();
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {
