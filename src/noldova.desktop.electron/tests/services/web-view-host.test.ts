@@ -1245,6 +1245,26 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async appliesPublicNavigationToOneViewOnlyAndRestrictsItAfterAnInvalidChange(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const request = (id: number): Promise<boolean> => session.requestAsync({
+      id, url: "https://example.com/", webContentsId: WebViewHostTests.view(electron, id - 1).contents.id, resourceType: "mainFrame"
+    });
+
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+    Assert.isTrue(await request(1));
+    Assert.isFalse(await request(2));
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com/path"]);
+
+    Assert.areEqual(JSON.stringify({ call: this.calls, failure: { kind: "NotAllowed" } }), JSON.stringify(answer));
+    Assert.isFalse(await request(1));
+  }
+
+  @TestMethod
   public async refusesAnAllowedOriginsEntryThatIsNotAnOrigin(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);

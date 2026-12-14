@@ -42,6 +42,7 @@ import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { Resources } from "../resources.js";
 import { WebViewCommit } from "./web-view-commit.js";
@@ -74,6 +75,7 @@ export class OpenWebView {
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
   private readonly redirects: Set<number> = new Set();
+  private readonly pagePolicies: Map<number, WebViewNavigationPolicy> = new Map();
   private readonly relayKeys: IKeyStroke[] = [];
   private accessKeyPress: IKeyStroke | null = null;
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
@@ -111,7 +113,9 @@ export class OpenWebView {
   private isNavigating: boolean = false;
   private isRequested: boolean = false;
   private releases: Set<() => void> = new Set();
-  private allowed: readonly string[] = [];
+  private policy: WebViewNavigationPolicy = new WebViewNavigationPolicy([]);
+  private pendingPolicy: WebViewNavigationPolicy | null = null;
+  private loadingPolicy: WebViewNavigationPolicy | null = null;
   private guest: IWebViewContents | null = null;
   private pendingUrl: string | undefined;
   private committedUrl: string | undefined;
@@ -194,7 +198,7 @@ export class OpenWebView {
     this.pendingUrl = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
-    this.favicon = new WebViewFavicon(session, check, () => this.allowed, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
+    this.favicon = new WebViewFavicon(session, check, () => this.policy.origins, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
 
   public get contents(): IWebViewContents | null {
@@ -285,6 +289,8 @@ export class OpenWebView {
     this.admittedPages = new Map();
     this.navigationWaits = new Set();
     this.mainFrameId = null;
+    this.pagePolicies.clear();
+    this.loadingPolicy = null;
     this.isNavigating = false;
     this.isRequested = false;
     if (!Object.isNull(previous) && !previous.isDestroyed() && previous.debugger.isAttached())
@@ -296,7 +302,8 @@ export class OpenWebView {
       this.emit(WebViewEventKind.State, details);
     this.restoreZoom();
     const count = this.navigationCount;
-    const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startAsync(guest, true, count) : null]);
+    const policy = this.policy;
+    const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startAsync(guest, true, count, policy) : null]);
     if (!Object.isNull(failure)) {
       if (this.guest === guest)
         this.loseUnlessEnding(guest, failure);
@@ -305,12 +312,21 @@ export class OpenWebView {
     if (this.guest !== guest)
       return false;
     if (!isPristine)
-      await this.startAsync(guest, false, count);
+      await this.startAsync(guest, false, count, policy);
     return true;
   }
 
-  public setAllowedOrigins(origins: readonly string[]): void {
-    this.allowed = [...origins];
+  public setAllowedOrigins(origins: readonly string[], allowPublicNavigation: boolean = false): void {
+    const previous = this.policy;
+    this.policy = new WebViewNavigationPolicy(origins, allowPublicNavigation ? previous.permission ?? Symbol() : null);
+    const guest = this.guest;
+    if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
+      if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
+        guest.stop();
+      this.loadingPolicy = null;
+    }
+    else if (allowPublicNavigation && Object.isNull(previous.permission) && (guest?.isLoading() || this.isNavigating))
+      this.loadingPolicy ??= previous;
   }
 
   public setFiltered(isFiltered: boolean): boolean {
@@ -327,23 +343,25 @@ export class OpenWebView {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public async navigateAsync(url: string): Promise<JsonObject | null> {
+  public async navigateAsync(url: string, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
     if (this.isClosed)
       return null;
     if (Object.isNull(this.guest)) {
       this.pendingUrl = url;
+      this.pendingPolicy = policy;
       return new Promise(resolve => this.navigations.push(resolve));
     }
     this.lookupCount += 1;
-    const allows = await this.allowsAsync(url);
+    const allows = await this.allowsAsync(url, policy) && this.permits(url, policy);
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
-      return allows ? this.navigateAsync(url) : OpenWebView.refused(url);
+      return allows ? this.navigateAsync(url, policy) : OpenWebView.refused(url);
     }
     this.isCrashed = false;
     this.navigationCount += 1;
     this.endLookup();
+    this.loadingPolicy = policy;
     void guest.loadURL(url).catch(() => undefined);
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -351,25 +369,26 @@ export class OpenWebView {
     return OpenWebView.started();
   }
 
-  public async actAsync(action: WebViewAction): Promise<JsonObject | null> {
+  public async actAsync(action: WebViewAction, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
     const contents = this.guest;
     if (Object.isNull(contents) || contents.isDestroyed())
       return null;
     switch (action) {
       case WebViewAction.Back:
-        return this.moveAsync(contents, action, -1, () => contents.goBack());
+        return this.moveAsync(contents, policy, action, -1, () => contents.goBack());
       case WebViewAction.Forward:
-        return this.moveAsync(contents, action, 1, () => contents.goForward());
+        return this.moveAsync(contents, policy, action, 1, () => contents.goForward());
       case WebViewAction.Reload: {
         const url = contents.getURL();
         if (url.length === 0 || this.isCrashed)
           return OpenWebView.noHistory();
-        const allows = await this.allowsAsync(url);
+        const allows = await this.allowsAsync(url, policy);
         if (this.guest !== contents || contents.isDestroyed())
-          return this.actOnNewPageAsync(action);
-        if (!allows)
+          return this.actOnNewPageAsync(action, policy);
+        if (!allows || !this.permits(url, policy))
           return OpenWebView.refused(url);
         this.navigationCount += 1;
+        this.loadingPolicy = policy;
         contents.reload();
         return OpenWebView.started();
       }
@@ -440,28 +459,48 @@ export class OpenWebView {
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
+    const policy = isPage ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? this.policy : this.policy;
     const isAdmitted = isFrame && !isRedirect && this.takesAdmittedPage(request);
     const allows = isAdmitted
-      || (isPage || isFrame ? this.check.allowsNavigation(request.url, this.allowed, isFrame) : this.check.allowsRequest(request.url, this.allowed))
-      && await this.connectsAsync(request.url);
-    if (!allows)
+      || (isPage ? this.permits(request.url, policy)
+        : isFrame ? this.check.allowsNavigation(request.url, policy.origins, true) : this.check.allowsRequest(request.url, policy.origins))
+      && await this.connectsAsync(request.url, policy, isPage) && (!isPage || this.permits(request.url, policy));
+    if (!allows) {
+      this.pagePolicies.delete(request.id);
+      this.redirects.delete(request.id);
       this.refuseLoad(request, isRedirect);
-    if (allows && isPage)
+      return false;
+    }
+    if (isPage) {
+      this.pagePolicies.set(request.id, policy);
       this.filtering.startLoad(request);
-    return allows && (isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)));
+    }
+    const passes = isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId));
+    return passes && (!isPage || this.permits(request.url, policy));
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
+    const policy = this.pagePolicies.get(request.id);
     const isRedirect = this.redirects.delete(request.id);
-    const allows = await this.reachesAllowedAsync(request);
-    const guest = this.guest;
-    if (!allows)
+    const isPage = request.resourceType === Resources.mainFrameResource;
+    const isCurrent = (): boolean => !isPage || (Object.isUndefined(policy)
+      ? this.check.allowsNavigation(request.url, this.policy.origins, false)
+      : this.permits(request.url, policy));
+    if (!await this.reachesAllowedAsync(request) || !isCurrent()) {
+      this.pagePolicies.delete(request.id);
       this.refuseLoad(request, isRedirect);
-    else if (!Object.isNull(guest))
+      return false;
+    }
+    const guest = this.guest;
+    if (!Object.isNull(guest))
       await this.filtering.injectAsync(guest, request);
-    if (allows && !Resources.redirectStatuses.includes(request.statusCode ?? 0))
+    const isForward = Resources.redirectStatuses.includes(request.statusCode ?? 0);
+    const allowed = isCurrent();
+    if (!allowed || !isForward)
+      this.pagePolicies.delete(request.id);
+    if (allowed && !isForward)
       this.startCommit(request);
-    return allows;
+    return allowed;
   }
 
   public allowsIconRequest(request: IWebViewRequest): boolean {
@@ -492,7 +531,7 @@ export class OpenWebView {
 
   private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
     const ip = request.ip ?? String.empty;
-    return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.allowed, ip)
+    return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, this.policy.origins, ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
   }
 
@@ -705,6 +744,8 @@ export class OpenWebView {
   }
 
   private endNavigation(): void {
+    this.pagePolicies.clear();
+    this.loadingPolicy = null;
     this.isNavigating = false;
     this.isRequested = false;
   }
@@ -1044,12 +1085,14 @@ export class OpenWebView {
       this.stepZoom(step);
   }
 
-  private goToAsync(url: string | undefined): Promise<JsonObject | null> {
-    return Object.isUndefined(url) ? Promise.resolve(null) : this.navigateAsync(url);
+  private goToAsync(url: string | undefined, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
+    return Object.isUndefined(url) ? Promise.resolve(null) : this.navigateAsync(url, policy);
   }
 
-  private async startAsync(guest: IWebViewContents, isPristine: boolean, count: number): Promise<void> {
+  private async startAsync(guest: IWebViewContents, isPristine: boolean, count: number, startingPolicy: WebViewNavigationPolicy): Promise<void> {
     const pending = this.pendingUrl;
+    const policy = this.pendingPolicy ?? startingPolicy;
+    this.pendingPolicy = null;
     const kept = isPristine && Object.isUndefined(pending) ? this.kept : null;
     const scroll = this.keptScroll;
     this.pendingUrl = undefined;
@@ -1059,29 +1102,30 @@ export class OpenWebView {
     if (this.lookupCount > 0)
       await this.lookupsAsync();
     const answer = this.navigationCount !== count ? OpenWebView.started()
-      : Object.isNull(kept) ? await this.goToAsync(pending ?? this.committedUrl) : await this.restoreAsync(guest, kept, scroll);
+      : Object.isNull(kept) ? await this.goToAsync(pending ?? this.committedUrl, policy) : await this.restoreAsync(guest, kept, scroll, policy);
     for (const settle of navigations)
       settle(answer);
   }
 
-  private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: readonly [number, number] | null): Promise<JsonObject | null> {
+  private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: readonly [number, number] | null, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
     const count = this.navigationCount;
     const inputs = this.inputCount;
     const url = kept.currentUrl;
-    const isRestorable = !Object.isNull(url) && url === this.committedUrl && await this.allowsAsync(url) && !this.isClosed && this.guest === guest;
+    const isRestorable = !Object.isNull(url) && url === this.committedUrl && await this.allowsAsync(url, policy) && this.permits(url, policy) && !this.isClosed && this.guest === guest;
     if (this.navigationCount !== count)
       return null;
     if (!isRestorable)
-      return this.goToAsync(this.committedUrl);
+      return this.goToAsync(this.committedUrl, policy);
     this.isCrashed = false;
     this.pendingScroll = Object.isNull(scroll) ? null : { guest, scroll, url, count, inputs };
+    this.loadingPolicy = policy;
     const restored = guest.restoreHistoryAsync(kept);
     this.historyRestored = restored.then(() => undefined, () => undefined);
     void restored.then(() => this.scrollBackAsync(guest, kept, count, inputs, scroll), (error: unknown) => {
       if (this.navigationCount !== count || this.guest !== guest || this.isClosed)
         return Promise.resolve();
       if (guest.getURL() === String.empty) {
-        void this.goToAsync(this.committedUrl);
+        void this.goToAsync(this.committedUrl, policy);
         return Promise.resolve();
       }
       if (Object.isNull(scroll) || guest.isDestroyed() || guest.getURL() !== kept.currentUrl)
@@ -1160,38 +1204,49 @@ export class OpenWebView {
     return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? [Number(x), Number(y)] : null;
   }
 
-  private async actOnNewPageAsync(action: WebViewAction): Promise<JsonObject | null> {
+  private async actOnNewPageAsync(action: WebViewAction, policy: WebViewNavigationPolicy): Promise<JsonObject | null> {
     const guest = this.guest;
     await this.pageReady;
-    return this.guest === guest ? this.actAsync(action) : this.actOnNewPageAsync(action);
+    return this.guest === guest ? this.actAsync(action, policy) : this.actOnNewPageAsync(action, policy);
   }
 
-  private async moveAsync(guest: IWebViewContents, action: WebViewAction, offset: number, move: () => void): Promise<JsonObject | null> {
+  private async moveAsync(guest: IWebViewContents, policy: WebViewNavigationPolicy, action: WebViewAction, offset: number, move: () => void): Promise<JsonObject | null> {
     const url = guest.readHistoryEntry(offset);
     if (Object.isNull(url))
       return OpenWebView.noHistory();
-    const allows = await this.allowsAsync(url);
+    const allows = await this.allowsAsync(url, policy);
     if (this.guest !== guest || guest.isDestroyed())
-      return this.actOnNewPageAsync(action);
-    if (!allows)
+      return this.actOnNewPageAsync(action, policy);
+    if (!allows || !this.permits(url, policy))
       return OpenWebView.refused(url);
     this.isCrashed = false;
     this.navigationCount += 1;
+    this.loadingPolicy = policy;
     move();
     return OpenWebView.started();
   }
 
-  private async allowsAsync(url: string): Promise<boolean> {
-    return this.check.allowsNavigation(url, this.allowed, false) && await this.connectsAsync(url);
+  private permits(url: string, policy: WebViewNavigationPolicy): boolean {
+    const isPublic = !Object.isNull(policy.permission);
+    return (!isPublic || policy.permission === this.policy.permission)
+      && this.check.allowsNavigation(url, policy.origins, false, isPublic)
+      && (policy === this.policy || this.check.allowsNavigation(url, this.policy.origins, false, isPublic));
   }
 
-  private async connectsAsync(url: string): Promise<boolean> {
+  private async allowsAsync(url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
+    return this.permits(url, policy) && await this.connectsAsync(url, policy, true);
+  }
+
+  private async connectsAsync(url: string, policy: WebViewNavigationPolicy, isPage: boolean): Promise<boolean> {
     const parsed = new URL(url);
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
-    return addresses.every(t => this.check.allowsConnection(url, this.allowed, t));
+    if (isPage && addresses.length === 0 && !Object.isNull(policy.permission) && !this.check.allowsNavigation(url, policy.origins, false))
+      return false;
+    return addresses.every(t => this.check.allowsConnection(url, policy.origins, t)
+      && (policy === this.policy || this.check.allowsConnection(url, this.policy.origins, t)));
   }
 
   private refuseLoad(request: IWebViewRequest, isRedirect: boolean): void {
@@ -1208,8 +1263,11 @@ export class OpenWebView {
       return;
     if (navigation.isMainFrame)
       this.lastPress = undefined;
-    if (this.check.allowsNavigation(navigation.url, this.allowed, !navigation.isMainFrame))
+    if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.check.allowsNavigation(navigation.url, this.policy.origins, true)) {
+      if (navigation.isMainFrame)
+        this.loadingPolicy = this.policy;
       return;
+    }
     navigation.preventDefault();
     if (navigation.isMainFrame)
       this.answerInOrder(guest, this.readLink(guest, navigation.url), isFromPress => this.emitRefusedNavigation(navigation.url, false, isFromPress));

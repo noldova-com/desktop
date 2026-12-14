@@ -89,13 +89,14 @@ export class WebViewOriginCheck {
     return Object.isUndefined(socketScheme) || WebViewOriginCheck.matches(origin, allowed);
   }
 
-  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean): boolean {
+  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation: boolean = false): boolean {
     if (url === Resources.blankPage || (isFrame && url === Resources.sourceDocument))
       return true;
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || !Resources.webViewSchemes.includes(parsed.protocol))
       return false;
-    return this.allowsRequest(url, allowed) && WebViewOriginCheck.matches(parsed.origin, allowed);
+    return this.allowsRequest(url, allowed) && (WebViewOriginCheck.matches(parsed.origin, allowed)
+      || (allowPublicNavigation && !isFrame && !this.localOrigins.has(parsed.origin)));
   }
 
   public allowsConnection(url: string, allowed: readonly string[], address: string | null): boolean {

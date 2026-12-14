@@ -17919,14 +17919,18 @@ export interface IRuntimeWebViews {
    * app's settings, never from a tool's arguments alone.
    *
    * @param id The view's id.
-   * @param origins The origins.
-   * @returns A promise that settles once the main process applied them.
+   * @param origins The explicit origins for this view.
+   * @param allowPublicNavigation Whether this view may also navigate to public
+   * HTTP(S) pages. Defaults to false. Existing restricted loads stay restricted.
+   * Returning to the default revokes outstanding public navigation before the
+   * call succeeds. Wait for success before letting an agent act.
+   * @returns A promise that settles once the main process applied both settings.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    */
-  setAllowedOriginsAsync(id: string, origins: readonly string[]): Promise<void>;
+  setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation?: boolean): Promise<void>;
 
   /**
    * Marks whether an agent controls a view. While it does, the window keeps the view painted even while it is hidden, so a

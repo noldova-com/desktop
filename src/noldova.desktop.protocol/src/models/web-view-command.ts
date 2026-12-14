@@ -69,6 +69,7 @@ export class WebViewCommand {
       case WebViewAction.Navigate:
         return Object.isString(value) && value.length > 0 && value.length <= Resources.webViewAddressLimit;
       case WebViewAction.SetAllowedOrigins:
+      case WebViewAction.SetPublicNavigation:
         return Array.isArray(value) && value.every(t => Object.isString(t) && !String.isNullOrWhitespace(t));
       case WebViewAction.ClearProfile:
         return Object.isString(value) && Resources.profileKeyPattern.test(value);

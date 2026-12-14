@@ -40,7 +40,8 @@ export class ModuleWebViewsTests {
     const filtering = context.webViews.setFilteredAsync("1", false);
     const clearing = context.webViews.clearProfileAsync("workspace-1");
     const sending = context.webViews.relay.sendAsync("1", "Page.captureScreenshot", { format: "png" }, 5000);
-    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, { data: "AAAA" }];
+    const browsing = context.webViews.setAllowedOriginsAsync("1", [], true);
+    const answers = [{ kind: "Refused", origin: "https://example.net" }, { kind: "NoHistory" }, null, null, null, null, null, { data: "AAAA" }, null];
     center.answer(7, new WebViewAnswered(1, [{ id: "1", module: "notes", pane: { name: "notes.note", instance: "plan" }, profileKey: "workspace-1" }]));
     answers.forEach((t, index) => center.answer(7, new WebViewAnswered(index + 2, t)));
     const moves = [await navigating, await moving];
@@ -50,6 +51,7 @@ export class ModuleWebViewsTests {
     await filtering;
     await clearing;
     const reply = await sending;
+    await browsing;
     const notMove = await Assert.throwsAsync(() => context.webViews.actAsync("1", WebViewAction.List), ArgumentException);
     await yieldTurn();
 
@@ -66,7 +68,8 @@ export class ModuleWebViewsTests {
       "{\"call\":6,\"module\":\"notes\",\"action\":\"LeaveFullScreen\",\"view\":\"1\"}",
       "{\"call\":7,\"module\":\"notes\",\"action\":\"SetFiltered\",\"view\":\"1\",\"value\":false}",
       "{\"call\":8,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
-      "{\"call\":9,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}"
+      "{\"call\":9,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
+      JSON.stringify({ call: 10, module: "notes", action: "SetPublicNavigation", view: "1", value: [] })
     ].join("\n"), sink.sent.map(([event]) => JSON.stringify(event.payload)).join("\n"));
   }
 

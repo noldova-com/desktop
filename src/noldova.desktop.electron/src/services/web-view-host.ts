@@ -288,11 +288,14 @@ export class WebViewHost {
         const navigation = await open.navigateAsync(String(command.value));
         return Object.isNull(navigation) ? WebViewHost.fail(command.call, WebViewFailureKind.ViewClosed) : new WebViewAnswered(command.call, navigation);
       }
-      case WebViewAction.SetAllowedOrigins: {
+      case WebViewAction.SetAllowedOrigins:
+      case WebViewAction.SetPublicNavigation: {
         const origins = WebViewHost.readStrings(command.value);
-        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t)))
+        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t))) {
+          open.setAllowedOrigins([]);
           return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-        open.setAllowedOrigins(origins);
+        }
+        open.setAllowedOrigins(origins, command.action === WebViewAction.SetPublicNavigation);
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
