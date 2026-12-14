@@ -24,7 +24,7 @@ export class ShortcutMap {
   private readonly partFirstKeys: Set<KeyChord> = new Set();
 
   public constructor(shellKeys: readonly (readonly [KeyChord, string])[], commands: readonly CommandContribution[], bindings: readonly ShortcutBinding[], platform: string,
-    pageFirst: readonly KeyChord[] = [], partFirst: readonly KeyChord[] = []) {
+    pageFirst: readonly KeyChord[] = [], partFirst: readonly KeyChord[] = [], unkeyed: ReadonlySet<string> = new Set()) {
     this.platform = platform;
     const names = new Set(commands.map(t => t.name));
     const bound = new Set(bindings.map(t => t.command));
@@ -33,14 +33,14 @@ export class ShortcutMap {
         this.assign(binding.key, binding.command);
     }
     for (const [key, command] of shellKeys) {
-      if (!names.has(command) || bound.has(command))
+      if (!names.has(command) || bound.has(command) || unkeyed.has(command))
         continue;
       const isAssigned = this.assign(key, command, pageFirst.some(t => t.isSameOn(key, platform)));
       if (isAssigned && partFirst.some(t => t.isSameOn(key, platform)))
         this.partFirstKeys.add(key);
     }
     for (const command of commands) {
-      if (!Object.isNull(command.defaultKey) && !bound.has(command.name))
+      if (!Object.isNull(command.defaultKey) && !bound.has(command.name) && !unkeyed.has(command.name))
         this.assignDefault(command.defaultKey, command.name);
     }
   }

@@ -77,6 +77,10 @@ export class DataDirectory {
     return path.join(this.root, Resources.logsFolderName);
   }
 
+  public get startProgressFile(): string {
+    return path.join(this.logsFolder, Resources.startProgressFileName);
+  }
+
   public get stagedFolder(): string {
     return path.join(this.root, Resources.stagedFolderName);
   }

@@ -110,6 +110,12 @@ export class ProductFileTests {
       "export const productLayout: IProductLayout = {\"views\":{\"git.view\":{\"side\":\"Left\",\"group\":0,\"order\":null}},\"collapsedDocks\":[\"Bottom\"]};");
   }
 
+  @TestMethod
+  public writesTheMenuGroupsTheAppHides(): Promise<void> {
+    return ProductFileTests.writesAsync({ hiddenMenuGroups: ["desktop.docks", "desktop.commandLine"] },
+      "export const productHiddenMenuGroups: readonly string[] = [\"desktop.docks\",\"desktop.commandLine\"];");
+  }
+
   private static async writesAsync(fields: Readonly<Record<string, unknown>>, line: string): Promise<void> {
     await using tree = await SourceTreeFixture.createAsync();
     await writeFile(path.join(tree.path, "package.json"), JSON.stringify({ desktop: { product: { ...ProductFileTests.PRODUCT, ...fields } } }));

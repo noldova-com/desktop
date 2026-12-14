@@ -48,9 +48,11 @@ export class MenuDeclarations {
     const name = reader.readString(Resources.nameField);
     const place = reader.readString(Resources.placeField);
     const isExclusive = reader.readBoolean(Resources.exclusiveField);
+    const after = reader.readOptionalString(Resources.afterField) ?? null;
+    const before = reader.readOptionalString(Resources.beforeField) ?? null;
     if (reader.hasField(Resources.dynamicField) && reader.readBoolean(Resources.dynamicField))
-      return MenuGroup.dynamic(name, place, isExclusive);
-    return new MenuGroup(name, place, isExclusive, reader.readObjectArray(Resources.itemsField).map(t => MenuDeclarations.readItem(t)));
+      return MenuGroup.dynamic(name, place, isExclusive, after, before);
+    return new MenuGroup(name, place, isExclusive, reader.readObjectArray(Resources.itemsField).map(t => MenuDeclarations.readItem(t)), false, after, before);
   }
 
   private static readItem(reader: JsonReader): MenuItem {

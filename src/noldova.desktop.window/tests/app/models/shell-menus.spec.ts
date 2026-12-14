@@ -41,10 +41,64 @@ describe("ShellMenus", () => {
     expect(mac.groups.filter(t => t.isDynamic).length).toBe(5);
   });
 
-  it("puts Maximize or restore the dock in the View menu after the docks it shows or hides, under the command's own title", () => {
-    expect(ShellMenus.of(false).groups.filter(t => t.name === "desktop.docks").map(t => [t.place, t.items.map(u => [u.command, u.label])])).toEqual([["desktop.view", [
-      ["desktop.toggleLeftDock", "Left dock"], ["desktop.toggleRightDock", "Right dock"], ["desktop.toggleBottomDock", "Bottom dock"], ["desktop.maximizeDock", null]
-    ]]]);
+  it("puts Maximize or restore the dock in the View menu right after the docks it shows or hides, in a group of its own, under the command's own title", () => {
+    const groups = ShellMenus.of(false).groups;
+    const docks = groups.findIndex(t => t.name === "desktop.docks");
+
+    expect(groups.slice(docks, docks + 2).map(t => [t.name, t.place, t.items.map(u => [u.command, u.label])])).toEqual([
+      ["desktop.docks", "desktop.view", [["desktop.toggleLeftDock", "Left dock"], ["desktop.toggleRightDock", "Right dock"], ["desktop.toggleBottomDock", "Bottom dock"]]],
+      ["desktop.maximizeDock", "desktop.view", [["desktop.maximizeDock", null]]]
+    ]);
+  });
+
+  it("names every group and its places as the build and WINDOW.md list them for apps and modules", () => {
+    const groups = [...ShellMenus.of(true).groups, ...ShellMenus.of(false).groups];
+    const names = [...new Set(groups.map(t => t.name))].sort();
+
+    expect(names.map(t => [t, [...new Set(groups.filter(u => u.name === t).map(u => u.place))]])).toEqual([
+      ["desktop.bottomDock", ["desktop.view"]],
+      ["desktop.close", ["desktop.file"]],
+      ["desktop.commandLine", ["desktop.app"]],
+      ["desktop.docks", ["desktop.view"]],
+      ["desktop.editing", ["desktop.edit"]],
+      ["desktop.fieldEditing", ["desktop.field"]],
+      ["desktop.fieldSpelling", ["desktop.field"]],
+      ["desktop.groups", ["desktop.view"]],
+      ["desktop.layout", ["desktop.view"]],
+      ["desktop.layoutDocks", ["desktop.layoutMenu"]],
+      ["desktop.layoutReset", ["desktop.layoutMenu"]],
+      ["desktop.layoutViews", ["desktop.layoutMenu"]],
+      ["desktop.linkOpen", ["desktop.link"]],
+      ["desktop.maximizeDock", ["desktop.view"]],
+      ["desktop.modules", ["desktop.view"]],
+      ["desktop.new", ["desktop.file"]],
+      ["desktop.search", ["desktop.view"]],
+      ["desktop.settings", ["desktop.app"]],
+      ["desktop.support", ["desktop.help"]],
+      ["desktop.tabArrange", ["desktop.tab"]],
+      ["desktop.tabClose", ["desktop.tab"]],
+      ["desktop.tabDestinations", ["desktop.tabMoveTo"]],
+      ["desktop.tabDockSides", ["desktop.tabDock"]],
+      ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
+      ["desktop.tabToolbars", ["desktop.tab"]],
+      ["desktop.toolbarHide", ["desktop.toolbar"]],
+      ["desktop.toolbarList", ["desktop.toolbars"]],
+      ["desktop.toolbarMove", ["desktop.toolbar"]],
+      ["desktop.toolbarsSubmenu", ["desktop.toolbar"]],
+      ["desktop.updates", ["desktop.app", "desktop.help"]],
+      ["desktop.viewToolbars", ["desktop.view"]]
+    ]);
+  });
+
+  it("hides the commands of hidden groups, but not one a shown group also runs", () => {
+    const hidden = (...names: readonly string[]): readonly string[] => [...ShellMenus.commandsHiddenBy(names, false)];
+
+    expect(hidden()).toEqual([]);
+    expect(hidden("desktop.maximizeDock", "desktop.tabToolbars")).toEqual(["desktop.maximizeDock"]);
+    expect(hidden("desktop.docks")).toEqual([]);
+    expect(hidden("desktop.docks", "desktop.layoutDocks")).toEqual(["desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock"]);
+    expect(hidden("desktop.editing")).toEqual(["desktop.undo", "desktop.redo"]);
+    expect([...ShellMenus.commandsHiddenBy(["desktop.editing"], true)]).toEqual([]);
   });
 
   it("declares the layout menu outside the menu bar, with the docks, then the views the window lists, then Reset the layout", () => {

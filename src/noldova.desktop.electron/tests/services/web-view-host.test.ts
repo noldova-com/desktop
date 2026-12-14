@@ -1132,6 +1132,42 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async dropsAPreviousIconOnlyWhenTheMainFrameCommitsAnErrorPage(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "https://example.com";
+    const icon = `${origin}/first.png`;
+    const failed = "https://example.org/";
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(icon, new Uint8Array([1]));
+    const held = Promise.withResolvers<void>();
+    session.iconHolds.push(held.promise);
+    contents.show(`${origin}/first`);
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    contents.emit("page-favicon-updated", {}, [icon]);
+    await Condition.waitAsync(() => session.iconSignals.length === 1);
+
+    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", failed, true);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, false);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
+    Assert.areEqual(false, session.iconSignals[0]?.aborted);
+    const before = WebViewHostTests.windowEvents(window).length;
+    contents.url = failed;
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
+    held.resolve();
+    Assert.isTrue(session.iconSignals[0]?.aborted === true);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => t["kind"] === "Favicon"));
+    const events = WebViewHostTests.windowEvents(window).slice(before);
+    Assert.areEqual("State,LoadFailed,Favicon", events.map(t => t["kind"]).join());
+    Assert.areEqual(failed, events.map(t => WebViewHostTests.details(t)["address"])[0]);
+    Assert.areEqual("[null]", JSON.stringify(events.filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"])));
+  }
+
+  @TestMethod
   public async recoversTheCommittedDocumentsIconOnceWhenNavigationCancelsTheReportedIcon(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
@@ -1255,6 +1291,7 @@ export class WebViewHostTests {
     const after = await session.requestAsync({ id: 2, url: icon, resourceType: "other" });
     contents.emit("did-navigate");
     contents.emit("did-stop-loading");
+    await Condition.waitAsync(() => icons().length === 2);
 
     Assert.areEqual("false,false", [before, after].join(","));
     Assert.areEqual(`${icon} allowed`, session.iconReads.join(","));

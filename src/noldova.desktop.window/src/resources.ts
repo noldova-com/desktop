@@ -878,6 +878,8 @@ export class Resources {
   public static readonly groupArgument: string = "group";
   public static readonly searchGroup: string = "desktop.search";
   public static readonly docksGroup: string = "desktop.docks";
+  public static readonly maximizeDockGroup: string = "desktop.maximizeDock";
+  public static readonly joinedMenuGroups: ReadonlyMap<string, string> = new Map([[Resources.maximizeDockGroup, Resources.docksGroup]]);
   public static readonly bottomDockGroup: string = "desktop.bottomDock";
   public static readonly layoutGroup: string = "desktop.layout";
   public static readonly layoutMenu: string = "desktop.layoutMenu";
@@ -964,6 +966,7 @@ export class Resources {
   public static readonly productAboutToken: string = "The app's About details";
   public static readonly productTitleBarToken: string = "The app's name and icon in the title bar";
   public static readonly productLayoutToken: string = "The app's places for its modules' views and the docks it starts collapsed";
+  public static readonly productHiddenMenuGroupsToken: string = "The shell's menu groups the app hides";
   public static readonly tabInput: string = "tab";
   public static readonly dockedInput: string = "isDocked";
   public static readonly shownInput: string = "isShown";

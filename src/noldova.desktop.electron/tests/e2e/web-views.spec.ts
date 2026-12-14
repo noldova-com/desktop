@@ -348,8 +348,12 @@ function portOf(server: Server): number {
   return address.port;
 }
 
-async function startServerAsync(): Promise<Server> {
+async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server> {
   const server = createServer((request, response) => {
+    if (hasDefaultIcon && request.url === "/favicon.ico") {
+      response.writeHead(200, { "Content-Type": "image/x-icon" }).end(ico());
+      return;
+    }
     if (request.url?.startsWith(`http://${reboundName}:`) === true) {
       proxiedRequests.push(`${request.method ?? String.empty} ${request.url}`);
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Rebound page</title><p>Rebound page</p>");
@@ -1283,6 +1287,36 @@ test.describe("web views", () => {
     }
   });
 
+  test("a web view reports the default icon on reload and the next page without an icon link", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync(true);
+    try {
+      const address = `${host}:${portOf(server)}`;
+      const origin = `http://${address}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      await mainProcess.application.evaluate(({ webContents }, url) => {
+        const guest = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === url);
+        if (!guest)
+          throw new Error("The first page has no guest.");
+        guest.reload();
+      }, `${origin}/first`);
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png png ");
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/second` });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png png png ");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a web view resolves a relative icon link when Chromium sends no icon report", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -1304,10 +1338,16 @@ test.describe("web views", () => {
         return true;
       })).toBe(true);
 
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none ");
+
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?small.png` })).toEqual({ kind: "Started", origin: null });
-      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none png ");
       expect(iconRequests).toEqual([`${address}/small.png`]);
       expect(await readIconSizeAsync(window)).toBe("16x16");
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/icon-of?/small.png` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "none png png ");
     }
     finally {
       await stopServerAsync(server);

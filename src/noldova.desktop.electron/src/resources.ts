@@ -1256,6 +1256,7 @@ export class Resources {
   public static readonly linkLocalSecond: number = 254;
   public static readonly secureIconScheme: string = "https:";
   public static readonly lastSuccessfulStatus: number = 299;
+  public static readonly faviconDefaultPath: string = "/favicon.ico";
   public static readonly faviconDecodeWorld: number = 1997;
   public static readonly faviconDecodeTimeout: number = 2000;
   public static readonly faviconFetchTimeout: number = 10_000;

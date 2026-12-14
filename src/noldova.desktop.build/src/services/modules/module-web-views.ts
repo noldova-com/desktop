@@ -15,6 +15,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { IWebViewKeyJson } from "../../interfaces/i-web-view-key-json.ts";
+import type { IWebViewWatchedKeyJson } from "../../interfaces/i-web-view-watched-key-json.ts";
 import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 import { WebViewKeys } from "../../models/modules/web-view-keys.ts";
@@ -33,34 +34,37 @@ export class ModuleWebViews {
     }
     const fail = (problem: string): BuildException => new BuildException(Resources.formatModuleFileProblem(file, problem));
     const top = ModuleWebViews.readRecord(value, Resources.webViewFields, fail, Resources.webViewFileInvalid);
-    const methods = ModuleWebViews.readArray(top.get(Resources.methodsKind) ?? [], fail, Resources.methodsKind).map((t, index) => ModuleWebViews.readMethod(t, index, fail));
+    const methods = ModuleWebViews.readList(top, Resources.methodsKind, fail).map((t, index) => ModuleWebViews.readMethod(t, index, fail));
     const names = methods.map(t => String(t[Resources.nameField]));
     if (new Set(names).size !== names.length)
       throw fail(Resources.webViewMethodRepeated);
-    const events = ModuleWebViews.readArray(top.get(Resources.eventsKind) ?? [], fail, Resources.eventsKind);
+    const events = ModuleWebViews.readList(top, Resources.eventsKind, fail);
     if (!events.every(t => Object.isString(t) && Resources.webViewMethodPattern.test(t)) || new Set(events).size !== events.length)
       throw fail(Resources.webViewEventsInvalid);
     const newWindows = top.has(Resources.newWindowsField) ? top.get(Resources.newWindowsField) : false;
     if (!Object.isBoolean(newWindows))
       throw fail(Resources.webViewNewWindowsNotBoolean);
     const windows = newWindows ? { newWindows } : {};
-    if (!top.has(Resources.keysField) && !top.has(Resources.loadingKeysField))
+    if (![Resources.keysField, Resources.loadingKeysField, Resources.watchedKeysField].some(t => top.has(t)))
       return { methods, events, ...windows };
     const keys = ModuleWebViews.readKeys(top, Resources.keysField, fail);
     const loadingKeys = ModuleWebViews.readKeys(top, Resources.loadingKeysField, fail);
     const all = [...keys, ...loadingKeys];
     if (all.length > Resources.webViewKeysLimit || new Set(all.map(t => t.name)).size !== all.length)
       throw fail(Resources.webViewKeysInvalid);
+    const watchedKeys = ModuleWebViews.readWatchedKeys(top, fail);
+    if (watchedKeys.length > Resources.webViewWatchedKeysLimit || new Set([...all, ...watchedKeys].map(t => t.name)).size !== all.length + watchedKeys.length)
+      throw fail(Resources.webViewWatchedKeysInvalid);
     for (const [isMac, platform] of [[false, Resources.webViewStandardPlatforms], [true, Resources.webViewMacPlatform]] as const) {
-      const forms = all.flatMap(t => (isMac ? t.macKeys : t.keys).map(u => WebViewKeys.formOn(u, isMac)));
+      const forms = [...all.flatMap(t => isMac ? t.macKeys : t.keys), ...watchedKeys.flatMap(t => t.keys)].map(t => WebViewKeys.formOn(t, isMac));
       if (new Set(forms).size !== forms.length)
         throw fail(Resources.formatWebViewKeyRepeated(platform));
     }
-    return { methods, events, keys, ...windows, ...loadingKeys.length > 0 ? { loadingKeys } : {} };
+    return { methods, events, keys, ...windows, ...loadingKeys.length > 0 ? { loadingKeys } : {}, ...watchedKeys.length > 0 ? { watchedKeys } : {} };
   }
 
   private static readKeys(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly IWebViewKeyJson[] {
-    return top.has(field) ? ModuleWebViews.readArray(top.get(field), fail, field).map((t, index) => ModuleWebViews.readKey(t, field, index, fail)) : [];
+    return ModuleWebViews.readList(top, field, fail).map((t, index) => ModuleWebViews.readKey(t, field, index, fail));
   }
 
   private static readKey(value: unknown, field: string, index: number, fail: (problem: string) => BuildException): IWebViewKeyJson {
@@ -79,10 +83,28 @@ export class ModuleWebViews {
     return { name, keys, macKeys };
   }
 
+  private static readWatchedKeys(top: ReadonlyMap<string, unknown>, fail: (problem: string) => BuildException): readonly IWebViewWatchedKeyJson[] {
+    return ModuleWebViews.readList(top, Resources.watchedKeysField, fail).map((t, index) => ModuleWebViews.readWatchedKey(t, index, fail));
+  }
+
+  private static readWatchedKey(value: unknown, index: number, fail: (problem: string) => BuildException): IWebViewWatchedKeyJson {
+    const record = ModuleWebViews.readRecord(value, Resources.webViewWatchedKeyFields, fail, Resources.formatWebViewWatchedKeyInvalid(index));
+    const name = record.get(Resources.nameField);
+    if (!Object.isString(name) || !Resources.camelCaseNamePattern.test(name))
+      throw fail(Resources.formatWebViewKeyNameInvalid(Resources.watchedKeysField, index));
+    const where = Resources.formatMemberPath(name, Resources.keysField);
+    const keys = ModuleWebViews.readTexts(record.get(Resources.keysField), where, fail);
+    for (const text of keys) {
+      if (Object.isNull(WebViewKeys.formOn(text, false)))
+        throw fail(Resources.formatWebViewKeyUnknown(where, text));
+      if (!WebViewKeys.canWatch(text))
+        throw fail(Resources.formatWebViewWatchedKeyRefused(where, text));
+    }
+    return { name, keys };
+  }
+
   private static readChords(value: unknown, where: string, isMac: boolean, isLoadingKey: boolean, fail: (problem: string) => BuildException): readonly string[] {
-    const chords: readonly string[] = Array.isArray(value) ? value.filter(t => Object.isString(t)) : [];
-    if (!Array.isArray(value) || value.length === 0 || value.length > Resources.webViewChordsLimit || chords.length !== value.length)
-      throw fail(Resources.formatWebViewChordsInvalid(where));
+    const chords = ModuleWebViews.readTexts(value, where, fail);
     const platform = isMac ? Resources.webViewMacPlatform : Resources.webViewStandardPlatforms;
     const refused = WebViewKeys.refusedOn(isMac);
     for (const text of chords) {
@@ -93,6 +115,13 @@ export class ModuleWebViews {
         throw fail(Resources.formatWebViewKeyRefused(where, text, platform));
     }
     return chords;
+  }
+
+  private static readTexts(value: unknown, where: string, fail: (problem: string) => BuildException): readonly string[] {
+    const texts: readonly string[] = Array.isArray(value) ? value.filter(t => Object.isString(t)) : [];
+    if (!Array.isArray(value) || value.length === 0 || value.length > Resources.webViewChordsLimit || texts.length !== value.length)
+      throw fail(Resources.formatWebViewChordsInvalid(where));
+    return texts;
   }
 
   private static readMethod(value: unknown, index: number, fail: (problem: string) => BuildException): Readonly<Record<string, unknown>> {
@@ -149,6 +178,10 @@ export class ModuleWebViews {
     if (!Object.isPlainObject(value) || Object.keys(value).some(t => !fields.includes(t)))
       throw fail(problem);
     return new Map(Object.entries(value));
+  }
+
+  private static readList(top: ReadonlyMap<string, unknown>, field: string, fail: (problem: string) => BuildException): readonly unknown[] {
+    return top.has(field) ? ModuleWebViews.readArray(top.get(field), fail, field) : [];
   }
 
   private static readArray(value: unknown, fail: (problem: string) => BuildException, field: string): readonly unknown[] {

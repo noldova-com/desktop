@@ -4,6 +4,37 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.54
+
+Existing apps and modules can upgrade without changing their code.
+
+- A start after an update that migrates a large database is faster and no longer ends at the launcher's 60-second limit while it still moves (#720).
+  When the database hasn't changed since the update's backup, the migration keeps that backup instead of copying and checking the database again.
+  The launcher waits while a backup copies or migrations finish one after another, and up to 15 minutes for a single step that can't report its progress.
+  [RUNTIME.md](documents/RUNTIME.md#state) describes it.
+- When the disk has no room to back up or migrate a module's database, the failed module now says how much space to free and on which drive, and nothing is lost (#720, #774).
+  Before each backup, Desktop checks the free space and copies nothing when there isn't enough.
+  A migration that fills the disk is rolled back, and the next start runs it again.
+  Code that opens a database now gets `BackupSpaceException` before a backup without room, and `MigrationSpaceException` instead of `MigrationException` when a migration fills the disk.
+- An app can hide any of Desktop's own [menu groups](documents/WINDOW.md#menu-groups) with `desktop.product.hiddenMenuGroups` in its root `package.json` (#767).
+  A command that only hidden groups run also loses its default keys and its row in the command list, but a key the person sets still runs it.
+- A module can place its group next to another group of the same menu with `after` or `before` in `menus.json` (#767).
+- The package smoke check no longer fails when the runtime removes its discovery file while the check reads it (#772).
+- `cross-spawn`, which `electron-builder` brings in, moves to 7.1.2 here, which fixes one critical and two high-severity security problems on Windows (#777).
+  An app holds its own version in its lockfile, so move it there too, for example with `npm update cross-spawn`.
+
+## 0.0.53
+
+- A runtime part can call [`context.tools.isSessionActive(id)`](documents/TOOLS.md#events) before acting on a delayed selection, even if another part opened the session (#749).
+  Unknown and ended sessions return false, including inside an end listener.
+  A part can still see live sessions during deactivation until Desktop disposes of its context.
+  The check grants no access and does not reserve the session.
+  Custom implementations of `IToolsContext` must provide this method.
+- When tabs sit in the window title bar, the new-tab button and other tab row commands now accept clicks on macOS (#750).
+  You can still drag the window by the empty space in the row.
+- A [web view](documents/WEB-VIEWS.md) can recover a tab’s icon when a navigation cancels the previous icon request and Chromium sends no new report (#752).
+  When loading stops, Desktop reads the new page’s icon links once and applies the same checks as for icons reported by Chromium.
+
 ## 0.0.52
 
 Existing apps and modules can upgrade without changing their code.
