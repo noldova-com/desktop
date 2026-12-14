@@ -3898,6 +3898,21 @@ export interface IWebViewContents {
   readFrameId(processId: number, routingId: number): number | null;
 
   /**
+   * Reads the ids of the frames the page has now, its main frame's among them.
+   *
+   * @returns The ids, each the one `readFrameId` gives for its frame.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function hasFrame(contents: IWebViewContents, frame: number): boolean {
+   *   return contents.readFrameIds().includes(frame);
+   * }
+   * ```
+   */
+  readFrameIds(): readonly number[];
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.

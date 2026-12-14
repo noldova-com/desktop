@@ -792,6 +792,9 @@ export class OpenWebViewTests {
       open.allowsResponseAsync({ id: 1, url: "https://example.org/", resourceType: "mainFrame", ...Object.isUndefined(statusCode) ? {} : { statusCode } });
     const askAsync = (): Promise<boolean> => open.allowsRequestAsync({ id: 2, url: "https://example.org/a.js", resourceType: "script" });
 
+    await receiveAsync(200);
+    await askAsync();
+    contents.loading = true;
     await receiveAsync(302);
     await askAsync();
     await receiveAsync(200);
@@ -804,18 +807,22 @@ export class OpenWebViewTests {
     const failed = askAsync();
     await OpenWebViewTests.drainAsync();
     const heldAgain = filterCaller.requests.length;
-    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.org/file", true);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/failed", true);
     await failed;
+    await receiveAsync(200);
+    const downloaded = askAsync();
+    contents.emit("did-stop-loading");
+    await downloaded;
     await receiveAsync(200);
     const late = askAsync();
     harness.waits.elapse(250);
     await late;
     await askAsync();
-    contents.show("https://example.com/");
+    contents.emit("did-stop-loading");
     await askAsync();
 
-    Assert.areEqual("1,2", [held, heldAgain].join(","));
-    Assert.areEqual("https://example.com,https://example.org,https://example.org,null,null,https://example.com", filterCaller.requests.map(t => t.pageOrigin).join(","));
+    Assert.areEqual("2,3", [held, heldAgain].join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.org,https://example.org,null,null,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
   }
 
   @TestMethod
@@ -836,6 +843,8 @@ export class OpenWebViewTests {
       await OpenWebViewTests.drainAsync();
       return filterCaller.requests.length;
     };
+    contents.loading = true;
+    contents.frames = [1, 8, 9];
 
     await receiveAsync(302);
     await askAsync(before);
@@ -851,8 +860,12 @@ export class OpenWebViewTests {
     await receiveAsync();
     const failed = askAsync(before);
     const heldAgain = await heldAsync();
-    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.org/f", false, FakeWebViewContents.PROCESS, 9);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/f", false, FakeWebViewContents.PROCESS, 9);
     await failed;
+    await receiveAsync();
+    const downloaded = askAsync(before);
+    contents.emit("did-stop-loading");
+    await downloaded;
     await receiveAsync();
     const late = askAsync(before);
     harness.waits.elapse(250);
@@ -862,7 +875,7 @@ export class OpenWebViewTests {
     await askAsync(before);
 
     Assert.areEqual("2,3", [held, heldAgain].join(","));
-    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,null,null,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,https://example.com,null,null,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
     Assert.areEqual("https://example.com", [...new Set(filterCaller.requests.map(t => t.pageOrigin))].join(","));
   }
 
@@ -874,6 +887,7 @@ export class OpenWebViewTests {
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
     await open.bindAsync(fresh);
     fresh.show("https://example.com/");
+    fresh.loading = true;
     const frame = new FakeWebViewFrame(9, "https://example.com");
     const moved = (guest: FakeWebViewContents): void =>
       guest.emit("did-frame-navigate", {}, "https://example.com/f", 200, "OK", false, FakeWebViewContents.PROCESS, 9);

@@ -77,6 +77,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     return this.page.mainFrame.framesInSubtree.find(t => t.processId === processId && t.routingId === routingId)?.frameTreeNodeId ?? null;
   }
 
+  public readFrameIds(): readonly number[] {
+    return this.page.mainFrame.framesInSubtree.map(t => t.frameTreeNodeId);
+  }
+
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
     return this.history.restore({ entries: [...history.entries], index: history.index });
   }

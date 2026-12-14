@@ -457,11 +457,14 @@ export class OpenWebView {
   }
 
   private startCommit(request: IWebViewRequest): void {
+    const guest = this.guest;
     const frame = request.frame ?? null;
+    if (Object.isNull(guest) || !guest.isLoading())
+      return;
     if (request.resourceType === Resources.mainFrameResource)
       this.commit.start();
     else if (request.resourceType === Resources.subFrameResource && !Object.isNull(frame))
-      this.frameCommits.start(frame.frameTreeNodeId);
+      this.frameCommits.start(frame.frameTreeNodeId, guest.readFrameIds());
   }
 
   private endFrameCommit(guest: IWebViewContents, processId: number, routingId: number): void {
@@ -764,6 +767,8 @@ export class OpenWebView {
       this.settleLoadStop(guest);
       if (!this.isBound(guest))
         return;
+      this.commit.end();
+      this.frameCommits.clear();
       this.endNavigation();
       this.watchLinks(guest);
       void this.favicon.noteStopAsync(guest);

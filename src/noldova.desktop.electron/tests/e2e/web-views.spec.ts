@@ -490,6 +490,16 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><script src="/frame.js${request.url.slice("/moving-frame".length)}"></script>`);
       return;
     }
+    if (request.url?.startsWith("/sent-file?") === true) {
+      filterRequests.push(request.url);
+      response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"sent.bin\"" }).end("sent");
+      return;
+    }
+    if (request.url?.startsWith("/no-content?") === true) {
+      filterRequests.push(request.url);
+      response.writeHead(204).end();
+      return;
+    }
     if (request.url === "/filtered-frame") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><script>globalThis.seen = String(globalThis.fixed);</script>");
       return;
@@ -2420,6 +2430,40 @@ test.describe("web views", () => {
             judged.push(...Array.isArray(more) ? more : []);
             return judged;
           }).toEqual([`SubFrame ${shown}/moving-frame?${name} ${origin} ${origin}`, `Script ${shown}/frame.js?${name} ${origin} ${shown}`]);
+        }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's filter is still told the page and the document of their next requests after a link of the page or of its frame downloads a file or answers with no content", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const address = `${origin}/filtered?kept`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await requestAsync(window, "pages.filter", { blocked: [], isFiltered: true });
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: address })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading: false });
+
+      for (const [index, source] of ["globalThis", "frames[0]"].entries())
+        for (const path of ["sent-file", "no-content"]) {
+          const load = `/${path}?${index}`;
+          filterRequests.length = 0;
+          await readFirstViewAsync(mainProcess, `${source}.location.href = ${JSON.stringify(load)}; null`);
+          await expect.poll(() => filterRequests).toEqual([load]);
+          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading: false });
+          await requestAsync(window, "pages.filtered", null);
+          const next = `${origin}/first?${path}-${index}`;
+          await readFirstViewAsync(mainProcess, `${source}.fetch(${JSON.stringify(next)}).then(() => null)`);
+          expect(await requestAsync(window, "pages.filtered", null)).toEqual([`Xhr ${next} ${origin} ${origin}`]);
         }
     }
     finally {

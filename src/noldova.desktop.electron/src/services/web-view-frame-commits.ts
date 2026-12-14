@@ -18,7 +18,9 @@ export class WebViewFrameCommits {
     this.waitAsync = waitAsync;
   }
 
-  public start(frame: number): void {
+  public start(frame: number, frames: readonly number[]): void {
+    for (const known of [...this.commits.keys()].filter(t => !frames.includes(t)))
+      this.end(known);
     const commit = this.commits.get(frame) ?? new WebViewCommit(this.waitAsync);
     this.commits.set(frame, commit);
     commit.start();

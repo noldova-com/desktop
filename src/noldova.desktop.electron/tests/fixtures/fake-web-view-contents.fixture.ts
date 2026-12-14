@@ -35,6 +35,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public title: string = String.empty;
   public loading: boolean = false;
   public destroyed: boolean = false;
+  public frames: readonly number[] = [];
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
@@ -98,6 +99,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public readFrameId(processId: number, routingId: number): number | null {
     return processId === FakeWebViewContents.PROCESS ? routingId : null;
+  }
+
+  public readFrameIds(): readonly number[] {
+    return this.frames;
   }
 
   public readHistory(): WebViewHistory {
