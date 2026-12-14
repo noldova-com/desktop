@@ -2649,6 +2649,7 @@ test.describe("web views", () => {
   test("a page that hangs in full screen can't keep the window: a tab switch, an app shortcut, Escape in the window and a close each put it back at once", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
+    const search = window.getByRole("combobox", { name: /^Search / });
     const ways: readonly (() => Promise<void>)[] = [
       () => TabDragFixture.tab(window, "document/notes.note/1").dispatchEvent("click"),
       () => pressInHungViewAsync(mainProcess, "K"),
@@ -2668,7 +2669,11 @@ test.describe("web views", () => {
         if (index === ways.length - 1)
           break;
         await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { message: `the page after its hang, way ${index}`, timeout: 15_000 }).toBe(true);
-        await window.keyboard.press("Escape");
+        if (index === 1) {
+          await expect(search).toBeFocused();
+          await window.keyboard.press("Escape");
+          await expect(search).toHaveCount(0);
+        }
         await TabDragFixture.tab(window, "document/pages.page/1").click();
         await expect.poll(() => readPlacesAsync(window)).toEqual([[true, expect.anything()], [false, expect.anything()]]);
       }
