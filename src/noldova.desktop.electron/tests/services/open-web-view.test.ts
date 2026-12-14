@@ -3319,6 +3319,21 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "")
+  @TestData(true, "load about:blank")
+  public async refusesTheOnlyAddressAskedBeforeThePageCameAndLoadsNoSiteWhenItMayNotOpenASavedOneEither(hasSession: boolean, calls: string): Promise<void> {
+    const harness = hasSession ? OpenWebViewTests.saved() : new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    harness.open.setAllowedOrigins(["https://example.net"]);
+
+    const typed = harness.open.navigateAsync("https://example.org/typed");
+    const isBound = await harness.open.bindAsync(harness.contents, true);
+
+    Assert.isTrue(isBound);
+    Assert.areEqual("{\"kind\":\"Refused\",\"origin\":\"https://example.org\"}", JSON.stringify(await typed));
+    Assert.areEqual(calls, harness.contents.calls.join(","));
+  }
+
+  @TestMethod
   public async restoresTheSessionWhenAnAddressIsRefusedBeforeItAndPassesOverTheLaterOpeningNavigation(): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.com"]);
