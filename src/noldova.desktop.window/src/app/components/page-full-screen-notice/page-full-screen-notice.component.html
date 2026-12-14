@@ -1,0 +1,16 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div role="status">
+  @if (isShown() && page(); as page) {
+    <p class="nol-page-full-screen-notice">
+      <strong class="nol-page-full-screen-site">{{ page.site }}</strong>
+      <span>{{ resources.fullScreenLeaveText }}</span>
+    </p>
+  }
+</div>

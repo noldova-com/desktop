@@ -18,6 +18,7 @@ export interface IWebViewHandle {
   readonly pane: WebViewPane;
   readonly profileKey: string;
   readonly isClosed: boolean;
+  readonly isFullScreen: boolean;
 
   mount(host: HTMLElement): void;
   show(): void;
@@ -28,6 +29,7 @@ export interface IWebViewHandle {
   goForwardAsync(): Promise<WebViewNavigation>;
   reloadAsync(): Promise<WebViewNavigation>;
   stopAsync(): Promise<WebViewNavigation>;
+  leaveFullScreenAsync(): Promise<void>;
   getZoomAsync(): Promise<number>;
   setZoomAsync(factor: number): Promise<number>;
   zoomInAsync(): Promise<number>;

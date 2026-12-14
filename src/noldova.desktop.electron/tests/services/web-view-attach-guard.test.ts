@@ -70,7 +70,8 @@ export class WebViewAttachGuardTests {
       webviewTag: false,
       navigateOnDragDrop: false,
       safeDialogs: true,
-      zoomMode: "isolated"
+      zoomMode: "isolated",
+      disableHtmlFullscreenWindowResize: true
     }), JSON.stringify(preferences));
     Assert.areEqual(`3 ${WebViewAttachGuardTests.PARTITION}`, asked.join(","));
     Assert.areEqual(0, logs.length);

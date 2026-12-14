@@ -62,6 +62,11 @@ export class ModuleWebViews implements IRuntimeWebViews {
     await this.center.commandAsync(this.moduleId, WebViewAction.SetControlled, id, isControlled);
   }
 
+  public async leaveFullScreenAsync(id: string): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.LeaveFullScreen, id);
+  }
+
   public filter(filter: IWebViewFilter): () => void {
     if (!this.isFilterDeclared)
       throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));

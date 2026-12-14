@@ -25,6 +25,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly goForwardAsync: IWebViewHandle["goForwardAsync"] = (...args) => this.respondAsync("goForwardAsync", args, this.answers.goForwardAsync);
   public readonly reloadAsync: IWebViewHandle["reloadAsync"] = (...args) => this.respondAsync("reloadAsync", args, this.answers.reloadAsync);
   public readonly stopAsync: IWebViewHandle["stopAsync"] = (...args) => this.respondAsync("stopAsync", args, this.answers.stopAsync);
+  public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = (...args) => this.respondAsync("leaveFullScreenAsync", args, this.answers.leaveFullScreenAsync);
   public readonly getZoomAsync: IWebViewHandle["getZoomAsync"] = (...args) => this.respondAsync("getZoomAsync", args, this.answers.getZoomAsync);
   public readonly setZoomAsync: IWebViewHandle["setZoomAsync"] = (...args) => this.respondAsync("setZoomAsync", args, this.answers.setZoomAsync);
   public readonly zoomInAsync: IWebViewHandle["zoomInAsync"] = (...args) => this.respondAsync("zoomInAsync", args, this.answers.zoomInAsync);
@@ -50,6 +51,10 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
 
   public get isClosed(): boolean {
     return this.propertyOf("isClosed", this.answers.isClosed);
+  }
+
+  public get isFullScreen(): boolean {
+    return this.propertyOf("isFullScreen", this.answers.isFullScreen);
   }
 
   public openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>> {

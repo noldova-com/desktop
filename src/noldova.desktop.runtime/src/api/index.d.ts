@@ -8666,9 +8666,9 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync`, `setFilteredAsync` and `clearProfileAsync`, and their relay's `sendAsync`
- * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
- * activation registers the same names again.
+ * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync` and
+ * `clearProfileAsync`, and their relay's `sendAsync` throw
+ * {@link ModuleDeactivatedException} and send nothing. So the part's next activation registers the same names again.
  */
 export interface IRuntimePartContext {
   /**
@@ -17978,6 +17978,21 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  /**
+   * Makes a view's page leave full screen, which puts the window back as it
+   * was at once, whether or not the page still answers. A page that isn't full
+   * screen stays as it is. A `FullScreen` event reports each time a page goes
+   * full screen or leaves it.
+   *
+   * @param id The view's id.
+   * @returns A promise that settles once the window is back.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses or fails the call, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  leaveFullScreenAsync(id: string): Promise<void>;
 
   /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls

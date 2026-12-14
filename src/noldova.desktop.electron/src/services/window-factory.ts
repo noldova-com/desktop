@@ -62,6 +62,7 @@ export class WindowFactory {
         nodeIntegration: false,
         nodeIntegrationInWorker: false,
         webviewTag: true,
+        disableHtmlFullscreenWindowResize: true,
         webSecurity: true,
         spellcheck: true,
         additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent, this.isTimingStartup, this.settings.isElevated).toArgument()]

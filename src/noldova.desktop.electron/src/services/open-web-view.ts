@@ -66,6 +66,7 @@ export class OpenWebView {
   private readonly input: (kind: string) => void;
   private readonly refusedPage: WebViewRefusedPage;
   private readonly log: (text: string) => void;
+  private readonly readWindowTop: () => number | undefined;
   private readonly filtering: WebViewFiltering;
   private readonly commit: WebViewCommit;
   private readonly frameCommits: WebViewFrameCommits;
@@ -134,6 +135,11 @@ export class OpenWebView {
   private watching: Promise<void> = Promise.resolve();
   private isClosed: boolean = false;
   private isControlled: boolean = false;
+  private isFullScreenValue: boolean = false;
+  private isFullScreenAllowed: boolean = false;
+  private entering: symbol | null = null;
+  private isLeaveDue: boolean = false;
+  private isAtTopEdge: boolean = false;
   private state: string = String.empty;
   private zoomFactor: number = 1;
   private search: { readonly text: string; readonly matchCase: boolean } | undefined;
@@ -160,6 +166,7 @@ export class OpenWebView {
     input: (kind: string) => void,
     refusedPage: WebViewRefusedPage,
     log: (text: string) => void,
+    readWindowTop: () => number | undefined,
     filtering: WebViewFiltering) {
     this.info = info;
     this.windowId = windowId;
@@ -177,6 +184,7 @@ export class OpenWebView {
     this.input = input;
     this.refusedPage = refusedPage;
     this.log = log;
+    this.readWindowTop = readWindowTop;
     this.filtering = filtering;
     this.commit = new WebViewCommit(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync);
@@ -195,6 +203,10 @@ export class OpenWebView {
 
   public get isRestorable(): boolean {
     return !Object.isNull(this.kept) && !this.isClosed;
+  }
+
+  public get isFullScreen(): boolean {
+    return this.isFullScreenValue;
   }
 
   public get zoom(): number {
@@ -229,6 +241,7 @@ export class OpenWebView {
     if (!Object.isNull(previous) && previous.id === guest.id)
       return true;
     if (!Object.isNull(previous)) {
+      this.setFullScreen(false);
       this.favicon.close();
       this.settleLoadStop(previous);
       this.endFind();
@@ -538,6 +551,23 @@ export class OpenWebView {
     this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
   }
 
+  public askFullScreen(): void {
+    this.isFullScreenAllowed = this.takePress(this.now());
+    if (!this.isFullScreenAllowed)
+      this.refuse(Resources.permissionRequest);
+  }
+
+  public leaveFullScreen(): void {
+    if (!this.isFullScreenValue)
+      return;
+    this.lastPress = undefined;
+    this.isFullScreenAllowed = false;
+    const guest = this.guest;
+    if (!Object.isNull(guest) && !guest.isDestroyed())
+      this.leave(guest);
+    this.setFullScreen(false);
+  }
+
   public takeDownload(): boolean {
     const now = this.now();
     this.downloadRequests = this.downloadRequests.filter(t => now - t < Resources.downloadRequestMilliseconds);
@@ -561,6 +591,7 @@ export class OpenWebView {
   public close(): void {
     if (this.isClosed)
       return;
+    this.setFullScreen(false);
     this.isClosed = true;
     this.favicon.close();
     this.end(WebViewFailureKind.ViewClosed);
@@ -697,7 +728,10 @@ export class OpenWebView {
         this.hearInput(guest, input);
     });
     guest.on(Resources.beforeMouseEvent, (_event, input) => {
-      if (this.isBound(guest) && Resources.everyFrameMouseTypes.includes(input.type))
+      if (!this.isBound(guest))
+        return;
+      this.notePointer(input);
+      if (Resources.everyFrameMouseTypes.includes(input.type))
         this.noteInput(input);
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
@@ -785,6 +819,18 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.noteFound(result);
     });
+    guest.on(Resources.enterHtmlFullScreenEvent, () => {
+      if (!this.isBound(guest))
+        return;
+      void this.followEntryAsync(guest);
+      this.enterFullScreen(guest);
+    });
+    guest.on(Resources.leaveHtmlFullScreenEvent, () => {
+      if (!this.isBound(guest))
+        return;
+      this.entering = null;
+      this.setFullScreen(false);
+    });
     guest.on(Resources.zoomChangedEvent, (_event, direction) => {
       if (this.isBound(guest))
         this.stepZoom(direction === Resources.zoomInDirection ? 1 : -1);
@@ -809,6 +855,8 @@ export class OpenWebView {
     if (!this.isBound(guest))
       return;
     this.releaseWatchedKeys();
+    this.entering = null;
+    this.setFullScreen(false);
     this.favicon.close();
     this.guest = null;
     this.refocusGuest = null;
@@ -819,6 +867,50 @@ export class OpenWebView {
     this.endFind();
     this.end(WebViewFailureKind.Unavailable);
     this.releaseCalls();
+  }
+
+  private enterFullScreen(guest: IWebViewContents): void {
+    const isAllowed = this.isFullScreenAllowed;
+    this.isFullScreenAllowed = false;
+    if (isAllowed)
+      this.setFullScreen(true);
+    else if (!this.isFullScreenValue)
+      this.leave(guest);
+  }
+
+  private async followEntryAsync(guest: IWebViewContents): Promise<void> {
+    const entry = Symbol();
+    this.entering = entry;
+    this.isLeaveDue = false;
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.fullScreenEntryTimeout, abort.signal).catch(() => undefined);
+    const entered = guest.executeJavaScriptInIsolatedWorld(Resources.fullScreenWorld, [{ code: Resources.fullScreenEntryScript }]).catch(() => undefined);
+    await Promise.race([entered, late]);
+    abort.abort();
+    if (this.entering !== entry)
+      return;
+    this.entering = null;
+    if (this.isLeaveDue && !guest.isDestroyed())
+      OpenWebView.sendEscape(guest);
+  }
+
+  private leave(guest: IWebViewContents): void {
+    if (Object.isNull(this.entering))
+      OpenWebView.sendEscape(guest);
+    else
+      this.isLeaveDue = true;
+  }
+
+  private setFullScreen(isFullScreen: boolean): void {
+    if (this.isFullScreenValue === isFullScreen)
+      return;
+    this.isFullScreenValue = isFullScreen;
+    this.isAtTopEdge = false;
+    const origin = OpenWebView.originOf(this.committedUrl ?? String.empty);
+    this.emit(WebViewEventKind.FullScreen, {
+      [Resources.isFullScreenField]: isFullScreen,
+      [Resources.originField]: origin === Resources.nullOrigin ? null : origin
+    });
   }
 
   private untilReleased(release: () => void): () => void {
@@ -1293,6 +1385,18 @@ export class OpenWebView {
     });
   }
 
+  private notePointer(input: IWebViewInputEvent): void {
+    if (!this.isFullScreenValue || Object.isUndefined(input.globalY))
+      return;
+    const top = this.readWindowTop();
+    if (Object.isUndefined(top))
+      return;
+    const isAtTopEdge = input.globalY - top < Resources.fullScreenTopEdge;
+    if (isAtTopEdge && !this.isAtTopEdge)
+      this.input(Resources.inputTopEdgeKind);
+    this.isAtTopEdge = isAtTopEdge;
+  }
+
   private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
     const type = input.type;
     if (!Resources.pointerMoveTypes.includes(type))
@@ -1352,6 +1456,7 @@ export class OpenWebView {
   private crash(): void {
     this.releaseWatchedKeys();
     this.isCrashed = true;
+    this.setFullScreen(false);
     this.end(WebViewFailureKind.Crashed);
     this.endAttachWaits(WebViewFailureKind.Crashed);
     this.endFind();
@@ -1720,6 +1825,10 @@ export class OpenWebView {
 
   private static originOf(url: string): string {
     return URL.parse(url)?.origin ?? Resources.nullOrigin;
+  }
+
+  private static sendEscape(guest: IWebViewContents): void {
+    guest.sendInputEvent({ type: Resources.keyDownType, keyCode: Resources.escapeKey, modifiers: [] });
   }
 
   private static started(): JsonObject {

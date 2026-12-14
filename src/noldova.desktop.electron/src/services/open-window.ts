@@ -15,10 +15,12 @@ import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { CloseCoordinator } from "./close-coordinator.js";
+import { PageFullScreen } from "./page-full-screen.js";
 import { UpdateSaveCoordinator } from "./update-save-coordinator.js";
 import { WindowBoundsKeeper } from "./window-bounds-keeper.js";
 import { WindowErrorLimit } from "./window-error-limit.js";
@@ -29,6 +31,7 @@ export class OpenWindow implements IQuitPrompt {
   private readonly painted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly pagePainted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly openedAt: number = Date.now();
+  private readonly turnKeys: Map<string, string> = new Map();
   private closing: Promise<void> | undefined;
   private canClose: boolean = false;
   private isPainted: boolean = false;
@@ -44,6 +47,7 @@ export class OpenWindow implements IQuitPrompt {
   public readonly coordinator: CloseCoordinator;
   public readonly updateSaves: UpdateSaveCoordinator;
   public readonly bounds: WindowBoundsKeeper;
+  public readonly pageFullScreen: PageFullScreen;
   public readonly errors: WindowErrorLimit = new WindowErrorLimit(Resources.windowErrorBurst, Resources.windowErrorPeriod);
   public appearance: WindowAppearance | null = null;
 
@@ -56,18 +60,28 @@ export class OpenWindow implements IQuitPrompt {
     this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
+    this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
     this.closing = undefined;
     this.settleTimer = undefined;
     this.paintTimer = undefined;
     window.on(Resources.enterFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, true));
-    window.on(Resources.leaveFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, false));
+    window.on(Resources.leaveFullScreenEvent, () => {
+      window.webContents.send(Resources.fullScreenChannel, false);
+      this.pageFullScreen.end();
+    });
     window.on(Resources.maximizeEvent, () => window.webContents.send(Resources.maximizedChannel, true));
     window.on(Resources.unmaximizeEvent, () => window.webContents.send(Resources.maximizedChannel, false));
     window.on(Resources.closeEvent, event => {
+      this.pageFullScreen.end();
       if (this.canClose)
         return;
       event.preventDefault();
       this.closing ??= this.closeWhenSavedAsync();
+    });
+    window.webContents.on(Resources.beforeInputEvent, (event, input) => {
+      const hasEnded = input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end();
+      if (platform === Resources.macPlatform && this.hasComeBack(input) || hasEnded)
+        event.preventDefault();
     });
     window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
     window.webContents.on(Resources.didStartNavigationEvent, t => {
@@ -150,11 +164,14 @@ export class OpenWindow implements IQuitPrompt {
   public show(question: QuitQuestion | null): boolean {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
+    if (!Object.isNull(question))
+      this.pageFullScreen.end();
     this.window.webContents.send(Resources.quitQuestionChannel, question?.toJson() ?? null);
     return true;
   }
 
   public askAsync(): Promise<boolean> {
+    this.pageFullScreen.end();
     return this.coordinator.requestAsync(CloseRequestKind.Ask);
   }
 
@@ -174,6 +191,17 @@ export class OpenWindow implements IQuitPrompt {
       return;
     this.canClose = true;
     this.window.close();
+  }
+
+  private hasComeBack(input: IWebViewInput): boolean {
+    if (input.isAutoRepeat && input.key !== Resources.escapeKey)
+      return false;
+    if (this.turnKeys.get(input.code) === input.type)
+      return true;
+    if (this.turnKeys.size === 0)
+      setImmediate(() => this.turnKeys.clear());
+    this.turnKeys.set(input.code, input.type);
+    return false;
   }
 
   private showUnpainted(milliseconds: number): void {
