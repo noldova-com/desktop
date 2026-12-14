@@ -51,6 +51,37 @@ export class IpcRouterTests {
   }
 
   @TestMethod
+  public async answersEveryPageThatStartsSoItNeverWaitsAndTakesOnlyItsOwnWindowsPageWithAName(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const refused: IIpcEvent = { sender: { id: 1 }, senderFrame: null };
+    const unnamed = MainProcessStartFixture.trustedEvent("linux");
+
+    electron.ipcMain.send("desktop:page", trusted, "first");
+    electron.ipcMain.send("desktop:page", refused, "first");
+    electron.ipcMain.send("desktop:page", unnamed, String.empty);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([trusted.returnValue, refused.returnValue, unnamed.returnValue]));
+  }
+
+  @TestMethod
+  public async answersAPageWhoseStartFailsSoItNeverWaitsAndPassesTheFailureOn(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const failure = new Error("Render frame was disposed before WebFrameMain could be accessed");
+    const failing: IIpcEvent = {
+      sender: { id: 1 },
+      get senderFrame(): never {
+        throw failure;
+      }
+    };
+
+    const thrown = Assert.throws(() => electron.ipcMain.send("desktop:page", failing, "first"), Error);
+
+    Assert.areEqual(failure, thrown);
+    Assert.areEqual(false, failing.returnValue);
+  }
+
+  @TestMethod
   public async givesOnlyItsOwnWindowTheKeysItsPageKeptUnderFileInAHiddenPageOfItsOwn(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const windows = electron.windows.length;

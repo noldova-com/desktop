@@ -236,7 +236,7 @@ export class MainProcess {
       clipboard: this.services.clipboard,
       shellOpener: this.services.shellOpener,
       fileDialogs: this.services.fileDialogs,
-      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, t => log.write(t)),
+      fileOriginStorage: new FileOriginStorage(t => electron.createWindow(t), new URL(Resources.fileOriginStorageFile, import.meta.url).href, this.deviceState, t => log.write(t)),
       commandInstaller: this.services.commandInstaller,
       surface: this.surface,
       webViews: this.webViews.host,

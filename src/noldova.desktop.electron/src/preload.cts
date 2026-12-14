@@ -54,6 +54,10 @@ class Preload {
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
   }
 
+  public startPage(): void {
+    this.sendSync("page", this.page);
+  }
+
   public takeFileOriginStorage(): void {
     try {
       const storage = globalThis.localStorage;
@@ -77,7 +81,6 @@ class Preload {
   }
 
   public expose(): void {
-    this.send("page", this.page);
     electron.contextBridge.exposeInMainWorld(this.bridge, {
       platform: process.platform,
       processor: process.arch,
@@ -258,5 +261,6 @@ class Preload {
 }
 
 const preload = new Preload(process.argv);
+preload.startPage();
 preload.takeFileOriginStorage();
 preload.expose();

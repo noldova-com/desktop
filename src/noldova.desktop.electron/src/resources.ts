@@ -80,6 +80,9 @@ export class Resources {
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
   public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
+  public static readonly fileOriginStorageStateKey: string = "fileOriginStorageGiven";
+  public static readonly windowStorageNotKept: string =
+    "The window's page asked again for the localStorage keys an earlier start gave it, so its localStorage didn't keep what that start stored, or couldn't be read.";
   public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";

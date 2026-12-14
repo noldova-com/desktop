@@ -8,6 +8,7 @@
 
 export class FakeStorage {
   public readonly items: Map<string, string>;
+  public readonly reads: string[] = [];
   public failure: Error | null = null;
 
   public constructor(items: Iterable<readonly [string, string]> = []) {
@@ -19,6 +20,7 @@ export class FakeStorage {
   }
 
   public getItem(key: string): string | null {
+    this.reads.push(key);
     return this.items.get(key) ?? null;
   }
 
