@@ -6,16 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, RuntimeBuild, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
+import { DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
@@ -66,7 +65,7 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
-  public async keepsTheUpdateBackupAsTheMigrationsBackupUnderASecondNameWhenTheDatabaseHasNotChangedSinceAndAnnouncesEachMigration(): Promise<void> {
+  public async copiesEvenAnUnchangedDatabaseAndReportsBackupAndMigrationProgress(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
@@ -81,20 +80,21 @@ export class ModuleDatabaseTests {
       new StartProgress(directory.startProgressFile, output, 60_000));
 
     const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP);
-    const linked = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
+    const migrationCopy = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
     Assert.areEqual("create-notes,create-tags", database.appliedMigrations.join(","));
-    Assert.areEqual(linked, String(database.backup));
-    Assert.areEqual(linked, made.join(","));
-    Assert.areEqual((await lstat(backup)).ino, (await lstat(linked)).ino);
+    Assert.areEqual(migrationCopy, String(database.backup));
+    Assert.areEqual(migrationCopy, made.join(","));
+    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(migrationCopy, { bigint: true })).ino);
     Assert.areEqual([".backup-guard", ModuleDatabaseTests.MIGRATION_BACKUP, `${ModuleDatabaseTests.MIGRATION_BACKUP}-record`, ModuleDatabaseTests.UPDATE_BACKUP,
-      `${ModuleDatabaseTests.UPDATE_BACKUP}-record`, `${ModuleDatabaseTests.UPDATE_BACKUP}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
-    Assert.areEqual(`The migration of ${directory.locateModuleDatabase("notes")} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`,
-      output.text);
-    Assert.areEqual(`${process.pid} 2`, await readFile(directory.startProgressFile, "utf8"));
+      `${ModuleDatabaseTests.UPDATE_BACKUP}-record`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.areEqual(String.empty, output.text);
+    const [processId, count] = (await readFile(directory.startProgressFile, "utf8")).split(" ").map(t => Number(t));
+    Assert.areEqual(process.pid, processId);
+    Assert.isTrue(Number(count) >= 4, String(count));
   }
 
   @TestMethod
-  public async keepsTheMigrationsBackupWhenALaterUpdatesBackupRemovesTheUpdateBackupItCameFrom(): Promise<void> {
+  public async keepsTheMigrationBackupWhenALaterUpdateReplacesTheUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
@@ -119,106 +119,28 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
-  public async copiesTheDatabaseWhenTheUpdateBackupCannotTakeASecondName(): Promise<void> {
+  public async holdsTheWriterLockWhileMakingTheMigrationBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
-    const output = new TextOutputFixture();
-    const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP);
-    const linked = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
-    const link = fs.promises.link;
-    const replaced = mock.method(fs.promises, "link", async (existing: string, target: string): Promise<void> => {
-      if (existing === backup)
-        throw new Error("no links on this drive");
-      await link(existing, target);
+    const other = new DatabaseSync(directory.locateModuleDatabase("notes"), { timeout: 0 });
+    const original = DatabaseBackup.createAsync;
+    const copying = mock.method(DatabaseBackup, "createAsync", async (...values: Parameters<typeof DatabaseBackup.createAsync>): Promise<string> => {
+      const copy = await original(...values);
+      const error = Assert.throws(() => other.exec("INSERT INTO notes (title) VALUES ('Concurrent')"), Error);
+      Assert.isTrue(error.message.includes("locked"), error.message);
+      return copy;
     });
-    syncBuiltinESMExports();
     try {
-      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
-
-      Assert.areEqual(linked, String(database.backup));
+      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+      Assert.areEqual(1, copying.mock.callCount());
+      Assert.areEqual("create-notes,create-tags", database.appliedMigrations.join(","));
+      other.exec("INSERT INTO notes (title) VALUES ('After')");
     }
     finally {
-      replaced.mock.restore();
-      syncBuiltinESMExports();
+      copying.mock.restore();
+      other.close();
     }
-
-    Assert.areNotEqual((await lstat(backup)).ino, (await lstat(linked)).ino);
-    Assert.areEqual(`The runtime could not keep the update's backup ${backup} as ${linked} too, so the migration makes its own backup: Error: no links on this drive\n`, output.text);
-  }
-
-  @TestMethod
-  public async copiesTheDatabaseWhenTheUpdateBackupsSourceCannotBeRead(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = new DataDirectory(folder.path);
-    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
-    const source = path.join(directory.backupsFolder, `${ModuleDatabaseTests.UPDATE_BACKUP}-source`);
-    await rm(source);
-    await mkdir(source);
-    const output = new TextOutputFixture();
-
-    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
-
-    const linked = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
-    Assert.areEqual(linked, String(database.backup));
-    Assert.areNotEqual((await lstat(path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP))).ino, (await lstat(linked)).ino);
-    Assert.isTrue(output.text.startsWith(`The runtime could not check whether the update's backup of ${directory.locateModuleDatabase("notes")} still matches it, so the migration makes its own backup: Error: EISDIR`),
-      output.text);
-  }
-
-  @TestMethod
-  public async refusesToOpenForWritingWhenItCannotConsumeTheReuseRecord(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = new DataDirectory(folder.path);
-    const file = directory.locateModuleDatabase("notes");
-    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await mkdir(`${file}-update-reuse`);
-
-    const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS]), Error);
-
-    Assert.isTrue(error.message.includes("EISDIR"), error.message);
-    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(file));
-  }
-
-  @TestMethod
-  public async makesAFreshCopyWhenTheReuseRecordCannotBePublished(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = new DataDirectory(folder.path);
-    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    const pending: ((version: string) => Promise<void>)[] = [];
-    const output = new TextOutputFixture();
-    const [backup] = await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, output, t => pending.push(t));
-    const marker = `${directory.locateModuleDatabase("notes")}-update-reuse`;
-    await writeFile(marker, "incomplete");
-    for (const publishAsync of pending)
-      await publishAsync(RuntimeBuild.identity.productVersion);
-
-    Assert.isTrue(output.text.includes("EEXIST"), output.text);
-    Assert.areEqual("incomplete", await readFile(marker, "utf8"));
-    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
-    Assert.areNotEqual((await lstat(String(backup), { bigint: true })).ino, (await lstat(String(database.backup), { bigint: true })).ino);
-    Assert.isFalse(existsSync(marker));
-  }
-
-  @TestMethod
-  public async makesAFreshCopyWhenTheHandoffWasForAnotherVersion(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    const directory = new DataDirectory(folder.path);
-    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    const pending: ((version: string) => Promise<void>)[] = [];
-    const output = new TextOutputFixture();
-    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, output, t => pending.push(t));
-    Assert.areEqual(1, pending.length);
-    for (const publishAsync of pending)
-      await publishAsync("99.0.0");
-
-    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
-
-    const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP);
-    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(String(database.backup), { bigint: true })).ino);
-    Assert.isFalse(existsSync(`${directory.locateModuleDatabase("notes")}-update-reuse`));
   }
 
   @TestMethod
@@ -230,11 +152,14 @@ export class ModuleDatabaseTests {
     await utimes(file, ModuleDatabaseTests.UPDATED, ModuleDatabaseTests.UPDATED);
     const before = await lstat(file, { bigint: true });
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
-    Assert.isTrue(existsSync(`${file}-update-reuse`));
-    const changed = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
-    Assert.isFalse(existsSync(`${file}-update-reuse`));
-    changed.run("INSERT INTO notes (title) VALUES (?)", "Later");
-    changed.close();
+    // An earlier executable knows nothing about a newer runtime's side files.
+    const changed = new DatabaseSync(file);
+    try {
+      changed.exec("PRAGMA journal_mode = WAL; INSERT INTO notes (title) VALUES ('Later');");
+    }
+    finally {
+      changed.close();
+    }
     await utimes(file, ModuleDatabaseTests.UPDATED, ModuleDatabaseTests.UPDATED);
     const after = await lstat(file, { bigint: true });
     Assert.areEqual(before.size, after.size);
@@ -296,21 +221,30 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
-  public async leavesTheOlderMigrationBackupsForTheRuntimeToRemoveOnceItHasStarted(): Promise<void> {
+  public async replacesThePreviousFailedAttemptsCopyOnlyAfterPublishingANewOne(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
+    const broken = new Migration("create-broken", ["INSERT INTO missing VALUES (1)"]);
+    const migrations = [ModuleDatabaseFixture.NOTES, broken];
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
-    await mkdir(directory.backupsFolder, { recursive: true });
-    const kept = ["notes-before-migration-3-20260902T080910Z.sqlite", "notes-before-migration-4-20260903T080910Z.sqlite", "tasks-before-migration-2-20260901T080910Z.sqlite",
-      "notes-before-update-20260901T080910Z.sqlite"];
-    for (const name of ["notes-before-migration-2-20260901T080910Z.sqlite", ...kept])
-      await writeFile(path.join(directory.backupsFolder, name), name);
+    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.MOMENT), MigrationException);
+    const first = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
+    const next = path.join(directory.backupsFolder, "notes-before-migration-2-20261003T091011Z.sqlite");
+    const other = path.join(directory.backupsFolder, "tasks-before-migration-2-20260901T080910Z.sqlite");
+    await writeFile(other, "kept");
+    await mkdir(next);
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.LATER), Error);
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(first));
+    await rm(next, { recursive: true });
 
-    using _database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.LATER), MigrationException);
 
-    const migrations = ["notes-before-migration-2-20260901T080910Z.sqlite", "notes-before-migration-2-20261002T080910Z.sqlite",
-      "notes-before-migration-2-20261002T080910Z.sqlite-record"];
-    Assert.areEqual([".backup-guard", ...migrations, ...kept].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.isFalse(existsSync(first));
+    Assert.isFalse(existsSync(`${first}-record`));
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(next));
+    Assert.isTrue(existsSync(other));
+    Assert.isTrue(existsSync(path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP)));
   }
 
   @TestMethod

@@ -54,7 +54,7 @@ export class MigrationSpaceTests {
   }
 
   @TestMethod
-  public async countsAFreshCopyOnRetryAfterTheFirstStartConsumedReuse(): Promise<void> {
+  public async countsAFreshCopyOnRetryEvenWithAnUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());

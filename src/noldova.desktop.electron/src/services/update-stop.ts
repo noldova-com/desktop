@@ -37,7 +37,7 @@ export class UpdateStop {
   private readonly wait: (milliseconds: number) => Promise<void>;
   private readonly restart: AppImageRestart | null;
   private readonly log: (text: string) => void;
-  private readonly backUpAsync: ((dataDirectory: string) => Promise<unknown>) | undefined;
+  private readonly backUpAsync: (dataDirectory: string) => Promise<unknown>;
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public constructor(
@@ -51,7 +51,7 @@ export class UpdateStop {
     wait: (milliseconds: number) => Promise<void>,
     restart: AppImageRestart | null,
     log: (text: string) => void,
-    backUpAsync?: (dataDirectory: string) => Promise<unknown>) {
+    backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t))) {
     this.installation = installation;
     this.presence = presence;
     this.connectAsync = connectAsync;
@@ -91,20 +91,15 @@ export class UpdateStop {
         throw new WorkStartedMeanwhileException(unseen);
       await Promise.all(remaining.map(([target, t]) => this.stopAsync(target, t.length > 0 ? StopPolicy.StopWork : StopPolicy.IfIdle)));
       await this.verifyAsync([...targets.map(t => t.runtime), ...processes.filter(t => t.role !== Resources.clientName)], new ProcessSettings().stopLimit + Resources.updateStopMargin);
-      const pending: ((version: string) => Promise<void>)[] = [];
       for (const dataDirectory of new Set([...known, ...dataDirectories]))
-        await this.backUpDirectoryAsync(dataDirectory, pending);
+        await this.backUpDirectoryAsync(dataDirectory);
       await this.installation.replaceAsync(new UpdateBarrier(holder, version, UpdateBarrierState.Closing, null));
       await this.verifyAsync(await this.listOtherMainProcessesAsync(processes), Resources.updateExitWait);
       await this.installation.replaceAsync(new UpdateBarrier(holder, version, UpdateBarrierState.HandedOff, null));
       await this.restart?.startAsync();
       const successor = await handOffAsync();
       isHandedOff = true;
-      const recorded = await this.recordHandoffAsync(holder, version, successor);
-      if (recorded)
-        for (const publishAsync of pending)
-          await publishAsync(version);
-      return UpdateStopResult.handedOff(recorded);
+      return UpdateStopResult.handedOff(await this.recordHandoffAsync(holder, version, successor));
     }
     catch (error) {
       if (!isHandedOff)
@@ -119,12 +114,9 @@ export class UpdateStop {
     }
   }
 
-  private async backUpDirectoryAsync(dataDirectory: string, pending: ((version: string) => Promise<void>)[]): Promise<void> {
+  private async backUpDirectoryAsync(dataDirectory: string): Promise<void> {
     try {
-      if (Object.isUndefined(this.backUpAsync))
-        await UpdateBackup.createAsync(new DataDirectory(dataDirectory), undefined, undefined, t => pending.push(t));
-      else
-        await this.backUpAsync(dataDirectory);
+      await this.backUpAsync(dataDirectory);
     }
     catch (error) {
       throw new DatabasesNotBackedUpException(dataDirectory, error);
