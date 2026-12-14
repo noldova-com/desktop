@@ -82,7 +82,8 @@ export class WebViewMenuTests {
     Assert.areEqual("PauseMedia,UnmuteMedia,StopLoopingMedia,HideMediaControls",
       show(player, { ...capable, isMuted: true, isLooping: true, isControlsVisible: true }));
     Assert.areEqual("PauseMedia", show({ ...player, mediaType: "audio", frameURL: "https://example.com/frame" }, {}));
-    Assert.areEqual("|||", [
+    Assert.areEqual("||||", [
+      show({ ...player, menuSourceType: "keyboard" }, capable),
       show(player, { ...capable, inError: true }),
       show({ ...player, frameURL: "https://example.net/" }, capable),
       show({ ...player, pageURL: "about:blank", frameURL: "about:srcdoc" }, capable),
@@ -130,11 +131,14 @@ export class WebViewMenuTests {
     const contents = new FakeWebViewContents(1);
     contents.zoomFactor = 2;
     contents.onIsolated = () => Promise.resolve(true);
+    menu.notePress({ type: "mouseDown", x: 40, y: 60 });
+    menu.notePress({ type: "mouseUp", x: 50, y: 70 });
 
-    menu.show(WebViewMenuParamsFixture.create({ mediaType: "image", hasImageContents: true }));
+    menu.show(WebViewMenuParamsFixture.create({ x: 440, y: 260, mediaType: "image", hasImageContents: true }));
     const copied = await menu.actAsync(contents, WebViewMenuAction.CopyImage, undefined);
     const inspected = await menu.actAsync(contents, WebViewMenuAction.Inspect, undefined);
-    menu.show(WebViewMenuParamsFixture.create(WebViewMenuTests.PLAYER, {}, { isPaused: true }));
+    menu.show(WebViewMenuParamsFixture.create({ ...WebViewMenuTests.PLAYER, x: 440, y: 260 }, {}, { isPaused: true }));
+    menu.notePress({ type: "mouseDown", x: 1, y: 2 });
     const played = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
     contents.onIsolated = () => Promise.resolve(false);
     const gone = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
@@ -142,7 +146,7 @@ export class WebViewMenuTests {
     const failed = await menu.actAsync(contents, WebViewMenuAction.PlayMedia, undefined);
 
     Assert.areEqual("true,true,true,false,false", [copied, inspected, played, gone, failed].join(","));
-    Assert.areEqual("copyImageAt 40 60,inspectElement 40 60", contents.calls.join(","));
+    Assert.areEqual("copyImageAt 440 260,inspectElement 440 260", contents.calls.join(","));
     Assert.areEqual(3, contents.isolated.length);
     Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.media ") && t.includes("find(document, 20, 30)") && t.includes("switch (\"PlayMedia\")")));
   }

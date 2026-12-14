@@ -11,6 +11,7 @@ import { WebViewContextMenu, WebViewMenuAction, WebViewMenuMedia } from "@noldov
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
+import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { Resources } from "../resources.js";
 
@@ -28,16 +29,26 @@ export class WebViewMenu {
     [WebViewMenuAction.SelectAll, t => t.selectAll()]
   ]);
 
+  private static readonly NO_PRESS: IWebViewPointerEvent = { type: Resources.mouseDownType, x: -1, y: -1 };
+
   private readonly session: IWebViewSession;
   private readonly allowsInspect: boolean;
   private shown: WebViewContextMenu | null = null;
+  private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
+  private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
   public constructor(session: IWebViewSession, allowsInspect: boolean) {
     this.session = session;
     this.allowsInspect = allowsInspect;
   }
 
+  public notePress(input: IWebViewPointerEvent): void {
+    if (input.type === Resources.mouseDownType)
+      this.press = input;
+  }
+
   public show(params: IWebViewMenuParams): WebViewContextMenu {
+    this.point = this.press;
     const media = WebViewMenu.MEDIA.get(params.mediaType) ?? null;
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
@@ -80,8 +91,9 @@ export class WebViewMenu {
         guest.inspectElement(shown.x, shown.y);
         return true;
       default: {
+        const point = this.point;
         const zoom = guest.getZoomFactor();
-        const script = Resources.formatMediaScript(shown.x / zoom, shown.y / zoom, offered);
+        const script = Resources.formatMediaScript(point.x / zoom, point.y / zoom, offered);
         return await guest.executeJavaScriptInNamedWorld(Resources.mediaWorld, script).catch(() => false) === true;
       }
     }
@@ -91,7 +103,7 @@ export class WebViewMenu {
     const edit = params.editFlags;
     const media = params.mediaFlags;
     const isReached = Object.isNull(frame) || WebViewMenu.isSameOrigin(frame, params.pageURL);
-    const isPlayer = isReached && WebViewMenu.PLAYERS.includes(params.mediaType) && !media.inError;
+    const isPlayer = isReached && params.menuSourceType === Resources.mouseMenuSource && WebViewMenu.PLAYERS.includes(params.mediaType) && !media.inError;
     const isAudible = isPlayer && media.hasAudio;
     const isLoopable = isPlayer && media.canLoop;
     const hasSwitch = isPlayer && media.canToggleControls;

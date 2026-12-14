@@ -664,8 +664,10 @@ export class OpenWebView {
         this.hearInput(guest, input);
     });
     guest.on(Resources.beforeMouseEvent, (_event, input) => {
-      if (this.isBound(guest) && Resources.everyFrameMouseTypes.includes(input.type))
+      if (this.isBound(guest) && Resources.everyFrameMouseTypes.includes(input.type)) {
+        this.menu.notePress(input);
         this.noteInput(input);
+      }
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));

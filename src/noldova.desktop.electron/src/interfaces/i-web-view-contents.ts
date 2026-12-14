@@ -20,6 +20,7 @@ import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewKeyEvent } from "./i-web-view-key-event.js";
 import type { IWebViewMenuParams } from "./i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
+import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowOpenDetails } from "./i-window-open-details.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
@@ -77,7 +78,7 @@ export interface IWebViewContents {
   on(event: "certificate-error", listener: (event: IPreventableEvent, url: string, error: string, certificate: unknown, callback: (isTrusted: boolean) => void) => void): unknown;
   on(event: "select-client-certificate", listener: (event: IPreventableEvent, url: string, list: unknown, callback: () => void) => void): unknown;
   on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
-  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewPointerEvent) => void): unknown;
   on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: () => void) => void): unknown;
   on(event: "found-in-page", listener: (event: unknown, result: IFoundInPageResult) => void): unknown;
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;

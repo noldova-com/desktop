@@ -3656,12 +3656,12 @@ export declare class WebViewNavigation {
  */
 export declare class WebViewContextMenu {
   /**
-   * The menu's horizontal position in the view, from its left edge, in device-independent pixels whatever the page's zoom.
+   * The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
    */
   public readonly x: number;
 
   /**
-   * The menu's vertical position in the view, from its top edge, in device-independent pixels whatever the page's zoom.
+   * The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
    */
   public readonly y: number;
 
@@ -3728,8 +3728,8 @@ export declare class WebViewContextMenu {
   /**
    * Creates the context.
    *
-   * @param x The menu's horizontal position in the view, from its left edge, in device-independent pixels whatever the page's zoom.
-   * @param y The menu's vertical position in the view, from its top edge, in device-independent pixels whatever the page's zoom.
+   * @param x The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
+   * @param y The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
    * @param isKeyboard Whether the keyboard asked for the menu, so it takes the focus on its first command.
    * @param page The page's address.
    * @param frame The address of the frame the menu opened in, or `null` for the page itself.

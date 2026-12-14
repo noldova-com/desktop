@@ -3817,6 +3817,21 @@ export interface IWebViewInputEvent {
 }
 
 /**
+ * A mouse event on its way to a web view's page, as Electron's `before-mouse-event` reports it.
+ */
+export interface IWebViewPointerEvent extends IWebViewInputEvent {
+  /**
+   * The pointer's horizontal position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly x: number;
+
+  /**
+   * The pointer's vertical position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly y: number;
+}
+
+/**
  * A key event sent straight to a web view's page, as Electron's `sendInputEvent` takes it.
  */
 export interface IWebViewKeyEvent {
@@ -4372,7 +4387,7 @@ export interface IWebViewContents {
    * @param listener Receives Electron's event and the mouse event.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewPointerEvent) => void): unknown;
 
   /**
    * Listens for a site or a proxy asking for credentials, which the listener answers.

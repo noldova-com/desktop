@@ -1197,7 +1197,8 @@ export class OpenWebViewTests {
   @TestMethod
   public async reportsAMenuThePersonAsksForAndNoneForAPressOrKeyTheModuleRelays(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
-    const ask = (x: number): void => harness.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ x }));
+    const ask = (x: number): void =>
+      harness.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ x, mediaType: "video" }, {}, { isPaused: true }));
     const reply = (type: string, isMouse: boolean, x: number): (() => Promise<object>) => () => {
       if (isMouse)
         harness.contents.mouseInFrame(type);
@@ -1209,8 +1210,9 @@ export class OpenWebViewTests {
     harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, reply("mouseDown", true, 2));
     harness.contents.debugger.replies.set("Input.dispatchKeyEvent", reply("keyDown", false, 4));
 
-    harness.contents.mouseInFrame("mouseDown");
+    harness.contents.emit("before-mouse-event", {}, { type: "mouseDown", x: 6, y: 8 });
     ask(1);
+    const isPlayed = await harness.open.actOnMenuAsync("PlayMedia", undefined);
     await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
     await OpenWebViewTests.drainAsync();
     ask(3);
@@ -1221,6 +1223,8 @@ export class OpenWebViewTests {
 
     const menus = harness.events.filter(t => t.kind === WebViewEventKind.ContextMenu).map(t => JsonReader.fromValue(t.details).readObject("menu"));
     Assert.areEqual("1,5", menus.map(t => t.readInteger("x")).join(","));
+    Assert.isFalse(isPlayed);
+    Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, 6, 8)")).length);
   }
 
   @TestMethod

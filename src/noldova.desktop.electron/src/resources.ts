@@ -735,6 +735,8 @@ export class Resources {
   public static readonly wordField: string = "word";
   public static readonly suggestionsField: string = "suggestions";
   public static readonly keyboardMenuSource: string = "keyboard";
+  public static readonly mouseMenuSource: string = "mouse";
+  public static readonly mouseDownType: string = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;

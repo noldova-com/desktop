@@ -109,7 +109,11 @@ async function askAsync(mainProcess: MainProcessFixture, events: JSHandle<unknow
   const menu = (await readMenusAsync(events)).at(-1);
   if (Object.isUndefined(menu))
     throw new Error("The view sent no menu.");
-  expect([menu.readInteger("x"), menu.readInteger("y")]).toEqual([x, y]);
+  const edge = await mainProcess.window.evaluate(() => {
+    const box = document.querySelector("webview")?.getBoundingClientRect();
+    return { x: box?.x ?? Number.NaN, y: box?.y ?? Number.NaN };
+  });
+  expect([menu.readInteger("x"), menu.readInteger("y")]).toEqual([Math.round(edge.x + x), Math.round(edge.y + y)]);
   return menu;
 }
 

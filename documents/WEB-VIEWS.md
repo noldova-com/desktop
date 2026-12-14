@@ -278,7 +278,7 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 
 | Field | Holds |
 |---|---|
-| `x`, `y` | The point in the view, in device-independent pixels, whatever the page's zoom. |
+| `x`, `y` | The point in the window's page, not in the view, in device-independent pixels, whatever the window's or the page's zoom. |
 | `isKeyboard` | Whether the keyboard asked for it. |
 | `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
 | `link`, `linkText` | The link under the menu. |
@@ -293,7 +293,7 @@ When the person right-clicks in a view, or presses the context menu key or Shift
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
   - `CopyImage` for an image or a canvas.
-  - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own.
+  - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
 - The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
   The menu's actions end when the page navigates, crashes or is replaced.
