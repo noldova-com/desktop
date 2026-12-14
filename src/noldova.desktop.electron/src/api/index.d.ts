@@ -3881,6 +3881,23 @@ export interface IWebViewContents {
   readHistoryEntry(offset: number): string | null;
 
   /**
+   * Reads the id that a frame of the page keeps while it exists, which its requests and navigations carry.
+   *
+   * @param processId The id of the frame's process.
+   * @param routingId The frame's id in that process.
+   * @returns The frame's id, or null when the page has no such frame now.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isFrameOf(contents: IWebViewContents, processId: number, routingId: number): boolean {
+   *   return contents.readFrameId(processId, routingId) !== null;
+   * }
+   * ```
+   */
+  readFrameId(processId: number, routingId: number): number | null;
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.
@@ -4126,13 +4143,22 @@ export interface IWebViewContents {
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
 
   /**
+   * Listens for the page or one of its frames having moved to another document, once the engine knows the document's origin.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, the response's code and text, whether it was the page's own frame, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a load that failed.
    *
    * @param event The event's name.
-   * @param listener Receives the engine's code, its description, the address and whether the page's own frame failed.
+   * @param listener Receives the engine's code, its description, the address, whether the page's own frame failed, and the ids of the frame's process and of the frame in it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): unknown;
+  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone.

@@ -40,14 +40,15 @@ export class WebViewFiltering {
     this.isFiltered = isFiltered;
   }
 
-  public async allowsAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>): Promise<boolean> {
+  public async allowsAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
+    isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<boolean> {
     if (!this.isFiltered || this.declaration?.requests !== true || request.resourceType === Resources.mainFrameResource)
       return true;
-    const page = await readPageAsync();
     const frame = request.frame ?? null;
     const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
+    const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
     return await this.caller.allowsAsync(new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) ? null : WebViewFiltering.readOrigin(source)));
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source)));
   }
 
   public startLoad(request: IWebViewRequest): void {
@@ -116,7 +117,12 @@ export class WebViewFiltering {
   }
 
   private static readOrigin(frame: IWebViewFrame | null): string | null {
-    const origin = frame?.origin;
-    return Object.isUndefined(origin) || String.isNullOrWhitespace(origin) ? null : origin;
+    try {
+      const origin = frame?.origin;
+      return Object.isUndefined(origin) || String.isNullOrWhitespace(origin) ? null : origin;
+    }
+    catch {
+      return null;
+    }
   }
 }

@@ -48,6 +48,7 @@ import { WebViewCommit } from "./web-view-commit.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
+import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
@@ -67,6 +68,7 @@ export class OpenWebView {
   private readonly log: (text: string) => void;
   private readonly filtering: WebViewFiltering;
   private readonly commit: WebViewCommit;
+  private readonly frameCommits: WebViewFrameCommits;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
@@ -173,6 +175,7 @@ export class OpenWebView {
     this.log = log;
     this.filtering = filtering;
     this.commit = new WebViewCommit(waitAsync);
+    this.frameCommits = new WebViewFrameCommits(waitAsync);
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastLinkPress = undefined;
@@ -428,7 +431,7 @@ export class OpenWebView {
       this.refuseLoad(request, isRedirect);
     if (allows && isPage)
       this.filtering.startLoad(request);
-    return allows && (isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync()));
+    return allows && (isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)));
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -439,14 +442,28 @@ export class OpenWebView {
       this.refuseLoad(request, isRedirect);
     else if (!Object.isNull(guest))
       await this.filtering.injectAsync(guest, request);
-    if (allows && request.resourceType === Resources.mainFrameResource && !Resources.redirectStatuses.includes(request.statusCode ?? 0))
-      this.commit.start();
+    if (allows && !Resources.redirectStatuses.includes(request.statusCode ?? 0))
+      this.startCommit(request);
     return allows;
   }
 
   public allowsIconRequest(request: IWebViewRequest): boolean {
     return request.resourceType !== Resources.mainFrameResource && request.resourceType !== Resources.subFrameResource
       && this.favicon.allowsRequest(request.url, request.ip);
+  }
+
+  private startCommit(request: IWebViewRequest): void {
+    const frame = request.frame ?? null;
+    if (request.resourceType === Resources.mainFrameResource)
+      this.commit.start();
+    else if (request.resourceType === Resources.subFrameResource && !Object.isNull(frame))
+      this.frameCommits.start(frame.frameTreeNodeId);
+  }
+
+  private endFrameCommit(guest: IWebViewContents, processId: number, routingId: number): void {
+    const frame = this.isBound(guest) ? guest.readFrameId(processId, routingId) : null;
+    if (!Object.isNull(frame))
+      this.frameCommits.end(frame);
   }
 
   private async readPageAsync(): Promise<string | null> {
@@ -687,7 +704,13 @@ export class OpenWebView {
         if (this.isBound(guest))
           this.reportState();
       });
-    guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame) => {
+    guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+      if (!isMainFrame)
+        this.endFrameCommit(guest, processId, routingId);
+    });
+    guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame, processId, routingId) => {
+      if (!isMainFrame)
+        this.endFrameCommit(guest, processId, routingId);
       if (this.isBound(guest) && isMainFrame) {
         this.commit.end();
         this.endNavigation();
@@ -703,6 +726,7 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.commit.end();
+      this.frameCommits.clear();
       this.filtering.noteNavigation(guest);
       this.endNavigation();
       this.noteCommitted(guest);

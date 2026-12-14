@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { WebViewFilterDeclaration, WebViewInjection } from "@noldova/desktop.protocol";
 
+import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -31,6 +32,14 @@ export class WebViewFilteringTests {
     const filtering = this.create(new WebViewFilterDeclaration(true));
     const page = new FakeWebViewFrame(1, "https://example.com");
     const frame = new FakeWebViewFrame(2, "https://frame.example", page);
+    const moving = new FakeWebViewFrame(4, "https://before.example", page);
+    const gone: IWebViewFrame = {
+      frameTreeNodeId: 6,
+      get origin(): string {
+        throw new Error("The frame was disposed.");
+      },
+      executeJavaScript: () => Promise.resolve(null)
+    };
     const requests: IWebViewRequest[] = [
       { id: 1, url: "https://a.example/1", resourceType: "mainFrame", frame: page },
       { id: 2, url: "https://a.example/2", resourceType: "subFrame", frame },
@@ -38,23 +47,29 @@ export class WebViewFilteringTests {
       { id: 4, url: "https://a.example/4", resourceType: "webSocket", frame: null },
       { id: 5, url: "https://a.example/5", resourceType: "speech", frame: new FakeWebViewFrame(3) },
       { id: 6, url: "https://a.example/6", resourceType: "subFrame" },
-      { id: 7, url: "https://a.example/7", resourceType: "script", frame }
+      { id: 7, url: "https://a.example/7", resourceType: "script", frame },
+      { id: 8, url: "https://a.example/8", resourceType: "script", frame: moving },
+      { id: 9, url: "https://a.example/9", resourceType: "subFrame", frame: new FakeWebViewFrame(5, "https://inner.example", moving) },
+      { id: 10, url: "https://a.example/10", resourceType: "script", frame: gone }
     ];
     this.caller.blocked.add("https://a.example/3");
-    const pages = new Map([2, 3, 4, 5].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
+    const pages = new Map([2, 3, 4, 5, 8, 9, 10].map(t => [t, WebViewFilteringTests.PAGE] as const)).set(6, String.empty);
     const allows: boolean[] = [];
 
     for (const request of requests)
-      allows.push(await filtering.allowsAsync(request, () => Promise.resolve(pages.get(request.id) ?? null)));
+      allows.push(await filtering.allowsAsync(request, () => Promise.resolve(pages.get(request.id) ?? null), t => Promise.resolve(t !== moving)));
 
-    Assert.areEqual("true,true,false,true,true,true,true", allows.join(","));
+    Assert.areEqual("true,true,false,true,true,true,true,true,true,true", allows.join(","));
     Assert.areEqual([
       "1 https://a.example/2 SubFrame https://example.com https://example.com",
       "1 https://a.example/3 Script https://example.com https://frame.example",
       "1 https://a.example/4 WebSocket https://example.com null",
       "1 https://a.example/5 Other https://example.com null",
       "1 https://a.example/6 SubFrame null null",
-      "1 https://a.example/7 Script null null"
+      "1 https://a.example/7 Script null null",
+      "1 https://a.example/8 Script https://example.com null",
+      "1 https://a.example/9 SubFrame https://example.com null",
+      "1 https://a.example/10 Script https://example.com null"
     ].join("|"), this.caller.requests.map(t => `${t.viewId} ${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
   }
 
@@ -68,12 +83,12 @@ export class WebViewFilteringTests {
     const off = this.create(new WebViewFilterDeclaration(true, true));
     off.setFiltered(false);
 
-    const allows = [await injectOnly.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE)), await none.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE)), await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE))];
+    const allows = [await injectOnly.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true)), await none.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true)), await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true))];
     for (const filtering of [requestsOnly, none, off])
       await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
     const asked = this.caller.requests.length + this.caller.documents.length;
     off.setFiltered(true);
-    await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE));
+    await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true));
 
     Assert.areEqual("true,true,true", allows.join(","));
     Assert.areEqual(0, asked);

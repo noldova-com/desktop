@@ -17,6 +17,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
   public static readonly MAIN_FRAME: string = "main";
+  public static readonly PROCESS: number = 7;
   private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
@@ -93,6 +94,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public readHistoryEntry(offset: number): string | null {
     return this.history[this.index + offset] ?? null;
+  }
+
+  public readFrameId(processId: number, routingId: number): number | null {
+    return processId === FakeWebViewContents.PROCESS ? routingId : null;
   }
 
   public readHistory(): WebViewHistory {

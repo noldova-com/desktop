@@ -251,6 +251,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
 - A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then, 250 ms at most, they wait, and the filter is told their own page's origin.
   At the limit it is told none, `"null"` as the page's and `null` as the document's, until the engine shows the page or gives the load up, and never the last page's.
+  A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, 250 ms at most, and at the limit the document's origin is `null`, unknown, until the engine reports it or gives the load up, and never the origin of the document the frame showed before; the page's origin is told as always.
 - A view's own page is never asked about, since the person or the module opened it, and neither is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
 - A redirect is asked about again, with its new address.
 - A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.

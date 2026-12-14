@@ -18,7 +18,7 @@ import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
-import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
@@ -816,6 +816,54 @@ export class OpenWebViewTests {
 
     Assert.areEqual("1,2", [held, heldAgain].join(","));
     Assert.areEqual("https://example.com,https://example.org,https://example.org,null,null,https://example.com", filterCaller.requests.map(t => t.pageOrigin).join(","));
+  }
+
+  @TestMethod
+  public async asksTheFilterAboutAMovedFramesRequestOnlyOnceTheEngineSaysItMovedOrWithoutADocumentAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    for (const name of ["example.com", "example.org"])
+      harness.session.addresses.set(name, ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    const before = new FakeWebViewFrame(9, "https://example.com");
+    const after = new FakeWebViewFrame(9, "https://example.org");
+    const receiveAsync = (statusCode: number = 200): Promise<boolean> => open.allowsResponseAsync({ id: 1, url: "https://example.org/f", resourceType: "subFrame", frame: before, statusCode });
+    const askAsync = (frame: FakeWebViewFrame): Promise<boolean> => open.allowsRequestAsync({ id: 2, url: "https://example.org/a.png", resourceType: "image", frame });
+    const moved = (routingId: number, isMainFrame: boolean = false, processId: number = FakeWebViewContents.PROCESS): void =>
+      contents.emit("did-frame-navigate", {}, "https://example.org/f", 200, "OK", isMainFrame, processId, routingId);
+    const heldAsync = async (): Promise<number> => {
+      await OpenWebViewTests.drainAsync();
+      return filterCaller.requests.length;
+    };
+
+    await receiveAsync(302);
+    await askAsync(before);
+    await receiveAsync();
+    const first = askAsync(after);
+    moved(8);
+    moved(9, true);
+    moved(9, false, FakeWebViewContents.PROCESS + 1);
+    await askAsync(new FakeWebViewFrame(8, "https://example.com"));
+    const held = await heldAsync();
+    moved(9);
+    await first;
+    await receiveAsync();
+    const failed = askAsync(before);
+    const heldAgain = await heldAsync();
+    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.org/f", false, FakeWebViewContents.PROCESS, 9);
+    await failed;
+    await receiveAsync();
+    const late = askAsync(before);
+    harness.waits.elapse(250);
+    await late;
+    await askAsync(before);
+    contents.show("https://example.com/next");
+    await askAsync(before);
+
+    Assert.areEqual("2,3", [held, heldAgain].join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,null,null,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
+    Assert.areEqual("https://example.com", [...new Set(filterCaller.requests.map(t => t.pageOrigin))].join(","));
   }
 
   @TestMethod

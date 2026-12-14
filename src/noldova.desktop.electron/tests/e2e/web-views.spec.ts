@@ -482,6 +482,10 @@ async function startServerAsync(): Promise<Server> {
       response.writeHead(302, { Location: "/filtered?moved" }).end();
       return;
     }
+    if (request.url?.startsWith("/moving-frame?") === true) {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><script src="/frame.js${request.url.slice("/moving-frame".length)}"></script>`);
+      return;
+    }
     if (request.url === "/filtered-frame") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><script>globalThis.seen = String(globalThis.fixed);</script>");
       return;
@@ -2342,6 +2346,40 @@ test.describe("web views", () => {
           const judged = await requestAsync(window, "pages.filtered", null);
           expect(judged).toEqual(expect.arrayContaining([`Script ${origin}/ads/unwanted.js ${origin} ${origin}`, `Script ${origin}/wanted.js ${origin} ${origin}`, `SubFrame ${origin}/filtered-frame ${origin} ${origin}`]));
           expect(judged).toHaveLength(3);
+        }
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's filter is told the document each request of a frame belongs to from that document's first request on, while the frame goes from one site to another", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origins = [`http://${host}:${portOf(server)}`, `http://localhost:${portOf(server)}`];
+      const [origin = String.empty] = origins;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", origins);
+      await requestAsync(window, "pages.filter", { blocked: [], isFiltered: true });
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/filtered?frames` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}/filtered?frames`, isLoading: false });
+      await requestAsync(window, "pages.filtered", null);
+
+      for (let round = 0; round < 10; round += 1)
+        for (const [index, shown] of origins.entries()) {
+          const name = `${round}-${index}`;
+          await readFirstViewAsync(mainProcess, `document.querySelector("iframe").src = ${JSON.stringify(`${shown}/moving-frame?${name}`)}; null`);
+          const judged: unknown[] = [];
+          await expect.poll(async () => {
+            const more = await requestAsync(window, "pages.filtered", null);
+            judged.push(...Array.isArray(more) ? more : []);
+            return judged;
+          }).toEqual([`SubFrame ${shown}/moving-frame?${name} ${origin} ${origin}`, `Script ${shown}/frame.js?${name} ${origin} ${shown}`]);
         }
     }
     finally {

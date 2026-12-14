@@ -3200,7 +3200,8 @@ export declare class WebViewRequest {
 
   /**
    * The origin of the document that asks, the page's or a frame's, which for a `SubFrame` is the document that holds the
-   * frame; `null` when the engine no longer knows it.
+   * frame; `null`, unknown, when the engine no longer knows it, and while it hasn't shown a page's or a frame's new document in
+   * time, never the last document's.
    */
   public readonly frameOrigin: string | null;
 
