@@ -189,11 +189,11 @@ export class Resources {
   public static readonly unmeasuredStepLimit: number = 900_000;
   public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
   public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
-  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (copy|migrate)$/u;
+  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate)$/u;
   public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
-  public static readonly verificationPattern: RegExp = /^([1-9]\d{0,8}) \d+ verify ([0-9a-f-]{36})$/u;
+  public static readonly backupActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+ (copy|verify) ([0-9a-f-]{36})$/u;
   public static readonly quitSuffix: string = ".quit";
-  public static readonly startupCancelled: string = "The app quit while it was checking the backup.";
+  public static readonly startupCancelled: string = "The app quit while it was preparing the backup.";
   public static readonly copyActivity: string = "copy";
   public static readonly verifyActivity: string = "verify";
   public static readonly migrateActivity: string = "migrate";
@@ -2272,8 +2272,8 @@ export class Resources {
     return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
-  public static formatCheckNotCancelled(file: string, reason: string): string {
-    return `The launcher could not withdraw permission to migrate after checking the backup in ${file}: ${reason}\n`;
+  public static formatBackupNotCancelled(file: string, reason: string): string {
+    return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
   }
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {

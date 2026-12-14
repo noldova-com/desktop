@@ -199,19 +199,19 @@ export class RuntimeLauncher {
         progress = reported;
         const now = Date.now();
         const current = this.readActivity(progress);
-        const verification = current.permit;
-        const changed = activity !== current.description || verification !== permit;
+        const currentPermit = current.permit;
+        const changed = activity !== current.description || currentPermit !== permit;
         if (changed) {
           activity = current.description;
-          permit = verification;
+          permit = currentPermit;
           since = this.progressWritten;
         }
         const elapsed = activity === String.empty ? String.empty : Resources.formatStartDuration(now - since);
         if (changed || elapsed !== duration) {
           duration = elapsed;
-          listener.onStartProgress?.(activity, elapsed, Object.isNull(verification) ? undefined : () => this.cancelCheck(verification));
+          listener.onStartProgress?.(activity, elapsed, Object.isNull(currentPermit) ? undefined : () => this.cancelBackup(currentPermit));
         }
-        const checking = !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
+        const checking = activity === Resources.checkingBackup && !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory))
           continue;
         const timeout = checking ? null : this.readTimeout(now, deadline, limit, waited);
@@ -270,23 +270,22 @@ export class RuntimeLauncher {
 
   private readActivity(progress: string | null): StartActivity {
     const text = progress ?? String.empty;
-    const match = Resources.startActivityPattern.exec(text) ?? Resources.verificationPattern.exec(text);
+    const match = Resources.startActivityPattern.exec(text) ?? Resources.backupActivityPattern.exec(text);
     if (Object.isNull(match) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(match[1])))
       return StartActivity.none;
-    if (match[2] === Resources.copyActivity)
-      return new StartActivity(Resources.copyingDatabase);
     if (match[2] === Resources.migrateActivity)
       return new StartActivity(Resources.migratingDatabase);
-    return new StartActivity(Resources.checkingBackup, `${this.settings.dataDirectory.startProgressFile}.${match[2]}`);
+    const description = match[2] === Resources.copyActivity ? Resources.copyingDatabase : Resources.checkingBackup;
+    return new StartActivity(description, `${this.settings.dataDirectory.startProgressFile}.${match[3]}`);
   }
 
-  private cancelCheck(file: string): void {
+  private cancelBackup(file: string): void {
     try {
       renameSync(file, `${file}${Resources.quitSuffix}`);
     }
     catch (error) {
       if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
-        this.log(Resources.formatCheckNotCancelled(file, String(error)));
+        this.log(Resources.formatBackupNotCancelled(file, String(error)));
     }
   }
 

@@ -447,7 +447,7 @@ export class ModuleHostTests {
     });
     try {
       const error = await Assert.throwsAsync(() => host.activateAsync(settings.service, settings.processes), Error);
-      Assert.areEqual("The app quit while it was checking the backup.", error.message);
+      Assert.areEqual("The app quit while it was preparing the backup.", error.message);
     }
     finally {
       quit.mock.restore();

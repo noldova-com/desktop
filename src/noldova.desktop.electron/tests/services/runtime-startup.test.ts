@@ -123,6 +123,9 @@ export class RuntimeStartupTests {
     launcher.onListening = listener => {
       listener.onStartProgress?.(String.empty, String.empty);
       Assert.areEqual("WaitingForWork", startup.current.kind);
+      listener.onStartProgress?.("Copying your data", "1 min");
+      Assert.areEqual("Connecting", startup.current.kind);
+      Assert.areEqual("Copying your data,1 min", startup.current.details.join(","));
       listener.onStartProgress?.("Checking the copy of your data", "3 min", () => {
         cancellations++;
       });

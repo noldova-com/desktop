@@ -834,15 +834,16 @@ export class RuntimeLauncherTests {
   public async retriesAStalledCopyAndWaitsForVerificationWithoutStartingAnother(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
-    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 copy`);
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    const permit = `${fake.dataDirectory.startProgressFile}.${id}`;
+    await writeFile(permit, String.empty);
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 copy ${id}`);
     const starter = new ScriptedStarterFixture(String.empty);
     const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(200, 500), RuntimeServerFixture.IDENTITY, starter);
     const steps: string[] = [];
     const listener = Object.assign(new ClientListenerFixture(), { onStartProgress: (text: string) => steps.push(text) });
     await Assert.throwsAsync(() => launcher.attachAsync("main", listener), LaunchLimitReachedException);
     Assert.areEqual("Copying your data", steps[0]);
-    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
-    await writeFile(`${fake.dataDirectory.startProgressFile}.${id}`, String.empty);
     await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 2 verify ${id}`);
     const earlier = new Date(Date.now() - 3_000);
     await utimes(fake.dataDirectory.startProgressFile, earlier, earlier);
@@ -864,6 +865,35 @@ export class RuntimeLauncherTests {
     await fake.publishAsync();
     const client = await connecting;
     client.close();
+    Assert.areEqual(0, starter.processIds.length);
+  }
+
+  @TestMethod
+  public async theCopyCanStillBeCancelledAsVerificationStarts(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    const file = fake.dataDirectory.startProgressFile;
+    const permit = `${file}.${id}`;
+    await writeFile(permit, String.empty);
+    await writeFile(file, `${process.pid} 1 copy ${id}`);
+    const starter = new ScriptedStarterFixture(String.empty);
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+    const seen = Promise.withResolvers<void>();
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (text: string, _elapsed: string, cancel?: () => void) => {
+        if (text === "Copying your data") {
+          writeFileSync(file, `${process.pid} 2 verify ${id}`);
+          cancel?.();
+          seen.resolve();
+        }
+      }
+    });
+    const connecting = launcher.attachAsync("main", listener);
+    await Promise.race([seen.promise, connecting]);
+    Assert.isTrue(existsSync(`${permit}.quit`));
+    await fake.publishAsync();
+    (await connecting).close();
     Assert.areEqual(0, starter.processIds.length);
   }
 

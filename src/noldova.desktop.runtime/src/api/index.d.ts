@@ -9273,7 +9273,7 @@ export interface IRuntimeClientListener {
    *
    * @param description The operation for the startup card, or an empty string when it ends.
    * @param elapsed The elapsed time to show separately from the operation.
-   * @param cancel When checking a backup, withdraw permission to migrate if the app quits.
+   * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
    * @example
    * ```ts
    * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
@@ -12428,7 +12428,7 @@ export declare class StartProgress {
   public constructor(file: string | null, diagnostics?: Writable, interval?: number);
 
   /**
-   * Removes the progress file and verification permits an earlier start left.
+   * Removes the progress file and backup permits an earlier start left.
    * A launcher can then follow the runtime that now owns the data directory.
    * Failures go to the diagnostics.
    *
