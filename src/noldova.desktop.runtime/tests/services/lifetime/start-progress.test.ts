@@ -35,6 +35,22 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async writesEachNewOperationEvenInsideTheReportingInterval(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const progress = new StartProgress(file, new TextOutputFixture(), 60_000);
+    progress.report("copy");
+    progress.report("copy");
+    Assert.areEqual(`${process.pid} 1 copy`, await readFile(file, "utf8"));
+    progress.report("verify");
+    Assert.areEqual(`${process.pid} 3 verify`, await readFile(file, "utf8"));
+    progress.reportUnmeasured("migrate");
+    Assert.areEqual(`${process.pid} 4 900000 migrate`, await readFile(file, "utf8"));
+    progress.report();
+    Assert.areEqual(`${process.pid} 5`, await readFile(file, "utf8"));
+  }
+
+  @TestMethod
   public async announcesAStepItCannotMeasureAndItsEndAtOnce(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");

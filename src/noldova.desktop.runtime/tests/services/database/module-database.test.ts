@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, unlinkSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -123,6 +123,39 @@ export class ModuleDatabaseTests {
     Assert.isTrue(names.includes(ModuleDatabaseTests.MIGRATION_BACKUP), names.join(","));
     Assert.areEqual("Plan", ModuleDatabaseTests.readTitle(current));
     Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(current));
+  }
+
+  @TestMethod
+  public async quittingDuringVerificationLeavesTheOriginalDataForTheNextStart(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const created = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    created.run("INSERT INTO notes (title) VALUES (?)", "Plan");
+    created.close();
+    await mkdir(directory.logsFolder);
+    const progress = new StartProgress(directory.startProgressFile);
+    const report = progress.report.bind(progress);
+    const quit = mock.method(progress, "report", (activity: string = String.empty): void => {
+      report(activity);
+      if (activity.startsWith("verify "))
+        unlinkSync(`${directory.startProgressFile}.${activity.slice(7)}`);
+    });
+    const migrations = [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS];
+    try {
+      const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.MOMENT,
+        new TextOutputFixture(), [], progress), Error);
+      Assert.areEqual("The app quit while it was checking the backup.", error.message);
+    }
+    finally {
+      quit.mock.restore();
+    }
+    const original = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.areEqual("Plan", original.read("SELECT title FROM notes")?.["title"]);
+    original.close();
+    Assert.isFalse(existsSync(path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP)));
+    using retry = await ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.MOMENT);
+    Assert.areEqual("create-notes,create-tags", retry.appliedMigrations.join(","));
+    Assert.areEqual("Plan", retry.read("SELECT title FROM notes")?.["title"]);
   }
 
   @TestMethod

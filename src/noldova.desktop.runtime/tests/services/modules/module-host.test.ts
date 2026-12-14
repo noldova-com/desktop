@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ModuleStatusList, QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
 import {
   DataDirectory, type IRuntimePart, type IRuntimePartContext, MethodRegistry, Migration, ModuleActivationException, ModuleDatabase, ModuleDeclaration,
-  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartupTimeline, type ToolFailure,
+  ModuleHost, ModuleStoppingException, type OwnedProcess, ProcessSettings, RequestContext, SettingsService, StartProgress, StartupTimeline, type ToolFailure,
   type ToolResult, ToolRisk, WorkTracker
 } from "@noldova/desktop.runtime";
 
@@ -395,6 +395,35 @@ export class ModuleHostTests {
       new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"])
     ]);
     Assert.areEqual("create-items,create-tags", kept.appliedMigrations.join(","));
+  }
+
+  @TestMethod
+  public async quittingDuringVerificationStopsDiscoveryInsteadOfLeavingTheModuleBehind(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    await fs.promises.mkdir(directory.logsFolder);
+    const items = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+    (await ModuleDatabase.openAsync(directory, "notes", [items])).close();
+    const part = new RuntimePartFixture("notes", [], () => undefined, null, [items, new Migration("tags", ["CREATE TABLE tags (tag TEXT) STRICT"])]);
+    const progress = new StartProgress(directory.startProgressFile);
+    const host = ModuleHostFixture.create([ModuleHostFixture.declare("notes", [], "notes-runtime")], new Map([["notes-runtime", part]]),
+      new MethodRegistry(), new TextOutputFixture(), folder.path, undefined, undefined, undefined, null, progress);
+    const report = progress.report.bind(progress);
+    const quit = mock.method(progress, "report", (activity: string = String.empty): void => {
+      report(activity);
+      if (activity.startsWith("verify ")) {
+        const permit = `${directory.startProgressFile}.${activity.slice(7)}`;
+        fs.renameSync(permit, `${permit}.quit`);
+      }
+    });
+    try {
+      const error = await Assert.throwsAsync(() => host.activateAsync(settings.service, settings.processes), Error);
+      Assert.areEqual("The app quit while it was checking the backup.", error.message);
+    }
+    finally {
+      quit.mock.restore();
+    }
   }
 
   @TestMethod

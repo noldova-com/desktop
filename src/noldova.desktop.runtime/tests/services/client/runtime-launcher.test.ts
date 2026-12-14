@@ -830,6 +830,73 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async retriesAStalledCopyAndWaitsForVerificationWithoutStartingAnother(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 copy`);
+    const starter = new ScriptedStarterFixture(String.empty);
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(200, 500), RuntimeServerFixture.IDENTITY, starter);
+    const steps: string[] = [];
+    const listener = Object.assign(new ClientListenerFixture(), { onStartProgress: (text: string) => steps.push(text) });
+    await Assert.throwsAsync(() => launcher.attachAsync("main", listener), LaunchLimitReachedException);
+    Assert.isTrue(steps[0]?.startsWith("Copying your data · ") === true);
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    await writeFile(`${fake.dataDirectory.startProgressFile}.${id}`, String.empty);
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 2 verify ${id}`);
+    const earlier = new Date(Date.now() - 3_000);
+    await utimes(fake.dataDirectory.startProgressFile, earlier, earlier);
+
+    const reported = Promise.withResolvers<void>();
+    const retry = UpdateBarrierFixture.createLauncher(fake.createSettings(100, 200), RuntimeServerFixture.IDENTITY, starter);
+    const checks: string[] = [];
+    const connecting = retry.attachAsync("second", Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (text: string) => {
+        checks.push(text);
+        if (checks.length === 2)
+          reported.resolve();
+      }
+    }));
+    await Promise.race([reported.promise, connecting]);
+    Assert.areEqual(2, checks.length);
+    Assert.isTrue(checks.every(t => t.startsWith("Checking the copy of your data · ")));
+    Assert.areNotEqual(checks[0], checks[1]);
+    await fake.publishAsync();
+    const client = await connecting;
+    client.close();
+    Assert.areEqual(0, starter.processIds.length);
+  }
+
+  @TestMethod
+  public async quittingWithdrawsOnlyThePermitForTheObservedVerification(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    const permit = `${fake.dataDirectory.startProgressFile}.${id}`;
+    await writeFile(permit, String.empty);
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 verify ${id}`);
+    const earlier = new Date(Date.now() - 180_000);
+    await utimes(fake.dataDirectory.startProgressFile, earlier, earlier);
+    const starter = new ScriptedStarterFixture(String.empty);
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+    const seen = Promise.withResolvers<void>();
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (text: string, cancel?: () => void) => {
+        Assert.areEqual("Checking the copy of your data · 3 min", text);
+        cancel?.();
+        cancel?.();
+        seen.resolve();
+      }
+    });
+    const connecting = launcher.attachAsync("main", listener);
+    await Promise.race([seen.promise, connecting]);
+    Assert.isFalse(existsSync(permit));
+    Assert.isTrue(existsSync(`${permit}.quit`));
+    await fake.publishAsync();
+    (await connecting).close();
+    Assert.areEqual(0, starter.processIds.length);
+  }
+
+  @TestMethod
   public async keepsWaitingPastItsLimitWhileTheStartingRuntimeReportsProgress(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
@@ -867,7 +934,7 @@ export class RuntimeLauncherTests {
     const processId = Number(starter.processIds[0]);
     process.kill(processId);
 
-    Assert.areEqual("A runtime held the data directory but was not reachable within 5 s.", exception.message);
+    Assert.areEqual("A runtime held the data directory but was not reachable within 10 s.", exception.message);
     Assert.isTrue(elapsed >= 10_000, `The launcher gave up after ${elapsed} ms, while the runtime announced a step of 10 s.`);
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }

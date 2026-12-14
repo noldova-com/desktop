@@ -54,7 +54,12 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
     @default {
-      <p class="nol-startup-quiet">{{ resources.formatStartingTitle(productName) }}</p>
+      @if (state().details[0]) {
+        <h1 class="nol-startup-title">{{ state().details[0] }}</h1>
+        <p class="nol-startup-detail">{{ resources.startupDuration }}</p>
+      } @else {
+        <p class="nol-startup-quiet">{{ resources.formatStartingTitle(productName) }}</p>
+      }
     }
   }
 </section>

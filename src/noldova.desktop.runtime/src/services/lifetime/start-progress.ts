@@ -22,6 +22,7 @@ export class StartProgress {
   private count: number = 0;
   private written: number = Number.NEGATIVE_INFINITY;
   private isEnded: boolean = false;
+  private activity: string = String.empty;
   private isUnmeasured: boolean = false;
 
   public readonly file: string | null;
@@ -37,20 +38,20 @@ export class StartProgress {
       await this.removeAsync(this.file);
   }
 
-  public report(): void {
+  public report(activity: string = String.empty): void {
     if (Object.isNull(this.file) || this.isEnded)
       return;
     this.count++;
     const now = Date.now();
-    if (this.isUnmeasured || now - this.written >= this.interval)
-      this.write(this.file, Resources.formatStartProgress(process.pid, this.count), now, false);
+    if (activity !== this.activity || this.isUnmeasured || now - this.written >= this.interval)
+      this.write(this.file, Resources.formatStartProgress(process.pid, this.count), now, false, activity);
   }
 
-  public reportUnmeasured(): void {
+  public reportUnmeasured(activity: string = String.empty): void {
     if (Object.isNull(this.file) || this.isEnded)
       return;
     this.count++;
-    this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now(), true);
+    this.write(this.file, Resources.formatUnmeasuredStartProgress(process.pid, this.count, Resources.unmeasuredStepLimit), Date.now(), true, activity);
   }
 
   public async endAsync(): Promise<void> {
@@ -69,11 +70,12 @@ export class StartProgress {
     }
   }
 
-  private write(file: string, text: string, now: number, isUnmeasured: boolean): void {
+  private write(file: string, text: string, now: number, isUnmeasured: boolean, activity: string): void {
+    this.activity = activity;
     this.written = now;
     this.isUnmeasured = isUnmeasured;
     try {
-      writeFileSync(file, text, { mode: Resources.privateFileMode });
+      writeFileSync(file, activity === String.empty ? text : `${text} ${activity}`, { mode: Resources.privateFileMode });
     }
     catch (error) {
       this.diagnostics.write(Resources.formatStartProgressNotWritten(file, String(error)));

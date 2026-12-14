@@ -44,6 +44,35 @@ export class RuntimeStartupTests {
   private readonly updates: FakeUpdateHost = new FakeUpdateHost();
 
   @TestMethod
+  public async quittingDuringACheckWithdrawsPermissionToMigrateOnce(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    let cancellations = 0;
+    launcher.onListening = listener => {
+      listener.onStartProgress?.("Checking the copy of your data · 1 min", () => {
+        cancellations++;
+      });
+      startup.close();
+      startup.close();
+    };
+    await startup.startAsync();
+    Assert.areEqual(1, cancellations);
+  }
+
+  @TestMethod
+  public async onlyTheAttachingRuntimeCanDescribeStartup(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    launcher.onListening = listener => {
+      listener.onStartProgress?.("Checking the backup…");
+      Assert.areEqual("Checking the backup…", startup.current.details[0]);
+    };
+    await startup.startAsync();
+    launcher.listener?.onStartProgress?.("Updating the database…");
+    Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
   public async attachesAndReportsTheWindowReady(): Promise<void> {
     const launcher = new FakeRuntimeLauncher();
     const startup = this.create(launcher);

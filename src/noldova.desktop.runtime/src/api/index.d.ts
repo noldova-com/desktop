@@ -1644,8 +1644,8 @@ export declare class DatabaseBackup {
    * default.
    * @param progress What it reports to after each 1,024 pages it copies, so a
    * launcher waiting for the runtime's start keeps waiting while the copy
-   * moves, and once more with {@link StartProgress.reportUnmeasured} before
-   * the integrity check, which reports nothing until it ends;
+   * moves. The launcher waits for the verification worker's result without
+   * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
@@ -9269,6 +9269,22 @@ export interface IRuntimePartLoader {
  */
 export interface IRuntimeClientListener {
   /**
+   * Reports a change of operation during startup.
+   *
+   * @param description The operation for the startup card, or an empty string when it ends.
+   * @param cancel When checking a backup, withdraw permission to migrate if the app quits.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function clear(listener: IRuntimeClientListener): void {
+   *   listener.onStartProgress?.("");
+   * }
+   * ```
+   */
+  onStartProgress?(description: string, cancel?: () => void): void;
+
+  /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
    * @param event The event.
@@ -12430,8 +12446,9 @@ export declare class StartProgress {
    * Counts one step of progress and writes the count when the interval has
    * passed since the last write, or at once when the last write announced a
    * step it couldn't measure, so the longer wait ends with that step; it does
-   * nothing once ended.
+   * nothing once ended. A change of operation is written immediately.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12441,15 +12458,16 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public report(): void;
+  public report(activity?: string): void;
 
   /**
    * Counts one step of progress and writes at once, whatever the interval,
    * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
    * waits for the next write, since the step that follows, such as a
-   * migration or a backup's integrity check, reports nothing until it ends.
+   * migration, reports nothing until it ends.
    * It does nothing once ended.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12459,7 +12477,7 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public reportUnmeasured(): void;
+  public reportUnmeasured(activity?: string): void;
 
   /**
    * Ends the progress once the runtime has published its discovery file or

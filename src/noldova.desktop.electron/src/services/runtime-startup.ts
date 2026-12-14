@@ -43,6 +43,7 @@ export class RuntimeStartup {
   private beforeUpdate: StartupState = StartupState.ready();
   private connectionValue: IRuntimeConnection | null = null;
   private listener: IRuntimeClientListener | null = null;
+  private cancelCheck: (() => void) | undefined;
   private attaching: IRuntimeClientListener | null = null;
   private readonly held: Event[] = [];
   private readyAt: number = 0;
@@ -110,6 +111,8 @@ export class RuntimeStartup {
 
   public close(): void {
     this.closing.abort();
+    this.cancelCheck?.();
+    this.cancelCheck = undefined;
     this.connectionValue?.close();
     this.connectionValue = null;
   }
@@ -120,6 +123,12 @@ export class RuntimeStartup {
 
   private listen(): IRuntimeClientListener {
     const listener: IRuntimeClientListener = {
+      onStartProgress: (description, cancel) => {
+        if (!this.isClosed && listener === this.attaching && this.state.kind === StartupStateKind.Connecting) {
+          this.cancelCheck = cancel;
+          this.update(StartupState.connecting(description));
+        }
+      },
       onEvent: t => {
         if (listener === this.attaching)
           this.held.push(t);
@@ -197,6 +206,7 @@ export class RuntimeStartup {
     this.listener = listener;
     replaced?.close();
     this.readyAt = this.now();
+    this.cancelCheck = undefined;
     this.update(StartupState.ready());
     this.attaching = null;
     for (const event of this.held.splice(0))

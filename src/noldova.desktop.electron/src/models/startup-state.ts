@@ -20,8 +20,8 @@ export class StartupState {
     this.details = [...details];
   }
 
-  public static connecting(): StartupState {
-    return new StartupState(StartupStateKind.Connecting, []);
+  public static connecting(description: string = String.empty): StartupState {
+    return new StartupState(StartupStateKind.Connecting, description === String.empty ? [] : [description]);
   }
 
   public static preShellData(location: string): StartupState {

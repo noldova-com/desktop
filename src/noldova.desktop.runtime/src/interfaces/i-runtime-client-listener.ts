@@ -9,6 +9,8 @@
 import type { Event, Failure } from "@noldova/desktop.protocol";
 
 export interface IRuntimeClientListener {
+  onStartProgress?(description: string, cancel?: () => void): void;
+
   onEvent(event: Event): void;
 
   onDisconnected(failure: Failure | null): void;

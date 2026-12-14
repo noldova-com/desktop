@@ -12,12 +12,14 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
+import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
+import { BackupVerification } from "../../../src/services/database/backup-verification.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
@@ -372,6 +374,15 @@ export class DatabaseBackupTests {
     Assert.isTrue(existsSync(path.join(stuck, "inside")));
     Assert.isFalse(existsSync(`${stuck}-wal`));
     Assert.isTrue(output.text.startsWith(`The runtime could not remove the interrupted backup's file ${stuck}, so it is left: `));
+  }
+
+  @TestMethod
+  public async refusesAnExitWithoutAResultOrAnErrorAfterAResult(): Promise<void> {
+    for (const script of ["process.exit(0)", "process.exit(1)", "require('node:worker_threads').parentPort.postMessage(['ok']); throw Error('failed')"]) {
+      const worker = new Worker(script, { eval: true });
+      const error = await Assert.throwsAsync(() => BackupVerification.waitAsync(worker), Error);
+      Assert.areEqual("The database backup did not pass its integrity check.", error.message);
+    }
   }
 
   @TestMethod

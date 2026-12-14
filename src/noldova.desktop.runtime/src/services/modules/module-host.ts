@@ -16,6 +16,7 @@ import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type Settin
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
 import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
@@ -325,6 +326,8 @@ export class ModuleHost {
         database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress);
       }
       catch (error) {
+        if (error instanceof StartupCancelledException)
+          throw error;
         const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
         return ModuleHost.describe(declaration, ModuleState.Failed, cause);
