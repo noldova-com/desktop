@@ -8,7 +8,6 @@
 
 import { randomUUID } from "node:crypto";
 import type { Writable } from "node:stream";
-import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
@@ -46,6 +45,7 @@ import { ToolRegistry } from "../tools/tool-registry.js";
 import { ToolSchemaValidator } from "../tools/tool-schema.validator.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WorkTracker } from "../work/work-tracker.js";
+import { ErrorText } from "../diagnostics/error-text.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
 import { DependencyStates } from "./dependency-states.js";
 import { ModuleContext } from "./module-context.js";
@@ -189,15 +189,24 @@ export class ModuleHost {
         await activation.part.deactivateAsync();
       }
       catch (error) {
-        this.writeDiagnostic(activation.declaration, Resources.moduleDeactivationPartFailed, error);
         failures.push(error);
+        try {
+          this.writeDiagnostic(activation.declaration, Resources.moduleDeactivationPartFailed, error);
+        }
+        catch (failure) {
+          failures.push(failure);
+        }
       }
       finally {
         const moduleId = activation.context.moduleId;
         const stopping = activation.processes.stopOwnedByAsync(moduleId);
         stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
-          activation.context[Symbol.dispose]();
-          activation.database?.close();
+          try {
+            activation.context[Symbol.dispose]();
+          }
+          finally {
+            activation.database?.close();
+          }
         }));
       }
     }
@@ -378,6 +387,6 @@ export class ModuleHost {
   }
 
   private writeDiagnostic(declaration: ModuleDeclaration, cause: string, error: unknown): void {
-    this.diagnostics.write(Resources.formatModuleDiagnostic(declaration.id, declaration.version, cause, inspect(error)));
+    this.diagnostics.write(Resources.formatModuleDiagnostic(declaration.id, declaration.version, cause, ErrorText.describe(error)));
   }
 }
