@@ -349,6 +349,17 @@ export class Resources {
   public static readonly methodsField: string = "methods";
   public static readonly eventsField: string = "events";
   public static readonly newWindowsField: string = "newWindows";
+  public static readonly filterField: string = "filter";
+  public static readonly requestsField: string = "requests";
+  public static readonly injectField: string = "inject";
+  public static readonly viewIdField: string = "viewId";
+  public static readonly urlField: string = "url";
+  public static readonly resourceTypeField: string = "resourceType";
+  public static readonly pageOriginField: string = "pageOrigin";
+  public static readonly stylesField: string = "styles";
+  public static readonly scriptField: string = "script";
+  public static readonly webViewInjectionLimit: number = 1024 * 1024;
+  public static readonly frameOriginField: string = "frameOrigin";
   public static readonly parametersField: string = "parameters";
   public static readonly requiredField: string = "required";
   public static readonly valuesField: string = "values";
@@ -393,6 +404,9 @@ export class Resources {
   public static readonly webViewBlockedPortsMember: string = "webViewBlockedPorts";
   public static readonly webViewPortsBlockedMember: string = "webViewPortsBlocked";
   public static readonly readWebViewBlockedPortsMember: string = "readWebViewBlockedPorts";
+  public static readonly webViewFilterRequestsMember: string = "webViewFilterRequests";
+  public static readonly webViewFilterAnswerMember: string = "webViewFilterAnswer";
+  public static readonly webViewInjectRequestMember: string = "webViewInjectRequest";
   public static readonly agentControlMember: string = "agentControl";
   public static readonly agentControlChangedMember: string = "agentControlChanged";
   public static readonly saveSecretMember: string = "saveSecret";
@@ -485,6 +499,8 @@ export class Resources {
   public static readonly webViewParameterNameInvalid: string = "A parameter's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
+  public static readonly webViewFilterEmpty: string = "A web view's filter takes requests, injects, or both.";
+  public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";
   public static readonly webViewInstanceInvalid: string = "A pane's instance, when given, must not be blank.";
   public static readonly webViewIdInvalid: string = "A web view's id must not be blank, and only the calls on one view name it.";
   public static readonly webViewModuleInvalid: string = "A web view belongs to a module, named by its id, whose own view or document is its pane.";

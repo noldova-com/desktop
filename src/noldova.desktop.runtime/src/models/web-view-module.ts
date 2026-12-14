@@ -8,7 +8,10 @@
 
 import type { WebViewEvent, WebViewInfo } from "@noldova/desktop.protocol";
 
+import type { ModuleWebViewFilter } from "../services/web-views/module-web-view-filter.js";
+
 export class WebViewModule {
   public readonly views: Map<string, WebViewInfo> = new Map();
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
+  public filter: ModuleWebViewFilter | null = null;
 }
