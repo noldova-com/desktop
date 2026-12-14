@@ -1237,6 +1237,14 @@ export interface IWebViewHandle {
   readonly isClosed: boolean;
 
   /**
+   * Whether the view's page is full screen, after the person asked for it in
+   * the page, such as with a video's own button. The page then covers the
+   * whole window, the part's own content and Noldova Desktop's included, and
+   * the window fills the display. A `FullScreen` event reports each change.
+   */
+  readonly isFullScreen: boolean;
+
+  /**
    * Puts the view in the part's element, which it fills: the window's element
    * for the view takes the host's whole padding box and follows its size,
    * since the page lays it out, so the host is positioned, such as with
@@ -1402,6 +1410,26 @@ export interface IWebViewHandle {
    * ```
    */
   stopAsync(): Promise<WebViewNavigation>;
+
+  /**
+   * Makes the view's page leave full screen, which puts the window back as it
+   * was at once, whether or not the page still answers; a page that isn't full
+   * screen stays as it is. The page also leaves when the person presses
+   * Escape, and when the view hides, closes or loads another page.
+   *
+   * @returns A promise that settles once the window is back; it rejects once
+   * the view is closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function showBarAsync(view: IWebViewHandle): Promise<void> {
+   *   if (view.isFullScreen)
+   *     await view.leaveFullScreenAsync();
+   * }
+   * ```
+   */
+  leaveFullScreenAsync(): Promise<void>;
 
   /**
    * Reads the view's zoom, which it keeps across its navigations and shares

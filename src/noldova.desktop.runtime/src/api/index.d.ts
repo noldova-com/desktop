@@ -1644,8 +1644,8 @@ export declare class DatabaseBackup {
    * default.
    * @param progress What it reports to after each 1,024 pages it copies, so a
    * launcher waiting for the runtime's start keeps waiting while the copy
-   * moves, and once more with {@link StartProgress.reportUnmeasured} before
-   * the integrity check, which reports nothing until it ends;
+   * moves. The launcher waits for the verification worker's result without
+   * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
@@ -8666,9 +8666,9 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync`, `setFilteredAsync` and `clearProfileAsync`, and their relay's `sendAsync`
- * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
- * activation registers the same names again.
+ * `setControlledAsync`, `leaveFullScreenAsync`, `setFilteredAsync` and
+ * `clearProfileAsync`, and their relay's `sendAsync` throw
+ * {@link ModuleDeactivatedException} and send nothing. So the part's next activation registers the same names again.
  */
 export interface IRuntimePartContext {
   /**
@@ -9268,6 +9268,23 @@ export interface IRuntimePartLoader {
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
+  /**
+   * Reports a change of operation during startup.
+   *
+   * @param description The operation for the startup card, or an empty string when it ends.
+   * @param elapsed The elapsed time to show separately from the operation.
+   * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function clear(listener: IRuntimeClientListener): void {
+   *   listener.onStartProgress?.("", "");
+   * }
+   * ```
+   */
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+
   /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
@@ -12411,9 +12428,9 @@ export declare class StartProgress {
   public constructor(file: string | null, diagnostics?: Writable, interval?: number);
 
   /**
-   * Removes the file an earlier start left, so a launcher never takes another
-   * runtime's step for one of the runtime that now owns the data directory; a
-   * failure goes to the diagnostics.
+   * Removes the progress file and backup permits an earlier start left.
+   * A launcher can then follow the runtime that now owns the data directory.
+   * Failures go to the diagnostics.
    *
    * @example
    * ```ts
@@ -12430,8 +12447,9 @@ export declare class StartProgress {
    * Counts one step of progress and writes the count when the interval has
    * passed since the last write, or at once when the last write announced a
    * step it couldn't measure, so the longer wait ends with that step; it does
-   * nothing once ended.
+   * nothing once ended. A change of operation is written immediately.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12441,15 +12459,16 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public report(): void;
+  public report(activity?: string): void;
 
   /**
    * Counts one step of progress and writes at once, whatever the interval,
    * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
    * waits for the next write, since the step that follows, such as a
-   * migration or a backup's integrity check, reports nothing until it ends.
+   * migration, reports nothing until it ends.
    * It does nothing once ended.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12459,7 +12478,7 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public reportUnmeasured(): void;
+  public reportUnmeasured(activity?: string): void;
 
   /**
    * Ends the progress once the runtime has published its discovery file or
@@ -17959,6 +17978,21 @@ export interface IRuntimeWebViews {
    * deactivated, and nothing is sent.
    */
   setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  /**
+   * Makes a view's page leave full screen, which puts the window back as it
+   * was at once, whether or not the page still answers. A page that isn't full
+   * screen stays as it is. A `FullScreen` event reports each time a page goes
+   * full screen or leaves it.
+   *
+   * @param id The view's id.
+   * @returns A promise that settles once the window is back.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses or fails the call, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  leaveFullScreenAsync(id: string): Promise<void>;
 
   /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls

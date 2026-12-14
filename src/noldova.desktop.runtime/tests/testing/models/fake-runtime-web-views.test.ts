@@ -25,6 +25,7 @@ export class FakeRuntimeWebViewsTests {
     actAsync: ["answered", t => t.actAsync(FakeRuntimeWebViewsTests.VIEW, WebViewAction.Back)],
     setAllowedOriginsAsync: ["answered", t => t.setAllowedOriginsAsync(FakeRuntimeWebViewsTests.VIEW, ["https://example.com"])],
     setControlledAsync: ["answered", t => t.setControlledAsync(FakeRuntimeWebViewsTests.VIEW, true)],
+    leaveFullScreenAsync: ["answered", t => t.leaveFullScreenAsync(FakeRuntimeWebViewsTests.VIEW)],
     filter: ["registered", t => t.filter({ judge: () => WebViewVerdict.Allow })],
     setFilteredAsync: ["answered", t => t.setFilteredAsync(FakeRuntimeWebViewsTests.VIEW, false)],
     clearProfileAsync: ["answered", t => t.clearProfileAsync("notes.preview")],

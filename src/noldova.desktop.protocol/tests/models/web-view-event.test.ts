@@ -33,6 +33,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
+    [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
       canResume: true, state: "Progressing" } }],
     [WebViewEventKind.ContextMenu, { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false,

@@ -20,6 +20,8 @@ import {
   WebViewFailure,
   WebViewFailureKind,
   WebViewInfo,
+  WebViewNavigation,
+  WebViewNavigationKind,
   WebViewPane,
   type IKeyStroke,
   type WebViewCommand,
@@ -61,6 +63,8 @@ export class WebViewHost {
   private readonly deliver: (events: WebViewEvents) => void;
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
+  private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
+  private readonly readWindowTop: (windowId: number) => number | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
   private readonly followSpelling: (session: ISpellCheckHost) => void;
@@ -93,6 +97,8 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
+    fillScreen: (windowId: number, isFullScreen: boolean) => void,
+    readWindowTop: (windowId: number) => number | undefined,
     downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller,
     followSpelling: (session: ISpellCheckHost) => void) {
@@ -107,6 +113,8 @@ export class WebViewHost {
     this.deliver = deliver;
     this.log = log;
     this.readAppearance = readAppearance;
+    this.fillScreen = fillScreen;
+    this.readWindowTop = readWindowTop;
     this.downloads = downloads;
     this.filterCaller = filterCaller;
     this.followSpelling = followSpelling;
@@ -133,7 +141,8 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId),
+      new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect);
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -182,6 +191,10 @@ export class WebViewHost {
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
+    if (action === WebViewAction.LeaveFullScreen) {
+      open?.leaveFullScreen();
+      return Object.isNull(open) ? null : new WebViewNavigation(WebViewNavigationKind.Started).toJson();
+    }
     const move = WebViewHost.MOVES.find(t => t === action);
     return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move);
   }
@@ -256,6 +269,12 @@ export class WebViewHost {
     return true;
   }
 
+  public leaveFullScreen(windowId: number): void {
+    for (const open of this.views.values())
+      if (open.windowId === windowId)
+        open.leaveFullScreen();
+  }
+
   public closeWindow(windowId: number): void {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
@@ -287,6 +306,9 @@ export class WebViewHost {
       }
       case WebViewAction.SetControlled:
         open.setControlled(command.value === true);
+        return new WebViewAnswered(command.call);
+      case WebViewAction.LeaveFullScreen:
+        open.leaveFullScreen();
         return new WebViewAnswered(command.call);
       case WebViewAction.SetFiltered:
         return open.setFiltered(command.value === true) ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
@@ -335,9 +357,15 @@ export class WebViewHost {
       return known;
     const session = this.engine.readSession(partition);
     this.followSpelling(session);
-    session.setPermissionRequestHandler((contents, _permission, callback) => {
+    session.setPermissionRequestHandler((contents, permission, callback) => {
+      const open = this.findByContents(contents?.id);
+      if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
+        open.askFullScreen();
+        callback(true);
+        return;
+      }
       callback(false);
-      this.findByContents(contents?.id)?.refuse(Resources.permissionRequest);
+      open?.refuse(Resources.permissionRequest);
     });
     session.setPermissionCheckHandler(() => false);
     session.setDevicePermissionHandler(() => false);
@@ -489,6 +517,8 @@ export class WebViewHost {
   private report(open: OpenWebView, event: WebViewEvent): void {
     if (event.kind !== WebViewEventKind.Protocol)
       this.sendToWindow(open.windowId, event);
+    if (event.kind === WebViewEventKind.FullScreen)
+      this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
     if (WebViewHost.WINDOW_EVENTS.includes(event.kind))
       return;
     this.backlog.push(event);

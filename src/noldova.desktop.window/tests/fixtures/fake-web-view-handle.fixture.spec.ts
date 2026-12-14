@@ -26,6 +26,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   goForwardAsync: FakeMember.answered(t => t.goForwardAsync()),
   reloadAsync: FakeMember.answered(t => t.reloadAsync()),
   stopAsync: FakeMember.answered(t => t.stopAsync()),
+  leaveFullScreenAsync: FakeMember.answered(t => t.leaveFullScreenAsync()),
   getZoomAsync: FakeMember.answered(t => t.getZoomAsync()),
   setZoomAsync: FakeMember.answered(t => t.setZoomAsync(1.5)),
   zoomInAsync: FakeMember.answered(t => t.zoomInAsync()),
@@ -40,6 +41,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   pane: FakeMember.property(t => t.pane),
   profileKey: FakeMember.property(t => t.profileKey),
   isClosed: FakeMember.property(t => t.isClosed),
+  isFullScreen: FakeMember.property(t => t.isFullScreen),
   openLayerAsync: FakeMember.answered(t => t.openLayerAsync(LOAD_LAYER))
 };
 

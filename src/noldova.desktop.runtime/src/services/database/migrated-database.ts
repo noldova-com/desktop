@@ -176,7 +176,7 @@ export class MigratedDatabase implements Disposable {
         made.push(created);
       }
       for (const migration of pending) {
-        progress.reportUnmeasured();
+        progress.reportUnmeasured(Resources.migrateActivity);
         MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
         appliedCount++;
         progress.report();

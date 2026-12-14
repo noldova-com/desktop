@@ -587,6 +587,11 @@ export declare enum WebViewAction {
   SetControlled = "SetControlled",
 
   /**
+   * Makes the view's page leave full screen; it has no value, and does nothing for a page that isn't full screen.
+   */
+  LeaveFullScreen = "LeaveFullScreen",
+
+  /**
    * Turns the module's filter on or off for the view; its value is a boolean.
    */
   SetFiltered = "SetFiltered"
@@ -720,6 +725,12 @@ export declare enum WebViewEventKind {
    * The runtime part marked whether an agent controls the view; its details are `isControlled`. Only the window part gets it.
    */
   Controlled = "Controlled",
+
+  /**
+   * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`
+   * and the page's `origin`, null for a page without one.
+   */
+  FullScreen = "FullScreen",
 
   /**
    * A download the view started changed; its details are the `download`, a `WebViewDownload`'s wire form. It is sent at once for every change of state,

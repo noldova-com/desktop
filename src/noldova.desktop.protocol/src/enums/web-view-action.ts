@@ -17,5 +17,6 @@ export enum WebViewAction {
   ClearProfile = "ClearProfile",
   Send = "Send",
   SetControlled = "SetControlled",
+  LeaveFullScreen = "LeaveFullScreen",
   SetFiltered = "SetFiltered"
 }

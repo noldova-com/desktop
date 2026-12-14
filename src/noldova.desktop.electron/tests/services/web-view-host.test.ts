@@ -34,6 +34,7 @@ import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.j
 import { FakeShellHost } from "../fixtures/fake-shell-host.fixture.js";
 import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item.fixture.js";
 import type { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
+import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewEngine } from "../fixtures/fake-web-view-engine.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
@@ -45,6 +46,7 @@ import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixtu
 @TestClass
 export class WebViewHostTests {
   private static readonly PARTITION: string = "persist:browser.workspace-1";
+  private static readonly FULL_SCREENS: string = JSON.stringify([{ isFullScreen: true, origin: null }, { isFullScreen: false, origin: null }]);
   private static readonly PANE: JsonObject = { name: "browser.pane" };
   private static readonly ALLOWED: readonly string[] = ["https://example.com", "https://*.example.org"];
   private static readonly PNG: string = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -151,7 +153,8 @@ export class WebViewHostTests {
   public async refusesAnAttachFromAWindowThatDidntOpenTheView(): Promise<void> {
     const engine = new FakeWebViewEngine();
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
+      new FakeWebViewFilterCaller(), () => undefined);
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const inOther = engine.createGuest(2, WebViewHostTests.PARTITION);
     const inOwn = engine.createGuest(1, WebViewHostTests.PARTITION);
@@ -170,7 +173,8 @@ export class WebViewHostTests {
     const declarations = Promise.withResolvers<ReadonlyMap<string, WebViewDeclaration>>();
     const sent: string[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
-      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
+      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
+      new FakeWebViewFilterCaller(), () => undefined);
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const other = host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1");
     host.closeWindow(1);
@@ -188,7 +192,8 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureOtherThanAnInvalidValueWhileReadingAnOpen(): Promise<void> {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
+      new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.openAsync(1, "browser", new Proxy({}, new UnlistableKeysFixture()), "workspace-1"), TypeError);
 
@@ -595,6 +600,182 @@ export class WebViewHostTests {
     Assert.areEqual(0, MainProcessStartFixture.readErrors(process, "A page load was refused").length);
     Assert.areEqual(`restore 2 ${["a", "b", "c"].map(t => `https://example.com/${t} state of https://example.com/${t}`).join(" ")},back`, guest.contents.calls.join(","));
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Closed").length);
+  }
+
+  @TestMethod
+  public async letsAPageGoFullScreenOnlyRightAfterThePersonsOwnPressFillsTheDisplayWithItsWindowAndTellsBothSides(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewHostTests.NEW_WINDOWS });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+
+    contents.url = "https://example.com/watch";
+    contents.emit("did-navigate");
+    const ask = (): boolean => session.askPermission(contents.id, "fullscreen");
+
+    const asked = [ask(), session.askPermission(999, "fullscreen"), session.askPermission(null, "fullscreen")];
+    contents.onInput = () => contents.inputInPage("rawKeyDown");
+    await this.commandAsync(launcher, connection, WebViewAction.Send, "1", { method: "Input.dispatchKeyEvent", params: { type: "rawKeyDown", key: "k" }, timeoutMilliseconds: 1000 });
+    contents.onInput = () => undefined;
+    asked.push(ask());
+    contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 1);
+    const unpressed = [WebViewHostTests.escapes(contents), WebViewHostTests.refusals(window)];
+    contents.emit("leave-html-full-screen");
+    contents.inputInPage("mouseDown");
+    electron.webViews.time += 5001;
+    asked.push(ask());
+    contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 2);
+    unpressed.push(WebViewHostTests.escapes(contents), WebViewHostTests.refusals(window));
+    const unfilled = WebViewHostTests.screenFills(window);
+    contents.emit("leave-html-full-screen");
+    contents.inputInPage("mouseDown");
+    asked.push(ask());
+    contents.emit("enter-html-full-screen");
+    contents.emit("enter-html-full-screen");
+    const entered = WebViewHostTests.screenFills(window);
+    contents.emit("leave-html-full-screen");
+    contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 3);
+
+    Assert.areEqual("true,false,false,true,true,true", asked.join(","));
+    Assert.areEqual("1,1,2,2", unpressed.join(","));
+    Assert.areEqual(String.empty, unfilled);
+    Assert.areEqual("setFullScreen true", entered);
+    Assert.areEqual("setFullScreen true|setFullScreen false", WebViewHostTests.screenFills(window));
+    Assert.areEqual(3, WebViewHostTests.escapes(contents));
+    Assert.areEqual(JSON.stringify([{ isFullScreen: true, origin: "https://example.com" }, { isFullScreen: false, origin: "https://example.com" }]), JSON.stringify(WebViewHostTests.fullScreens(WebViewHostTests.windowEvents(window))));
+    await Condition.waitAsync(() => WebViewHostTests.fullScreens(WebViewHostTests.runtimeEvents(connection)).length === 2);
+    Assert.areEqual("permission", String(WebViewHostTests.details(WebViewHostTests.windowEvents(window).find(t => t["kind"] === "RequestRefused"))["request"]));
+  }
+
+  @TestMethod
+  public async tellsTheWindowEachTimeThePointerReachesTheTopOfAFullScreenPage(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const reaches = (): number => window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("TopEdge")).length;
+
+    window.bounds = { ...window.bounds, y: 30 };
+
+    contents.mouseInFrame("mouseMove", 31);
+    const counts = [reaches()];
+    WebViewHostTests.enterFullScreen(electron, contents);
+    contents.mouseInFrame("mouseMove", 34);
+    counts.push(reaches());
+    contents.mouseInFrame("mouseMove", 33);
+    contents.mouseInFrame("mouseMove", 30);
+    contents.mouseInFrame("mouseMove");
+    counts.push(reaches());
+    contents.mouseInFrame("mouseMove", 230, 1);
+    counts.push(reaches());
+    contents.mouseInFrame("mouseMove", 30, 100);
+    counts.push(reaches());
+
+    Assert.areEqual("0,0,1,1,2", counts.join(","));
+  }
+
+  @TestMethod
+  public async hearsNoMouseNorFullScreenOfAnEarlierGuestOfAFullScreenView(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const earlier = WebViewHostTests.view(electron, 0).contents;
+    const next = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents;
+    await WebViewHostTests.attachAsync(electron, "1", next.id);
+    WebViewHostTests.enterFullScreen(electron, next);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+
+    earlier.mouseInFrame("mouseMove", window.bounds.y);
+    const reaches = window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("TopEdge")).length;
+    earlier.emit("enter-html-full-screen");
+    earlier.emit("leave-html-full-screen");
+    const fills = WebViewHostTests.screenFills(window);
+    next.emit("leave-html-full-screen");
+    earlier.mouseInFrame("mouseDown", window.bounds.y);
+
+    session.askPermission(next.id, "fullscreen");
+
+    Assert.areEqual(0, reaches);
+    Assert.areEqual("setFullScreen true", fills);
+    Assert.areEqual(1, WebViewHostTests.refusals(window));
+  }
+
+  @TestMethod
+  @TestData("close")
+  @TestData("destroy")
+  @TestData("crash")
+  @TestData("move")
+  @TestData("window")
+  public async putsTheWindowBackWhenTheFullScreenPagesViewClosesOrItsPageGoes(way: string): Promise<void> {
+    const [electron, , connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const view = WebViewHostTests.view(electron, 0);
+    WebViewHostTests.enterFullScreen(electron, view.contents);
+
+    if (way === "close")
+      electron.ipcMain.send("desktop:webViewClose", MainProcessStartFixture.trustedEvent("linux"), "browser", "1");
+    else if (way === "destroy")
+      WebViewHostTests.destroy(view);
+    else if (way === "crash")
+      view.contents.emit("render-process-gone");
+    else if (way === "move")
+      await WebViewHostTests.attachAsync(electron, "1", electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents.id);
+    else
+      window.webContents.startLoading();
+    view.contents.emit("leave-html-full-screen");
+    await Condition.waitAsync(() => WebViewHostTests.fullScreens(WebViewHostTests.runtimeEvents(connection)).length === 2);
+
+    Assert.areEqual("setFullScreen true|setFullScreen false", WebViewHostTests.screenFills(window));
+    Assert.areEqual(WebViewHostTests.FULL_SCREENS, JSON.stringify(WebViewHostTests.fullScreens(WebViewHostTests.windowEvents(window))));
+  }
+
+  @TestMethod
+  public async putsTheWindowBackAtOnceWithoutThePageForItsModulesPartsAnAppShortcutAndTheWindowAndAnswersForAPageThatIsntFullScreen(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    electron.ipcMain.send("desktop:webViewShortcuts", MainProcessStartFixture.trustedEvent("linux", window.id), ["Mod+K"]);
+    const states: string[] = [];
+    const note = (): unknown => states.push(`${WebViewHostTests.escapes(contents)} ${WebViewHostTests.screenFills(window).split("|").at(-1)}`);
+
+    const answers = [await WebViewHostTests.leaveFullScreenAsync(electron, "1"), await WebViewHostTests.leaveFullScreenAsync(electron, "9")];
+    const idle = await this.commandAsync(launcher, connection, WebViewAction.LeaveFullScreen, "1");
+    note();
+    WebViewHostTests.enterFullScreen(electron, contents);
+    answers.push(await WebViewHostTests.leaveFullScreenAsync(electron, "1"));
+    await WebViewHostTests.escapedAsync(contents, 1);
+    note();
+    contents.emit("leave-html-full-screen");
+    WebViewHostTests.enterFullScreen(electron, contents);
+    note();
+    await this.commandAsync(launcher, connection, WebViewAction.LeaveFullScreen, "1");
+    await WebViewHostTests.escapedAsync(contents, 2);
+    note();
+    WebViewHostTests.enterFullScreen(electron, contents);
+    contents.prevent("before-input-event", WebViewHostTests.input("k", "KeyK", true, "linux"));
+    await WebViewHostTests.escapedAsync(contents, 3);
+    note();
+    WebViewHostTests.enterFullScreen(electron, contents);
+    const isEscapeTaken = window.webContents.pressKey("keyDown", "Escape");
+    await WebViewHostTests.escapedAsync(contents, 4);
+    note();
+    WebViewHostTests.enterFullScreen(electron, contents);
+    contents.destroyed = true;
+    window.change("leave-full-screen");
+    note();
+
+    Assert.areEqual(JSON.stringify([{ kind: "Started" }, null, { kind: "Started" }]), JSON.stringify(answers));
+    Assert.areEqual(null, idle["value"] ?? null);
+    Assert.isUndefined(idle["failure"]);
+    Assert.areEqual("0 |1 setFullScreen false|1 setFullScreen true|2 setFullScreen false|3 setFullScreen false|4 setFullScreen false|4 setFullScreen false", states.join("|"));
+    Assert.isTrue(isEscapeTaken);
+    Assert.areEqual(1, WebViewHostTests.shortcuts(window).length);
   }
 
   @TestMethod
@@ -2200,7 +2381,8 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
+      new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "a")), RangeError);
 
@@ -2212,7 +2394,8 @@ export class WebViewHostTests {
     const engine = new FakeWebViewEngine();
     engine.readSession(WebViewHostTests.PARTITION).clearFailure = new RangeError("The engine stopped.");
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),
+      new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1")), RangeError);
 
@@ -2886,6 +3069,36 @@ export class WebViewHostTests {
 
   private static windowEvents(window: FakeMainProcessWindow): JsonObject[] {
     return window.webContents.sent.filter(t => t[0] === "desktop:webViewEvent").map(t => WebViewHostTests.json(t[1]));
+  }
+
+  private static enterFullScreen(electron: FakeElectron, contents: FakeWebViewContents): void {
+    contents.inputInPage("mouseDown");
+    Assert.isTrue(electron.webViews.session(WebViewHostTests.PARTITION).askPermission(contents.id, "fullscreen"));
+    contents.emit("enter-html-full-screen");
+  }
+
+  private static leaveFullScreenAsync(electron: FakeElectron, view: string): Promise<unknown> {
+    return Promise.resolve(electron.ipcMain.invoke("desktop:webViewAct", MainProcessStartFixture.trustedEvent("linux"), "browser", view, "LeaveFullScreen"));
+  }
+
+  private static refusals(window: FakeMainProcessWindow): number {
+    return WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").length;
+  }
+
+  private static escapedAsync(contents: FakeWebViewContents, count: number): Promise<void> {
+    return Condition.waitAsync(() => WebViewHostTests.escapes(contents) === count);
+  }
+
+  private static escapes(contents: FakeWebViewContents): number {
+    return contents.inputs.filter(t => t.type === "keyDown" && t.keyCode === "Escape").length;
+  }
+
+  private static screenFills(window: FakeMainProcessWindow): string {
+    return window.calls.filter(t => t.startsWith("setFullScreen")).join("|");
+  }
+
+  private static fullScreens(events: readonly JsonObject[]): JsonObject[] {
+    return events.filter(t => t["kind"] === "FullScreen").map(t => WebViewHostTests.details(t));
   }
 
   private static requested(events: readonly JsonObject[]): JsonObject[] {

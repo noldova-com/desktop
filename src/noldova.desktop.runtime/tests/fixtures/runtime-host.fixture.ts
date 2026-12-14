@@ -74,7 +74,8 @@ export class RuntimeHostFixture implements AsyncDisposable {
     environment: NodeJS.ProcessEnv = process.env, serverSettings: ServerSettings = new ServerSettings(), installationFolder: string | null = null,
     presence: ProcessPresence = ProcessPresence.create(process.platform), startLogName: string | null = null, launchTimeoutMilliseconds?: number,
     settingsSource: DataDirectory | null = null): Promise<RuntimeHost> {
-    const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declarationsFile, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
+    const declared = Object.isUndefined(declarationsFile) ? await this.writeNoModulesAsync() : declarationsFile;
+    const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declared, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
       settingsSource);
     this.currentHost = await RuntimeHost.startAsync(options, process.platform, environment, presence);
     return this.currentHost;
@@ -148,7 +149,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
 
   public static async callAsync(connection: RawConnectionFixture, id: string, method: QualifiedName, payload: JsonValue): Promise<Response> {
     connection.sendMessages(new Request(id, method, payload));
-    return await connection.readResponseAsync();
+    return await connection.readAnswerAsync(id);
   }
 
   public static async listAndPostAsync(connection: RawConnectionFixture): Promise<ListedAndPostedFixture> {
@@ -248,5 +249,11 @@ export class RuntimeHostFixture implements AsyncDisposable {
       await this.currentHost.waitForStopAsync().catch(() => undefined);
     }
     await rm(this.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
+  }
+
+  private async writeNoModulesAsync(): Promise<string> {
+    const declarationsFile = path.join(this.root, "no-modules.json");
+    await writeFile(declarationsFile, JSON.stringify({ formatVersion: 2, modules: [] }));
+    return declarationsFile;
   }
 }

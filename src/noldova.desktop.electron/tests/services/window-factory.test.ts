@@ -219,6 +219,7 @@ export class WindowFactoryTests {
         nodeIntegration: false,
         nodeIntegrationInWorker: false,
         webviewTag: true,
+        disableHtmlFullscreenWindowResize: true,
         webSecurity: true,
         spellcheck: true
       }

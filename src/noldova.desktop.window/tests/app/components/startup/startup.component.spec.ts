@@ -44,6 +44,28 @@ describe("StartupComponent", () => {
     return [...DomFixture.host(fixture).querySelectorAll("button")];
   }
 
+  it("announces the current database operation while connecting", async () => {
+    const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "3 min"]);
+    expect(texts(fixture, "h1")).toEqual(["Checking the copy of your data · 3 min"]);
+    expect(texts(fixture, "p")).toEqual(["This can take several minutes."]);
+    expect(buttons(fixture)).toEqual([]);
+  });
+
+  it("updates elapsed time without changing the announced operation", async () => {
+    const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "12 s"]);
+    const title = DomFixture.one(DomFixture.host(fixture), "h1");
+    const time = DomFixture.one(title, "[aria-hidden=true]");
+    const operation = title.firstChild;
+    expect(operation?.textContent).toBe("Checking the copy of your data");
+    expect(time.textContent).toContain("12 s");
+    bridge.publishStartup({ kind: "Connecting", details: ["Checking the copy of your data", "13 s"] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(title.firstChild).toBe(operation);
+    expect(operation?.textContent).toBe("Checking the copy of your data");
+    expect(time.textContent).toContain("13 s");
+  });
+
   it("says Noldova Desktop Sample is starting while it connects, as a polite status", async () => {
     const fixture = await renderAsync("Connecting", []);
     const card = DomFixture.host(fixture).querySelector(".nol-startup-card");
@@ -138,6 +160,29 @@ describe("StartupComponent", () => {
 
     expect(bridge.actions).toEqual(["retry"]);
   });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`keeps the verification message aligned inside the ${theme.id} card in ${mode} mode`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "3 min"]);
+        const root = DomFixture.host(fixture);
+        const card = DomFixture.one(root, ".nol-startup-card");
+        const title = DomFixture.one(root, "h1");
+        const detail = DomFixture.one(root, ".nol-startup-detail");
+        expect(title.textContent).toContain("3 min");
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        for (const width of [20, 40]) {
+          root.style.width = `${width}rem`;
+          const heading = title.getBoundingClientRect();
+          const message = detail.getBoundingClientRect();
+          expect(heading.left / rem).toBeCloseTo(message.left / rem);
+          expect(heading.right / rem).toBeCloseTo(message.right / rem);
+          expect(message.top).toBeGreaterThan(heading.bottom);
+          expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+          expect(card.getBoundingClientRect().width / rem).toBeLessThanOrEqual(width);
+        }
+      });
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)

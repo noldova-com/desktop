@@ -390,6 +390,7 @@ export class Resources {
   public static readonly canResumeField: string = "canResume";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly originField: string = "origin";

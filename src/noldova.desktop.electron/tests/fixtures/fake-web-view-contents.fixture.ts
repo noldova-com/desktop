@@ -276,8 +276,8 @@ export class FakeWebViewContents implements IWebViewContents {
     this.listeners.emit("input-event", {}, { type, key });
   }
 
-  public mouseInFrame(type: string): void {
-    this.listeners.emit("before-mouse-event", {}, { type });
+  public mouseInFrame(type: string, globalY?: number, y: number = 0): void {
+    this.listeners.emit("before-mouse-event", {}, { type, ...Object.isUndefined(globalY) ? {} : { y, globalY } });
   }
 
   public keyInFrame(type: string, key: string): void {

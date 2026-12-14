@@ -12,12 +12,14 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
+import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
+import { BackupVerification } from "../../../src/services/database/backup-verification.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
@@ -372,6 +374,42 @@ export class DatabaseBackupTests {
     Assert.isTrue(existsSync(path.join(stuck, "inside")));
     Assert.isFalse(existsSync(`${stuck}-wal`));
     Assert.isTrue(output.text.startsWith(`The runtime could not remove the interrupted backup's file ${stuck}, so it is left: `));
+  }
+
+  @TestMethod
+  public async leavesTheCopyUnpublishedWhenItCannotRemoveTheVerificationPermit(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    const file = path.join(folder.path, "progress");
+    const progress = new StartProgress(file);
+    const report = progress.report.bind(progress);
+    const replace = mock.method(progress, "report", (activity: string = String.empty): void => {
+      report(activity);
+      if (activity.startsWith("verify ")) {
+        const permit = `${file}.${activity.slice(7)}`;
+        fs.renameSync(permit, `${permit}.old`);
+        fs.mkdirSync(permit);
+      }
+    });
+    try {
+      source.exec("CREATE TABLE notes (title TEXT)");
+      const error = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, new TextOutputFixture(), progress), Error);
+      Assert.isTrue(error.message.includes("unlink"), error.message);
+      Assert.isFalse(existsSync(path.join(folder.path, "copy.sqlite")));
+    }
+    finally {
+      replace.mock.restore();
+      source.close();
+    }
+  }
+
+  @TestMethod
+  public async refusesAnExitWithoutAResultOrAnErrorAfterAResult(): Promise<void> {
+    for (const script of ["process.exit(0)", "process.exit(1)", "require('node:worker_threads').parentPort.postMessage(['ok']); throw Error('failed')"]) {
+      const worker = new Worker(script, { eval: true });
+      const error = await Assert.throwsAsync(() => BackupVerification.waitAsync(worker), Error);
+      Assert.areEqual("The database backup did not pass its integrity check.", error.message);
+    }
   }
 
   @TestMethod
