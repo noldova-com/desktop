@@ -108,6 +108,14 @@ export class WebViewMenuFixture {
     }, [script, frame, view] as const);
   }
 
+  public keepBusyAsync(frame: string, milliseconds: number): Promise<void> {
+    return this.mainProcess.application.evaluate(({ webContents }, [address, length]) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      const place = guest?.mainFrame.framesInSubtree.find(t => t.url === address);
+      void place?.executeJavaScript(`for (const end = Date.now() + ${length}; Date.now() < end;); globalThis.busyUntil = Date.now();`);
+    }, [frame, milliseconds] as const);
+  }
+
   public readFocusAsync(view: number = 0): Promise<string | null> {
     return this.mainProcess.application.evaluate(({ webContents }, index) =>
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.focusedFrame?.url ?? null, view);

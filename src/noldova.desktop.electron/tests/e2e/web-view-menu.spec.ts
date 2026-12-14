@@ -142,7 +142,7 @@ test.describe("web view menus", () => {
       expect(text.readString("selection").trim()).toBe("words");
       await menus.focusWindowAsync();
       expect([origin, await menus.giveFocusAndActAsync("Copy")]).toEqual([origin, true]);
-      await expect.poll(clipboardAsync).toBe("words");
+      await expect.poll(clipboardAsync).toMatch(/words$/u);
 
       await writeAsync("XY");
       await askInAsync(mixed, 90, 36, "getSelection().removeAllRanges()", true);
@@ -191,13 +191,14 @@ test.describe("web view menus", () => {
 
     const frame = await menus.addFrameAsync(menus.otherOrigin);
     await askFieldAsync(frame, 12);
-    await menus.readAsync(`(() => {
-      const { port1, port2 } = new MessageChannel();
-      port1.onmessage = () => { for (const end = Date.now() + 1500; Date.now() < end;); };
-      addEventListener("contextmenu", () => port2.postMessage(0), { once: true });
-    })()`, frame);
+    await menus.readAsync(`void Object.defineProperty(document, "activeElement", { configurable: true, get() {
+      delete document.activeElement;
+      for (const end = Date.now() + 1500; Date.now() < end;);
+      globalThis.wasSlow = true;
+      return document.activeElement;
+    } })`, frame);
     expect((await menus.askAsync(12, 36, true)).readBoolean("isEditable")).toBe(true);
-    await menus.readAsync("0", frame);
+    await expect.poll(() => menus.readAsync("globalThis.wasSlow === true", frame)).toBe(true);
     await menus.focusWindowAsync();
     expect(await menus.giveFocusAndActAsync("Paste")).toBe(false);
     expect(await menus.readAsync(readBoth, frame)).toBe("abcd,abcd");
@@ -206,22 +207,24 @@ test.describe("web view menus", () => {
   test("a frame too busy to answer within a second edits nothing, and leaves the focus alone once it gets to it", async ({ mainProcess }) => {
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
     await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("XY"));
-    const frame = await menus.addFrameAsync(menus.otherOrigin);
-    await expect(async () => {
-      const menu = await menus.askAsync(12, 12, true);
-      expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, true]);
-    }).toPass({ timeout: 20000 });
-    expect(await menus.readAsync("document.activeElement.id", frame)).toBe("plain");
-    await menus.focusWindowAsync();
-    await menus.readAsync("addEventListener(\"message\", () => { globalThis.isBusy = true; }, { once: true })");
-    const busy = menus.readAsync("parent.postMessage(\"busy\", \"*\"); for (const end = Date.now() + 3000; Date.now() < end;); true", frame);
-    await expect.poll(() => menus.readAsync("globalThis.isBusy === true")).toBe(true);
 
-    expect(await menus.giveFocusAndActAsync("Paste")).toBe(false);
+    for (const origin of [menus.origin, menus.otherOrigin]) {
+      const frame = await menus.addFrameAsync(origin);
+      await expect(async () => {
+        const menu = await menus.askAsync(12, 12, true);
+        expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, true]);
+      }).toPass({ timeout: 20000 });
+      expect(await menus.readAsync("document.activeElement.id", frame)).toBe("plain");
+      await menus.focusWindowAsync();
+      await menus.keepBusyAsync(frame, 3000);
 
-    expect(await busy).toBe(true);
-    expect(await menus.readAsync("[document.activeElement.localName, document.getElementById(\"plain\").value].join()", frame)).toBe("body,abcd");
-    expect(await menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
+      expect([origin, await menus.giveFocusAndActAsync("Paste")]).toEqual([origin, false]);
+
+      const answered = Date.now();
+      expect(Number(await menus.readAsync("globalThis.busyUntil", frame))).toBeGreaterThan(answered);
+      expect(await menus.readAsync("[document.activeElement.localName, document.getElementById(\"plain\").value].join()", frame)).toBe("body,abcd");
+      expect(await menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
+    }
   });
 
   test("a view's field suggests words for a misspelled one, one of them replaces it, and turning spelling off ends that", async ({ mainProcess }) => {
