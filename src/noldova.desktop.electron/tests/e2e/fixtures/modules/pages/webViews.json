@@ -18,5 +18,6 @@
     { "name": "previous", "keys": ["Shift+F9"] },
     { "name": "mark", "keys": ["Shift+F8"] }
   ],
+  "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
   "newWindows": true
 }
