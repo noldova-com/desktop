@@ -384,6 +384,8 @@ export class WebViewService {
   private followFullScreen(handle: WebViewHandle, event: WebViewEvent): void {
     handle.isFullScreen = event.details[Resources.isFullScreenField] === true;
     if (handle.isFullScreen && handle.isShown) {
+      for (const other of [...this.handles.values()].filter(t => t !== handle))
+        WebViewService.uncover(other);
       if (!handle.frame.contains(this.document.fullscreenElement))
         WebViewService.cover(handle);
       this.fullScreenPageValue.set(new FullScreenPage(handle.id, FullScreenPage.siteOf(event.details[Resources.webViewOriginField])));

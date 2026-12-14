@@ -572,6 +572,30 @@ describe("WebViewService", () => {
     expect([handle.frame.popover, handle.frame.style.position, styled?.includes("absolute")]).toEqual([null, "absolute", true]);
   });
 
+  it("puts a covering view back where it was once another view's page covers the window, so neither covers it after both have left", async () => {
+    const first = await openAsync();
+    const second = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "other"), plan, "workspace-1", null, WebViewDownloads.Refuse, TestBed.inject(Injector));
+    for (const handle of [first, second]) {
+      handle.mount(host);
+      handle.show();
+    }
+    const read = (): readonly unknown[] => [first, second].map(t => [t.frame.popover, t.frame.style.position, boxOf(t.frame)]);
+    const full = (handle: WebViewHandle, isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: handle.id, kind: "FullScreen", details: { isFullScreen, origin: null } });
+    const before = read();
+    const covering: unknown[] = [];
+
+    full(first, true);
+    covering.push([first.frame.popover, second.frame.popover, service.fullScreenPage()?.view]);
+    full(second, true);
+    covering.push([first.frame.popover, second.frame.popover, service.fullScreenPage()?.view]);
+    full(second, false);
+    full(first, false);
+
+    expect(covering).toEqual([["manual", null, first.id], [null, "manual", second.id]]);
+    expect(read()).toEqual(before);
+    expect(service.fullScreenPage()).toBeNull();
+  });
+
   it("keeps a page in full screen unseen until the main process lets it in, whichever comes first, and shows its view again however it ends", async () => {
     const handle = await openAsync();
     handle.mount(host);
