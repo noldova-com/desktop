@@ -21,7 +21,7 @@ import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 
 export class BackupRetention {
-  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable, activeModules: ReadonlySet<string> = new Set<string>()): Promise<void> {
+  public static async trimAsync(folder: string, kept: readonly string[], moment: Date, diagnostics: Writable, activeModules: ReadonlySet<string>): Promise<void> {
     const owners = new Set([Resources.reservedModuleId, ...activeModules]);
     await BackupRetention.removeOlderAsync(folder, names => BackupRetention.listSeries(names, owners), kept, Resources.formatTimestamp(moment), diagnostics);
   }
