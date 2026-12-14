@@ -112,4 +112,24 @@ export class SpellCheckerTests {
     Assert.areEqual("enabled true", session.spellCalls.join("|"));
     Assert.areEqual("The spell checker refused the languages en-US, de-DE: Error: Unknown language.", lines.join("|"));
   }
+
+  @TestMethod
+  public keepsAFollowingSessionOnTheWindowsSettingsFromTheStartAndAtEachChange(): void {
+    const followed = ["linux", "darwin"].map(platform => {
+      const early = new FakeSession();
+      const late = new FakeSession();
+      const checker = new SpellChecker(() => new FakeSession(), ["en-US", "de-DE"], SpellCheckerTests.ADDRESS, platform, () => ["en-US"], () => undefined);
+
+      checker.follow(early);
+      checker.apply(false, ["de-DE"]);
+      checker.follow(late);
+      checker.apply(true, []);
+
+      return `${platform} ${early.spellCalls.join("|")};${late.spellCalls.join("|")}`;
+    });
+
+    Assert.areEqual("linux languages en-US|enabled false|languages de-DE|enabled true|languages en-US;"
+      + "enabled false|languages de-DE|enabled true|languages en-US", followed[0]);
+    Assert.areEqual("darwin enabled false|enabled true;enabled false|enabled true", followed[1]);
+  }
 }

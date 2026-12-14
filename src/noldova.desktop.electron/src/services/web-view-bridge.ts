@@ -63,7 +63,8 @@ export class WebViewBridge {
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance, this.downloads);
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance, this.downloads,
+      t => options.spelling.follow(t));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

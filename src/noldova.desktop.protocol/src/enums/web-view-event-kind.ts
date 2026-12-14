@@ -25,5 +25,6 @@ export enum WebViewEventKind {
   Found = "Found",
   Favicon = "Favicon",
   Controlled = "Controlled",
-  Download = "Download"
+  Download = "Download",
+  ContextMenu = "ContextMenu"
 }

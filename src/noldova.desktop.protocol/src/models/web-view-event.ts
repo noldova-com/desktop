@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
+import { WebViewContextMenu } from "./web-view-context-menu.js";
 import { WebViewDownload } from "./web-view-download.js";
 import { WebViewPane } from "./web-view-pane.js";
 
@@ -57,7 +58,8 @@ export class WebViewEvent {
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),
     [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]]),
-    [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]])
+    [WebViewEventKind.Download]: new Map([[Resources.downloadField, WebViewEvent.OBJECT]]),
+    [WebViewEventKind.ContextMenu]: new Map([[Resources.menuField, WebViewEvent.OBJECT]])
   };
 
   public readonly module: string;
@@ -109,25 +111,16 @@ export class WebViewEvent {
     const request = details[Resources.requestField];
     return (Object.isUndefined(profileKey) || Resources.profileKeyPattern.test(String(profileKey)))
       && (Object.isUndefined(request) || Resources.webViewRefusedRequests.includes(String(request)))
-      && (kind !== WebViewEventKind.Opened || WebViewEvent.isPane(details[Resources.paneField]))
-      && (kind !== WebViewEventKind.Download || WebViewEvent.isDownload(details[Resources.downloadField]))
+      && (kind !== WebViewEventKind.Opened || WebViewEvent.isReadable(details[Resources.paneField], t => WebViewPane.fromJson(t)))
+      && (kind !== WebViewEventKind.Download || WebViewEvent.isReadable(details[Resources.downloadField], t => WebViewDownload.fromJson(t)))
+      && (kind !== WebViewEventKind.ContextMenu || WebViewEvent.isReadable(details[Resources.menuField], t => WebViewContextMenu.fromJson(t)))
       && (kind !== WebViewEventKind.Dropped || Number(details[Resources.countField]) > 0)
       && (kind !== WebViewEventKind.Found || Number(details[Resources.activeField]) <= Number(details[Resources.matchesField]));
   }
 
-  private static isDownload(value: unknown): boolean {
+  private static isReadable(value: unknown, read: (value: unknown) => unknown): boolean {
     try {
-      WebViewDownload.fromJson(value);
-      return true;
-    }
-    catch {
-      return false;
-    }
-  }
-
-  private static isPane(value: unknown): boolean {
-    try {
-      WebViewPane.fromJson(value);
+      read(value);
       return true;
     }
     catch {

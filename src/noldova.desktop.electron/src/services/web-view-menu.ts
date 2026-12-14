@@ -1,0 +1,135 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { WebViewContextMenu, WebViewMenuAction, WebViewMenuMedia } from "@noldova/desktop.protocol";
+
+import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
+import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import { Resources } from "../resources.js";
+
+export class WebViewMenu {
+  private static readonly MEDIA: ReadonlyMap<string, WebViewMenuMedia> = new Map(Object.values(WebViewMenuMedia).map(t => [t.toLowerCase(), t]));
+  private static readonly PLAYERS: readonly string[] = [WebViewMenuMedia.Video, WebViewMenuMedia.Audio].map(t => t.toLowerCase());
+  private static readonly EDITS: ReadonlyMap<WebViewMenuAction, (guest: IWebViewContents) => void> = new Map([
+    [WebViewMenuAction.Undo, t => t.undo()],
+    [WebViewMenuAction.Redo, t => t.redo()],
+    [WebViewMenuAction.Cut, t => t.cut()],
+    [WebViewMenuAction.Copy, t => t.copy()],
+    [WebViewMenuAction.Paste, t => t.paste()],
+    [WebViewMenuAction.PasteAndMatchStyle, t => t.pasteAndMatchStyle()],
+    [WebViewMenuAction.Delete, t => t.delete()],
+    [WebViewMenuAction.SelectAll, t => t.selectAll()]
+  ]);
+
+  private readonly session: IWebViewSession;
+  private readonly allowsInspect: boolean;
+  private shown: WebViewContextMenu | null = null;
+
+  public constructor(session: IWebViewSession, allowsInspect: boolean) {
+    this.session = session;
+    this.allowsInspect = allowsInspect;
+  }
+
+  public show(params: IWebViewMenuParams): WebViewContextMenu {
+    const media = WebViewMenu.MEDIA.get(params.mediaType) ?? null;
+    const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
+    const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
+    const word = params.misspelledWord.length === 0 ? null : params.misspelledWord;
+    const shown = new WebViewContextMenu(params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
+      WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.cut(params.selectionText), params.isEditable,
+      word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.listActions(params, frame));
+    this.shown = shown;
+    return shown;
+  }
+
+  public clear(): void {
+    this.shown = null;
+  }
+
+  public async actAsync(guest: IWebViewContents, action: unknown, suggestion: unknown): Promise<boolean> {
+    const shown = this.shown;
+    const offered = shown?.actions.find(t => t === action);
+    if (Object.isNull(shown) || Object.isUndefined(offered))
+      return false;
+    const edit = WebViewMenu.EDITS.get(offered);
+    if (!Object.isUndefined(edit)) {
+      edit(guest);
+      return true;
+    }
+    switch (offered) {
+      case WebViewMenuAction.ReplaceMisspelling: {
+        const replacement = shown.suggestions.find(t => t === suggestion);
+        if (Object.isUndefined(replacement))
+          return false;
+        guest.replaceMisspelling(replacement);
+        return true;
+      }
+      case WebViewMenuAction.AddToDictionary:
+        return this.session.addWordToSpellCheckerDictionary(String(shown.word));
+      case WebViewMenuAction.CopyImage:
+        guest.copyImageAt(shown.x, shown.y);
+        return true;
+      case WebViewMenuAction.Inspect:
+        guest.inspectElement(shown.x, shown.y);
+        return true;
+      default: {
+        const zoom = guest.getZoomFactor();
+        const script = Resources.formatMediaScript(shown.x / zoom, shown.y / zoom, offered);
+        return await guest.executeJavaScriptInNamedWorld(Resources.mediaWorld, script).catch(() => false) === true;
+      }
+    }
+  }
+
+  private listActions(params: IWebViewMenuParams, frame: string | null): readonly WebViewMenuAction[] {
+    const edit = params.editFlags;
+    const media = params.mediaFlags;
+    const isReached = Object.isNull(frame) || WebViewMenu.isSameOrigin(frame, params.pageURL);
+    const isPlayer = isReached && WebViewMenu.PLAYERS.includes(params.mediaType) && !media.inError;
+    const isAudible = isPlayer && media.hasAudio;
+    const isLoopable = isPlayer && media.canLoop;
+    const hasSwitch = isPlayer && media.canToggleControls;
+    const offers: ReadonlyMap<WebViewMenuAction, boolean> = new Map([
+      [WebViewMenuAction.Undo, edit.canUndo],
+      [WebViewMenuAction.Redo, edit.canRedo],
+      [WebViewMenuAction.Cut, edit.canCut],
+      [WebViewMenuAction.Copy, edit.canCopy],
+      [WebViewMenuAction.Paste, edit.canPaste],
+      [WebViewMenuAction.PasteAndMatchStyle, edit.canPaste && edit.canEditRichly],
+      [WebViewMenuAction.Delete, edit.canDelete],
+      [WebViewMenuAction.SelectAll, edit.canSelectAll],
+      [WebViewMenuAction.ReplaceMisspelling, params.misspelledWord.length > 0 && params.dictionarySuggestions.length > 0],
+      [WebViewMenuAction.AddToDictionary, Resources.dictionaryWordPattern.test(params.misspelledWord)],
+      [WebViewMenuAction.CopyImage, isReached && params.hasImageContents],
+      [WebViewMenuAction.PlayMedia, isPlayer && media.isPaused],
+      [WebViewMenuAction.PauseMedia, isPlayer && !media.isPaused],
+      [WebViewMenuAction.MuteMedia, isAudible && !media.isMuted],
+      [WebViewMenuAction.UnmuteMedia, isAudible && media.isMuted],
+      [WebViewMenuAction.LoopMedia, isLoopable && !media.isLooping],
+      [WebViewMenuAction.StopLoopingMedia, isLoopable && media.isLooping],
+      [WebViewMenuAction.ShowMediaControls, hasSwitch && !media.isControlsVisible],
+      [WebViewMenuAction.HideMediaControls, hasSwitch && media.isControlsVisible],
+      [WebViewMenuAction.Inspect, this.allowsInspect]
+    ]);
+    return [...offers].filter(([, isOffered]) => isOffered).map(([action]) => action);
+  }
+
+  private static readAddress(address: string): string | null {
+    return address.length === 0 || address.length > Resources.webViewAddressLimit ? null : address;
+  }
+
+  private static cut(text: string): string {
+    return text.slice(0, Resources.webViewMenuTextLimit);
+  }
+
+  private static isSameOrigin(frame: string, page: string): boolean {
+    const origin = URL.parse(frame)?.origin ?? Resources.nullOrigin;
+    return origin !== Resources.nullOrigin && origin === URL.parse(page)?.origin;
+  }
+}

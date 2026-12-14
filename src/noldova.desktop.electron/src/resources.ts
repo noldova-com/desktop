@@ -95,6 +95,7 @@ export class Resources {
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
+  public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -455,6 +456,9 @@ export class Resources {
   public static readonly profileKeyField: string = "profileKey";
   public static readonly viewField: string = "view";
   public static readonly downloadField: string = "download";
+  public static readonly menuField: string = "menu";
+  public static readonly webViewMenuTextLimit: number = 16_384;
+  public static readonly mediaWorld: string = "noldova.media";
   public static readonly moduleField: string = "module";
   public static readonly partitionField: string = "partition";
   public static readonly keysField: string = "keys";
@@ -909,6 +913,7 @@ export class Resources {
     webViewEvent: Resources.webViewEventChannel,
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
+    webViewMenuAct: Resources.webViewMenuActChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
@@ -1459,6 +1464,40 @@ export class Resources {
 
   public static get updateBarrierNotClearedDetail(): string {
     return `Open ${Resources.applicationName} again in a moment. If this keeps happening, its log has the reason.`;
+  }
+
+  public static formatMediaScript(x: number, y: number, action: string): string {
+    return `(() => {
+  const find = (root, x, y) => {
+    for (const element of root.elementsFromPoint(x, y)) {
+      if (element.getRootNode() !== root)
+        continue;
+      if (element.localName === "video" || element.localName === "audio")
+        return element;
+      const box = element.getBoundingClientRect();
+      const page = element.localName === "iframe" ? element.contentDocument : null;
+      const inner = element.shadowRoot ? find(element.shadowRoot, x, y)
+        : page ? find(page, x - box.left - element.clientLeft, y - box.top - element.clientTop) : null;
+      if (inner)
+        return inner;
+    }
+    return null;
+  };
+  const media = find(document, ${x}, ${y});
+  if (media === null)
+    return false;
+  switch (${JSON.stringify(action)}) {
+    case "PlayMedia": media.play().catch(() => undefined); return true;
+    case "PauseMedia": media.pause(); return true;
+    case "MuteMedia": media.muted = true; return true;
+    case "UnmuteMedia": media.muted = false; return true;
+    case "LoopMedia": media.loop = true; return true;
+    case "StopLoopingMedia": media.loop = false; return true;
+    case "ShowMediaControls": media.controls = true; return true;
+    case "HideMediaControls": media.controls = false; return true;
+  }
+  return false;
+})()`;
   }
 
   public static formatScrollBackScript(x: number, y: number): string {

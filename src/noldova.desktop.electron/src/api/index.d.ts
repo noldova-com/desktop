@@ -3477,6 +3477,156 @@ export interface IContextMenuParams {
 }
 
 /**
+ * What the engine can do with the field or selection under a context menu.
+ */
+export interface IWebViewEditFlags {
+  /**
+   * Whether there is an edit to undo.
+   */
+  readonly canUndo: boolean;
+
+  /**
+   * Whether there is an undone edit to redo.
+   */
+  readonly canRedo: boolean;
+
+  /**
+   * Whether the selection can be cut.
+   */
+  readonly canCut: boolean;
+
+  /**
+   * Whether the selection can be copied.
+   */
+  readonly canCopy: boolean;
+
+  /**
+   * Whether the field takes a paste.
+   */
+  readonly canPaste: boolean;
+
+  /**
+   * Whether the selection can be deleted.
+   */
+  readonly canDelete: boolean;
+
+  /**
+   * Whether everything can be selected.
+   */
+  readonly canSelectAll: boolean;
+
+  /**
+   * Whether the field takes styled text.
+   */
+  readonly canEditRichly: boolean;
+}
+
+/**
+ * The state of the video or sound under a context menu.
+ */
+export interface IWebViewMediaFlags {
+  /**
+   * Whether it failed.
+   */
+  readonly inError: boolean;
+
+  /**
+   * Whether it is paused.
+   */
+  readonly isPaused: boolean;
+
+  /**
+   * Whether it is muted.
+   */
+  readonly isMuted: boolean;
+
+  /**
+   * Whether it has sound.
+   */
+  readonly hasAudio: boolean;
+
+  /**
+   * Whether it starts again at its end.
+   */
+  readonly isLooping: boolean;
+
+  /**
+   * Whether it can start again at its end.
+   */
+  readonly canLoop: boolean;
+
+  /**
+   * Whether the engine's controls show.
+   */
+  readonly isControlsVisible: boolean;
+
+  /**
+   * Whether the engine's controls can be shown and hidden.
+   */
+  readonly canToggleControls: boolean;
+}
+
+/**
+ * What Electron reports about a right click or a context menu key in a web view's page.
+ */
+export interface IWebViewMenuParams extends IContextMenuParams {
+  /**
+   * The page's address.
+   */
+  readonly pageURL: string;
+
+  /**
+   * The address of the frame under the menu, or empty when it is the page itself.
+   */
+  readonly frameURL: string;
+
+  /**
+   * The address of the link under the menu, or empty.
+   */
+  readonly linkURL: string;
+
+  /**
+   * The link's text, or empty.
+   */
+  readonly linkText: string;
+
+  /**
+   * The address of the media under the menu, or empty.
+   */
+  readonly srcURL: string;
+
+  /**
+   * The kind of media under the menu, such as `image`, or `none`.
+   */
+  readonly mediaType: string;
+
+  /**
+   * Whether the menu opened on an image with contents.
+   */
+  readonly hasImageContents: boolean;
+
+  /**
+   * The selected text, or empty.
+   */
+  readonly selectionText: string;
+
+  /**
+   * Whether the menu opened on a field the person can type in.
+   */
+  readonly isEditable: boolean;
+
+  /**
+   * What can be done with the field or selection.
+   */
+  readonly editFlags: IWebViewEditFlags;
+
+  /**
+   * The state of the video or sound.
+   */
+  readonly mediaFlags: IWebViewMediaFlags;
+}
+
+/**
  * Gives the web views of a window's module panes their profiles and pages, as Electron's sessions and `<webview>` guests provide them.
  */
 export interface IWebViewEngine {
@@ -4013,6 +4163,69 @@ export interface IWebViewContents {
   insertText(text: string): Promise<void>;
 
   /**
+   * Undoes the last edit of the focused field.
+   */
+  undo(): void;
+
+  /**
+   * Redoes the last edit undone.
+   */
+  redo(): void;
+
+  /**
+   * Cuts the selection of the focused field to the clipboard.
+   */
+  cut(): void;
+
+  /**
+   * Copies the selection to the clipboard.
+   */
+  copy(): void;
+
+  /**
+   * Pastes the clipboard into the focused field.
+   */
+  paste(): void;
+
+  /**
+   * Pastes the clipboard into the focused field as plain text.
+   */
+  pasteAndMatchStyle(): void;
+
+  /**
+   * Deletes the selection of the focused field.
+   */
+  delete(): void;
+
+  /**
+   * Selects everything in the focused field, or in the page.
+   */
+  selectAll(): void;
+
+  /**
+   * Replaces the misspelled word at the caret.
+   *
+   * @param text The replacement.
+   */
+  replaceMisspelling(text: string): void;
+
+  /**
+   * Copies the image at a point of the page to the clipboard.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  copyImageAt(x: number, y: number): void;
+
+  /**
+   * Opens the developer tools on the element at a point of the page.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  inspectElement(x: number, y: number): void;
+
+  /**
    * Runs scripts in an isolated world of the page's main frame, which the page's own scripts can't reach.
    *
    * @param worldId The isolated world's id.
@@ -4187,6 +4400,15 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
+
+  /**
+   * Listens for the person asking for a context menu in the page, which the page did not take for a menu of its own.
+   *
+   * @param event The event's name.
+   * @param listener Receives the event and what is under the menu.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
 
   /**
    * Listens for the page naming its icons, after a navigation or when it changes them.
@@ -4385,7 +4607,7 @@ export interface IWebViewDownloadItem {
 /**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
-export interface IWebViewSession {
+export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Answers permission requests.
    *
@@ -8339,6 +8561,21 @@ export declare class SpellChecker {
    * ```
    */
   public apply(isChecking: boolean, chosen: readonly string[]): void;
+
+  /**
+   * Keeps another session's spell checking on the same settings: it gets them now, once the window has sent them, and at each later change.
+   *
+   * @param host The session to keep, such as a web view's profile.
+   * @example
+   * ```ts
+   * import type { ISpellCheckHost, SpellChecker } from "@noldova/desktop.electron";
+   *
+   * export function checkToo(checker: SpellChecker, profile: ISpellCheckHost): void {
+   *   checker.follow(profile);
+   * }
+   * ```
+   */
+  public follow(host: ISpellCheckHost): void;
 
   /**
    * Adds a word to the session's dictionary on every platform. On Linux that dictionary is Noldova Desktop Sample's own file in the

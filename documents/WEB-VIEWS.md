@@ -172,6 +172,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
+| `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
@@ -264,6 +265,35 @@ A view is opened with one of three choices for the files its page downloads, a `
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
+
+## A view's context menu
+
+When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, the host sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
+
+| Field | Holds |
+|---|---|
+| `x`, `y` | The point in the view, in device-independent pixels, whatever the page's zoom. |
+| `isKeyboard` | Whether the keyboard asked for it. |
+| `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
+| `link`, `linkText` | The link under the menu. |
+| `media`, `mediaAddress` | What kind of media is under the menu, `Image`, `Video`, `Audio`, `Canvas`, `File` or `Plugin`, and its address. |
+| `selection` | The selected text. |
+| `isEditable` | Whether the menu opened on a field the person can type in. |
+| `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it. |
+| `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
+
+- The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
+- The actions are:
+  - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
+  - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
+  - `CopyImage` for an image or a canvas.
+  - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own.
+  - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
+- The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
+  The menu's actions end when the page navigates, crashes or is replaced.
+- `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
+- A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
+- A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
 
 ## The relay
 
@@ -420,6 +450,7 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
 | Downloads | Up to 5 a second per view, up to 3 in a row for each press of the person's, used within 5 seconds, and one save dialog at a time; the host refuses the rest. |
+| A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |

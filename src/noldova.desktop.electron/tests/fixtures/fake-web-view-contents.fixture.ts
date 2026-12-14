@@ -173,6 +173,50 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.onText(text);
   }
 
+  public undo(): void {
+    this.calls.push("undo");
+  }
+
+  public redo(): void {
+    this.calls.push("redo");
+  }
+
+  public cut(): void {
+    this.calls.push("cut");
+  }
+
+  public copy(): void {
+    this.calls.push("copy");
+  }
+
+  public paste(): void {
+    this.calls.push("paste");
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.calls.push("pasteAndMatchStyle");
+  }
+
+  public delete(): void {
+    this.calls.push("delete");
+  }
+
+  public selectAll(): void {
+    this.calls.push("selectAll");
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.calls.push(`replaceMisspelling ${text}`);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.calls.push(`copyImageAt ${x} ${y}`);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.calls.push(`inspectElement ${x} ${y}`);
+  }
+
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     this.isolated.push(`${worldId} ${scripts.map(t => t.code).join(";")}`);
     return this.onIsolated();

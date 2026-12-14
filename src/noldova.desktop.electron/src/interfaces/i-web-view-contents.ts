@@ -18,6 +18,7 @@ import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
 import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewKeyEvent } from "./i-web-view-key-event.js";
+import type { IWebViewMenuParams } from "./i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
 import type { IWindowNavigation } from "./i-window-navigation.js";
 import type { IWindowOpenDetails } from "./i-window-open-details.js";
@@ -52,6 +53,17 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
   isEditableFocusedAsync(): Promise<boolean>;
   insertText(text: string): Promise<void>;
+  undo(): void;
+  redo(): void;
+  cut(): void;
+  copy(): void;
+  paste(): void;
+  pasteAndMatchStyle(): void;
+  delete(): void;
+  selectAll(): void;
+  replaceMisspelling(text: string): void;
+  copyImageAt(x: number, y: number): void;
+  inspectElement(x: number, y: number): void;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
@@ -69,5 +81,6 @@ export interface IWebViewContents {
   on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: () => void) => void): unknown;
   on(event: "found-in-page", listener: (event: unknown, result: IFoundInPageResult) => void): unknown;
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
+  on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
   on(event: "page-favicon-updated", listener: (event: unknown, favicons: string[]) => void): unknown;
 }

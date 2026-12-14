@@ -138,6 +138,50 @@ export class ElectronWebViewContents implements IWebViewContents {
     return this.page.insertText(text);
   }
 
+  public undo(): void {
+    this.page.undo();
+  }
+
+  public redo(): void {
+    this.page.redo();
+  }
+
+  public cut(): void {
+    this.page.cut();
+  }
+
+  public copy(): void {
+    this.page.copy();
+  }
+
+  public paste(): void {
+    this.page.paste();
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.page.pasteAndMatchStyle();
+  }
+
+  public delete(): void {
+    this.page.delete();
+  }
+
+  public selectAll(): void {
+    this.page.selectAll();
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.page.replaceMisspelling(text);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.page.copyImageAt(x, y);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.page.inspectElement(x, y);
+  }
+
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {
     return this.page.executeJavaScriptInIsolatedWorld(worldId, scripts);
   }

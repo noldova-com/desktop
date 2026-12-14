@@ -19,6 +19,9 @@ export class SpellChecker {
   private readonly isSystemChecker: boolean;
   private readonly readSystemLanguages: () => readonly string[];
   private readonly log: (text: string) => void;
+  private readonly followers: ISpellCheckHost[] = [];
+  private isChecking: boolean | null = null;
+  private chosen: readonly string[] = [];
 
   public constructor(host: () => ISpellCheckHost, languages: readonly string[], address: string, platform: string, readSystemLanguages: () => readonly string[], log: (text: string) => void) {
     this.host = host;
@@ -33,13 +36,19 @@ export class SpellChecker {
     if (this.isSystemChecker)
       return;
     this.host().setSpellCheckerDictionaryDownloadURL(this.address);
-    this.choose([]);
+    this.choose(this.host(), this.chosen);
   }
 
   public apply(isChecking: boolean, chosen: readonly string[]): void {
-    this.host().setSpellCheckerEnabled(isChecking);
-    if (!this.isSystemChecker)
-      this.choose(chosen);
+    this.isChecking = isChecking;
+    this.chosen = [...chosen];
+    for (const host of [this.host(), ...this.followers])
+      this.applyTo(host);
+  }
+
+  public follow(host: ISpellCheckHost): void {
+    this.followers.push(host);
+    this.applyTo(host);
   }
 
   public addWord(word: string): boolean {
@@ -54,12 +63,19 @@ export class SpellChecker {
     };
   }
 
-  private choose(chosen: readonly string[]): void {
+  private applyTo(host: ISpellCheckHost): void {
+    if (!Object.isNull(this.isChecking))
+      host.setSpellCheckerEnabled(this.isChecking);
+    if (!this.isSystemChecker)
+      this.choose(host, this.chosen);
+  }
+
+  private choose(host: ISpellCheckHost, chosen: readonly string[]): void {
     const kept = this.languages.filter(t => chosen.includes(t));
     const system = this.findSystemLanguages();
     const languages = kept.length > 0 ? kept : system.length > 0 ? system : this.languages.slice(0, 1);
     try {
-      this.host().setSpellCheckerLanguages([...languages]);
+      host.setSpellCheckerLanguages([...languages]);
     }
     catch (error) {
       this.log(Resources.formatSpellingLanguagesRefused(languages.join(Resources.listSeparator), String(error)));

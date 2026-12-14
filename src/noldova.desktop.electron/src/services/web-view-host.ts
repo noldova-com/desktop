@@ -26,6 +26,7 @@ import {
   type WebViewDeclaration
 } from "@noldova/desktop.protocol";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
+import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
@@ -45,7 +46,7 @@ export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
   private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
-    WebViewEventKind.Controlled];
+    WebViewEventKind.Controlled, WebViewEventKind.ContextMenu];
 
   private readonly engine: IWebViewEngine;
   private readonly check: WebViewOriginCheck;
@@ -59,6 +60,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly downloads: WebViewDownloadRegistry;
+  private readonly followSpelling: (session: ISpellCheckHost) => void;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
   private readonly kept: OpenWebView[] = [];
@@ -88,7 +90,8 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
-    downloads: WebViewDownloadRegistry) {
+    downloads: WebViewDownloadRegistry,
+    followSpelling: (session: ISpellCheckHost) => void) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -101,17 +104,19 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.downloads = downloads;
+    this.followSpelling = followSpelling;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
-    downloads: unknown = WebViewDownloads.Refuse): Promise<JsonObject | null> {
+    downloads: unknown = WebViewDownloads.Refuse, allowInspect: unknown = false): Promise<JsonObject | null> {
     const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
-    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice))
+    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice) || !Object.isBoolean(allowInspect))
       return null;
     const owner: string = module;
     const key: string = profileKey;
+    const allowsInspect: boolean = allowInspect;
     const closes = this.closesOf(windowId);
     const declaration = (await this.readDeclarationsAsync()).get(owner);
     const info = WebViewHost.read(() => new WebViewInfo(String(this.nextId + 1), owner, WebViewPane.fromJson(pane), key));
@@ -123,7 +128,7 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, allowsInspect);
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -174,6 +179,10 @@ export class WebViewHost {
     const open = this.find(windowId, module, view);
     const move = WebViewHost.MOVES.find(t => t === action);
     return Object.isNull(open) || Object.isUndefined(move) ? null : open.actAsync(move);
+  }
+
+  public async actOnMenuAsync(windowId: number, module: unknown, view: unknown, action: unknown, suggestion: unknown): Promise<boolean> {
+    return await this.find(windowId, module, view)?.actOnMenuAsync(action, suggestion) ?? false;
   }
 
   public zoom(windowId: number, module: unknown, view: unknown, change: unknown): number | null {
@@ -318,6 +327,7 @@ export class WebViewHost {
     if (!Object.isUndefined(known))
       return known;
     const session = this.engine.readSession(partition);
+    this.followSpelling(session);
     session.setPermissionRequestHandler((contents, _permission, callback) => {
       callback(false);
       this.findByContents(contents?.id)?.refuse(Resources.permissionRequest);

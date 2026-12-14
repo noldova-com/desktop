@@ -7,9 +7,11 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane
+} from "@noldova/desktop.protocol";
 
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
@@ -21,6 +23,7 @@ import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fix
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
 class FakeWaits {
   private readonly waits: Map<number, Set<() => void>> = new Map();
@@ -85,7 +88,7 @@ class OpenWebViewHarness {
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
         this.inputs.push(t);
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t));
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), false);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -1189,6 +1192,67 @@ export class OpenWebViewTests {
     const atTheEdge = await OpenWebViewTests.isFromPressAsync(harness, "https://example.com/e");
 
     Assert.areEqual("true,false|false|false|true", [twoPresses.join(","), inOtherView, late, atTheEdge].join("|"));
+  }
+
+  @TestMethod
+  public async reportsAMenuThePersonAsksForAndNoneForAPressOrKeyTheModuleRelays(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const ask = (x: number): void => harness.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ x }));
+    const reply = (type: string, isMouse: boolean, x: number): (() => Promise<object>) => () => {
+      if (isMouse)
+        harness.contents.mouseInFrame(type);
+      else
+        harness.contents.keyInFrame(type, "ContextMenu");
+      ask(x);
+      return Promise.resolve({});
+    };
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, reply("mouseDown", true, 2));
+    harness.contents.debugger.replies.set("Input.dispatchKeyEvent", reply("keyDown", false, 4));
+
+    harness.contents.mouseInFrame("mouseDown");
+    ask(1);
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    ask(3);
+    await harness.open.sendAsync(2, "Input.dispatchKeyEvent", { type: "keyDown", key: "ContextMenu" }, 1000);
+    await OpenWebViewTests.drainAsync();
+    harness.contents.keyInFrame("keyDown", "ContextMenu");
+    ask(5);
+
+    const menus = harness.events.filter(t => t.kind === WebViewEventKind.ContextMenu).map(t => JsonReader.fromValue(t.details).readObject("menu"));
+    Assert.areEqual("1,5", menus.map(t => t.readInteger("x")).join(","));
+  }
+
+  @TestMethod
+  public async runsAMenusActionOnItsPageUntilThatPageNavigatesCrashesOrIsReplaced(): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const copyAsync = (): Promise<boolean> => harness.open.actOnMenuAsync("Copy", undefined);
+    const unbound = await copyAsync();
+    await harness.startAsync();
+    const old = harness.contents;
+    const ask = (): void => old.emit("context-menu", {}, WebViewMenuParamsFixture.create({}, { canCopy: true }));
+
+    ask();
+    const shown = await copyAsync();
+    old.show("https://example.com/next");
+    const navigated = await copyAsync();
+    ask();
+    old.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    const crashed = await copyAsync();
+    ask();
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    await harness.open.bindAsync(next.contents);
+    const replaced = await copyAsync();
+    const reported = harness.events.length;
+    ask();
+    next.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({}, { canCopy: true }));
+    const onNext = await copyAsync();
+    next.contents.destroyed = true;
+    const destroyed = await copyAsync();
+
+    Assert.areEqual("false,true,false,false,false,true,false", [unbound, shown, navigated, crashed, replaced, onNext, destroyed].join(","));
+    Assert.areEqual("1,1", [old, next.contents].map(t => t.calls.filter(u => u === "copy").length).join(","));
+    Assert.areEqual(1, harness.events.slice(reported).filter(t => t.kind === WebViewEventKind.ContextMenu).length);
   }
 
   @TestMethod

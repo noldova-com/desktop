@@ -34,7 +34,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
-      canResume: true, state: "Progressing" } }]
+      canResume: true, state: "Progressing" } }],
+    [WebViewEventKind.ContextMenu, { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false,
+      suggestions: [], actions: ["Copy"] } }]
   ]);
 
   @TestMethod
@@ -175,6 +177,12 @@ export class WebViewEventTests {
         {},
         { download: [] },
         { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9, canResume: true, state: "Done" } }
+      ]],
+      [WebViewEventKind.ContextMenu, [
+        {},
+        { menu: [] },
+        { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false, suggestions: [],
+          actions: ["Print"] } }
       ]]
     ]);
 
