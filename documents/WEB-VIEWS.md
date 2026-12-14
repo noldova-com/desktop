@@ -121,7 +121,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
   On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
   The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
   So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
-  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window. In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
+  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window.
+  In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
 - While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
   Stopping only releases isn't enough, since macOS sends back presses too.
   A held key's repeats pass, except Escape's.
