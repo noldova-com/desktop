@@ -220,6 +220,24 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async keepsTheCopyFromBeforeTheFirstMigrationWhenTheSecondFailsTwice(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const broken = new Migration("create-broken", ["INSERT INTO missing VALUES (1)"]);
+    const migrations = [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS, broken];
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.MOMENT), MigrationException);
+    await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.LATER), MigrationException);
+
+    const first = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
+    const next = path.join(directory.backupsFolder, "notes-before-migration-3-20261003T091011Z.sqlite");
+    Assert.areEqual("1 create-notes,2 create-tags", ModuleDatabaseTests.readHistory(next));
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(first));
+    Assert.isTrue(existsSync(`${first}-record`));
+  }
+
+  @TestMethod
   public async replacesThePreviousFailedAttemptsCopyOnlyAfterPublishingANewOne(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);

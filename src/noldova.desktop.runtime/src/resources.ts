@@ -1763,15 +1763,15 @@ export class Resources {
   }
 
   public static formatBackupName(owner: string, position: number, timestamp: string): string {
-    return `${Resources.formatBackupSeries(owner)}${position}-${timestamp}${Resources.backupExtension}`;
+    return `${Resources.formatBackupSeries(owner, position)}${timestamp}${Resources.backupExtension}`;
   }
 
   public static formatUpdateBackupName(owner: string, timestamp: string): string {
     return `${Resources.formatUpdateBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
   }
 
-  public static formatBackupSeries(owner: string): string {
-    return `${owner}${Resources.backupInfix}`;
+  public static formatBackupSeries(owner: string, position: number): string {
+    return `${owner}${Resources.backupInfix}${position}-`;
   }
 
   public static formatUpdateBackupSeries(owner: string): string {

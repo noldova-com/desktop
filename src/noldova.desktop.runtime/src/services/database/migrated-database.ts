@@ -161,11 +161,13 @@ export class MigratedDatabase implements Disposable {
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
         connection.exec(Resources.beginMigrationStatement);
-        const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
+        const position = applied.length + 1;
+        const backup = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
+        const series = Resources.formatBackupSeries(backupOwner, position);
         const reader = new DatabaseSync(file, { readOnly: true });
         let created: string;
         try {
-          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, Resources.formatBackupSeries(backupOwner), diagnostics, progress);
+          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress);
         }
         finally {
           reader.close();

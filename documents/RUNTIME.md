@@ -332,7 +332,8 @@ SQLite holds every durable record.
   The update backup stays available independently of any later migration backup.
   If the drive cannot hold the migration copy, the migration stops before changing the schema.
 - Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
-  Once a migration publishes its new verified copy, it tries to remove older migration copies for that owner, even if the migration later fails.
+  Once a migration publishes its new verified copy, it tries to remove only older attempts for that owner at the same migration position.
+  If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
   A failed copy leaves the previous backup in place.
   The runtime also checks all backups after its modules have activated and it has published its discovery.
   Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.

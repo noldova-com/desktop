@@ -1957,7 +1957,8 @@ export declare class MigratedDatabase implements Disposable {
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
    * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
    * committed data and holds it through the first pending migration. It always makes its own copy, even after an
-   * update. Once the new backup is verified and published, it tries to remove older migration copies for this owner.
+   * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
+   * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
