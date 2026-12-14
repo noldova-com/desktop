@@ -31,7 +31,7 @@ export class OpenWindow implements IQuitPrompt {
   private readonly painted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly pagePainted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly openedAt: number = Date.now();
-  private readonly turnKeys: Set<string> = new Set();
+  private readonly turnKeys: Map<string, string> = new Map();
   private closing: Promise<void> | undefined;
   private canClose: boolean = false;
   private isPainted: boolean = false;
@@ -80,7 +80,7 @@ export class OpenWindow implements IQuitPrompt {
     });
     window.webContents.on(Resources.beforeInputEvent, (event, input) => {
       const hasEnded = input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end();
-      if (this.hasComeBack(input) || hasEnded)
+      if (platform === Resources.macPlatform && this.hasComeBack(input) || hasEnded)
         event.preventDefault();
     });
     window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
@@ -194,12 +194,13 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   private hasComeBack(input: IWebViewInput): boolean {
-    const key = `${input.type} ${input.code}`;
-    if (this.turnKeys.has(key))
+    if (input.isAutoRepeat && input.key !== Resources.escapeKey)
+      return false;
+    if (this.turnKeys.get(input.code) === input.type)
       return true;
     if (this.turnKeys.size === 0)
       setImmediate(() => this.turnKeys.clear());
-    this.turnKeys.add(key);
+    this.turnKeys.set(input.code, input.type);
     return false;
   }
 

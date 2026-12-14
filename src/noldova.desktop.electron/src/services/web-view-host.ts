@@ -61,6 +61,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly fillScreen: (windowId: number, isFullScreen: boolean) => void;
+  private readonly readWindowTop: (windowId: number) => number | undefined;
   private readonly downloads: WebViewDownloadRegistry;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
@@ -92,6 +93,7 @@ export class WebViewHost {
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
     fillScreen: (windowId: number, isFullScreen: boolean) => void,
+    readWindowTop: (windowId: number) => number | undefined,
     downloads: WebViewDownloadRegistry) {
     this.engine = engine;
     this.check = check;
@@ -105,6 +107,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
+    this.readWindowTop = readWindowTop;
     this.downloads = downloads;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
@@ -128,7 +131,7 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowTop(windowId));
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));

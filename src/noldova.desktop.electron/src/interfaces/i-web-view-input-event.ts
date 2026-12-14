@@ -9,5 +9,5 @@
 export interface IWebViewInputEvent {
   readonly type: string;
   readonly key?: string;
-  readonly y?: number;
+  readonly globalY?: number;
 }

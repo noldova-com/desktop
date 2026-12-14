@@ -150,9 +150,9 @@ export class FakeWindowContents implements IWindowContents {
     this.zooms.push(factor);
   }
 
-  public pressKey(type: string, key: string): boolean {
+  public pressKey(type: string, key: string, isAutoRepeat: boolean = false): boolean {
     const preventable = new FakePreventableEvent();
-    this.listeners.emit("before-input-event", preventable, { type, key, code: key, isAutoRepeat: false, control: false, alt: false, shift: false, meta: false });
+    this.listeners.emit("before-input-event", preventable, { type, key, code: key, isAutoRepeat, control: false, alt: false, shift: false, meta: false });
     return preventable.isPrevented;
   }
 

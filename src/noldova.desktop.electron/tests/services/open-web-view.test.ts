@@ -65,6 +65,7 @@ class OpenWebViewHarness {
   public readonly lost: Promise<void>;
   public readonly open: OpenWebView;
   public time: number = 0;
+  public windowTop: number | undefined = undefined;
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
@@ -85,7 +86,7 @@ class OpenWebViewHarness {
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
         this.inputs.push(t);
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t));
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -3113,6 +3114,23 @@ export class OpenWebViewTests {
   private static destroy(harness: OpenWebViewHarness): void {
     harness.contents.destroyed = true;
     harness.contents.emit("destroyed");
+  }
+
+  @TestMethod
+  public async reportsThePointerAtTheTopOfAFullScreenViewOnlyWhileItsWindowIsThere(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.contents.inputInPage("mouseDown");
+    harness.open.askFullScreen();
+    harness.contents.emit("enter-html-full-screen");
+    const count = (): number => harness.inputs.filter(t => t === "TopEdge").length;
+
+    harness.contents.mouseInFrame("mouseMove", 30);
+    const withoutWindow = count();
+    harness.windowTop = 30;
+    harness.contents.mouseInFrame("mouseMove", 30);
+
+    Assert.isTrue(harness.open.isFullScreen);
+    Assert.areEqual("0,1", [withoutWindow, count()].join(","));
   }
 
   @TestMethod

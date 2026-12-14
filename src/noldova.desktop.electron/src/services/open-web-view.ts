@@ -63,6 +63,7 @@ export class OpenWebView {
   private readonly input: (kind: string) => void;
   private readonly refusedPage: WebViewRefusedPage;
   private readonly log: (text: string) => void;
+  private readonly readWindowTop: () => number | undefined;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
   private readonly attachWaits: Map<(guest: IWebViewContents) => void, (kind: WebViewFailureKind) => void> = new Map();
   private readonly lookupsSettled: (() => void)[] = [];
@@ -156,7 +157,8 @@ export class OpenWebView {
     lost: () => void,
     input: (kind: string) => void,
     refusedPage: WebViewRefusedPage,
-    log: (text: string) => void) {
+    log: (text: string) => void,
+    readWindowTop: () => number | undefined) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -173,6 +175,7 @@ export class OpenWebView {
     this.input = input;
     this.refusedPage = refusedPage;
     this.log = log;
+    this.readWindowTop = readWindowTop;
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastLinkPress = undefined;
@@ -1294,9 +1297,12 @@ export class OpenWebView {
   }
 
   private notePointer(input: IWebViewInputEvent): void {
-    if (!this.isFullScreenValue || Object.isUndefined(input.y))
+    if (!this.isFullScreenValue || Object.isUndefined(input.globalY))
       return;
-    const isAtTopEdge = input.y < Resources.fullScreenTopEdge;
+    const top = this.readWindowTop();
+    if (Object.isUndefined(top))
+      return;
+    const isAtTopEdge = input.globalY - top < Resources.fullScreenTopEdge;
     if (isAtTopEdge && !this.isAtTopEdge)
       this.input(Resources.inputTopEdgeKind);
     this.isAtTopEdge = isAtTopEdge;

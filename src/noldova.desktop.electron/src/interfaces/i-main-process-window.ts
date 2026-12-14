@@ -23,6 +23,7 @@ export interface IMainProcessWindow {
   setAppDetails(options: AppDetailsOptions): void;
   setIcon(iconPath: string): void;
   getNormalBounds(): Rectangle;
+  getContentBounds(): Rectangle;
   getMediaSourceId(): string;
   getTitle(): string;
   setBounds(bounds: Partial<Rectangle>): void;

@@ -64,7 +64,7 @@ export class WebViewBridge {
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance,
-      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), this.downloads);
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

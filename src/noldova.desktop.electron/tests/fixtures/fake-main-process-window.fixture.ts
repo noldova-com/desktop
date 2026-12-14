@@ -87,6 +87,10 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
     return { ...this.bounds };
   }
 
+  public getContentBounds(): Rectangle {
+    return { ...this.bounds };
+  }
+
   public getMediaSourceId(): string {
     this.mediaSourceReads++;
     return this.mediaSourceId;

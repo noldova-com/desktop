@@ -9,7 +9,7 @@
 import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type IWindowStateStore, OpenWindow, QuitQuestion, WindowStateNotConnectedException, WindowStateRefusedException } from "@noldova/desktop.electron";
 import { Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
@@ -120,16 +120,36 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  public async takesAKeyThatComesBackInTheSameTurnSinceTheEngineWouldPassItBackForeverAsync(): Promise<void> {
+  @TestData("darwin", "false,true,true,true,false,true,true;false,true,true,true,false,true,true")
+  @TestData("win32", "false,false,false,false,false,false,false;false,false,false,false,false,false,false")
+  public async takesAPressAndAReleaseOfEscapeThatComeBackInTheSameTurnOnMacosSinceTheEngineWouldPassThemBackForeverAsync(platform: string, expected: string): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
-    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "darwin");
-    const press = (): string => ["keyDown", "keyUp", "keyUp"].map(t => window.webContents.pressKey(t, "Escape")).join(",");
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), platform);
+    const press = (): string => [
+      ...["keyDown", "keyDown", "keyDown"].map(t => window.webContents.pressKey(t, "Escape")),
+      window.webContents.pressKey("keyDown", "Escape", true),
+      ...["keyUp", "keyUp", "keyUp"].map(t => window.webContents.pressKey(t, "Escape"))
+    ].join(",");
 
     const taken = [press()];
     await setImmediate();
     taken.push(press());
 
-    Assert.areEqual("false,false,true;false,false,true", taken.join(";"));
+    Assert.areEqual(expected, taken.join(";"));
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("win32")
+  public leavesEveryFullPressOfAKeyToThePageAlsoWhenSeveralComeInOneTurnAndAHeldKeyRepeats(platform: string): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), platform);
+
+    const taken = ["keyDown", "keyUp", "keyDown", "keyUp", "keyDown"].map(t => window.webContents.pressKey(t, "a"));
+    taken.push(window.webContents.pressKey("keyDown", "a", true), window.webContents.pressKey("keyDown", "a", true), window.webContents.pressKey("keyUp", "a"));
+    taken.push(...["keyDown", "keyUp", "keyDown", "keyUp"].map(t => window.webContents.pressKey(t, "Escape")));
+
+    Assert.isFalse(taken.includes(true));
   }
 
   @TestMethod

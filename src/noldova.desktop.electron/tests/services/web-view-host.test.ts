@@ -150,7 +150,7 @@ export class WebViewHostTests {
   public async refusesAnAttachFromAWindowThatDidntOpenTheView(): Promise<void> {
     const engine = new FakeWebViewEngine();
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, WebViewHostTests.createDownloads());
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads());
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const inOther = engine.createGuest(2, WebViewHostTests.PARTITION);
     const inOwn = engine.createGuest(1, WebViewHostTests.PARTITION);
@@ -169,7 +169,7 @@ export class WebViewHostTests {
     const declarations = Promise.withResolvers<ReadonlyMap<string, WebViewDeclaration>>();
     const sent: string[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
-      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, WebViewHostTests.createDownloads());
+      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads());
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const other = host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1");
     host.closeWindow(1);
@@ -187,7 +187,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureOtherThanAnInvalidValueWhileReadingAnOpen(): Promise<void> {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, WebViewHostTests.createDownloads());
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads());
 
     const thrown = await Assert.throwsAsync(async () => await host.openAsync(1, "browser", new Proxy({}, new UnlistableKeysFixture()), "workspace-1"), TypeError);
 
@@ -650,20 +650,45 @@ export class WebViewHostTests {
     const contents = WebViewHostTests.view(electron, 0).contents;
     const reaches = (): number => window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("TopEdge")).length;
 
-    contents.mouseInFrame("mouseMove", 1);
+    window.bounds = { ...window.bounds, y: 30 };
+
+    contents.mouseInFrame("mouseMove", 31);
     const counts = [reaches()];
     WebViewHostTests.enterFullScreen(electron, contents);
-    contents.mouseInFrame("mouseMove", 4);
+    contents.mouseInFrame("mouseMove", 34);
     counts.push(reaches());
-    contents.mouseInFrame("mouseMove", 3);
-    contents.mouseInFrame("mouseMove", 0);
+    contents.mouseInFrame("mouseMove", 33);
+    contents.mouseInFrame("mouseMove", 30);
     contents.mouseInFrame("mouseMove");
     counts.push(reaches());
-    contents.mouseInFrame("mouseMove", 200);
-    contents.mouseInFrame("mouseMove", 0);
+    contents.mouseInFrame("mouseMove", 230, 1);
+    counts.push(reaches());
+    contents.mouseInFrame("mouseMove", 30, 100);
     counts.push(reaches());
 
-    Assert.areEqual("0,0,1,2", counts.join(","));
+    Assert.areEqual("0,0,1,1,2", counts.join(","));
+  }
+
+  @TestMethod
+  public async hearsNoMouseOfAnEarlierGuestOfAFullScreenView(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const earlier = WebViewHostTests.view(electron, 0).contents;
+    const next = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION).contents;
+    await WebViewHostTests.attachAsync(electron, "1", next.id);
+    WebViewHostTests.enterFullScreen(electron, next);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+
+    earlier.mouseInFrame("mouseMove", window.bounds.y);
+    const reaches = window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("TopEdge")).length;
+    next.emit("leave-html-full-screen");
+    earlier.mouseInFrame("mouseDown", window.bounds.y);
+
+    session.askPermission(next.id, "fullscreen");
+
+    Assert.areEqual(0, reaches);
+    Assert.areEqual(1, WebViewHostTests.refusals(window));
   }
 
   @TestMethod
@@ -2296,7 +2321,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, WebViewHostTests.createDownloads());
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads());
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "a")), RangeError);
 
@@ -2308,7 +2333,7 @@ export class WebViewHostTests {
     const engine = new FakeWebViewEngine();
     engine.readSession(WebViewHostTests.PARTITION).clearFailure = new RangeError("The engine stopped.");
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, WebViewHostTests.createDownloads());
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads());
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1")), RangeError);
 

@@ -3666,9 +3666,9 @@ export interface IWebViewInputEvent {
   readonly key?: string;
 
   /**
-   * A mouse event's distance from the top of the view, in pixels; other events have none.
+   * A mouse event's distance from the top of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
    */
-  readonly y?: number;
+  readonly globalY?: number;
 }
 
 /**
@@ -5781,6 +5781,21 @@ export interface IMainProcessWindow {
   getNormalBounds(): Rectangle;
 
   /**
+   * The bounds of the window's content, as the window is now.
+   *
+   * @returns The bounds in screen pixels.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function topOf(window: IMainProcessWindow): number {
+   *   return window.getContentBounds().y;
+   * }
+   * ```
+   */
+  getContentBounds(): Rectangle;
+
+  /**
    * The window's media source id, `window:<id>:<n>`, whose id is its window handle on Windows, its window number on macOS
    * and its X11 window on Linux; the main process reads the app's windows for the runtime from it, except under Wayland.
    *
@@ -7655,7 +7670,13 @@ export declare class PageFullScreen {
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
    * didn't fill the display. On macOS a window that filled its display less than 100 ms ago goes back once that time has
-   * passed, since the system maximizes a window that goes back at once.
+   * passed. This works around macOS, which can maximize a window that goes back at once and reports no end of its own when it
+   * has finished filling the display. Measured on a Mac that wasn't busy, macOS maximized a plain window 12 of 12 times
+   * when it went back within 1 ms, and 0 of 54 times after a timer of 1 to 50 ms; in a newly started app whose page left
+   * right after it entered, 0 of 40 times with the wait of 100 ms, and 2 of 40 times with a wait of 1 ms, when the window
+   * went back after 44 and 81 ms. The wait can lose: if the system takes longer, such as on a busy Mac, the window still
+   * ends up maximized, and the app then saves that state, so it opens maximized the next time.
+   * https://github.com/noldova-com/desktop/issues/802 tracks putting the window back without the wait.
    *
    * @example
    * ```ts
