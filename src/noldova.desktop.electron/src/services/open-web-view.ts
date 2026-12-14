@@ -665,8 +665,14 @@ export class OpenWebView {
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame) => {
       if (this.isBound(guest) && isMainFrame)
         this.endNavigation();
-      if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url))
+      if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
+        const committed = guest.getURL() === url;
+        if (committed)
+          this.reportState();
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
+        if (committed)
+          this.favicon.noteFailedNavigation();
+      }
     });
     guest.on(Resources.renderProcessGoneEvent, () => {
       if (this.isBound(guest))

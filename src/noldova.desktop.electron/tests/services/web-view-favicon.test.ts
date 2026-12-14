@@ -313,6 +313,80 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
+  public async remembersChromiumsDefaultIconAcrossAnErrorPageAndABlankPageUntilTheGuestCloses(): Promise<void> {
+    const harness = new FaviconHarness();
+    await harness.updateAsync(FaviconHarness.ICON);
+    harness.favicon.noteFailedNavigation();
+    for (const address of ["https://example.com/", "about:blank", "https://example.com/next"]) {
+      harness.contents.show(address);
+      harness.favicon.noteNavigation();
+      harness.decodeTo([]);
+      const pending = harness.favicon.noteStopAsync(harness.contents);
+      harness.decodeTo(FaviconHarness.PNG);
+      await pending;
+    }
+    harness.favicon.close();
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    await harness.favicon.noteStopAsync(harness.contents);
+
+    Assert.areEqual("png,null,png,null,png,null", harness.describe());
+    Assert.areEqual(3, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async checksTheKnownDefaultIconAgainOnlyOnItsOwnOrigin(): Promise<void> {
+    const harness = new FaviconHarness();
+    await harness.updateAsync(FaviconHarness.ICON);
+    harness.contents.show("https://example.com/next");
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    const pending = harness.favicon.noteStopAsync(harness.contents);
+    harness.decodeTo(FaviconHarness.PNG);
+    await pending;
+    harness.contents.show("https://example.com:8080/");
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    await harness.favicon.noteStopAsync(harness.contents);
+    harness.contents.show("about:blank");
+    harness.favicon.noteNavigation();
+    await harness.favicon.noteStopAsync(harness.contents);
+
+    Assert.areEqual("png,png,null,null", harness.describe());
+    Assert.areEqual(2, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async reportsNoIconWhenTheDocumentNeverAnswersTheLinkLookup(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.favicon.noteNavigation();
+    harness.contents.onIsolated = () => new Promise(() => undefined);
+    const pending = harness.favicon.noteStopAsync(harness.contents);
+    Assert.areEqual(1, harness.waits.length);
+    harness.waits[0]?.();
+    await pending;
+
+    Assert.areEqual("null", harness.describe());
+    Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async reportsTheFirstIconOfEveryDocumentEvenWhenItMatchesOrIsAbsent(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    await harness.favicon.noteStopAsync(harness.contents);
+    await harness.favicon.noteStopAsync(harness.contents);
+    harness.decodeTo(FaviconHarness.PNG);
+    await harness.updateAsync(FaviconHarness.ICON);
+    harness.favicon.noteNavigation();
+    await harness.updateAsync(FaviconHarness.ICON);
+    await harness.updateAsync(FaviconHarness.ICON);
+
+    Assert.areEqual("null,png,png", harness.describe());
+  }
+
+  @TestMethod
   public async skipsTheDocumentLookupWhenChromiumReportsAnIconBeforeLoadingStops(): Promise<void> {
     const harness = new FaviconHarness();
     harness.favicon.noteNavigation();
@@ -340,7 +414,7 @@ export class WebViewFaviconTests {
     }
 
     Assert.areEqual(1, harness.session.iconReads.length);
-    Assert.areEqual("png,null", harness.describe());
+    Assert.areEqual("png", harness.describe());
   }
 
   @TestMethod
@@ -354,6 +428,7 @@ export class WebViewFaviconTests {
       await harness.favicon.noteStopAsync(harness.contents);
     }
 
+    Assert.areEqual("null,null,null,null", harness.describe());
     Assert.areEqual(replies.length, harness.contents.isolated.length);
     Assert.areEqual(0, harness.session.iconReads.length);
   }
@@ -413,7 +488,7 @@ export class WebViewFaviconTests {
 
     Assert.areEqual("true,true,true,true", [0, 1, 3, 4].map(t => harness.session.iconSignals[t]?.aborted).join(","));
     Assert.areEqual(1, harness.contents.isolated.length);
-    Assert.areEqual(String.empty, harness.describe());
+    Assert.areEqual("null,null", harness.describe());
   }
 
   @TestMethod
