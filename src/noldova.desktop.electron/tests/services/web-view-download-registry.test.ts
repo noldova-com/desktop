@@ -405,7 +405,7 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual("Failed The download couldn't be saved in the downloads folder. false",
         `${String(listed?.["state"])} ${String(listed?.["reason"])} ${String(Object.hasOwn(listed ?? {}, "path"))}`);
       Assert.areEqual("Progressing 0,Failed 0", WebViewDownloadRegistryTests.reports(electron, "1").join(","));
-      Assert.isTrue(environment.errors.some(t => t.startsWith("A web view's download could not be saved in the Downloads folder: Error: ENOENT")));
+      Assert.isTrue(environment.errors.includes("A web view's download could not be saved in the Downloads folder: Error: ENOENT"));
     });
   }
 
@@ -420,7 +420,7 @@ export class WebViewDownloadRegistryTests {
 
       Assert.isTrue(isPrevented);
       Assert.areEqual("kept", await readFile(file, "utf8"));
-      Assert.isTrue(environment.errors.some(t => t.startsWith("A web view's download could not be saved in the Downloads folder: Error: ")));
+      Assert.isTrue(environment.errors.includes("A web view's download could not be saved in the Downloads folder: Error: "));
     });
   }
 
