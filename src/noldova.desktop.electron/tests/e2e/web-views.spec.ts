@@ -420,6 +420,15 @@ async function hangFirstViewAsync(mainProcess: MainProcessFixture): Promise<() =
   return () => hasAnswered;
 }
 
+async function askFullScreenWhileBusyAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; document.title = 'Busy'; work(1500); void document.getElementById('v').requestFullscreen(); work(500);";
+    void first?.executeJavaScript(`(() => { ${script} })()`, true);
+  });
+  await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getTitle())).toBe("Busy");
+}
+
 function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }, key) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -2468,15 +2477,15 @@ test.describe("web views", () => {
     }
   });
 
-  test("a page refused full screen while its script is busy still leaves it, and fills the display on the person's next click", async ({ mainProcess }) => {
+  test("a page refused full screen while it is busy and its view changes size still sees itself enter and leave, and fills the display on the person's next click", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
     try {
       await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
       const before = await readWindowFillAsync(mainProcess);
-      await readFirstViewAsync(mainProcess, "document.getElementById('v').addEventListener('click', () => { const end = performance.now() + 400; while (performance.now() < end); }, { once: true })");
 
-      await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
+      await askFullScreenWhileBusyAsync(mainProcess);
+      await window.locator("webview").first().evaluate((webview: HTMLElement) => webview.style.setProperty("height", "200px"));
       await expect(view(window, 0)).toHaveText("Windowed 2");
       expect(await readWindowFillAsync(mainProcess)).toEqual(before);
 
