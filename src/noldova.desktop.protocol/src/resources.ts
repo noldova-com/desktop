@@ -360,6 +360,10 @@ export class Resources {
   public static readonly instanceField: string = "instance";
   public static readonly profileKeyField: string = "profileKey";
   public static readonly addressField: string = "address";
+  public static readonly downloadField: string = "download";
+  public static readonly receivedField: string = "received";
+  public static readonly totalField: string = "total";
+  public static readonly canResumeField: string = "canResume";
   public static readonly isLoadingField: string = "isLoading";
   public static readonly isControlledField: string = "isControlled";
   public static readonly canGoBackField: string = "canGoBack";
@@ -487,6 +491,11 @@ export class Resources {
   public static readonly profileKeyInvalid: string = "A profile key is a lowercase letter or digit followed by up to 63 lowercase letters, digits and hyphens.";
   public static readonly webViewFailureInvalid: string = "A web view's failure carries an engine code, a whole number, only when it is a protocol failure, and a protocol failure carries its message.";
   public static readonly webViewNavigationInvalid: string = "A web view's answer carries the refused origin exactly when it is a refusal.";
+  public static readonly webViewDownloadIdInvalid: string = "A download's id must not be blank.";
+  public static readonly webViewDownloadNameInvalid: string = "A download's file name must not be blank.";
+  public static readonly webViewDownloadBytesInvalid: string = "A download's received and total bytes are whole numbers, 0 or more; a total of 0 means it isn't known.";
+  public static readonly webViewDownloadReasonInvalid: string = "A download carries its reason exactly when it failed.";
+  public static readonly webViewDownloadPathInvalid: string = "A completed download carries the path it was saved to.";
   public static readonly webViewCallInvalid: string = "A web view command's call number must be a positive integer.";
   public static readonly webViewEventsEmpty: string = "A batch of web view events holds at least one event.";
   public static readonly webViewRangeInvalid: string ="A parameter's minimum and maximum must be finite numbers, the minimum no greater than the maximum.";

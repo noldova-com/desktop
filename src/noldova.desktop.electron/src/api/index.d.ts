@@ -4268,6 +4268,121 @@ export interface IWebViewDebugger {
 }
 
 /**
+ * One download of a web view's page, as Electron's `DownloadItem` provides it.
+ */
+export interface IWebViewDownloadItem {
+  /**
+   * Reads where it downloads from.
+   *
+   * @returns The address.
+   */
+  getURL(): string;
+
+  /**
+   * Reads the file name the server or the page suggested.
+   *
+   * @returns The name.
+   */
+  getFilename(): string;
+
+  /**
+   * Reads its MIME type.
+   *
+   * @returns The type, empty when the server named none.
+   */
+  getMimeType(): string;
+
+  /**
+   * Reads how much arrived.
+   *
+   * @returns The bytes.
+   */
+  getReceivedBytes(): number;
+
+  /**
+   * Reads its size.
+   *
+   * @returns The bytes, 0 when the size isn't known.
+   */
+  getTotalBytes(): number;
+
+  /**
+   * Reads where it is saved.
+   *
+   * @returns The absolute path, empty until it is known.
+   */
+  getSavePath(): string;
+
+  /**
+   * Reads its state.
+   *
+   * @returns `progressing`, `completed`, `cancelled` or `interrupted`.
+   */
+  getState(): string;
+
+  /**
+   * Reads whether it is paused.
+   *
+   * @returns Whether it is.
+   */
+  isPaused(): boolean;
+
+  /**
+   * Reads whether it can resume.
+   *
+   * @returns Whether it can.
+   */
+  canResume(): boolean;
+
+  /**
+   * Saves it at a path without asking; it works only while the download starts.
+   *
+   * @param path The absolute path.
+   */
+  setSavePath(path: string): void;
+
+  /**
+   * Chooses what the save dialog, shown when no path is set, starts with.
+   *
+   * @param options The path the dialog suggests.
+   */
+  setSaveDialogOptions(options: { readonly defaultPath: string }): void;
+
+  /**
+   * Pauses it.
+   */
+  pause(): void;
+
+  /**
+   * Resumes it.
+   */
+  resume(): void;
+
+  /**
+   * Cancels it and removes its partial file.
+   */
+  cancel(): void;
+
+  /**
+   * Listens for its progress, a pause, or an interruption it can resume from.
+   *
+   * @param event The event's name.
+   * @param listener Runs after each change.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "updated", listener: () => void): unknown;
+
+  /**
+   * Listens for its end: completed, cancelled, or interrupted for good. The item must not be used after it.
+   *
+   * @param event The event's name.
+   * @param listener Runs once, at its end.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  once(event: "done", listener: () => void): unknown;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
 export interface IWebViewSession {
@@ -4347,10 +4462,10 @@ export interface IWebViewSession {
    * Listens for a download, which the listener may cancel.
    *
    * @param event The event's name.
-   * @param listener Receives the cancellable event, the address and the id of the page that started it, or null.
+   * @param listener Receives the cancellable event, the download and the id of the page that started it, or null.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "will-download", listener: (event: IPreventableEvent, url: string, webContentsId: number | null) => void): unknown;
+  on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
 
   /**
    * Resolves a name through the session's own resolver.

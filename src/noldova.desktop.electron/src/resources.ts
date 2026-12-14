@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { RmOptions } from "node:fs";
+
 import "@noldova/context.core";
 import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
@@ -91,6 +93,8 @@ export class Resources {
   public static readonly webViewFocusReleaseChannel: string = "desktop:webViewFocusRelease";
   public static readonly webViewPressChannel: string = "desktop:webViewPress";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
+  public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
+  public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -409,6 +413,21 @@ export class Resources {
   public static readonly selectClientCertificateEvent: "select-client-certificate" = "select-client-certificate";
   public static readonly loginEvent: "login" = "login";
   public static readonly willDownloadEvent: "will-download" = "will-download";
+  public static readonly downloadUpdatedEvent: "updated" = "updated";
+  public static readonly downloadDoneEvent: "done" = "done";
+  public static readonly downloadCompletedState: string = "completed";
+  public static readonly downloadCancelledState: string = "cancelled";
+  public static readonly downloadInterruptedState: string = "interrupted";
+  public static readonly webViewDownloadName: string = "download";
+  public static readonly webViewDownloadNameLimit: number = 255;
+  public static readonly webViewDownloadExtensionLimit: number = 32;
+  public static readonly attributeProgram: string = "/usr/bin/xattr";
+  public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
+  public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
+  public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
+  public static readonly webViewDownloadFolderPrefix: string = ".download-";
+  public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
@@ -435,6 +454,7 @@ export class Resources {
   public static readonly paneField: string = "pane";
   public static readonly profileKeyField: string = "profileKey";
   public static readonly viewField: string = "view";
+  public static readonly downloadField: string = "download";
   public static readonly moduleField: string = "module";
   public static readonly partitionField: string = "partition";
   public static readonly keysField: string = "keys";
@@ -468,6 +488,9 @@ export class Resources {
   public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; globalThis.noldovaTakeLink = address => { const isLink = record !== null && !record.event.defaultPrevented && record.address === address; if (isLink) record = null; return isLink; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
+  public static readonly downloadRequestLimit: number = 5;
+  public static readonly downloadRequestMilliseconds: number = 1000;
+  public static readonly unpressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
@@ -879,6 +902,8 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewDownloadAct: Resources.webViewDownloadActChannel,
+    webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -1586,6 +1611,30 @@ export class Resources {
 
   public static formatWebViewScrollScriptFailed(error: string): string {
     return `its scroll script failed (${error})`;
+  }
+
+  public static formatWebViewDownloadCopy(copy: number, extension: string): string {
+    return ` (${copy})${extension}`;
+  }
+
+  public static formatQuarantine(seconds: number, app: string): string {
+    return `0081;${seconds.toString(16)};${app};`;
+  }
+
+  public static formatWebViewDownloadNotMarked(error: string): string {
+    return `A web view's download was saved without macOS's quarantine mark: ${error}`;
+  }
+
+  public static formatWebViewDownloadNotSaved(error: string): string {
+    return `A web view's download could not be saved in the Downloads folder: ${error}`;
+  }
+
+  public static formatWebViewDownloadFolderLeft(error: string): string {
+    return `A web view's download left its temporary folder in the Downloads folder: ${error}`;
+  }
+
+  public static formatWebViewDownloadsFolderUnread(error: string): string {
+    return `The Downloads folder could not be found for a web view's download: ${error}`;
   }
 
   public static formatWebViewGuestLost(module: string, view: string): string {
