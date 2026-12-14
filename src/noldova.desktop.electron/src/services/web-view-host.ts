@@ -357,10 +357,10 @@ export class WebViewHost {
       return known;
     const session = this.engine.readSession(partition);
     this.followSpelling(session);
-    session.setPermissionRequestHandler((contents, permission, callback) => {
+    session.setPermissionRequestHandler((contents, permission, callback, request) => {
       const open = this.findByContents(contents?.id);
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
-        open.askFullScreen();
+        open.askFullScreen(request);
         callback(true);
         return;
       }

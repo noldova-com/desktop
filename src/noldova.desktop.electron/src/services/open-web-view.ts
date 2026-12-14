@@ -32,6 +32,7 @@ import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
+import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -147,6 +148,7 @@ export class OpenWebView {
   private isFullScreenAllowed: boolean = false;
   private entering: symbol | null = null;
   private isLeaveDue: boolean = false;
+  private readonly fullScreenAskers: Set<string | null> = new Set();
   private isAtTopEdge: boolean = false;
   private state: string = String.empty;
   private zoomFactor: number = 1;
@@ -568,7 +570,8 @@ export class OpenWebView {
     this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
   }
 
-  public askFullScreen(): void {
+  public askFullScreen(request: IWebViewPermissionRequest): void {
+    this.fullScreenAskers.add(request.isMainFrame ? null : request.requestingUrl);
     this.isFullScreenAllowed = this.takePress(this.now());
     if (!this.isFullScreenAllowed)
       this.refuse(Resources.permissionRequest);
@@ -862,6 +865,7 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.entering = null;
+      this.fullScreenAskers.clear();
       this.setFullScreen(false);
     });
     guest.on(Resources.zoomChangedEvent, (_event, direction) => {
@@ -923,14 +927,23 @@ export class OpenWebView {
     this.isLeaveDue = false;
     const abort = new AbortController();
     const late = this.waitAsync(Resources.fullScreenEntryTimeout, abort.signal).catch(() => undefined);
-    const entered = guest.executeJavaScriptInIsolatedWorld(Resources.fullScreenWorld, [{ code: Resources.fullScreenEntryScript }]).catch(() => undefined);
-    await Promise.race([entered, late]);
+    await Promise.race([late, this.askEntryAsync(guest).then(t => t === true ? undefined : late, () => late)]);
     abort.abort();
     if (this.entering !== entry)
       return;
     this.entering = null;
     if (this.isLeaveDue && !guest.isDestroyed())
       OpenWebView.sendEscape(guest);
+  }
+
+  private async askEntryAsync(guest: IWebViewContents): Promise<unknown> {
+    const [asker, another] = this.fullScreenAskers;
+    this.fullScreenAskers.clear();
+    if (Object.isUndefined(asker) || !Object.isUndefined(another))
+      return false;
+    return await (Object.isNull(asker)
+      ? guest.executeJavaScriptInIsolatedWorld(Resources.fullScreenWorld, [{ code: Resources.fullScreenEntryScript }])
+      : guest.executeJavaScriptInFrame(asker, Resources.fullScreenEntryScript));
   }
 
   private leave(guest: IWebViewContents): void {

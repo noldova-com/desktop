@@ -79,6 +79,7 @@ export type { IWebViewMediaFlags } from "../interfaces/i-web-view-media-flags.js
 export type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 export type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 export type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
+export type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 export type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 export type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 export type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
