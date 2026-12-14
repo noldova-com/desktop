@@ -1293,6 +1293,38 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async allowsThreeMoreDownloadsOnceForEachPressOfThePersonsAndNoneForAHeldKeyOrAClickItRelays(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const take = (count: number): string => Array.from({ length: count }, () => harness.open.takeDownload() ? "taken" : "refused").join(",");
+    harness.contents.debugger.replies.set(OpenWebViewTests.MOUSE, () => {
+      harness.contents.mouseInFrame("mouseDown");
+      return Promise.resolve({});
+    });
+
+    const unpressed = take(4);
+    harness.time = 1000;
+    harness.contents.mouseInFrame("mouseDown");
+    harness.contents.mouseInFrame("mouseUp");
+    const burst = take(5);
+    harness.time = 2000;
+    const secondBurst = take(5);
+    await harness.open.sendAsync(1, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 4, y: 5 }, 1000);
+    await OpenWebViewTests.drainAsync();
+    const relayed = take(1);
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false, "keyDown", true));
+    const held = take(1);
+    harness.time = 3000;
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+    const pressed = take(4);
+
+    Assert.areEqual("taken,taken,taken,refused", unpressed);
+    Assert.areEqual("taken,taken,taken,refused,refused", burst);
+    Assert.areEqual("refused,refused,refused,refused,refused", secondBurst);
+    Assert.areEqual("refused|refused", `${relayed}|${held}`);
+    Assert.areEqual("taken,taken,taken,refused", pressed);
+  }
+
+  @TestMethod
   public async countsThePersonsClickInAFrameOfAnotherSiteAsTheirRecentInputAndPressButNotAClickItRelaysThere(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
 

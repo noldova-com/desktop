@@ -85,7 +85,7 @@ export class ModuleDatabaseTests {
     Assert.areEqual("create-notes,create-tags", database.appliedMigrations.join(","));
     Assert.areEqual(linked, String(database.backup));
     Assert.areEqual(linked, made.join(","));
-    Assert.areEqual((await lstat(backup)).ino, (await lstat(linked)).ino);
+    Assert.areEqual((await lstat(backup, { bigint: true })).ino, (await lstat(linked, { bigint: true })).ino);
     Assert.areEqual([".backup-guard", ModuleDatabaseTests.MIGRATION_BACKUP, `${ModuleDatabaseTests.MIGRATION_BACKUP}-record`, ModuleDatabaseTests.UPDATE_BACKUP,
       `${ModuleDatabaseTests.UPDATE_BACKUP}-record`, `${ModuleDatabaseTests.UPDATE_BACKUP}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual(`The migration of ${directory.locateModuleDatabase("notes")} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`,
@@ -144,7 +144,7 @@ export class ModuleDatabaseTests {
       syncBuiltinESMExports();
     }
 
-    Assert.areNotEqual((await lstat(backup)).ino, (await lstat(linked)).ino);
+    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(linked, { bigint: true })).ino);
     Assert.areEqual(`The runtime could not keep the update's backup ${backup} as ${linked} too, so the migration makes its own backup: Error: no links on this drive\n`, output.text);
   }
 
@@ -154,7 +154,8 @@ export class ModuleDatabaseTests {
     const directory = new DataDirectory(folder.path);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
-    const source = path.join(directory.backupsFolder, `${ModuleDatabaseTests.UPDATE_BACKUP}-source`);
+    const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP);
+    const source = `${backup}-source`;
     await rm(source);
     await mkdir(source);
     const output = new TextOutputFixture();
@@ -163,7 +164,7 @@ export class ModuleDatabaseTests {
 
     const linked = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
     Assert.areEqual(linked, String(database.backup));
-    Assert.areNotEqual((await lstat(path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP))).ino, (await lstat(linked)).ino);
+    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(linked, { bigint: true })).ino);
     Assert.isTrue(output.text.startsWith(`The runtime could not check whether the update's backup of ${directory.locateModuleDatabase("notes")} still matches it, so the migration makes its own backup: Error: EISDIR`),
       output.text);
   }

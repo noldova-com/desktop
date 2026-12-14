@@ -13,6 +13,7 @@ import {
   KeyChord,
   WebViewAction,
   WebViewAnswered,
+  WebViewDownloads,
   WebViewEvent,
   WebViewEventKind,
   WebViewEvents,
@@ -37,12 +38,14 @@ import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
+import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
+  private static readonly DOWNLOADS: readonly WebViewDownloads[] = Object.values(WebViewDownloads);
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled];
 
@@ -57,8 +60,10 @@ export class WebViewHost {
   private readonly deliver: (events: WebViewEvents) => void;
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
+  private readonly downloads: WebViewDownloadRegistry;
   private readonly filterCaller: IWebViewFilterCaller;
   private readonly views: Map<string, OpenWebView> = new Map();
+  private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
   private readonly kept: OpenWebView[] = [];
   private readonly expected: OpenWebView[] = [];
   private readonly closedContents: Set<number> = new Set();
@@ -86,6 +91,7 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
+    downloads: WebViewDownloadRegistry,
     filterCaller: IWebViewFilterCaller) {
     this.engine = engine;
     this.check = check;
@@ -98,13 +104,16 @@ export class WebViewHost {
     this.deliver = deliver;
     this.log = log;
     this.readAppearance = readAppearance;
+    this.downloads = downloads;
     this.filterCaller = filterCaller;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
-  public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown): Promise<JsonObject | null> {
-    if (!Object.isString(module) || !Object.isString(profileKey))
+  public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
+    downloads: unknown = WebViewDownloads.Refuse): Promise<JsonObject | null> {
+    const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
+    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice))
       return null;
     const owner: string = module;
     const key: string = profileKey;
@@ -121,6 +130,7 @@ export class WebViewHost {
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log));
     this.views.set(info.id, open);
+    this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
     return { [Resources.viewField]: info.toJson(), [Resources.partitionField]: partition, [Resources.keysField]: declaration.keys.flatMap(t => t.keysOn(this.platform).map(u => u.text)) };
   }
@@ -343,9 +353,14 @@ export class WebViewHost {
         void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
-    session.on(Resources.willDownloadEvent, (event, _url, contentsId) => {
+    session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
+      const open = this.findByContents(contentsId);
+      const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);
+      if (!Object.isNull(open) && !Object.isUndefined(choice) && open.takeDownload()
+        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, choice))
+        return;
       event.preventDefault();
-      this.findByContents(contentsId)?.refuse(Resources.downloadRequest);
+      open?.refuse(Resources.downloadRequest);
     });
     this.sessions.set(partition, session);
     return session;
@@ -486,6 +501,7 @@ export class WebViewHost {
 
   private end(open: OpenWebView): void {
     this.views.delete(open.info.id);
+    this.downloadChoices.delete(open);
     this.unbound.delete(open);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
