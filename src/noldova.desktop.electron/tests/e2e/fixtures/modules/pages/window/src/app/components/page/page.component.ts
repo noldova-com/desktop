@@ -11,7 +11,7 @@ import {
   afterNextRender, Component, DestroyRef, type ElementRef, inject, input, type InputSignal, type Signal, signal, viewChild, type WritableSignal
 } from "@angular/core";
 
-import { QualifiedName, type WebViewEvent, WebViewEventKind, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEvent, WebViewEventKind, WebViewPane } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { MarkComponent } from "../mark/mark.component";
@@ -25,12 +25,17 @@ export class PageComponent {
   private static readonly PROFILE_KEY: string = "main";
   private static readonly VIEW_COUNT: number = 2;
   private static readonly SEARCHES: ReadonlyMap<string, string> = new Map([["find", "Second"], ["findLetter", "e"], ["findMissing", "Nowhere"]]);
+  private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
+    ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask]
+  ]);
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input.required<string>();
 
   protected readonly views: WritableSignal<readonly { id: string; event: string; title: string; keys: string; requests: string; zoom: string; found: string; icons: string; icon: string }[]> = signal([]);
+  protected readonly downloads: WritableSignal<readonly WebViewDownload[]> = signal([]);
+  protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
   protected readonly layer: WritableSignal<string> = signal("none");
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -40,7 +45,9 @@ export class PageComponent {
   private isClosed: boolean = false;
 
   public constructor() {
+    const stop = this.context.webViews.onDownload(t => this.keep(t));
     inject(DestroyRef).onDestroy(() => {
+      stop();
       this.isClosed = true;
       for (const handle of this.handles.splice(0))
         handle.close();
@@ -50,10 +57,39 @@ export class PageComponent {
     });
   }
 
+  protected act(id: string, action: string): void {
+    this.actAsync(id, action).then(t => this.acts.update(acts => `${acts}${action} ${t} `.trimStart()))
+      .catch((error: unknown) => this.failure.set(`The download failed: ${String(error)}`));
+  }
+
+  private actAsync(id: string, action: string): Promise<boolean> {
+    const views = this.context.webViews;
+    switch (action) {
+      case "pause":
+        return views.pauseDownloadAsync(id);
+      case "resume":
+        return views.resumeDownloadAsync(id);
+      case "cancel":
+        return views.cancelDownloadAsync(id);
+      case "open":
+        return views.openDownloadAsync(id);
+      default:
+        return views.showDownloadAsync(id);
+    }
+  }
+
+  private keep(download: WebViewDownload): void {
+    this.downloads.update(list => list.some(t => t.id === download.id) ? list.map(t => t.id === download.id ? download : t) : [...list, download]);
+  }
+
   private async openAsync(): Promise<void> {
+    for (const download of await this.context.webViews.downloadsAsync())
+      this.keep(download);
     const pane = new WebViewPane(QualifiedName.parse(this.paneName), this.instance());
     for (let index = 0; index < PageComponent.VIEW_COUNT; index++) {
-      const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, { name: "Pages" });
+      const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
+        name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse
+      });
       if (this.isClosed) {
         handle.close();
         return;

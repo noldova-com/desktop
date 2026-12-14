@@ -1288,6 +1288,27 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async expiresTheDownloadsAPressAllowsFiveSecondsAfterItEvenWhileItsKeyIsHeld(isHeld: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
+    const taken = [1, 2, 3, 4].map(() => harness.open.takeDownload());
+
+    harness.time = 1000;
+    harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false));
+    taken.push(harness.open.takeDownload());
+    harness.time = 4000;
+    if (isHeld)
+      harness.contents.prevent("before-input-event", OpenWebViewTests.input("a", "KeyA", false, "keyDown", true));
+    harness.time = 6000;
+    taken.push(harness.open.takeDownload());
+    harness.time = 6001;
+    taken.push(harness.open.takeDownload());
+
+    Assert.areEqual("true,true,true,false|true,true,false", `${taken.slice(0, 4).join(",")}|${taken.slice(4).join(",")}`);
+  }
+
+  @TestMethod
   public async countsThePersonsClickInAFrameOfAnotherSiteAsTheirRecentInputAndPressButNotAClickItRelaysThere(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS_AND_WINDOWS).startAsync();
 

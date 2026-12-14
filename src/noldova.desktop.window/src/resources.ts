@@ -1233,6 +1233,7 @@ export class Resources {
   public static readonly behindZIndex: string = "-1";
   public static readonly isControlledField: string = "isControlled";
   public static readonly webViewViewField: string = "view";
+  public static readonly webViewDownloadField: string = "download";
   public static readonly webViewPartitionField: string = "partition";
   public static readonly webViewKeysField: string = "keys";
   public static readonly webViewIsAttachedField: string = "isAttached";

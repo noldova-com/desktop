@@ -6,39 +6,47 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import type { IWebViewHandle } from "../../../src/app/interfaces/i-web-view-handle";
 import { WindowWebViews } from "../../../src/app/models/window-web-views";
 import { WebViewHandleFixture } from "../../fixtures/web-view-handle.fixture";
+import { WindowPartContextHostFixture } from "../../fixtures/window-part-context-host.fixture";
 
 describe("WindowWebViews", () => {
   const list = new WebViewPane(QualifiedName.parse("notes.list"));
   let opened: WebViewHandleFixture[];
   let opens: string[];
+  let host: WindowPartContextHostFixture;
 
   function views(): WindowWebViews {
-    return new WindowWebViews((pane, profileKey, name) => {
-      opens.push(`${pane.name.text} ${profileKey} ${name}`);
+    return new WindowWebViews("notes", host, (pane, profileKey, name, downloads) => {
+      opens.push(`${pane.name.text} ${profileKey} ${name} ${downloads}`);
       const handle = new WebViewHandleFixture(`view-${opened.length + 1}`, pane, profileKey);
       opened.push(handle);
       return Promise.resolve(handle);
     });
   }
 
+  function download(id: string): WebViewDownload {
+    return new WebViewDownload(id, "1", "https://example.com/report.pdf", "report.pdf", "/downloads/report.pdf", "application/pdf", 1024, 2048, true,
+      WebViewDownloadState.Progressing);
+  }
+
   beforeEach(() => {
     opened = [];
     opens = [];
+    host = new WindowPartContextHostFixture();
   });
 
-  it("opens a web view in the pane with the profile, and the name the module gives its pages or none, and hands it back", async () => {
+  it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal, and hands it back", async () => {
     const webViews = views();
     const handle: IWebViewHandle = await webViews.openAsync(list, "workspace-1");
-    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser" });
+    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask });
     await webViews.openAsync(list, "workspace-3", {});
 
-    expect(opens).toEqual(["notes.list workspace-1 null", "notes.list workspace-2 Notes' browser", "notes.list workspace-3 null"]);
+    expect(opens).toEqual(["notes.list workspace-1 null Refuse", "notes.list workspace-2 Notes' browser Ask", "notes.list workspace-3 null Refuse"]);
     expect(handle).toBe(opened[0]);
   });
 
@@ -67,7 +75,7 @@ describe("WindowWebViews", () => {
   it("closes a web view that finishes opening after the withdrawal and refuses it", async () => {
     let finish: (handle: IWebViewHandle) => void = () => undefined;
     const late = new WebViewHandleFixture("view-late", list, "workspace-1");
-    const webViews = new WindowWebViews(() => new Promise(resolve => {
+    const webViews = new WindowWebViews("notes", host, () => new Promise(resolve => {
       finish = resolve;
     }));
 
@@ -86,5 +94,44 @@ describe("WindowWebViews", () => {
 
     await expect(webViews.openAsync(list, "workspace-1")).rejects.toBeInstanceOf(WebViewClosedException);
     expect(opened.map(t => t.calls)).toEqual([["close"]]);
+  });
+
+  it("tells each listener of the module's downloads until its release or the withdrawal, and none added after", () => {
+    const webViews = views();
+    const heard: string[] = [];
+    const stop = webViews.onDownload(t => heard.push(`first ${t.id}`));
+    webViews.onDownload(t => heard.push(`second ${t.id}`));
+
+    host.raiseDownload("notes", download("1"));
+    host.raiseDownload("tasks", download("2"));
+    stop();
+    stop();
+    host.raiseDownload("notes", download("3"));
+    webViews.withdraw();
+    webViews.onDownload(t => heard.push(`late ${t.id}`))();
+    host.raiseDownload("notes", download("4"));
+
+    expect(heard).toEqual(["first 1", "second 1", "second 3"]);
+    expect(host.downloadListeners.size).toBe(0);
+  });
+
+  it("lists the module's downloads and pauses, resumes, cancels, opens and shows one, answering what the host did, and does none of it once withdrawn", async () => {
+    const webViews = views();
+    host.downloads = [download("1")];
+    const listed = await webViews.downloadsAsync();
+    const acts = [await webViews.pauseDownloadAsync("1"), await webViews.resumeDownloadAsync("1"), await webViews.cancelDownloadAsync("1"),
+      await webViews.openDownloadAsync("1"), await webViews.showDownloadAsync("1")];
+    host.isDownloadActed = false;
+    const refused = await webViews.pauseDownloadAsync("1");
+    const calls = host.calls.splice(0);
+    host.isDownloadActed = true;
+    webViews.withdraw();
+    const late = [await webViews.downloadsAsync(), await webViews.openDownloadAsync("1")];
+
+    expect(listed).toEqual([download("1")]);
+    expect([acts, refused]).toEqual([[true, true, true, true, true], false]);
+    expect(calls).toEqual(["listDownloads notes", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
+      "download notes 1 ShowInFolder", "download notes 1 Pause"]);
+    expect([late, host.calls]).toEqual([[[], false], []]);
   });
 });

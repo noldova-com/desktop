@@ -44,9 +44,27 @@ export class PreloadTests {
 
     electron.loadWith(storage);
 
-    Assert.areEqual(JSON.stringify([["desktop:fileOriginStorage"]]), JSON.stringify(electron.waited));
+    Assert.areEqual(JSON.stringify([["desktop:fileOriginStorage"]]), JSON.stringify(electron.waited.slice(1)));
     Assert.areEqual(JSON.stringify([["theme", "light"], ["git.recentRepositories", "[\"/a\"]"], ["desktop.fileOriginStorageMoved", "true"]]), JSON.stringify([...storage.items]));
-    Assert.areEqual("desktop:page", electron.sent[0]?.[0]);
+    Assert.areEqual("desktop:page", electron.waited[0]?.[0]);
+    Assert.areEqual(JSON.stringify([["desktop:windowStorageKept"]]), JSON.stringify(electron.sent));
+  }
+
+  @TestMethod
+  public waitsForTheMainProcessToKnowItsPageBeforeItFirstTouchesItsStorage(): void {
+    const electron = FakePreloadElectron.load();
+
+    Assert.areEqual(JSON.stringify([["desktop:page", [1]]]), JSON.stringify(electron.waited.map(t => [t[0], electron.storageUses])));
+  }
+
+  @TestMethod
+  public startsItsPageWhenTheMainProcessDoesNotKnowIt(): void {
+    const electron = FakePreloadElectron.prepare(() => false);
+
+    electron.loadWith(FakeStorage.moved());
+
+    Assert.areEqual("main", electron.api("desktop")["windowKey"]);
+    Assert.areEqual(JSON.stringify([["desktop:windowStorageKept"]]), JSON.stringify(electron.sent));
   }
 
   @TestMethod
@@ -56,7 +74,8 @@ export class PreloadTests {
 
     electron.loadWith(storage);
 
-    Assert.areEqual(JSON.stringify([[], 1]), JSON.stringify([electron.waited, storage.items.size]));
+    Assert.areEqual(JSON.stringify([[], 1]), JSON.stringify([electron.waited.slice(1), storage.items.size]));
+    Assert.areEqual(JSON.stringify([["desktop:windowStorageKept"]]), JSON.stringify(electron.sent));
   }
 
   @TestMethod
@@ -76,7 +95,7 @@ export class PreloadTests {
 
     electron.loadWith(storage);
 
-    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify([electron.waited.length, storage.items.size]));
+    Assert.areEqual(JSON.stringify([2, 0, 0]), JSON.stringify([electron.waited.length, storage.items.size, electron.sent.length]));
   }
 
   @TestMethod
@@ -87,8 +106,8 @@ export class PreloadTests {
 
     electron.loadWith(storage);
 
-    Assert.areEqual(JSON.stringify([["desktop:windowError", null, "The window's localStorage under file:// couldn't be copied: Error: The quota has been exceeded."]]), JSON.stringify(electron.sent.slice(0, 1)));
-    Assert.areEqual(JSON.stringify([0, "desktop:page"]), JSON.stringify([storage.items.size, electron.sent[1]?.[0]]));
+    Assert.areEqual(JSON.stringify([["desktop:windowError", null, "The window's localStorage under file:// couldn't be copied: Error: The quota has been exceeded."]]), JSON.stringify(electron.sent));
+    Assert.areEqual(JSON.stringify([0, true]), JSON.stringify([storage.items.size, Object.isObject(electron.api("desktop"))]));
   }
 
   @TestMethod
@@ -109,12 +128,12 @@ export class PreloadTests {
 
   @TestMethod
   public exposesItsBridgeUnderTheNameAndChannelsItsSettingsGive(): void {
-    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: { page: "other:page", ready: "other:ready" } })}`);
+    const electron = FakePreloadElectron.load(`--desktop-preload=${JSON.stringify({ bridge: "other", pastedByteLimit: 1, appearance: null, windowKey: "main", channels: { page: "other:page", ready: "other:ready", windowStorageKept: "other:windowStorageKept" } })}`);
 
     PreloadTests.invoke(electron.api("other")["notifyReady"], "ready");
 
-    Assert.areEqual(JSON.stringify([["other:ready", "ready"]]), JSON.stringify(electron.sent.slice(1)));
-    Assert.areEqual("other:page", electron.sent[0]?.[0]);
+    Assert.areEqual(JSON.stringify([["other:windowStorageKept"], ["other:ready", "ready"]]), JSON.stringify(electron.sent));
+    Assert.areEqual("other:page", electron.waited[0]?.[0]);
     Assert.throws(() => PreloadTests.invoke(electron.api("other")["notifyAppearance"], "appearance"), TypeError);
   }
 
@@ -196,7 +215,7 @@ export class PreloadTests {
 
     const answers = [PreloadTests.invoke(electron.api("desktop")["keepWebViews"], [["browser", "1"], ["browser", "2"]]), PreloadTests.invoke(electron.api("desktop")["expectWebView"], "browser", "1")];
 
-    Assert.areEqual(JSON.stringify([["desktop:webViewKeep", [["browser", "1"], ["browser", "2"]]], ["desktop:webViewExpect", "browser", "1"]]), JSON.stringify(electron.waited));
+    Assert.areEqual(JSON.stringify([["desktop:webViewKeep", [["browser", "1"], ["browser", "2"]]], ["desktop:webViewExpect", "browser", "1"]]), JSON.stringify(electron.waited.slice(1)));
     Assert.areEqual(JSON.stringify([]), JSON.stringify(electron.sent.slice(1)));
     Assert.areEqual("true,true", answers.join(","));
   }
@@ -205,14 +224,14 @@ export class PreloadTests {
   public async namesItsPageOnceAsItLoadsAndSendsThatNameWithEachRequest(): Promise<void> {
     const first = FakePreloadElectron.load();
     const second = FakePreloadElectron.load();
-    const page = first.sent[0]?.[1];
+    const page = first.waited[0]?.[1];
 
     await PreloadTests.invoke(first.api("desktop")["request"], "notes.open", null);
     await PreloadTests.invoke(first.api("desktop")["request"], "notes.close", null);
 
-    Assert.areEqual(JSON.stringify([["desktop:page", page]]), JSON.stringify(first.sent));
+    Assert.areEqual(JSON.stringify([["desktop:page", page]]), JSON.stringify(first.waited));
     Assert.isTrue(Object.isString(page) && page.length > 0);
-    Assert.areNotEqual(page, second.sent[0]?.[1]);
+    Assert.areNotEqual(page, second.waited[0]?.[1]);
     Assert.areEqual(JSON.stringify([["desktop:request", "notes.open", null, page], ["desktop:request", "notes.close", null, page]]), JSON.stringify(first.invoked));
   }
 
@@ -275,7 +294,7 @@ export class PreloadTests {
       ["desktop:startupAction", "retry"],
       ["desktop:readLayout"],
       ["desktop:writeLayout", "layout"],
-      ["desktop:request", "notes.open", "payload", electron.sent[0]?.[1]],
+      ["desktop:request", "notes.open", "payload", electron.waited[0]?.[1]],
       ["desktop:readBuild"],
       ["desktop:copyText", "text"],
       ["desktop:copyImage", "bytes"],
@@ -288,7 +307,7 @@ export class PreloadTests {
       ["desktop:chooseFolder", "options"],
       ["desktop:chooseFilePath", "options"],
       ["desktop:saveFile", "photo.png", "bytes"],
-      ["desktop:chooseFiles", "notes", "options", electron.sent[0]?.[1]],
+      ["desktop:chooseFiles", "notes", "options", electron.waited[0]?.[1]],
       ["desktop:installCommand"],
       ["desktop:readUpdate"],
       ["desktop:updateAction", "Check"],
@@ -328,7 +347,7 @@ export class PreloadTests {
     const refused = await PreloadTests.invoke(electron.api("desktop")["grantFiles"], "notes", ["not a file"], "options");
 
     const [channel, module, offered, options, page] = electron.invoked[0] ?? [];
-    Assert.areEqual("desktop:grantFiles|notes|options|true", `${channel}|${module}|${options}|${page === electron.sent[0]?.[1]}`);
+    Assert.areEqual("desktop:grantFiles|notes|options|true", `${channel}|${module}|${options}|${page === electron.waited[0]?.[1]}`);
     Assert.areEqual(JSON.stringify([
       { name: "report.pdf", type: "application/pdf", path: "/home/ada/report.pdf", size: 1204 },
       { name: "image.png", type: "image/png", bytes: [1, 2, 3], size: 3 },

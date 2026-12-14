@@ -1261,12 +1261,15 @@ export class MainProcessTests {
   @TestMethod
   public async usesTheDataDirectoryAndProfileItIsGiven(): Promise<void> {
     const electron = new FakeElectron();
+    const files = new FakeDeviceFiles();
     const data = join(dirname(fileURLToPath(MainProcessStartFixture.MODULE_URL)), "test-data");
+    const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`, "--user-data-dir=/profile"]);
 
-    const [settings] = await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`, "--user-data-dir=/profile"]));
+    const [settings] = await MainProcessStartFixture.startAsync(electron, process, undefined, undefined, files);
 
     Assert.areEqual(data, settings?.dataDirectory.root);
     Assert.isTrue(electron.app.calls.every(t => !t.startsWith("setPath")));
+    Assert.areEqual("/profile", files.created.find(t => t.fileName === "window-storage.json")?.folder);
   }
 
   @TestMethod
@@ -1280,7 +1283,8 @@ export class MainProcessTests {
     const data = join(process.workingDirectory, "data");
     Assert.areEqual(data, settings?.dataDirectory.root);
     Assert.areEqual(`setPath userData ${new DataDirectory(data).profileFolder}`, electron.app.calls.find(t => t.startsWith("setPath")));
-    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.folder.startsWith(join(process.workingDirectory, "device"))), JSON.stringify(files.created));
+    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.fileName === "window-storage.json" || t.folder.startsWith(join(process.workingDirectory, "device"))), JSON.stringify(files.created));
+    Assert.areEqual(new DataDirectory(data).profileFolder, files.created.find(t => t.fileName === "window-storage.json")?.folder);
   }
 
   @TestMethod
@@ -1298,7 +1302,8 @@ export class MainProcessTests {
 
     const folder = expected ?? process.workingDirectory;
     Assert.areEqual(resolve(folder, "data"), settings?.dataDirectory.root);
-    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.folder.startsWith(resolve(folder, "device"))), JSON.stringify(files.created));
+    Assert.isTrue(files.created.length > 0 && files.created.every(t => t.fileName === "window-storage.json" || t.folder.startsWith(resolve(folder, "device"))), JSON.stringify(files.created));
+    Assert.areEqual(new DataDirectory(resolve(folder, "data")).profileFolder, files.created.find(t => t.fileName === "window-storage.json")?.folder);
   }
 
   @TestMethod

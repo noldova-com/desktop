@@ -8229,7 +8229,8 @@ export declare class MainProcess {
    * has them, and keeps as the window reports them; and `device-state.json`, which records the one-time hints the
    * device has shown and the value of `desktop.trayIcon` the main process follows, so the icon starts from it;
    * `window-list.json`, the keys of the windows open at the last quit, in the order they were last focused; and
-   * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window.
+   * `window-state.json`, the first window's bounds, with `window-state-<key>.json` for each other window. It also creates
+   * `window-storage.json` in the profile's folder, which records that the window's page stored its localStorage there.
    * @param createPathCommand Creates the service that links the command line on the macOS PATH for the program the
    * main process runs from; the window's "Install command in PATH" command runs it and shows what happened.
    * @param recordMainProcessAsync Records this main process in its installation, as {@link MainProcessRecord.recordAsync} does, while

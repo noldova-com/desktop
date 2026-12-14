@@ -7,7 +7,7 @@
  */
 
 import { rmSync } from "node:fs";
-import { link, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import "@noldova/context.core";
@@ -53,6 +53,74 @@ export class WebViewDownloadStoreTests {
       Assert.areEqual("taken|downloaded", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf", "report (1).pdf"));
       Assert.areEqual([store.path, path].join(","), marks.join(","));
       Assert.areEqual(2, (await readdir(folder)).length);
+    });
+  }
+
+  @TestMethod
+  public async triesNoOtherNameAndNoCopyOnceItIsAbandoned(): Promise<void> {
+    for (const code of ["EEXIST", "ENOTSUP"])
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        const tried: string[] = [];
+        const store = await WebViewDownloadStoreTests.createAsync(folder, (_from, to) => {
+          tried.push(to);
+          store.abandon();
+          return Promise.reject(Object.assign(new Error(code), { code }));
+        });
+
+        const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
+        await store.removeAsync();
+
+        Assert.isNull(path);
+        Assert.areEqual(join(folder, "report.pdf"), tried.join(","));
+        Assert.areEqual(0, (await readdir(folder)).length);
+      });
+  }
+
+  @TestMethod
+  public async removesTheFileTheSystemWasStillPuttingInPlaceWhenItWasAbandoned(): Promise<void> {
+    for (const takesLinks of [true, false])
+      await WebViewDownloadStoreTests.runAsync(async folder => {
+        const seen: string[] = [];
+        const store = await WebViewDownloadStoreTests.createAsync(folder, async (from, to) => {
+          if (!takesLinks)
+            throw new Error("ENOTSUP");
+          store.abandon();
+          await link(from, to);
+          seen.push(basename(to));
+        });
+
+        const path = await store.publishAsync(t => {
+          if (t !== store.path) {
+            store.abandon();
+            seen.push(basename(t));
+          }
+          return Promise.resolve();
+        });
+        await store.removeAsync();
+
+        Assert.isNull(path);
+        Assert.areEqual("report.pdf", seen.join(","));
+        Assert.areEqual(0, (await readdir(folder)).length);
+      });
+  }
+
+  @TestMethod
+  public async keepsAnotherProgramsFileThatReplacedItsOwnBeforeItWasAbandoned(): Promise<void> {
+    await WebViewDownloadStoreTests.runAsync(async folder => {
+      const other = join(folder, "other.pdf");
+      await writeFile(other, "another program's");
+      const store = await WebViewDownloadStoreTests.createAsync(folder, async (from, to) => {
+        await link(from, to);
+        await rename(other, to);
+        store.abandon();
+      });
+
+      const path = await store.publishAsync(() => Promise.resolve());
+      await store.removeAsync();
+
+      Assert.isNull(path);
+      Assert.areEqual("another program's", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf"));
+      Assert.areEqual(1, (await readdir(folder)).length);
     });
   }
 

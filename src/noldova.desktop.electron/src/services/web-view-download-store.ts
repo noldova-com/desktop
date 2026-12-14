@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { constants, copyFile } from "node:fs/promises";
+import { type BigIntStats, mkdirSync, mkdtempSync } from "node:fs";
+import { constants, copyFile, lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -20,6 +20,8 @@ export class WebViewDownloadStore {
   private readonly folder: string;
   private readonly temporary: string;
   private readonly files: IWebViewDownloadFiles;
+  private isAbandoned: boolean = false;
+  private copied: BigIntStats | null = null;
 
   public readonly name: WebViewDownloadName;
 
@@ -39,12 +41,19 @@ export class WebViewDownloadStore {
     return join(this.temporary, this.name.text);
   }
 
-  public async publishAsync(markAsync: (path: string) => Promise<void>): Promise<string> {
+  public abandon(): void {
+    this.isAbandoned = true;
+  }
+
+  public async publishAsync(markAsync: (path: string) => Promise<void>): Promise<string | null> {
     await markAsync(this.path);
     let path = join(this.folder, this.name.text);
-    for (let copy = 1; !await this.tryPublishAsync(path, markAsync); copy += 1)
+    for (let copy = 1; !this.isAbandoned; copy += 1) {
+      if (await this.tryPublishAsync(path, markAsync))
+        return this.isAbandoned ? await this.withdrawAsync(path) : path;
       path = join(this.folder, this.name.copy(copy));
-    return path;
+    }
+    return null;
   }
 
   public removeAsync(): Promise<void> {
@@ -61,13 +70,14 @@ export class WebViewDownloadStore {
       return true;
     }
     catch (error) {
-      return !WebViewDownloadStore.isTaken(error) && await this.tryCopyAsync(path, markAsync);
+      return !WebViewDownloadStore.isTaken(error) && !this.isAbandoned && await this.tryCopyAsync(path, markAsync);
     }
   }
 
   private async tryCopyAsync(path: string, markAsync: (path: string) => Promise<void>): Promise<boolean> {
     try {
       await copyFile(this.path, path, constants.COPYFILE_EXCL);
+      this.copied = await lstat(path, { bigint: true });
       await markAsync(path);
       return true;
     }
@@ -76,6 +86,14 @@ export class WebViewDownloadStore {
         return false;
       throw error;
     }
+  }
+
+  private async withdrawAsync(path: string): Promise<null> {
+    const own = this.copied ?? await lstat(this.path, { bigint: true });
+    const found = await lstat(path, { bigint: true });
+    if (found.ino === own.ino && found.mtimeNs === own.mtimeNs)
+      await this.files.rm(path, { force: true });
+    return null;
   }
 
   private static isTaken(error: unknown): boolean {
