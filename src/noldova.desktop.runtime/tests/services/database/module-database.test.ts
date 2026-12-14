@@ -220,6 +220,23 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async leavesTheOlderMigrationBackupsForTheRuntimeToRemoveOnceItHasStarted(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await mkdir(directory.backupsFolder, { recursive: true });
+    const kept = ["notes-before-migration-3-20260902T080910Z.sqlite", "notes-before-migration-4-20260903T080910Z.sqlite", "tasks-before-migration-2-20260901T080910Z.sqlite",
+      "notes-before-update-20260901T080910Z.sqlite"];
+    for (const name of ["notes-before-migration-2-20260901T080910Z.sqlite", ...kept])
+      await writeFile(path.join(directory.backupsFolder, name), name);
+
+    using _database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
+
+    const migrations = [ModuleDatabaseTests.MIGRATION_BACKUP, `${ModuleDatabaseTests.MIGRATION_BACKUP}-record`];
+    Assert.areEqual([".backup-guard", ...migrations, ...kept].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+  }
+
+  @TestMethod
   public async keepsTheCopyFromBeforeTheFirstMigrationWhenTheSecondFailsTwice(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
