@@ -442,7 +442,6 @@ export class Resources {
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
-  public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
   public static readonly webViewDownloadMoveAttempts: number = 40;
   public static readonly webViewDownloadMoveDelay: number = 50;
@@ -1051,6 +1050,7 @@ export class Resources {
   public static readonly occupiedExitCode: string = "(3)";
   public static readonly missingErrorCode: string = "ENOENT";
   public static readonly existingErrorCode: string = "EEXIST";
+  public static readonly filledFolderErrorCodes: readonly string[] = ["ENOTEMPTY", "EEXIST"];
   public static readonly errorCodeField: "code" = "code";
   public static readonly busyFileErrorCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly deniedErrorCodes: readonly string[] = ["EACCES", "EPERM"];
@@ -1689,8 +1689,12 @@ export class Resources {
     return `A web view's download could not be saved in the Downloads folder: ${error}`;
   }
 
-  public static formatAppleDoubleName(name: string): string {
-    return `._${name}`;
+  public static formatFolderIdentity(device: bigint, inode: bigint, created: bigint): string {
+    return `${device}:${inode}:${created}`;
+  }
+
+  public static formatWebViewDownloadFolderReplaced(folder: string): string {
+    return `Another folder is in the place of the download's own: ${folder}`;
   }
 
   public static formatWebViewDownloadKept(path: string): string {

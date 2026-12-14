@@ -295,7 +295,8 @@ A view is opened with one of three choices for the files its page downloads, a `
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
   The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
   Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
-  When something else was put into that folder, the host removes only the download's own file and leaves the rest.
+  The host removes only the download's own file by its name, then the folder only when it's empty, so whatever else is in it stays.
+  It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.

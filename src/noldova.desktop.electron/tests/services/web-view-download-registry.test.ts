@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { renameSync, rmSync } from "node:fs";
-import { link, open, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { renameSync, rmSync, rmdirSync } from "node:fs";
+import { link, open, readdir, readFile, realpath, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -446,11 +446,20 @@ export class WebViewDownloadRegistryTests {
     const refused = (): never => {
       throw new Error("EBUSY");
     };
-    for (const [rmSyncNow, left, expected] of [[rmSync, 0, 1], [refused, 1, 2]] as const) {
+    for (const [rmdirSyncNow, left, expected] of [[rmdirSync, 0, 1], [refused, 1, 2]] as const) {
       const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
       try {
         const logged: string[] = [];
-        const registry = WebViewDownloadRegistryTests.createRegistry(folder, { link, open, renameSync, rm: () => Promise.reject(new Error("EBUSY")), rmSync: rmSyncNow }, logged);
+        const registry = WebViewDownloadRegistryTests.createRegistry(folder, {
+          link,
+          open,
+          renameSync,
+          rm,
+          rmSync,
+          rmdir: () => Promise.reject(new Error("EBUSY")),
+          rmdirSync: rmdirSyncNow,
+          waitSync: () => undefined
+        }, logged);
         const item = new FakeWebViewDownloadItem();
         registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
         item.finish("cancelled");
@@ -481,7 +490,10 @@ export class WebViewDownloadRegistryTests {
           throw new Error("ENOSPC");
         },
         rm,
-        rmSync
+        rmSync,
+        rmdir,
+        rmdirSync,
+        waitSync: () => undefined
       }, logged);
       const item = new FakeWebViewDownloadItem();
       registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
