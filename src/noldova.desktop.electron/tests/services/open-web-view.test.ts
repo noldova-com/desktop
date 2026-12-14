@@ -3120,6 +3120,23 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async showsTheViewEvenWhenTheBlankPageInPlaceOfASavedOneDoesntLoad(): Promise<void> {
+    const harness = OpenWebViewTests.saved();
+    harness.open.setAllowedOrigins(["https://example.net"]);
+    const contents = OpenWebViewTests.rendererless();
+    contents.loadFailure = new Error("ERR_ABORTED");
+    const binding = harness.open.bindAsync(contents, true);
+
+    await harness.open.navigateAsync("https://example.org/home");
+    const isBound = await binding;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.isTrue(isBound);
+    Assert.areEqual("load about:blank", contents.calls.join(","));
+    Assert.areEqual("Web view 1 of browser did not restore its kept session, as its page is not one the view may open now.", harness.logs.join("|"));
+  }
+
+  @TestMethod
   public async loadsTheSavedSessionsPageWhenItsHistoryCantBeRestored(): Promise<void> {
     const harness = OpenWebViewTests.saved();
     harness.open.setAllowedOrigins(["https://example.com"]);
@@ -3190,6 +3207,31 @@ export class OpenWebViewTests {
     Assert.areEqual("https://example.com/a 0 [0,80]", scrolled);
     Assert.areEqual("https://example.com/a https://example.com/b 1 null", last);
     Assert.areEqual(1, harness.record.drops);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async savesNothingWhenItsPageIsGoneOnceTheSaveIsDueOrWhileItReadsTheScroll(isReading: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const metrics = Promise.withResolvers<unknown>();
+    let reads = 0;
+    harness.contents.debugger.replies.set("Page.getLayoutMetrics", () => {
+      reads += 1;
+      return metrics.promise;
+    });
+
+    if (!isReading)
+      OpenWebViewTests.destroy(harness);
+    harness.waits.elapse(2000);
+    await OpenWebViewTests.drainAsync();
+    if (isReading)
+      OpenWebViewTests.destroy(harness);
+    metrics.resolve({ cssLayoutViewport: { pageX: 0, pageY: 40 } });
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(isReading ? 1 : 0, reads);
+    Assert.areEqual("none", harness.record.lastWrite);
   }
 
   @TestMethod

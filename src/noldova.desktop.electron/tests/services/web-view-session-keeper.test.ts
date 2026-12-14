@@ -95,7 +95,8 @@ export class WebViewSessionKeeperTests {
 
   @TestMethod
   public keepsNothingAndHasNoNameWhenTheViewAskedForNone(): void {
-    const keeper = WebViewSessionKeeper.createIdle();
+    const clock = new FakeClock();
+    const keeper = WebViewSessionKeeper.createIdle((t, signal) => clock.waitAsync(t, signal));
     let reads = 0;
 
     keeper.noteChange(() => {
@@ -108,6 +109,7 @@ export class WebViewSessionKeeperTests {
     Assert.isNull(keeper.name);
     Assert.isNull(keeper.saved);
     Assert.areEqual(0, reads);
+    Assert.areEqual(0, clock.waits.length);
   }
 
   private static create(saved: WebViewSavedSession | null = null): [WebViewSessionKeeper, WebViewSessionRecordFixture, FakeClock] {

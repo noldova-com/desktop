@@ -161,7 +161,7 @@ export class OpenWebView {
     input: (kind: string) => void,
     refusedPage: WebViewRefusedPage,
     log: (text: string) => void,
-    keeper: WebViewSessionKeeper = WebViewSessionKeeper.createIdle()) {
+    keeper: WebViewSessionKeeper) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;

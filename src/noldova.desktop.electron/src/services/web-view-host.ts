@@ -130,11 +130,12 @@ export class WebViewHost {
     const partition = Resources.formatWebViewPartition(owner, key);
     const session = this.readSession(partition);
     this.nextId += 1;
-    const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle() : await this.createKeeperAsync(windowId, info, session, sessionKey);
+    const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle(waitAsync) : await this.createKeeperAsync(windowId, info, session, sessionKey, waitAsync);
     if (!this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
+      (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, keeper);
     this.views.set(info.id, open);
@@ -495,13 +496,14 @@ export class WebViewHost {
     return this.closesOf(windowId) === closes && others.length < Resources.webViewsPerPane && (Object.isNull(sessionKey) || !others.some(t => t.sessionKey === sessionKey));
   }
 
-  private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string): Promise<WebViewSessionKeeper> {
+  private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): Promise<WebViewSessionKeeper> {
     const folder = session.locateFolder();
     const window = this.readWindowKey(windowId);
     if (Object.isNull(folder) || Object.isUndefined(window))
-      return WebViewSessionKeeper.createIdle();
+      return WebViewSessionKeeper.createIdle(waitAsync);
     const record = new WebViewSessionRecord(this.store, folder, new WebViewSessionKey(window, info.pane, sessionKey));
-    return new WebViewSessionKeeper(record, await record.readAsync(), (t, signal) => this.engine.waitAsync(t, signal));
+    return new WebViewSessionKeeper(record, await record.readAsync(), waitAsync);
   }
 
   private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {

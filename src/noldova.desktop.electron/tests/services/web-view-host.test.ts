@@ -2716,6 +2716,40 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async opensOneOfTwoViewsThatAskForTheSameSessionAtOnce(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const { host } = WebViewHostTests.createSessionHost(folder);
+
+      const opened = await Promise.all(["tab-1", "tab-1", "tab-2"].map(t => host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", t)));
+
+      Assert.areEqual(1, opened.slice(0, 2).filter(t => !Object.isNull(t)).length);
+      Assert.isNotNull(opened[2]);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  public async opensAViewThatKeepsNoSessionWhenItsWindowHasNoKey(): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = WebViewHostTests.createSessionHost(folder);
+
+      const opened = await harness.host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1", null, "Refuse", "tab-1");
+      harness.host.closeWindow(2);
+      await harness.settleAsync();
+
+      Assert.isNotNull(opened);
+      Assert.areEqual(0, await harness.filesAsync());
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
   public async refusesASessionKeyThatIsntOne(): Promise<void> {
     const harness = WebViewHostTests.createSessionHost("missing");
 

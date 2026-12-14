@@ -85,6 +85,20 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
+  public async readsNothingFromARecordWithoutACurrentPage(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), new WebViewSavedSession(new WebViewHistory([], 0), null));
+
+      const read = await store.readAsync(harness.profile("main"), WebViewSessionStoreTests.key());
+
+      Assert.isNull(read);
+      Assert.areEqual(1, (await harness.filesAsync()).length);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
   @TestData("linux", true, "basic_text")
   @TestData("win32", false, "unknown")
   public async keepsNothingAndLogsItOnceWhereTheSystemProtectsNoSecrets(platform: string, isAvailable: boolean, backend: string): Promise<void> {

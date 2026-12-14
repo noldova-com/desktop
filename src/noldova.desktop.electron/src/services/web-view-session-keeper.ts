@@ -31,8 +31,8 @@ export class WebViewSessionKeeper {
     this.waitAsync = waitAsync;
   }
 
-  public static createIdle(): WebViewSessionKeeper {
-    return new WebViewSessionKeeper(null, null, () => Promise.resolve());
+  public static createIdle(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>): WebViewSessionKeeper {
+    return new WebViewSessionKeeper(null, null, waitAsync);
   }
 
   public get name(): string | null {
