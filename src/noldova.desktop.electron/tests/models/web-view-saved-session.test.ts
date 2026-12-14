@@ -65,14 +65,21 @@ export class WebViewSavedSessionTests {
   public leavesOutTheEntriesFromBeforeAClearAndIsNoneWhileOneOfThemShows(cleared: string, kept: string): void {
     const urls = new Set(cleared.split(",").map(t => `https://example.com/${t}`));
 
-    const rest = WebViewSavedSessionTests.createSession(4, 2).after(urls);
+    const rest = WebViewSavedSessionTests.createSession(4, 2).after(urls, new Set());
 
     Assert.areEqual(kept, Object.isNull(rest) ? "none" : `${rest.history.entries.map(t => t.title).join(" ")} at ${rest.history.index}`);
   }
 
   @TestMethod
   public isNoneAfterAClearWhenItHoldsNoEntry(): void {
-    Assert.isNull(new WebViewSavedSession(new WebViewHistory([], 0), null).after(new Set()));
+    Assert.isNull(new WebViewSavedSession(new WebViewHistory([], 0), null).after(new Set(), new Set()));
+  }
+
+  @TestMethod
+  public keepsAnEntryVisitedAgainAfterAClearWithoutItsPageState(): void {
+    const rest = WebViewSavedSessionTests.createSession(3, 2).after(new Set(["https://example.com/0"]), new Set(["https://example.com/1"]));
+
+    Assert.areEqual("1 none,2 state 2", Object.isNull(rest) ? "none" : rest.history.entries.map(t => `${t.title} ${t.pageState ?? "none"}`).join(","));
   }
 
   private static createSession(count: number, index: number): WebViewSavedSession {

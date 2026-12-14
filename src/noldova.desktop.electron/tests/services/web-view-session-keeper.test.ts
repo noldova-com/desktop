@@ -92,6 +92,26 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public savesAPageAgainOnceItIsVisitedAfterAClearUntilTheNextClear(): void {
+    const { keeper, record } = new KeeperHarness();
+    const history = WebViewSessionKeeperTests.session(["a", "b", "a"]).history;
+
+    keeper.clear(["a"]);
+    keeper.noteVisit("b");
+    keeper.saveLast(history);
+    const unvisited = record.writes.length;
+    keeper.noteVisit("a");
+    keeper.saveLast(history);
+    const visited = record.lastWrite;
+    keeper.clear(["a", "b"]);
+    keeper.saveLast(history);
+
+    Assert.areEqual(0, unvisited);
+    Assert.areEqual("a b a 2 null", visited);
+    Assert.areEqual(1, record.writes.length);
+  }
+
+  @TestMethod
   public async savesNothingAfterItStopsOrItsRecordIsDropped(): Promise<void> {
     const { keeper, record, clock } = new KeeperHarness();
     const reading = Promise.withResolvers<WebViewSavedSession | null>();

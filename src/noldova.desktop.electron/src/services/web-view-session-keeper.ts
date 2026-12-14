@@ -18,6 +18,7 @@ export class WebViewSessionKeeper {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly abort: AbortController = new AbortController();
   private cleared: ReadonlySet<string> = new Set();
+  private revisited: ReadonlySet<string> = new Set();
   private last: string = String.empty;
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
@@ -56,7 +57,15 @@ export class WebViewSessionKeeper {
 
   public clear(addresses: readonly string[]): void {
     this.cleared = new Set([...this.cleared, ...addresses]);
+    this.revisited = new Set([...this.revisited].filter(t => !this.cleared.has(t)));
     this.last = String.empty;
+  }
+
+  public noteVisit(address: string): void {
+    if (!this.cleared.has(address))
+      return;
+    this.cleared = new Set([...this.cleared].filter(t => t !== address));
+    this.revisited = new Set([...this.revisited, address]);
   }
 
   public stop(): void {
@@ -74,7 +83,7 @@ export class WebViewSessionKeeper {
       return;
     const session = this.withKnownScroll(read);
     this.shown = session;
-    const kept = session.after(this.cleared);
+    const kept = session.after(this.cleared, this.revisited);
     const text = Object.isNull(kept) ? String.empty : kept.format();
     if (Object.isNull(kept) || text === this.last)
       return;

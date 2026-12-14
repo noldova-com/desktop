@@ -37,17 +37,17 @@ export class WebViewSavedSession {
       : new WebViewSavedSession(new WebViewHistory(entries.slice(start, start + Resources.webViewSessionEntryLimit), index - start), this.scroll);
   }
 
-  public after(cleared: ReadonlySet<string>): WebViewSavedSession | null {
+  public after(cleared: ReadonlySet<string>, revisited: ReadonlySet<string>): WebViewSavedSession | null {
     const { entries, index, currentUrl } = this.history;
     if (Object.isNull(currentUrl) || cleared.has(currentUrl))
       return null;
-    const rest = entries.filter(t => !cleared.has(t.url));
+    const rest = entries.filter(t => !cleared.has(t.url)).map(t => revisited.has(t.url) ? WebViewSavedSession.withoutState(t) : t);
     const earlier = entries.slice(0, index).filter(t => !cleared.has(t.url));
     return new WebViewSavedSession(new WebViewHistory(rest, earlier.length), this.scroll);
   }
 
   public withActiveOnly(): WebViewSavedSession {
-    const active = this.history.entries.slice(this.history.index, this.history.index + 1).map((t): NavigationEntry => ({ url: t.url, title: t.title }));
+    const active = this.history.entries.slice(this.history.index, this.history.index + 1).map(t => WebViewSavedSession.withoutState(t));
     return new WebViewSavedSession(new WebViewHistory(active, 0), this.scroll);
   }
 
@@ -62,6 +62,10 @@ export class WebViewSavedSession {
       [Resources.indexField]: this.history.index,
       ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll[0], [Resources.yField]: this.scroll[1] } }
     });
+  }
+
+  private static withoutState(entry: NavigationEntry): NavigationEntry {
+    return { url: entry.url, title: entry.title };
   }
 
   private static readEntry(reader: JsonReader): NavigationEntry {

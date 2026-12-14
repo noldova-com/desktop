@@ -1376,6 +1376,38 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async showsTheDefaultIconAgainWhenAPageLoadsAfterACrashWithoutReportingOne(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "https://example.com";
+    const icon = `${origin}/favicon.ico`;
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(icon, new Uint8Array([1]));
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    const icons = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"]);
+    contents.show(`${origin}/page`);
+    contents.emit("page-favicon-updated", {}, [icon]);
+    await Condition.waitAsync(() => icons().length === 1);
+
+    contents.emit("render-process-gone", {}, { reason: "crashed" });
+    contents.show(`${origin}/page`);
+    contents.onIsolated = () => {
+      contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+      return Promise.resolve([]);
+    };
+    contents.emit("did-stop-loading");
+    await Condition.waitAsync(() => icons().length === 2);
+
+    const image = `data:image/png;base64,${WebViewHostTests.PNG}`;
+    Assert.areEqual(JSON.stringify([image, image]), JSON.stringify(icons()));
+    Assert.areEqual([icon, icon].join(), session.iconDispatches.join());
+  }
+
+  @TestMethod
   public async refusesEveryLoopbackPortUntilTheRuntimesBlockedPortsArriveThenRefusesThemEvenWhenAllowedAndAcknowledgesEachNewerList(): Promise<void> {
     const [first, second] = [new FakeRuntimeConnection(), new FakeRuntimeConnection()];
     const read = Promise.withResolvers<Response>();

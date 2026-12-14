@@ -42,6 +42,7 @@ import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { Resources } from "../resources.js";
@@ -76,7 +77,7 @@ export class OpenWebView {
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
   private readonly replays: IKeyStroke[] = [];
   private readonly finds: Map<number, (found: JsonObject | null) => void> = new Map();
-  private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
+  private readonly waiting: WebViewNavigationRequest[] = [];
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
   private downloadRequests: readonly number[] = [];
@@ -110,10 +111,10 @@ export class OpenWebView {
   private releases: Set<() => void> = new Set();
   private allowed: readonly string[] = [];
   private guest: IWebViewContents | null = null;
-  private pendingUrl: string | undefined;
   private committedUrl: string | undefined;
   private kept: WebViewHistory | null = null;
   private restored: readonly string[] = [];
+  private restoring: IWebViewContents | null = null;
   private keptScroll: readonly [number, number] | null = null;
   private saved: WebViewSavedSession | null;
   private isSavedPending: boolean;
@@ -185,7 +186,6 @@ export class OpenWebView {
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastLinkPress = undefined;
-    this.pendingUrl = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
     this.favicon = new WebViewFavicon(session, check, () => this.allowed, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
@@ -331,12 +331,10 @@ export class OpenWebView {
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     if (Object.isNull(this.guest) || this.isSavedPending) {
-      if (!isOpening)
-        this.saved = null;
-      if (!isOpening || Object.isUndefined(this.pendingUrl))
-        this.pendingUrl = url;
+      const request = new WebViewNavigationRequest(url, isOpening);
+      this.waiting.push(request);
       this.asked.resolve();
-      return new Promise(resolve => this.navigations.push(resolve));
+      return request.answered;
     }
     this.lookupCount += 1;
     const allows = await this.allowsAsync(url);
@@ -568,9 +566,8 @@ export class OpenWebView {
     this.end(WebViewFailureKind.ViewClosed);
     this.endAttachWaits(WebViewFailureKind.ViewClosed);
     this.settleFinds(null);
-    this.pendingUrl = undefined;
-    for (const settle of this.navigations.splice(0))
-      settle(null);
+    for (const request of this.waiting.splice(0))
+      request.settle(null);
     const guest = this.guest;
     this.guest = null;
     this.settleLoadStop(null);
@@ -830,6 +827,8 @@ export class OpenWebView {
     const url = guest.getURL();
     if (url.length > 0 && url !== Resources.blankPage)
       this.committedUrl = url;
+    if (this.restoring !== guest)
+      this.keeper.noteVisit(url);
     this.noteSessionChange();
   }
 
@@ -976,54 +975,74 @@ export class OpenWebView {
     return Object.isUndefined(url) ? Promise.resolve(null) : this.navigateAsync(url);
   }
 
+  private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
+    return requests.findLast(t => !t.isOpening && t.isWaiting);
+  }
+
+  private async findAllowedAsync(requests: readonly WebViewNavigationRequest[]): Promise<WebViewNavigationRequest | undefined> {
+    let request = OpenWebView.latestAddress(requests);
+    while (!Object.isUndefined(request) && !await this.allowsAsync(request.url)) {
+      request.settle(OpenWebView.refused(request.url));
+      request = OpenWebView.latestAddress(requests);
+    }
+    return request;
+  }
+
+  private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
+    const target = address ?? requests.find(t => t.isOpening);
+    return Object.isUndefined(target) ? Promise.resolve(null) : this.navigateAsync(target.url, target.isOpening);
+  }
+
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
     await this.asked.promise;
     const url = Object.isNull(this.saved) ? null : this.saved.history.currentUrl;
-    const allows = !Object.isNull(url) && await this.allowsAsync(url);
+    let address: WebViewNavigationRequest | undefined;
+    let allowed: string | null;
+    do {
+      address = await this.findAllowedAsync(this.waiting);
+      allowed = Object.isUndefined(address) && !Object.isNull(url) && await this.allowsAsync(url) ? url : null;
+    } while (OpenWebView.latestAddress(this.waiting) !== address);
     if (this.guest !== guest || this.isClosed)
       return;
     const saved = this.saved;
-    const asked = this.pendingUrl;
     this.isSavedPending = false;
     this.saved = null;
-    this.pendingUrl = undefined;
-    const navigations = this.navigations.splice(0);
+    const waiting = this.waiting.splice(0);
     let answer: JsonObject | null;
-    if (allows && !Object.isNull(saved)) {
-      this.committedUrl = url;
+    if (!Object.isNull(allowed) && !Object.isNull(saved)) {
+      this.committedUrl = allowed;
       this.restored = saved.history.entries.map(t => t.url);
       this.isStarted = true;
       answer = this.beginRestore(guest, saved.history, saved.scroll);
     }
     else {
-      if (!Object.isNull(saved))
+      if (Object.isUndefined(address) && !Object.isNull(saved))
         this.log(Resources.formatWebViewSessionRefused(this.info.module, this.info.id));
-      answer = await this.goToAsync(asked);
+      answer = await this.goToRequestAsync(address, waiting);
       if (this.navigationCount === count && this.isBound(guest) && !guest.isDestroyed())
         void guest.loadURL(Resources.blankPage).catch(() => undefined);
     }
-    for (const settle of navigations)
-      settle(answer);
+    for (const request of waiting)
+      request.settle(answer);
   }
 
   private async startAsync(guest: IWebViewContents, isPristine: boolean, count: number): Promise<void> {
     if (isPristine && this.isSavedPending)
       return this.startSavedAsync(guest, count);
     this.isSavedPending = false;
-    const pending = this.pendingUrl;
-    const kept = isPristine && Object.isUndefined(pending) ? this.kept : null;
+    const waiting = this.waiting.splice(0);
+    const kept = isPristine && waiting.length === 0 ? this.kept : null;
     const scroll = this.keptScroll;
     this.restored = Object.isNull(kept) ? [] : kept.entries.map(t => t.url);
-    this.pendingUrl = undefined;
     this.kept = null;
     this.keptScroll = null;
-    const navigations = this.navigations.splice(0);
     if (this.lookupCount > 0)
       await this.lookupsAsync();
     const answer = this.navigationCount !== count ? OpenWebView.started()
-      : Object.isNull(kept) ? await this.goToAsync(pending ?? this.committedUrl) : await this.restoreAsync(guest, kept, scroll);
-    for (const settle of navigations)
-      settle(answer);
+      : waiting.length > 0 ? await this.goToRequestAsync(await this.findAllowedAsync(waiting), waiting)
+        : Object.isNull(kept) ? await this.goToAsync(this.committedUrl) : await this.restoreAsync(guest, kept, scroll);
+    for (const request of waiting)
+      request.settle(answer);
   }
 
   private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: readonly [number, number] | null): Promise<JsonObject | null> {
@@ -1042,7 +1061,11 @@ export class OpenWebView {
     const inputs = this.inputCount;
     this.isCrashed = false;
     this.pendingScroll = Object.isNull(scroll) ? null : { guest, scroll, url: kept.currentUrl, count, inputs };
-    const restored = guest.restoreHistoryAsync(kept);
+    this.restoring = guest;
+    const restored = guest.restoreHistoryAsync(kept).finally(() => {
+      if (this.restoring === guest)
+        this.restoring = null;
+    });
     this.historyRestored = restored.then(() => undefined, () => undefined);
     void restored.then(() => this.scrollBackAsync(guest, kept, count, inputs, scroll), (error: unknown) => {
       if (this.navigationCount !== count || this.guest !== guest || this.isClosed)
@@ -1413,7 +1436,7 @@ export class OpenWebView {
 
   private crash(): void {
     this.releaseWatchedKeys();
-    this.favicon.close();
+    this.favicon.cancel();
     this.isCrashed = true;
     this.end(WebViewFailureKind.Crashed);
     this.endAttachWaits(WebViewFailureKind.Crashed);

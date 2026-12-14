@@ -97,6 +97,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   A call of the relay's `sendAsync` before that also restores it.
 - Only an opening navigation is ever passed over: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
   Every other `navigateAsync`, from either part, always loads its address: an address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
+  An address the origin check refuses is answered `Refused` by itself: it takes the place of neither the session nor a waiting opening navigation.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
@@ -107,6 +108,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
   No window, module or page can read one.
 - The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+  A page from before the clear that the view navigates to again is saved from then on, with its address and title and without its page state, which can't be told from the old one.
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
