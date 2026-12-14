@@ -2714,12 +2714,14 @@ test.describe("web views", () => {
       const [firstUrl, sideUrl] = [`${origin}/full`, `${origin}/full?side`];
       const side = window.locator("[data-tab-content=\"view/pages.side/1\"] [data-fixture-content=pages-view-0]");
       await openFullScreenPageAsync(window, origin);
+      const firstId = await view(window, 0).getAttribute("data-view");
       await CommandSearchFixture.searchAsync(window, "Open the side page");
       await window.keyboard.press("Enter");
       await expect(side).toHaveAttribute("data-view", /./);
       await requestAsync(window, "pages.allow", [origin]);
       expect(await requestAsync(window, "pages.navigate", { view: 2, url: sideUrl })).toEqual({ kind: "Started", origin: null });
       await expect(side).toHaveText("Windowed 0");
+      const sideId = await side.getAttribute("data-view");
       const before = await readWindowFillAsync(mainProcess);
       const places = await readPlacesAsync(window);
       const ends: readonly (() => Promise<unknown>)[] = [
@@ -2730,9 +2732,9 @@ test.describe("web views", () => {
       for (const [index, endAsync] of ends.entries()) {
         await clickInViewAtAsync(mainProcess, sideUrl, 20, 300);
         await clickInViewAtAsync(mainProcess, firstUrl, 50, 50);
-        await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(await view(window, 0).getAttribute("data-view"));
+        await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(firstId);
         expect(await runInViewAtAsync(mainProcess, sideUrl, "document.getElementById('v').requestFullscreen().then(() => 'full', error => String(error))")).toBe("full");
-        await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(await side.getAttribute("data-view"));
+        await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(sideId);
 
         await endAsync();
         for (const url of [firstUrl, sideUrl])
