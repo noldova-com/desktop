@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable } from "@angular/core";
+import { DOCUMENT } from "@angular/common";
+import { Injectable, inject } from "@angular/core";
 
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
@@ -48,6 +49,7 @@ import { IssuedFileGrantsReader } from "./issued-file-grants.reader.js";
 @Injectable({ providedIn: "root" })
 export class PreloadBridgeService extends ClipboardWriter {
   private readonly bridge: IPreloadBridge = PreloadBridgeService.find();
+  private readonly document: Document = inject(DOCUMENT);
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
@@ -98,7 +100,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
-    return this.bridge.onCloseRequest(listener);
+    return this.bridge.onCloseRequest((t, u) => this.runOutOfFullScreen(() => listener(t, u)));
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean): Promise<boolean> {
@@ -300,7 +302,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
-    return this.bridge.onQuitQuestion(t => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t)));
+    return this.bridge.onQuitQuestion(t => this.runOutOfFullScreen(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
 
   public answerQuitAsync(choice: QuitChoice): Promise<boolean> {
@@ -442,7 +444,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onWebViewShortcut(dispatch: (event: KeyboardEvent) => boolean): () => void {
-    return this.bridge.onWebViewShortcut(t => {
+    return this.bridge.onWebViewShortcut(t => this.runOutOfFullScreen(() => {
       const event = PreloadBridgeService.readKeyStroke(t);
       let hasRun = false;
       try {
@@ -451,7 +453,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       finally {
         this.bridge.answerWebViewShortcut(PreloadBridgeService.readPress(t), hasRun);
       }
-    });
+    }));
   }
 
   public onWebViewInput(listener: (input: IWebViewInput) => void): () => void {
@@ -480,6 +482,13 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public writeStartupPhase(phase: string, at: number): void {
     this.bridge.writeStartupPhase(phase, at);
+  }
+
+  private runOutOfFullScreen(run: () => void): void {
+    if (Object.isNull(this.document.fullscreenElement) || this.document.hidden)
+      run();
+    else
+      void this.document.exitFullscreen().catch(() => undefined).then(run);
   }
 
   private listenToEvents(): void {
