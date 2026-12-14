@@ -460,6 +460,10 @@ async function resizeWhileItEntersBusyAsync(mainProcess: MainProcessFixture, isF
   await expect.poll(() => heldResponses.length).toBe(1);
   const notesAsync = (): Promise<string | undefined> => mainProcess.application.evaluate(() => globalThis.entryNotes?.join(","));
   await expect.poll(notesAsync).toBe("entered");
+  if (isFrame) {
+    await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement !== null")).toBe(true);
+    await readFirstViewAsync(mainProcess, "new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
+  }
   const height = await window.locator("webview").first().evaluate(async (webview: HTMLElement) => {
     webview.style.setProperty("height", "200px");
     for (let frame = 0; frame < 2; frame += 1)
