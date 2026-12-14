@@ -14,6 +14,7 @@ import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.ex
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -29,7 +30,8 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile = profile;
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.profile.setPermissionRequestHandler(handler);
   }
 
