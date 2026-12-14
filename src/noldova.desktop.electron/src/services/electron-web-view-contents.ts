@@ -15,6 +15,7 @@ import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
+import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
@@ -138,12 +139,60 @@ export class ElectronWebViewContents implements IWebViewContents {
     return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;
   }
 
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.page.focusedFrame;
+  }
+
   public async isEditableFocusedAsync(): Promise<boolean> {
     return await this.page.focusedFrame?.executeJavaScript(Resources.editableFocusScript) === true;
   }
 
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
+  }
+
+  public undo(): void {
+    this.page.undo();
+  }
+
+  public redo(): void {
+    this.page.redo();
+  }
+
+  public cut(): void {
+    this.page.cut();
+  }
+
+  public copy(): void {
+    this.page.copy();
+  }
+
+  public paste(): void {
+    this.page.paste();
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.page.pasteAndMatchStyle();
+  }
+
+  public delete(): void {
+    this.page.delete();
+  }
+
+  public selectAll(): void {
+    this.page.selectAll();
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.page.replaceMisspelling(text);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.page.copyImageAt(x, y);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.page.inspectElement(x, y);
   }
 
   public async insertUserStylesAsync(styles: string): Promise<void> {
@@ -156,6 +205,12 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async executeJavaScriptInMainFrame(code: string): Promise<unknown> {
     return await this.page.mainFrame.executeJavaScript(code);
+  }
+
+  public async executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
+    const main = this.page.mainFrame;
+    const [frame, another] = main.framesInSubtree.filter(t => t.frameTreeNodeId !== main.frameTreeNodeId && t.url === url);
+    return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
   }
 
   public async executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {

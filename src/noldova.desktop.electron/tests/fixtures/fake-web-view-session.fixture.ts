@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -14,7 +14,8 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void) | null = null;
+  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void) | null = null;
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
   private requestListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
@@ -36,6 +37,9 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
+  public readonly spellCalls: string[] = [];
+  public isSpellChecking: boolean = true;
+  public takesWords: boolean = true;
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
@@ -47,7 +51,8 @@ export class FakeWebViewSession implements IWebViewSession {
       };
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.permissionHandler = handler;
   }
 
@@ -77,6 +82,25 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.redirectListener = listener;
+  }
+
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.spellCalls.push(`enabled ${isEnabled}`);
+    this.isSpellChecking = isEnabled;
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.spellCalls.push(`languages ${languages.join(",")}`);
+    this.isSpellChecking = languages.length > 0;
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.spellCalls.push(`url ${url}`);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    this.spellCalls.push(`add ${word}`);
+    return this.takesWords;
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {
@@ -148,11 +172,11 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener?.(redirect);
   }
 
-  public askPermission(contentsId: number | null, permission: string): boolean {
+  public askPermission(contentsId: number | null, permission: string, request: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true }): boolean {
     let isGranted = true;
     this.permissionHandler?.(Object.isNull(contentsId) ? null : { id: contentsId }, permission, t => {
       isGranted = t;
-    });
+    }, request);
     return isGranted;
   }
 
