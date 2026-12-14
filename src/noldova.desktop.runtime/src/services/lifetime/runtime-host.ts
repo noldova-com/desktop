@@ -456,7 +456,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.discovery = discovery;
     if (!Object.isNull(this.database)) {
       const kept = [this.database.backup, ...this.modules.backups].filter(t => !Object.isNull(t));
-      await BackupRetention.trimAsync(this.lock.dataDirectory.backupsFolder, kept, new Date(), this.log.diagnostics);
+      await BackupRetention.trimAsync(this.lock.dataDirectory.backupsFolder, kept, new Date(), this.log.diagnostics, this.modules.activeModuleIds);
     }
     this.checkIdle();
   }

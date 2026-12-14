@@ -28,7 +28,6 @@ import { DatabaseBackup } from "./database-backup.js";
 import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
 import { MigrationSpace } from "./migration-space.js";
-import { SourceStamp } from "./source-stamp.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
@@ -161,7 +160,18 @@ export class MigratedDatabase implements Disposable {
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
-        const created = await MigratedDatabase.backUpAsync(connection, file, backupsFolder, backupOwner, applied.length + 1, moment, diagnostics, progress);
+        connection.exec(Resources.beginMigrationStatement);
+        const position = applied.length + 1;
+        const backup = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
+        const series = Resources.formatBackupSeries(backupOwner, position);
+        const reader = new DatabaseSync(file, { readOnly: true });
+        let created: string;
+        try {
+          created = await DatabaseBackup.createAsync(reader, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, series, diagnostics, progress);
+        }
+        finally {
+          reader.close();
+        }
         MigratedDatabase.backups.set(connection, created);
         made.push(created);
       }
@@ -192,38 +202,7 @@ export class MigratedDatabase implements Disposable {
       finally {
         connection.close();
       }
-      const isCopiedNext = appliedCount > 0 && Object.isNull(await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics));
-      throw await MigrationSpace.describeAsync(error, file, leftBytes, isCopiedNext ? backupsFolder : null);
-    }
-  }
-
-  private static async backUpAsync(
-    connection: DatabaseSync,
-    file: string,
-    backupsFolder: string,
-    backupOwner: string,
-    position: number,
-    moment: Date,
-    diagnostics: Writable,
-    progress: StartProgress): Promise<string> {
-    const name = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
-    const reused = await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics);
-    const linked = Object.isNull(reused) ? null : await DatabaseBackup.linkAsync(reused, name, Resources.backupGuardWaitMilliseconds, diagnostics);
-    if (!Object.isNull(reused) && !Object.isNull(linked)) {
-      diagnostics.write(Resources.formatUpdateBackupReused(file, reused, linked));
-      return linked;
-    }
-    return DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics, progress);
-  }
-
-  private static async findUpdateBackupAsync(file: string, backupsFolder: string, backupOwner: string, diagnostics: Writable): Promise<string | null> {
-    try {
-      const stamp = await SourceStamp.readAsync(file);
-      return Object.isNull(stamp) ? null : await SourceStamp.findBackupAsync(backupsFolder, backupOwner, stamp);
-    }
-    catch (error) {
-      diagnostics.write(Resources.formatUpdateBackupNotChecked(file, String(error)));
-      return null;
+      throw await MigrationSpace.describeAsync(error, file, leftBytes, appliedCount > 0 ? backupsFolder : null);
     }
   }
 
@@ -344,7 +323,8 @@ export class MigratedDatabase implements Disposable {
   }
 
   private static apply(connection: DatabaseSync, name: string, migration: Migration, position: number): void {
-    connection.exec(Resources.beginMigrationStatement);
+    if (!connection.isTransaction)
+      connection.exec(Resources.beginMigrationStatement);
     try {
       for (const statement of migration.statements)
         connection.exec(statement);
