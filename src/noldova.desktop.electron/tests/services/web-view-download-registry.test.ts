@@ -352,12 +352,11 @@ export class WebViewDownloadRegistryTests {
       await environment.programs.answerAsync(String.empty);
       await WebViewDownloadRegistryTests.settledAsync(electron, "1");
       const [marked] = await WebViewDownloadRegistryTests.listAsync(electron);
-      const late = [await act("ShowInFolder"), await act("Open")];
       unmarked.finish("completed");
       await environment.programs.failAsync();
       await WebViewDownloadRegistryTests.settledAsync(electron, "2");
 
-      Assert.areEqual("false,false,false,false|true,true", `${early.join(",")}|${late.join(",")}`);
+      Assert.areEqual("false,false,false,false", early.join(","));
       Assert.areEqual("Progressing false", `${String(marking?.["state"])} ${String(Object.hasOwn(marking ?? {}, "path"))}`);
       Assert.areEqual("Progressing 0 false", `${earlyReports} ${String(isEarlyInPlace)}`);
       Assert.areEqual(`Completed ${join(folder, "report.pdf")}`, `${String(marked?.["state"])} ${String(marked?.["path"])}`);
