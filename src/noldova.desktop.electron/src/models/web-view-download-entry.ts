@@ -23,6 +23,7 @@ export class WebViewDownloadEntry {
   public readonly item: IWebViewDownloadItem;
   public sentAt: number = 0;
   public sentState: WebViewDownloadState | null = null;
+  public isReportWaiting: boolean = false;
   public marking: Promise<void> = Promise.resolve();
 
   public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem) {

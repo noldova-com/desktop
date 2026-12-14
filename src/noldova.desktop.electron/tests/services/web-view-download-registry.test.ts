@@ -59,6 +59,38 @@ export class WebViewDownloadRegistryTests {
   }
 
   @TestMethod
+  public async reportsTheLastProgressOfADownloadThatStallsButNoneOnceItEndedOrItsWindowClosed(): Promise<void> {
+    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, _folder, environment) => {
+      const [stalled, ended, left] = [new FakeWebViewDownloadItem(), new FakeWebViewDownloadItem("b.pdf"), new FakeWebViewDownloadItem("c.pdf")];
+      for (const started of [stalled, ended, left])
+        WebViewDownloadRegistryTests.download(electron, started);
+      electron.webViews.time += 50;
+      for (const item of [stalled, ended]) {
+        item.receive(10);
+        item.receive(40);
+      }
+      ended.finish("completed");
+      const waits = electron.webViews.clock.waits.slice(-2);
+      electron.webViews.time += 200;
+      electron.webViews.clock.advance(200);
+      await FakeProgramHost.settleAsync();
+      const reports = [WebViewDownloadRegistryTests.reports(electron, "1"), WebViewDownloadRegistryTests.reports(electron, "2")];
+      await environment.programs.answerAsync(String.empty);
+      left.receive(10);
+      left.receive(20);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const sent = window.webContents.sent.length;
+      window.destroy();
+      electron.webViews.clock.advance(250);
+      await FakeProgramHost.settleAsync();
+
+      Assert.areEqual("200,200", waits.join(","));
+      Assert.areEqual("Progressing 0,Progressing 40|Progressing 0", reports.map(t => t.join(",")).join("|"));
+      Assert.isFalse(window.webContents.sent.slice(sent).some(t => t[0] === "desktop:webViewEvent" && JSON.stringify(t[1]).includes("\"received\":20")));
+    }, "darwin");
+  }
+
+  @TestMethod
   public async asksWhereToSaveInTheDownloadsFolderAndCancelsWhenTheDialogIsDismissed(): Promise<void> {
     await WebViewDownloadRegistryTests.runAsync("Ask", async (electron, folder) => {
       const item = new FakeWebViewDownloadItem("../nested/report.pdf");

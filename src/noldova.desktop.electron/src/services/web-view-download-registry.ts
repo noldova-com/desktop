@@ -27,18 +27,21 @@ export class WebViewDownloadRegistry {
   private readonly findWindow: (windowId: number) => OpenWindow | null;
   private readonly readDownloadsFolder: () => string;
   private readonly now: () => number;
+  private readonly waitAsync: (milliseconds: number) => Promise<void>;
   private readonly send: (windowId: number, event: WebViewEvent) => void;
   private readonly log: (text: string) => void;
   private readonly entries: Map<string, WebViewDownloadEntry> = new Map();
   private lastId: number = 0;
 
   public constructor(opener: ShellOpener, mark: WebViewDownloadMark, findWindow: (windowId: number) => OpenWindow | null, readDownloadsFolder: () => string,
-    now: () => number, send: (windowId: number, event: WebViewEvent) => void, log: (text: string) => void) {
+    now: () => number, waitAsync: (milliseconds: number) => Promise<void>,
+    send: (windowId: number, event: WebViewEvent) => void, log: (text: string) => void) {
     this.opener = opener;
     this.mark = mark;
     this.findWindow = findWindow;
     this.readDownloadsFolder = readDownloadsFolder;
     this.now = now;
+    this.waitAsync = waitAsync;
     this.send = send;
     this.log = log;
   }
@@ -122,12 +125,25 @@ export class WebViewDownloadRegistry {
   private report(entry: WebViewDownloadEntry): void {
     const download = entry.download;
     const now = this.now();
-    const isRecent = now - entry.sentAt < Resources.webViewDownloadProgressInterval;
-    if (download.state === entry.sentState && (download.state !== WebViewDownloadState.Progressing || isRecent))
+    const wait = entry.sentAt + Resources.webViewDownloadProgressInterval - now;
+    if (download.state === entry.sentState && download.state !== WebViewDownloadState.Progressing)
       return;
+    if (download.state === entry.sentState && wait > 0)
+      return this.reportLater(entry, wait);
     entry.sentState = download.state;
     entry.sentAt = now;
     this.send(entry.windowId, new WebViewEvent(entry.module, entry.view, WebViewEventKind.Download, { [Resources.downloadField]: download.toJson() }));
+  }
+
+  private reportLater(entry: WebViewDownloadEntry, wait: number): void {
+    if (entry.isReportWaiting)
+      return;
+    entry.isReportWaiting = true;
+    void this.waitAsync(wait).then(() => {
+      entry.isReportWaiting = false;
+      if (this.entries.has(entry.id) && entry.download.state === WebViewDownloadState.Progressing)
+        this.report(entry);
+    });
   }
 
   private findFolder(): string | null {
