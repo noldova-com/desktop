@@ -252,7 +252,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
 - A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
-  The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms.
+  The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
