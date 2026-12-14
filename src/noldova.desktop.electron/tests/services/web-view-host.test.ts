@@ -2602,7 +2602,7 @@ export class WebViewHostTests {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, () => null, () => "Downloads", () => 0, () => undefined, () => undefined);
+    return new WebViewDownloadRegistry(opener, mark, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined, () => undefined);
   }
 
   private static async startAsync(declarations: Readonly<Record<string, WebViewDeclaration>> = { browser: WebViewHostTests.DECLARATION }, platform: string = "linux",
