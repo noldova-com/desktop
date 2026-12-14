@@ -125,6 +125,7 @@ function actAsync(window: Page, view: string, action: string): Promise<boolean> 
 test.describe("web view menus", () => {
   test.beforeEach(async () => {
     const pages = new Map([["/menus", menuPage], ["/player", playerPage]]);
+    const sound = tone();
     server = createServer((request, response) => {
       const page = pages.get(request.url ?? String.empty);
       if (!Object.isUndefined(page))
@@ -132,7 +133,7 @@ test.describe("web view menus", () => {
       else if (request.url === "/dot.png")
         response.writeHead(200, { "Content-Type": "image/png" }).end(image);
       else if (request.url === "/tone.wav")
-        response.writeHead(200, { "Content-Type": "audio/wav" }).end(tone());
+        response.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": sound.length }).end(sound);
       else
         response.writeHead(404).end();
     });
