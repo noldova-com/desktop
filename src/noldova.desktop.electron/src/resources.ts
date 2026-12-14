@@ -443,6 +443,7 @@ export class Resources {
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadFolderPrefix: string = ".download-";
   public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly webViewDownloadFileRemoval: RmOptions = { force: true };
   public static readonly webViewDownloadMoveAttempts: number = 40;
   public static readonly webViewDownloadMoveDelay: number = 50;
   public static readonly webViewDownloadProgressInterval: number = 250;
@@ -1686,6 +1687,10 @@ export class Resources {
 
   public static formatWebViewDownloadNotSaved(error: string): string {
     return `A web view's download could not be saved in the Downloads folder: ${error}`;
+  }
+
+  public static formatAppleDoubleName(name: string): string {
+    return `._${name}`;
   }
 
   public static formatWebViewDownloadKept(path: string): string {

@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { link, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -164,6 +164,116 @@ export class WebViewDownloadStoreTests {
       Assert.areEqual("downloaded", await readFile(store.path, "utf8"));
       Assert.areEqual(1, (await readdir(folder)).length);
     });
+  }
+
+  @TestMethod
+  public async opensTheFileAgainWhileAnotherProgramHoldsItAndStopsOnceTheAppQuits(): Promise<void> {
+    for (const isQuitting of [false, true])
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        let tries = 0;
+        const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+          open: (path, flags) => {
+            tries += 1;
+            return tries === 1 ? Promise.reject(Object.assign(new Error("EBUSY"), { code: "EBUSY" })) : open(path, flags);
+          }
+        }, () => {
+          if (isQuitting)
+            store.abandon();
+          return Promise.resolve();
+        });
+
+        const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
+        await store.removeAsync();
+
+        Assert.areEqual(isQuitting ? null : join(folder, "report.pdf"), path);
+        Assert.areEqual(isQuitting ? 1 : 2, tries);
+        Assert.areEqual(isQuitting ? String.empty : "report.pdf", (await readdir(folder)).join(","));
+      });
+  }
+
+  @TestMethod
+  public async neverRemovesAFolderPutInItsReservationsPlaceWhileItWaitsAlsoWhenTheAppQuits(): Promise<void> {
+    for (const way of ["next", "quit", "fail"])
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        const taken = join(folder, "report.pdf");
+        const replace = (): void => {
+          rmSync(taken);
+          mkdirSync(taken);
+          writeFileSync(join(taken, "sentinel"), "another program's");
+        };
+        let waits = 0;
+        const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+          renameSync: (from, to) => {
+            if (way === "fail") {
+              replace();
+              throw new Error("ENOSPC");
+            }
+            if (waits === 0)
+              throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+            renameSync(from, to);
+          }
+        }, () => {
+          waits += 1;
+          replace();
+          if (way === "quit") {
+            store.abandon();
+            store.remove();
+          }
+          return Promise.resolve();
+        });
+
+        const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch((error: unknown) => String(error));
+        await store.removeAsync();
+
+        Assert.areEqual(new Map<string, string | null>([["next", join(folder, "report (1).pdf")], ["quit", null], ["fail", "Error: ENOSPC"]]).get(way), path);
+        Assert.areEqual("another program's", await readFile(join(taken, "sentinel"), "utf8"));
+      });
+  }
+
+  @TestMethod
+  public async triesToRemoveItsReservationAgainAndTheRestWhenItCannot(): Promise<void> {
+    for (const failures of [1, 100])
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        let tries = 0;
+        const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+          renameSync: () => {
+            store.abandon();
+            throw new Error("ENOSPC");
+          },
+          rm: (path, options) => {
+            if (path !== join(folder, "report.pdf"))
+              return rm(path, options);
+            tries += 1;
+            return tries <= failures ? Promise.reject(Object.assign(new Error("EBUSY"), { code: "EBUSY" })) : rm(path, options);
+          }
+        });
+        await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch(() => undefined);
+
+        const failure = await store.removeAsync().then(() => null, (error: unknown) => String(error));
+        const left = (await readdir(folder)).join(",");
+        store.remove();
+
+        Assert.areEqual(failures === 1 ? "null 2 " : "Error: EBUSY 40 report.pdf", `${String(failure)} ${tries} ${left}`);
+        Assert.areEqual(0, (await readdir(folder)).length);
+      });
+  }
+
+  @TestMethod
+  public async leavesWhatSomeoneElsePutIntoItsOwnFolder(): Promise<void> {
+    for (const isQuitting of [false, true])
+      await WebViewDownloadStoreTests.runAsync(async folder => {
+        const store = await WebViewDownloadStoreTests.createAsync(folder, link);
+        const other = join(dirname(store.path), "other.txt");
+        await writeFile(other, "another program's");
+
+        if (isQuitting)
+          store.remove();
+        else
+          await store.removeAsync();
+
+        Assert.areEqual("other.txt", (await readdir(dirname(store.path))).join(","));
+        Assert.areEqual("another program's", await readFile(other, "utf8"));
+      });
   }
 
   @TestMethod
