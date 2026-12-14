@@ -25,6 +25,7 @@ const menuPage = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
   + "<img src=\"/dot.png\" style=\"position:absolute;left:0;top:26px;width:60px;height:50px\">"
   + "<input id=\"field\" value=\"size\" style=\"position:absolute;left:150px;top:0;width:100px;height:24px;box-sizing:border-box;font-size:14px\">"
   + "<iframe src=\"/player\" style=\"position:absolute;left:70px;top:26px;width:260px;height:50px;border:0\"></iframe>"
+  + "<iframe id=\"other\" src=\"/empty\" style=\"position:absolute;left:0;top:200px;width:60px;height:40px;border:0\"></iframe>"
   + "<p id=\"own\" style=\"position:absolute;left:100px;top:0;width:40px;height:24px;margin:0\""
   + " oncontextmenu=\"event.preventDefault(); globalThis.owned = true\">Own</p></body>";
 const playerPage = "<!doctype html><title>Player</title><body style=\"margin:0\">"
@@ -124,7 +125,7 @@ function actAsync(window: Page, view: string, action: string): Promise<boolean> 
 
 test.describe("web view menus", () => {
   test.beforeEach(async () => {
-    const pages = new Map([["/menus", menuPage], ["/player", playerPage]]);
+    const pages = new Map([["/menus", menuPage], ["/player", playerPage], ["/empty", "<!doctype html><title>Empty</title>"]]);
     const sound = tone();
     server = createServer((request, response) => {
       const page = pages.get(request.url ?? String.empty);
@@ -183,6 +184,52 @@ test.describe("web view menus", () => {
     expect(await actAsync(window, view, "Paste")).toBe(true);
     await expect.poll(readField).toBe("size");
     expect(await readMenusAsync(events)).toHaveLength(5);
+  });
+
+  test("a menu on a password field tells neither its text nor its spelling", async ({ mainProcess }) => {
+    await openPageAsync(mainProcess);
+    const events = await listenAsync(mainProcess.window);
+    const typed = "wrold dummy";
+    const fill = `const field = document.getElementById("field"); field.value = ${JSON.stringify(typed)}; field.focus(); field.select()`;
+
+    await readAsync(mainProcess, `(() => { ${fill}; })()`);
+    const plain = await askAsync(mainProcess, events, 162, 12);
+    await readAsync(mainProcess, `(() => { document.getElementById("field").type = "password"; ${fill}; })()`);
+    const secret = await askAsync(mainProcess, events, 162, 12);
+
+    expect([plain.readString("selection"), plain.readBoolean("isEditable")]).toEqual([typed, true]);
+    expect(secret.toJson()).toMatchObject({ isEditable: true, selection: "", linkText: "", suggestions: [] });
+    expect(secret.toJson()).not.toHaveProperty("word");
+    expect(JSON.stringify(secret.toJson())).not.toMatch(/wrold|dummy/u);
+  });
+
+  test("a menu ends when its frame loads again, is replaced or navigates within itself, and not when another frame navigates", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const view = await openPageAsync(mainProcess);
+    const events = await listenAsync(window);
+    const player = "document.querySelector(\"iframe\").contentWindow";
+    const other = "document.getElementById(\"other\").contentWindow";
+    const isReady = (frame: string): Promise<unknown> =>
+      readAsync(mainProcess, `${frame}.isOld !== true && ${frame}.location.href !== "about:blank" && ${frame}.document.readyState === "complete"`
+        + ` && (${frame}.document.querySelector("audio")?.readyState ?? 1) > 0`);
+
+    for (const [frame, change, isKept] of [
+      [player, `${player}.location.reload()`, false],
+      [player, "const old = document.querySelector(\"iframe\"); const next = old.cloneNode(); old.replaceWith(next)", false],
+      [player, `${player}.history.pushState(null, "", "#next"); ${player}.isOld = false`, false],
+      [other, `${other}.location.reload()`, true],
+      [other, `${other}.location.href = "/player"`, true]
+    ] as const) {
+      const menu = await askAsync(mainProcess, events, 170, 51);
+      expect(menu.readStringArray("actions")).toContain("MuteMedia");
+      await readAsync(mainProcess, `(() => { ${frame}.isOld = true; ${change}; })()`);
+      await expect.poll(() => isReady(frame)).toBe(true);
+
+      expect([change, await actAsync(window, view, "MuteMedia")]).toEqual([change, isKept]);
+
+      expect(await readAsync(mainProcess, `${player}.document.querySelector("audio").muted`)).toBe(isKept);
+      await readAsync(mainProcess, `${player}.document.querySelector("audio").muted = false`);
+    }
   });
 
   test("a menu on a sound in a frame of the same origin plays, mutes and loops it in a zoomed page", async ({ mainProcess }) => {

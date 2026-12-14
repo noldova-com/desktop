@@ -412,6 +412,7 @@ export class Resources {
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
   public static readonly didNavigateEvent: "did-navigate" = "did-navigate";
+  public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
   public static readonly didFailLoadEvent: "did-fail-load" = "did-fail-load";

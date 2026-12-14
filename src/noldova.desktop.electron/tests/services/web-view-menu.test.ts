@@ -13,6 +13,7 @@ import { WebViewMenuAction } from "@noldova/desktop.protocol";
 
 import { WebViewMenu } from "../../src/services/web-view-menu.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
@@ -149,6 +150,51 @@ export class WebViewMenuTests {
     Assert.areEqual("copyImageAt 440 260,inspectElement 440 260", contents.calls.join(","));
     Assert.areEqual(3, contents.isolated.length);
     Assert.isTrue(contents.isolated.every(t => t.startsWith("noldova.media ") && t.includes("find(document, 20, 30)") && t.includes("switch (\"PlayMedia\")")));
+  }
+
+  @TestMethod
+  public async runsNoActionOnceItsFrameOrOneAroundItHoldsAnotherDocumentOrIsGone(): Promise<void> {
+    const changes: readonly ((page: FakeWebViewMenuFrame, outer: FakeWebViewMenuFrame, inner: FakeWebViewMenuFrame) => void)[] = [
+      () => undefined,
+      (_page, _outer, inner) => inner.moveTo(2, 3),
+      (_page, _outer, inner) => inner.moveTo(1, 4),
+      (_page, outer) => outer.moveTo(2, 2),
+      page => page.moveTo(2, 1),
+      (_page, _outer, inner) => {
+        inner.detached = true;
+      },
+      (_page, outer) => {
+        outer.destroyed = true;
+      }
+    ];
+    const answers: string[] = [];
+    for (const change of changes) {
+      const contents = new FakeWebViewContents(1);
+      contents.onIsolated = () => Promise.resolve(true);
+      const session = new FakeWebViewSession();
+      const menu = new WebViewMenu(session, true);
+      const page = new FakeWebViewMenuFrame(1, 1);
+      const outer = new FakeWebViewMenuFrame(1, 2, page);
+      const inner = new FakeWebViewMenuFrame(1, 3, outer);
+      const params = { ...WebViewMenuTests.PLAYER, frame: inner, misspelledWord: "wrold" };
+      const shown = menu.show(WebViewMenuParamsFixture.create(params, { canCopy: true }, { isPaused: true }));
+      change(page, outer, inner);
+
+      const ran = await Promise.all(shown.actions.map(t => menu.actAsync(contents, t, undefined)));
+
+      answers.push(`${ran.filter(t => t).length} ${contents.calls.length + contents.isolated.length + session.spellCalls.length}`);
+    }
+
+    Assert.areEqual("4 4|0 0|0 0|0 0|0 0|0 0|0 0", answers.join("|"));
+  }
+
+  @TestMethod
+  public offersNothingWhenTheMenusFrameHasAlreadyGone(): void {
+    const menu = new WebViewMenu(new FakeWebViewSession(), true);
+
+    const shown = menu.show(WebViewMenuParamsFixture.create({ frame: null, linkURL: "https://example.com/next" }, { canCopy: true }));
+
+    Assert.areEqual("https://example.com/next 0", `${String(shown.link)} ${shown.actions.length}`);
   }
 
   @TestMethod

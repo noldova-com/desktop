@@ -9,8 +9,10 @@
 import type { IContextMenuParams } from "./i-context-menu-params.js";
 import type { IWebViewEditFlags } from "./i-web-view-edit-flags.js";
 import type { IWebViewMediaFlags } from "./i-web-view-media-flags.js";
+import type { IWebViewMenuFrame } from "./i-web-view-menu-frame.js";
 
 export interface IWebViewMenuParams extends IContextMenuParams {
+  readonly frame: IWebViewMenuFrame | null;
   readonly pageURL: string;
   readonly frameURL: string;
   readonly linkURL: string;

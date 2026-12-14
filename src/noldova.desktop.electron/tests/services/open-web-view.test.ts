@@ -22,6 +22,7 @@ import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-e
 import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
+import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
@@ -1225,6 +1226,38 @@ export class OpenWebViewTests {
     Assert.areEqual("1,5", menus.map(t => t.readInteger("x")).join(","));
     Assert.isFalse(isPlayed);
     Assert.areEqual(1, harness.contents.isolated.filter(t => t.startsWith("noldova.media ") && t.includes("find(document, 6, 8)")).length);
+  }
+
+  @TestMethod
+  public async endsAMenuWhenItsFrameOrOneAroundItNavigatesAndNotWhenAnotherFrameDoes(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const old = harness.contents;
+    const frame = new FakeWebViewMenuFrame(1, 3, new FakeWebViewMenuFrame(1, 2, new FakeWebViewMenuFrame(1, 1)));
+    const url = "https://example.com/";
+    const navigations: readonly ((routingId: number, processId: number) => void)[] = [
+      (routingId, processId) => old.emit("did-frame-navigate", {}, url, 200, "OK", false, processId, routingId),
+      (routingId, processId) => old.emit("did-navigate-in-page", {}, url, false, processId, routingId),
+      (routingId, processId) => old.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", url, false, processId, routingId)
+    ];
+    const askThenAsync = (navigate: () => void): Promise<boolean> => {
+      old.emit("context-menu", {}, WebViewMenuParamsFixture.create({ frame }, { canCopy: true }));
+      navigate();
+      return harness.open.actOnMenuAsync("Copy", undefined);
+    };
+
+    const answers: string[] = [];
+    for (const navigate of navigations)
+      for (const [processId, routingId] of [[1, 3], [1, 2], [1, 1], [1, 4], [2, 3]] as const)
+        answers.push(String(await askThenAsync(() => navigate(routingId, processId))));
+    const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    await harness.open.bindAsync(next.contents);
+    next.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ frame }, { canCopy: true }));
+    for (const navigate of navigations)
+      navigate(3, 1);
+    const isKept = await harness.open.actOnMenuAsync("Copy", undefined);
+
+    Assert.areEqual(Array.from({ length: 3 }, () => "false,false,false,true,true").join(","), answers.join(","));
+    Assert.isTrue(isKept);
   }
 
   @TestMethod

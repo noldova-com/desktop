@@ -695,7 +695,13 @@ export class OpenWebView {
         if (this.isBound(guest))
           this.reportState();
       });
-    guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame) => {
+    guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, _isMainFrame, processId, routingId) => {
+      if (this.isBound(guest))
+        this.menu.noteNavigation(processId, routingId);
+    });
+    guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame, processId, routingId) => {
+      if (this.isBound(guest))
+        this.menu.noteNavigation(processId, routingId);
       if (this.isBound(guest) && isMainFrame)
         this.endNavigation();
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
@@ -734,9 +740,11 @@ export class OpenWebView {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
     });
-    guest.on(Resources.didNavigateInPageEvent, () => {
-      if (this.isBound(guest))
-        this.noteCommitted(guest);
+    guest.on(Resources.didNavigateInPageEvent, (_event, _url, _isMainFrame, processId, routingId) => {
+      if (!this.isBound(guest))
+        return;
+      this.menu.noteNavigation(processId, routingId);
+      this.noteCommitted(guest);
     });
     guest.on(Resources.foundInPageEvent, (_event, result) => {
       if (this.isBound(guest))

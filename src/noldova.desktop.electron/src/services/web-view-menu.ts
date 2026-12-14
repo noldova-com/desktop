@@ -13,6 +13,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
+import { WebViewFrameDocument } from "../models/web-view-frame-document.js";
 import { Resources } from "../resources.js";
 
 export class WebViewMenu {
@@ -34,6 +35,7 @@ export class WebViewMenu {
   private readonly session: IWebViewSession;
   private readonly allowsInspect: boolean;
   private shown: WebViewContextMenu | null = null;
+  private documents: readonly WebViewFrameDocument[] = [];
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
@@ -49,25 +51,32 @@ export class WebViewMenu {
 
   public show(params: IWebViewMenuParams): WebViewContextMenu {
     this.point = this.press;
+    this.documents = WebViewFrameDocument.list(params.frame);
     const media = WebViewMenu.MEDIA.get(params.mediaType) ?? null;
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
     const word = params.misspelledWord.length === 0 ? null : params.misspelledWord;
     const shown = new WebViewContextMenu(params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
       WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.cut(params.selectionText), params.isEditable,
-      word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.listActions(params, frame));
+      word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame));
     this.shown = shown;
     return shown;
   }
 
   public clear(): void {
     this.shown = null;
+    this.documents = [];
+  }
+
+  public noteNavigation(processId: number, routingId: number): void {
+    if (this.documents.some(t => t.isIn(processId, routingId)))
+      this.clear();
   }
 
   public async actAsync(guest: IWebViewContents, action: unknown, suggestion: unknown): Promise<boolean> {
     const shown = this.shown;
     const offered = shown?.actions.find(t => t === action);
-    if (Object.isNull(shown) || Object.isUndefined(offered))
+    if (Object.isNull(shown) || Object.isUndefined(offered) || !this.documents.every(t => t.isCurrent))
       return false;
     const edit = WebViewMenu.EDITS.get(offered);
     if (!Object.isUndefined(edit)) {

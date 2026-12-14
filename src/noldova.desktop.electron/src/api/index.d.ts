@@ -3567,9 +3567,55 @@ export interface IWebViewMediaFlags {
 }
 
 /**
+ * The frame a menu opened in, as Electron's `WebFrameMain` gives it.
+ * The two ids name the document the frame holds only together, and change when a navigation gives the frame another host.
+ */
+export interface IWebViewMenuFrame {
+  /**
+   * The engine's id of the process that shows the frame.
+   */
+  readonly processId: number;
+
+  /**
+   * The frame's id in that process.
+   */
+  readonly routingId: number;
+
+  /**
+   * Whether the frame has left its page.
+   */
+  readonly detached: boolean;
+
+  /**
+   * The frame around this one, or null for the page's own.
+   */
+  readonly parent: IWebViewMenuFrame | null;
+
+  /**
+   * Tells whether the frame is gone, after which its ids and parent can't be read.
+   *
+   * @returns Whether the frame is gone.
+   * @example
+   * ```ts
+   * import type { IWebViewMenuFrame } from "@noldova/desktop.electron";
+   *
+   * export function isLive(frame: IWebViewMenuFrame): boolean {
+   *   return !frame.isDestroyed() && !frame.detached;
+   * }
+   * ```
+   */
+  isDestroyed(): boolean;
+}
+
+/**
  * What Electron reports about a right click or a context menu key in a web view's page.
  */
 export interface IWebViewMenuParams extends IContextMenuParams {
+  /**
+   * The frame the menu opened in, or null when it has already navigated or gone.
+   */
+  readonly frame: IWebViewMenuFrame | null;
+
   /**
    * The page's address.
    */
@@ -4327,6 +4373,24 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a navigation of the page or one of its frames to another document, once it has happened.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, the response's code and status, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
+   * Listens for a navigation of the page or one of its frames within its document.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-navigate-in-page", listener: (event: unknown, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a change of the page's loading, address or title, or for the contents being destroyed.
    *
    * @param event The event's name.
@@ -4339,10 +4403,10 @@ export interface IWebViewContents {
    * Listens for a load that failed.
    *
    * @param event The event's name.
-   * @param listener Receives the engine's code, its description, the address and whether the page's own frame failed.
+   * @param listener Receives the engine's code, its description, the address, whether the page's own frame failed, and the ids of the frame's process and of the frame in it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): unknown;
+  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone.

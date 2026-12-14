@@ -251,7 +251,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
   The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
   Once its window closes or the app quits, the host puts no further file in place.
-  A file the system was already putting in place when the window closed is removed again, unless another program changed or replaced it meanwhile; when the app quits right then, that file can stay.
+  A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
@@ -267,7 +267,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the app quits while the system is putting it in place.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
@@ -296,7 +296,8 @@ When the person right-clicks in a view, or presses the context menu key or Shift
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
 - The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
-  The menu's actions end when the page navigates, crashes or is replaced.
+  The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
+  The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
 - `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
 - A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
 - A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
