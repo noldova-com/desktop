@@ -50,7 +50,8 @@ export class WebViewFavicon {
   }
 
   public noteFailedNavigation(): void {
-    this.close();
+    this.needsLinks = false;
+    this.drop();
     this.needsReport = true;
     this.show(null);
   }
@@ -67,8 +68,8 @@ export class WebViewFavicon {
       return this.show(null);
     const fallback = this.defaultIcon;
     if (!links.length && !Object.isNull(fallback) && fallback === WebViewFavicon.defaultIconOf(guest))
-      return await this.updateAsync(guest, [fallback]);
-    await this.updateAsync(guest, links);
+      return await this.readCandidatesAsync(guest, [fallback]);
+    await this.readCandidatesAsync(guest, links);
   }
 
   public close(): void {
@@ -81,6 +82,10 @@ export class WebViewFavicon {
     this.needsLinks = false;
     const fallback = WebViewFavicon.defaultIconOf(guest);
     this.defaultIcon = candidates[0] === fallback ? fallback : null;
+    await this.readCandidatesAsync(guest, candidates);
+  }
+
+  private async readCandidatesAsync(guest: IWebViewContents, candidates: readonly string[]): Promise<void> {
     const signal = this.drop();
     for (const url of candidates.slice(0, Resources.faviconCandidateLimit)) {
       const image = await this.readAsync(guest, url, signal);

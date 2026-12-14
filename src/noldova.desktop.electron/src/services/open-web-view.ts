@@ -666,9 +666,12 @@ export class OpenWebView {
       if (this.isBound(guest) && isMainFrame)
         this.endNavigation();
       if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
-        if (guest.getURL() === url)
-          this.favicon.noteFailedNavigation();
+        const committed = guest.getURL() === url;
+        if (committed)
+          this.reportState();
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
+        if (committed)
+          this.favicon.noteFailedNavigation();
       }
     });
     guest.on(Resources.renderProcessGoneEvent, () => {

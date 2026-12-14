@@ -313,6 +313,28 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
+  public async remembersChromiumsDefaultIconAcrossAnErrorPageAndABlankPageUntilTheGuestCloses(): Promise<void> {
+    const harness = new FaviconHarness();
+    await harness.updateAsync(FaviconHarness.ICON);
+    harness.favicon.noteFailedNavigation();
+    for (const address of ["https://example.com/", "about:blank", "https://example.com/next"]) {
+      harness.contents.show(address);
+      harness.favicon.noteNavigation();
+      harness.decodeTo([]);
+      const pending = harness.favicon.noteStopAsync(harness.contents);
+      harness.decodeTo(FaviconHarness.PNG);
+      await pending;
+    }
+    harness.favicon.close();
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    await harness.favicon.noteStopAsync(harness.contents);
+
+    Assert.areEqual("png,null,png,null,png,null", harness.describe());
+    Assert.areEqual(3, harness.session.iconReads.length);
+  }
+
+  @TestMethod
   public async checksTheKnownDefaultIconAgainOnlyOnItsOwnOrigin(): Promise<void> {
     const harness = new FaviconHarness();
     await harness.updateAsync(FaviconHarness.ICON);

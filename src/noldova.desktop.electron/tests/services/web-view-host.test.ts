@@ -1148,13 +1148,16 @@ export class WebViewHostTests {
     contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, false);
     contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
     Assert.areEqual(false, session.iconSignals[0]?.aborted);
+    const before = WebViewHostTests.windowEvents(window).length;
     contents.url = failed;
     contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
     held.resolve();
     Assert.isTrue(session.iconSignals[0]?.aborted === true);
     await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => t["kind"] === "Favicon"));
-    const icons = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon");
-    Assert.areEqual("[null]", JSON.stringify(icons.map(t => WebViewHostTests.details(t)["image"])));
+    const events = WebViewHostTests.windowEvents(window).slice(before);
+    Assert.areEqual("State,LoadFailed,Favicon", events.map(t => t["kind"]).join());
+    Assert.areEqual(failed, events.map(t => WebViewHostTests.details(t)["address"])[0]);
+    Assert.areEqual("[null]", JSON.stringify(events.filter(t => t["kind"] === "Favicon").map(t => WebViewHostTests.details(t)["image"])));
   }
 
   @TestMethod
