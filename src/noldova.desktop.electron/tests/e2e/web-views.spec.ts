@@ -40,7 +40,7 @@ interface IWindowFill {
 }
 
 const host = "127.0.0.1";
-const titles = new Map([["/first", "First page"], ["/second", "Second page"]]);
+const titles = new Map([["/first", "First page"], ["/second", "Second page"], ["/b", "Page b"], ["/k", "Page k"], ["/k/k", "Page k"], ["/k/K", "Page k"]]);
 const iconRequests: string[] = [];
 const filterRequests: string[] = [];
 const privacyRequests: string[] = [];
@@ -2234,6 +2234,7 @@ test.describe("web views", () => {
       await window.mouse.click(left, top, { button: "middle" });
 
       await expect(view(window, 0)).toHaveAttribute("data-requests", `${frameOrigin}/a true ${frameOrigin} foreground-tab true\n${frameOrigin}/b true ${frameOrigin} foreground-tab false\n`);
+      await expect(view(window, 1)).toHaveText("Page b");
     }
     finally {
       await stopServerAsync(server);
@@ -2295,6 +2296,7 @@ test.describe("web views", () => {
         expect(pressed).toBe(true);
 
         await expect(view(window, 0)).toHaveAttribute("data-requests", `${relayed}${frameOrigin}/k true ${frameOrigin} foreground-tab true\n`);
+        await expect(view(window, 1)).toHaveText("Page k");
       }
       finally {
         await holdClockAsync(mainProcess, false);
@@ -2499,6 +2501,7 @@ test.describe("web views", () => {
         await expect.poll(keyed).toEqual([`${origin}/k/Escape true ${origin} foreground-tab false`, `${origin}/k/Shift true ${origin} foreground-tab false`]);
         await pressInFirstViewAsync(mainProcess, "K");
         await expect.poll(async () => (await keyed()).slice(2).join("\n")).toMatch(new RegExp(`^${origin}/k/[kK] true ${origin} foreground-tab true$`));
+        await expect(view(window, 1)).toHaveText("Page k");
       }
       finally {
         await holdClockAsync(mainProcess, false);
