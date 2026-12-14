@@ -36,6 +36,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
+  public folder: string | null = null;
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
@@ -116,6 +117,10 @@ export class FakeWebViewSession implements IWebViewSession {
   public clearStorageDataAsync(): Promise<void> {
     this.clears += 1;
     return Object.isNull(this.clearFailure) ? Promise.resolve() : Promise.reject(this.clearFailure);
+  }
+
+  public locateFolder(): string | null {
+    return this.folder;
   }
 
   public requestAsync(request: IWebViewRequest): Promise<boolean> {

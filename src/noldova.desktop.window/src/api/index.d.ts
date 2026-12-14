@@ -4216,6 +4216,19 @@ export interface IWebViewOpenOptions {
    * {@link WebViewDownloads.Refuse} when left out.
    */
   readonly downloads?: WebViewDownloads;
+
+  /**
+   * The key of the session the host keeps for the view across restarts: its
+   * Back and Forward entries, its scroll position and the state of its form
+   * fields. A key is 1 to 64 letters, digits, hyphens and underscores, and
+   * each open view of a pane has its own, such as a browser tab's id. When a
+   * session is kept under the key, the view's first
+   * {@link IWebViewHandle.navigateAsync} restores it instead of loading the
+   * given URL, which loads when the session's page may not open any more. The
+   * host drops the session when the view or its pane closes or the profile is
+   * cleared; nothing is kept when left out.
+   */
+  readonly sessionKey?: string;
 }
 
 /**
@@ -4237,7 +4250,8 @@ export interface IWindowWebViews {
    * @returns A promise of the view's handle, hidden until the part shows it;
    * it rejects when the pane belongs to another module, isn't declared or
    * isn't open, the module declares no `webViews.json`, the pane holds as
-   * many views as it may, or the key isn't valid.
+   * many views as it may or one open under the same session key, or a key
+   * isn't valid.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";

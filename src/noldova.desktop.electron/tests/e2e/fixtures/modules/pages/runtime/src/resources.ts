@@ -9,6 +9,7 @@
 export class Resources {
   public static readonly allowMethod: string = "pages.allow";
   public static readonly navigateMethod: string = "pages.navigate";
+  public static readonly clearMethod: string = "pages.clear";
   public static readonly listMethod: string = "pages.list";
   public static readonly captureMethod: string = "pages.capture";
   public static readonly eventsMethod: string = "pages.events";

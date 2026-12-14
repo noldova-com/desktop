@@ -44,6 +44,12 @@ export class RuntimePart implements IRuntimePart {
         return { kind: answer.kind, origin: answer.origin };
       }
     });
+    context.registerMethod(Resources.clearMethod, {
+      handleAsync: async request => {
+        await views.clearProfileAsync(String(request.payload));
+        return null;
+      }
+    });
     context.registerMethod(Resources.controlMethod, {
       handleAsync: async request => {
         const view = Number(RuntimePart.field(request.payload, Resources.viewField));

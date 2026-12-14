@@ -70,7 +70,7 @@ export interface IPreloadBridge {
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
-  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string): Promise<unknown>;
+  openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
@@ -78,7 +78,8 @@ export interface IPreloadBridge {
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;
-  closeWebView(moduleId: string, view: string): void;
+  closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
+  keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;
   setWebViewShortcuts(keys: readonly string[]): void;

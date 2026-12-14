@@ -96,6 +96,10 @@ export class ElectronWebViewSession implements IWebViewSession {
     return Buffer.concat(parts);
   }
 
+  public locateFolder(): string | null {
+    return this.profile.storagePath;
+  }
+
   public async clearStorageDataAsync(): Promise<void> {
     try {
       await this.profile.clearStorageData();

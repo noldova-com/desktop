@@ -9,13 +9,13 @@
 import type { Type } from "@angular/core";
 import { type WebViewEvent, WebViewNavigation, WebViewNavigationKind, type WebViewPane } from "@noldova/desktop.protocol";
 
+import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWebViewFindOptions } from "../../src/app/interfaces/i-web-view-find-options";
 import type { IWebViewFound } from "../../src/app/interfaces/i-web-view-found";
-import type { IWebViewHandle } from "../../src/app/interfaces/i-web-view-handle";
 import type { IWebViewLayer } from "../../src/app/interfaces/i-web-view-layer";
 import { FixtureLayerMissingException } from "../exceptions/fixture-layer-missing.exception";
 
-export class WebViewHandleFixture implements IWebViewHandle {
+export class WebViewHandleFixture implements IOwnedWebView {
   public readonly id: string;
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
@@ -102,6 +102,11 @@ export class WebViewHandleFixture implements IWebViewHandle {
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public withdraw(): void {
+    this.calls.push("withdraw");
+    this.isClosed = true;
   }
 
   public close(): void {

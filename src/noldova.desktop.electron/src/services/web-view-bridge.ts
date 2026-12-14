@@ -8,6 +8,7 @@
 
 import { rmSync } from "node:fs";
 import { link, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { inspect } from "node:util";
 
 import { JsonException, type JsonValue } from "@noldova/context.json";
@@ -29,16 +30,19 @@ import { CaughtFailure } from "../models/caught-failure.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { MainProcessLog } from "./main-process-log.js";
+import type { ProtectedStorage } from "./protected-storage.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewHost } from "./web-view-host.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewSessionStore } from "./web-view-session-store.js";
 
 export class WebViewBridge {
   public readonly host: WebViewHost;
   public readonly downloads: WebViewDownloadRegistry;
+  public readonly sessions: WebViewSessionStore;
   private readonly process: IMainProcessEnvironment;
   private readonly windows: WindowRegistry;
   private readonly runtime: RuntimeCaller;
@@ -48,7 +52,8 @@ export class WebViewBridge {
   private blockedSerial: number = -1;
   private connection: object | null = null;
 
-  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, isReady: () => boolean) {
+  public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, storage: ProtectedStorage,
+    isReady: () => boolean) {
     this.process = options.process;
     this.windows = windows;
     this.runtime = runtime;
@@ -60,10 +65,12 @@ export class WebViewBridge {
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, event) => this.sendEvent(windowId, event), t => options.log.write(t));
+    this.sessions = new WebViewSessionStore(() => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder), storage, t => options.log.write(t));
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance, this.downloads);
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), t => options.log.write(t), t => windows.find(t)?.appearance, this.downloads, this.sessions,
+      t => windows.find(t)?.key);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

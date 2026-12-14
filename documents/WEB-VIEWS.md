@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). |
+| `openAsync(pane, profileKey, { name, downloads, sessionKey })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)` | Pause, resume, cancel, open or show one in its folder; return whether the host did it. |
@@ -87,6 +87,27 @@ An agent drives views the person doesn't look at, so while a view is marked cont
   When the span ends, a hidden view hides again as it did before.
 - Only the views an agent controls pay for painting; a hidden view nobody controls stays hidden.
 
+### A kept session
+
+A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
+
+- The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
+- When a session is kept under the key, the view's first `navigateAsync`, from either part, restores it and answers `Started`; the URL it names doesn't load.
+  So a module calls it as it would for a new view, with the address it wants when there is nothing to restore.
+  A call of the relay's `sendAsync` before that also restores it, and the first `navigateAsync` then changes nothing.
+- The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
+  When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
+  The main log says which.
+  Back and Forward to a restored entry are judged as any other navigation.
+- The main process saves the session two seconds after the page commits a navigation or a person's input, and when the window closes or the app quits.
+  It keeps the 50 entries around the current one; a session over 1 MiB keeps only its current page's address, title and scroll position, and a module keeps its 200 last saved sessions.
+- A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
+  Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
+  No window, module or page can read one.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again.
+  It stays when the window reloads, when the app quits and when the module's window part ends.
+  On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+
 ### Layers over a view
 
 A **layer** draws the part's component over the live page: an element of the window's page laid over the view's element.
@@ -151,7 +172,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
-| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage and cache, and ends the pending calls of its views. |
+| `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
 - The list follows the main process's `Opened` and `Closed` events, and the runtime asks the main process for it again whenever one connects, so a runtime that restarts finds the views the window kept.

@@ -34,12 +34,16 @@ import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
+import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
+import { WebViewSessionRecord } from "./web-view-session-record.js";
+import type { WebViewSessionStore } from "./web-view-session-store.js";
 
 export class WebViewHost {
   private static readonly MOVES: readonly WebViewAction[] = [WebViewAction.Back, WebViewAction.Forward, WebViewAction.Reload, WebViewAction.Stop];
@@ -59,6 +63,8 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly downloads: WebViewDownloadRegistry;
+  private readonly store: WebViewSessionStore;
+  private readonly readWindowKey: (windowId: number) => string | undefined;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
   private readonly kept: OpenWebView[] = [];
@@ -88,7 +94,9 @@ export class WebViewHost {
     deliver: (events: WebViewEvents) => void,
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
-    downloads: WebViewDownloadRegistry) {
+    downloads: WebViewDownloadRegistry,
+    store: WebViewSessionStore,
+    readWindowKey: (windowId: number) => string | undefined) {
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -101,29 +109,34 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.downloads = downloads;
+    this.store = store;
+    this.readWindowKey = readWindowKey;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
-    downloads: unknown = WebViewDownloads.Refuse): Promise<JsonObject | null> {
+    downloads: unknown = WebViewDownloads.Refuse, sessionKey: unknown = null): Promise<JsonObject | null> {
     const choice = WebViewHost.DOWNLOADS.find(t => t === downloads);
-    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice))
+    if (!Object.isString(module) || !Object.isString(profileKey) || Object.isUndefined(choice) || !WebViewHost.isSessionKey(sessionKey))
       return null;
     const owner: string = module;
     const key: string = profileKey;
     const closes = this.closesOf(windowId);
     const declaration = (await this.readDeclarationsAsync()).get(owner);
     const info = WebViewHost.read(() => new WebViewInfo(String(this.nextId + 1), owner, WebViewPane.fromJson(pane), key));
-    if (Object.isUndefined(declaration) || Object.isNull(info) || this.closesOf(windowId) !== closes || this.inPane(windowId, info).length >= Resources.webViewsPerPane)
+    if (Object.isUndefined(declaration) || Object.isNull(info) || !this.hasRoom(windowId, info, closes, sessionKey))
       return null;
     const partition = Resources.formatWebViewPartition(owner, key);
     const session = this.readSession(partition);
     this.nextId += 1;
+    const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle() : await this.createKeeperAsync(windowId, info, session, sessionKey);
+    if (!this.hasRoom(windowId, info, closes, sessionKey))
+      return null;
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, keeper);
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -200,12 +213,30 @@ export class WebViewHost {
     return Object.isNull(find) ? null : open.findAsync(find.text, find.matchCase);
   }
 
-  public close(windowId: number, module: unknown, view: unknown): boolean {
+  public close(windowId: number, module: unknown, view: unknown, keepsSession: unknown = false): boolean {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
       return false;
+    if (keepsSession !== true)
+      open.dropSession();
     this.end(open);
     return true;
+  }
+
+  public keepPanes(windowId: number, panes: unknown): boolean {
+    const window = this.readWindowKey(windowId);
+    const listed: readonly unknown[] | null = Array.isArray(panes) ? panes : null;
+    const kept = Object.isNull(listed) ? null : WebViewHost.read(() => listed.map(t => WebViewPane.fromJson(t)));
+    if (Object.isUndefined(window) || Object.isNull(kept))
+      return false;
+    this.store.keepPanes(window, kept);
+    return true;
+  }
+
+  public saveSessions(windowId: number | null = null): void {
+    for (const open of this.views.values())
+      if (Object.isNull(windowId) || open.windowId === windowId)
+        open.saveSession();
   }
 
   public releaseFocus(windowId: number, module: unknown, view: unknown): boolean {
@@ -300,6 +331,9 @@ export class WebViewHost {
     for (const open of views)
       open.clearProfile();
     const session = this.readSession(partition);
+    const folder = session.locateFolder();
+    if (!Object.isNull(folder))
+      await this.store.dropProfileAsync(folder, command.module);
     try {
       await session.clearStorageDataAsync();
     }
@@ -402,7 +436,8 @@ export class WebViewHost {
   private claim(windowId: number, partition: string, view: string): boolean {
     const named = this.views.get(view) ?? null;
     this.attaching = !Object.isNull(named) && named.windowId === windowId && named.partition === partition ? named : null;
-    const claimed = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+    const expected = this.expected.find(t => t.info.id === view && t.windowId === windowId && t.partition === partition && t.isRestorable) ?? null;
+    const claimed = !Object.isNull(this.attaching) && this.attaching.isSessionPending ? this.attaching : expected;
     if (!Object.isNull(claimed))
       this.forget(claimed);
     this.claimed = claimed;
@@ -455,6 +490,20 @@ export class WebViewHost {
     return [...this.views.values()].filter(t => t.windowId === windowId && t.info.module === info.module && t.info.pane.equals(info.pane));
   }
 
+  private hasRoom(windowId: number, info: WebViewInfo, closes: number, sessionKey: string | null): boolean {
+    const others = this.inPane(windowId, info);
+    return this.closesOf(windowId) === closes && others.length < Resources.webViewsPerPane && (Object.isNull(sessionKey) || !others.some(t => t.sessionKey === sessionKey));
+  }
+
+  private async createKeeperAsync(windowId: number, info: WebViewInfo, session: IWebViewSession, sessionKey: string): Promise<WebViewSessionKeeper> {
+    const folder = session.locateFolder();
+    const window = this.readWindowKey(windowId);
+    if (Object.isNull(folder) || Object.isUndefined(window))
+      return WebViewSessionKeeper.createIdle();
+    const record = new WebViewSessionRecord(this.store, folder, new WebViewSessionKey(window, info.pane, sessionKey));
+    return new WebViewSessionKeeper(record, await record.readAsync(), (t, signal) => this.engine.waitAsync(t, signal));
+  }
+
   private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
     this.lastPress += 1;
     this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer));
@@ -503,6 +552,7 @@ export class WebViewHost {
     const contents = open.contents;
     if (!Object.isNull(contents))
       this.remember(contents);
+    open.saveSession();
     open.close();
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Closed, {}));
   }
@@ -537,6 +587,10 @@ export class WebViewHost {
     if (Object.isUndefined(type) || Object.isUndefined(button) || x < 0 || y < 0 || clickCount < 1 || modifiers.length !== names.length)
       return null;
     return { type, x, y, button, clickCount, modifiers };
+  }
+
+  private static isSessionKey(value: unknown): value is string | null {
+    return Object.isNull(value) || (Object.isString(value) && Resources.webViewSessionKeyPattern.test(value));
   }
 
   private static readStrings(value: unknown): readonly string[] | null {

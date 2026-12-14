@@ -1,0 +1,76 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+
+import { WebViewHistory } from "../../src/models/web-view-history.js";
+import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+
+@TestClass
+export class WebViewSavedSessionTests {
+  @TestMethod
+  public readsBackTheEntriesTheActiveOneTheirPageStateAndTheScrollPositionItFormats(): void {
+    const session = new WebViewSavedSession(new WebViewHistory([
+      { url: "https://example.com/a", title: "A", pageState: "state" }, { url: "https://example.com/b", title: "B" }
+    ], 1), [0, 640]);
+
+    const read = WebViewSavedSession.parse(session.format());
+    const unscrolled = WebViewSavedSession.parse(new WebViewSavedSession(session.history, null).format());
+
+    Assert.areEqual(JSON.stringify(session), JSON.stringify(read));
+    Assert.areEqual("https://example.com/b", read.history.currentUrl);
+    Assert.isNull(unscrolled.scroll);
+  }
+
+  @TestMethod
+  public refusesTextThatIsNoSession(): void {
+    Assert.throws(() => WebViewSavedSession.parse("{\"entries\":[{\"address\":1}],\"index\":0}"), JsonException);
+  }
+
+  @TestMethod
+  @TestData(50, 49, "0 49 50")
+  @TestData(51, 50, "1 49 50")
+  @TestData(120, 60, "35 25 50")
+  @TestData(120, 0, "0 0 50")
+  @TestData(120, 119, "70 49 50")
+  public keepsTheFiftyEntriesAroundTheActiveOne(count: number, index: number, kept: string): void {
+    const limited = WebViewSavedSessionTests.createSession(count, index).limit();
+
+    Assert.areEqual(kept, `${limited.history.entries[0]?.title} ${limited.history.index} ${limited.history.entries.length}`);
+    Assert.areEqual(`https://example.com/${index}`, limited.history.currentUrl);
+  }
+
+  @TestMethod
+  public keepsOnlyTheActiveEntryWithNoPageStateWhenAsked(): void {
+    const active = WebViewSavedSessionTests.createSession(3, 1).withActiveOnly();
+
+    Assert.areEqual(JSON.stringify([{ url: "https://example.com/1", title: "1" }]), JSON.stringify(active.history.entries));
+    Assert.areEqual(0, active.history.index);
+  }
+
+  @TestMethod
+  @TestData("0,1", "2 0")
+  @TestData("", "0 2")
+  @TestData("1", "0 2")
+  @TestData("0,1,2", "none")
+  @TestData("0,1,2,3", "none")
+  public leavesOutTheEntriesFromBeforeAClearAndIsNoneWhileOneOfThemShows(cleared: string, kept: string): void {
+    const urls = new Set(cleared.split(",").map(t => `https://example.com/${t}`));
+
+    const rest = WebViewSavedSessionTests.createSession(4, 2).after(urls);
+
+    Assert.areEqual(kept, Object.isNull(rest) ? "none" : `${rest.history.entries[0]?.title} ${rest.history.index}`);
+  }
+
+  private static createSession(count: number, index: number): WebViewSavedSession {
+    const entries = Array.from({ length: count }, (_, entry) => ({ url: `https://example.com/${entry}`, title: String(entry), pageState: `state ${entry}` }));
+    return new WebViewSavedSession(new WebViewHistory(entries, index), null);
+  }
+}

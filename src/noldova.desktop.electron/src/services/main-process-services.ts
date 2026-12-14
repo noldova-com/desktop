@@ -19,6 +19,7 @@ import { CommandInstaller } from "./command-installer.js";
 import { FileDialogs } from "./file-dialogs.js";
 import { FileGrantIssuer } from "./file-grant-issuer.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
+import { ProtectedStorage } from "./protected-storage.js";
 import { SecretAnswerer } from "./secret-answerer.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { ShellOpener } from "./shell-opener.js";
@@ -29,6 +30,7 @@ export class MainProcessServices {
   public readonly shellOpener: ShellOpener;
   public readonly fileDialogs: FileDialogs;
   public readonly commandInstaller: CommandInstaller;
+  public readonly protectedStorage: ProtectedStorage;
   public readonly secrets: SecretAnswerer;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice) {
@@ -42,6 +44,7 @@ export class MainProcessServices {
       new FileGrantIssuer(dataDirectory.stagedFolder, process.platform, process.files, t => runtime.callAsync(ShellMethods.grantFile, t.toJson())), runtime,
       () => electron.app.getPath(Resources.downloadsPath), t => log.write(t));
     this.commandInstaller = new CommandInstaller(electron.dialog, process.platform, process.execPath, t => options.createPathCommand(t), t => log.write(t));
-    this.secrets = new SecretAnswerer(electron.safeStorage, process.platform, () => device.readAsync(), runtime, t => log.write(t));
+    this.protectedStorage = new ProtectedStorage(electron.safeStorage, process.platform);
+    this.secrets = new SecretAnswerer(this.protectedStorage, () => device.readAsync(), runtime, t => log.write(t));
   }
 }

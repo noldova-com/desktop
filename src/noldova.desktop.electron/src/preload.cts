@@ -145,8 +145,8 @@ class Preload {
       onMaximized: (listener: (isMaximized: boolean) => void): (() => void) => this.listen("maximized", listener),
       actOnWindow: (action: string): Promise<unknown> => this.invokeAsync("windowAction", action),
       takeOpenPath: (hasOpener: boolean): Promise<unknown> => this.invokeAsync("takeOpenPath", hasOpener),
-      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string): Promise<unknown> =>
-        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads),
+      openWebView: (moduleId: string, pane: unknown, profileKey: string, name: string | null, downloads?: string, sessionKey?: string | null): Promise<unknown> =>
+        this.invokeAsync("webViewOpen", moduleId, pane, profileKey, name, downloads, sessionKey),
       listWebViewDownloads: (moduleId: string): Promise<unknown> => this.invokeAsync("webViewDownloads", moduleId),
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
@@ -155,7 +155,8 @@ class Preload {
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),
-      closeWebView: (moduleId: string, view: string): void => this.send("webViewClose", moduleId, view),
+      closeWebView: (moduleId: string, view: string, keepsSession?: boolean): void => this.send("webViewClose", moduleId, view, keepsSession),
+      keepWebViewPanes: (panes: readonly unknown[]): void => this.send("webViewPanes", panes),
       keepWebViews: (views: readonly (readonly [string, string])[]): unknown => this.sendSync("webViewKeep", views),
       expectWebView: (moduleId: string, view: string): unknown => this.sendSync("webViewExpect", moduleId, view),
       setWebViewShortcuts: (keys: readonly string[]): void => this.send("webViewShortcuts", keys),

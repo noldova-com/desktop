@@ -1,0 +1,122 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+
+import { WebViewHistory } from "../../src/models/web-view-history.js";
+import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
+import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
+import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeClock } from "../fixtures/fake-clock.fixture.js";
+import { WebViewSessionRecordFixture } from "../fixtures/web-view-session-record.fixture.js";
+
+@TestClass
+export class WebViewSessionKeeperTests {
+  @TestMethod
+  public async savesOnceTwoSecondsAfterTheFirstOfSeveralChangesAndAgainOnlyWhenTheSessionDiffers(): Promise<void> {
+    const [keeper, record, clock] = WebViewSessionKeeperTests.create();
+    let reads = 0;
+    const read = (url: string) => (): Promise<WebViewSavedSession> => {
+      reads += 1;
+      return Promise.resolve(WebViewSessionKeeperTests.session([url], [0, 5]));
+    };
+
+    for (let change = 0; change < 3; change++)
+      keeper.noteChange(read("a"));
+    clock.advance(1999);
+    const early = reads;
+    clock.advance(1);
+    await Condition.waitAsync(() => record.writes.length === 1);
+    keeper.noteChange(read("a"));
+    clock.advance(2000);
+    await Condition.waitAsync(() => reads === 2);
+    keeper.noteChange(read("b"));
+    clock.advance(2000);
+    await Condition.waitAsync(() => record.writes.length === 2);
+
+    Assert.areEqual(0, early);
+    Assert.areEqual("b 0 [0,5]", record.lastWrite);
+    Assert.areEqual("2000,2000,2000", clock.waits.join(","));
+  }
+
+  @TestMethod
+  public savesAtOnceAtTheEndWithTheLastScrollKnownForTheSamePage(): void {
+    const [keeper, record] = WebViewSessionKeeperTests.create(WebViewSessionKeeperTests.session(["a"], [0, 70]));
+
+    keeper.saveLast(WebViewSessionKeeperTests.session(["z", "a"]).history);
+    const same = record.lastWrite;
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b"]).history);
+    const other = record.lastWrite;
+    keeper.saveLast(null);
+
+    Assert.areEqual("z a 1 [0,70]", same);
+    Assert.areEqual("a b 1 null", other);
+    Assert.areEqual(2, record.writes.length);
+  }
+
+  @TestMethod
+  public savesOnlyWhatComesAfterAClear(): void {
+    const [keeper, record] = WebViewSessionKeeperTests.create();
+    const before = WebViewSessionKeeperTests.session(["a", "b"]).history;
+    keeper.saveLast(before);
+
+    keeper.clear(before);
+    keeper.saveLast(before);
+    const afterClear = record.writes.length;
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a", "b", "c"]).history);
+
+    Assert.areEqual(1, afterClear);
+    Assert.areEqual("c 0 null", record.lastWrite);
+  }
+
+  @TestMethod
+  public async savesNothingAfterItStopsOrItsRecordIsDropped(): Promise<void> {
+    const [keeper, record, clock] = WebViewSessionKeeperTests.create();
+    const reading = Promise.withResolvers<WebViewSavedSession | null>();
+    keeper.noteChange(() => reading.promise);
+    clock.advance(2000);
+
+    keeper.drop();
+    reading.resolve(WebViewSessionKeeperTests.session(["a"]));
+    await reading.promise;
+    keeper.noteChange(() => reading.promise);
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a"]).history);
+
+    Assert.areEqual(1, record.drops);
+    Assert.areEqual(0, record.writes.length);
+    Assert.areEqual(1, clock.waits.length);
+  }
+
+  @TestMethod
+  public keepsNothingAndHasNoNameWhenTheViewAskedForNone(): void {
+    const keeper = WebViewSessionKeeper.createIdle();
+    let reads = 0;
+
+    keeper.noteChange(() => {
+      reads += 1;
+      return Promise.resolve(null);
+    });
+    keeper.saveLast(WebViewSessionKeeperTests.session(["a"]).history);
+    keeper.drop();
+
+    Assert.isNull(keeper.name);
+    Assert.isNull(keeper.saved);
+    Assert.areEqual(0, reads);
+  }
+
+  private static create(saved: WebViewSavedSession | null = null): [WebViewSessionKeeper, WebViewSessionRecordFixture, FakeClock] {
+    const record = new WebViewSessionRecordFixture();
+    const clock = new FakeClock();
+    return [new WebViewSessionKeeper(record, saved, (t, signal) => clock.waitAsync(t, signal)), record, clock];
+  }
+
+  private static session(urls: readonly string[], scroll: readonly [number, number] | null = null): WebViewSavedSession {
+    return new WebViewSavedSession(new WebViewHistory(urls.map(t => ({ url: t, title: t })), urls.length - 1), scroll);
+  }
+}

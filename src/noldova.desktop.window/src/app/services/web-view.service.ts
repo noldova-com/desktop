@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Type, effect, inject, untracked } from "@angular/core";
+import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Type, computed, effect, inject, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -82,21 +82,29 @@ export class WebViewService {
       const shown = this.liveViews.shownTabs();
       untracked(() => this.follow(layout, shown));
     });
+    const panes = computed(() => this.layout.isLoaded() ? WebViewService.panesOf(this.layout.layout()) : null);
+    const paneKeys = computed(() => JSON.stringify(panes()));
+    effect(() => {
+      paneKeys();
+      const kept = untracked(panes);
+      if (!Object.isNull(kept))
+        this.bridge.keepWebViewPanes(kept);
+    });
     effect(() => {
       const isDragging = !Object.isNull(tabDrag.dragging()) || !Object.isNull(toolbarDrag.dragging());
       untracked(() => this.passThrough(isDragging));
     });
     destroyRef.onDestroy(() => {
       for (const handle of [...this.handles.values()])
-        this.close(handle);
+        this.withdraw(handle);
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads,
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads, sessionKey: string | null,
     injector: Injector): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads);
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, sessionKey);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
@@ -180,9 +188,17 @@ export class WebViewService {
   }
 
   public close(handle: WebViewHandle): void {
+    this.end(handle, false);
+  }
+
+  public withdraw(handle: WebViewHandle): void {
+    this.end(handle, true);
+  }
+
+  private end(handle: WebViewHandle, keepsSession: boolean): void {
     if (!handle.end())
       return;
-    this.bridge.closeWebView(handle.moduleId, handle.id);
+    this.bridge.closeWebView(handle.moduleId, handle.id, keepsSession);
     this.remove(handle);
   }
 
@@ -228,7 +244,7 @@ export class WebViewService {
       return;
     void this.bridge.attachWebViewAsync(handle.moduleId, handle.id, handle.guest.getWebContentsId()).then(isAttached => {
       if (!isAttached)
-        this.close(handle);
+        this.withdraw(handle);
     }).catch((error: unknown) => this.errors.handleError(error));
   }
 
@@ -431,6 +447,12 @@ export class WebViewService {
     const before = from.groupOf(tab);
     const after = to.groupOf(tab);
     return !Object.isNull(before) && !Object.isNull(after) && before.id !== after.id;
+  }
+
+  private static panesOf(layout: Layout): JsonObject[] {
+    return layout.groups.flatMap(t => t.tabs)
+      .sort((first, second) => first.key.localeCompare(second.key))
+      .map(t => ({ [Resources.nameField]: t.name, ...Object.isUndefined(t.instance) ? {} : { [Resources.instanceField]: t.instance } }));
   }
 
   private static style(element: HTMLElement, properties: Readonly<Record<string, string>>): void {

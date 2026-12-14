@@ -115,7 +115,7 @@ describe("WebViewService", () => {
   });
 
   function openAsync(injector: Injector = TestBed.inject(Injector)): Promise<WebViewHandle> {
-    return service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, injector);
+    return service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, null, injector);
   }
 
   function attach(handle: WebViewHandle, contentsId: number): void {
@@ -145,7 +145,7 @@ describe("WebViewService", () => {
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
     const closedPane = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null,
-      WebViewDownloads.Refuse, TestBed.inject(Injector)).catch((error: unknown) => error);
+      WebViewDownloads.Refuse, null, TestBed.inject(Injector)).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
     const refused = await openAsync().catch((error: unknown) => error);
 
@@ -169,7 +169,7 @@ describe("WebViewService", () => {
     expect([open, panes.keys()]).toEqual([["notes Mod+L", "notes F6"], []]);
   });
 
-  it("refuses a view the main process opened with no partition, and closes it", async () => {
+  it("refuses a view the main process opened with no partition, and closes it, keeping its session", async () => {
     bridge.webViewPartition = " ";
     const blank = await openAsync().catch((error: unknown) => error);
     bridge.webViewPartition = 7;
@@ -177,7 +177,7 @@ describe("WebViewService", () => {
 
     expect(blank).toBeInstanceOf(WebViewNotOpenedException);
     expect(notText).toBeInstanceOf(Error);
-    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1"]);
+    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1 keeping its session"]);
   });
 
   it("fills the part's element with the view, follows its size, and moves the view to another element", async () => {
@@ -299,7 +299,7 @@ describe("WebViewService", () => {
   it("keeps a controlled view under the view of its pane that shows, paints a tab's content while any of its views is controlled, and ends control as each view closes", async () => {
     const first = await openAsync();
     const second = await openAsync();
-    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, WebViewDownloads.Refuse, TestBed.inject(Injector));
+    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, WebViewDownloads.Refuse, null, TestBed.inject(Injector));
     first.mount(host);
     second.mount(host);
     first.show();
@@ -356,7 +356,7 @@ describe("WebViewService", () => {
 
     expect(afterFailure).toBe(false);
     expect([host.childElementCount, handle.frame.isConnected]).toEqual([0, false]);
-    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["attach notes 1 7", "attach notes 1 9", "attach notes 1 10", "attach notes 1 11", "close notes 1"]);
+    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["attach notes 1 7", "attach notes 1 9", "attach notes 1 10", "attach notes 1 11", "close notes 1 keeping its session"]);
   });
 
   it("lets a tab drag pass over every view and gives the views the pointer back when it ends", async () => {
@@ -604,15 +604,52 @@ describe("WebViewService", () => {
     expect([host.childElementCount, bridge.webViewCalls]).toEqual([0, ["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1", "close notes 1"]]);
   });
 
-  it("closes its views when the window goes", async () => {
+  it("closes its views when the window goes, keeping their sessions", async () => {
     const handle = await openAsync();
 
     handle.mount(host);
     handle.show();
     TestBed.resetTestingModule();
 
-    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1"]);
+    expect(bridge.webViewCalls.filter(t => !t.startsWith("open"))).toEqual(["close notes 1 keeping its session"]);
     expect([handle.isClosed, host.childElementCount]).toEqual([true, 0]);
+  });
+
+  it("asks the main process to keep a view's session under the key it opens with, and to drop it when the view or its pane closes", async () => {
+    const first = await service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, "tab-1", TestBed.inject(Injector));
+    first.close();
+    await service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, "tab-2", TestBed.inject(Injector));
+    TestBed.inject(LayoutService).close(plan);
+    TestBed.tick();
+
+    expect(bridge.webViewCalls).toEqual([
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-1", "close notes 1",
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 session tab-2", "close notes 2"
+    ]);
+  });
+
+  it("keeps a view's session when its part lets go of it", async () => {
+    const handle = await openAsync();
+
+    handle.withdraw();
+
+    expect([handle.isClosed, bridge.webViewCalls.at(-1)]).toEqual([true, "close notes 1 keeping its session"]);
+  });
+
+  it("tells the main process the open panes once the saved layout is read, and again only when one opens or closes", () => {
+    const layout = TestBed.inject(LayoutService);
+    const first = bridge.webViewPanes.splice(0);
+
+    layout.activate(todo);
+    TestBed.tick();
+    const activated = bridge.webViewPanes.length;
+    layout.close(todo);
+    TestBed.tick();
+
+    expect([first.length, activated, bridge.webViewPanes.length]).toEqual([1, 0, 1]);
+    expect(first[0]).toContain("{\"name\":\"notes.note\",\"instance\":\"todo\"}");
+    expect(bridge.webViewPanes[0]).toContain("{\"name\":\"notes.note\",\"instance\":\"plan\"}");
+    expect(bridge.webViewPanes[0]).not.toContain("todo");
   });
 
   it("asks the main process to keep the page of each open view in the window, in its order there, before its tab moves to another group or its content leaves", async () => {

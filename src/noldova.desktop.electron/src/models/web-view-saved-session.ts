@@ -1,0 +1,70 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import type { NavigationEntry } from "electron";
+
+import { Resources } from "../resources.js";
+import { WebViewHistory } from "./web-view-history.js";
+
+export class WebViewSavedSession {
+  public readonly history: WebViewHistory;
+  public readonly scroll: readonly [number, number] | null;
+
+  public constructor(history: WebViewHistory, scroll: readonly [number, number] | null) {
+    this.history = history;
+    this.scroll = scroll;
+  }
+
+  public static parse(text: string): WebViewSavedSession {
+    const reader = JsonReader.parse(text);
+    const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t));
+    const scroll = reader.hasField(Resources.scrollField) ? reader.readObject(Resources.scrollField) : null;
+    return new WebViewSavedSession(new WebViewHistory(entries, reader.readInteger(Resources.indexField)),
+      Object.isNull(scroll) ? null : [scroll.readInteger(Resources.xField), scroll.readInteger(Resources.yField)]);
+  }
+
+  public limit(): WebViewSavedSession {
+    const { entries, index } = this.history;
+    const start = Math.max(0, Math.min(index - Resources.webViewSessionEntryLimit / 2, entries.length - Resources.webViewSessionEntryLimit));
+    return start === 0 && entries.length <= Resources.webViewSessionEntryLimit ? this
+      : new WebViewSavedSession(new WebViewHistory(entries.slice(start, start + Resources.webViewSessionEntryLimit), index - start), this.scroll);
+  }
+
+  public after(cleared: ReadonlySet<string>): WebViewSavedSession | null {
+    const { entries, index } = this.history;
+    const first = entries.findIndex(t => !cleared.has(t.url));
+    if (first < 0 || first > index)
+      return null;
+    return first === 0 ? this : new WebViewSavedSession(new WebViewHistory(entries.slice(first), index - first), this.scroll);
+  }
+
+  public withActiveOnly(): WebViewSavedSession {
+    const active = this.history.entries.slice(this.history.index, this.history.index + 1).map((t): NavigationEntry => ({ url: t.url, title: t.title }));
+    return new WebViewSavedSession(new WebViewHistory(active, 0), this.scroll);
+  }
+
+  public format(): string {
+    const entries = this.history.entries.map((t): JsonObject => ({
+      [Resources.addressField]: t.url,
+      [Resources.titleField]: t.title,
+      ...Object.isUndefined(t.pageState) ? {} : { [Resources.pageStateField]: t.pageState }
+    }));
+    return JSON.stringify({
+      [Resources.entriesField]: entries,
+      [Resources.indexField]: this.history.index,
+      ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll[0], [Resources.yField]: this.scroll[1] } }
+    });
+  }
+
+  private static readEntry(reader: JsonReader): NavigationEntry {
+    const entry = { url: reader.readString(Resources.addressField), title: reader.readString(Resources.titleField) };
+    return reader.hasField(Resources.pageStateField) ? { ...entry, pageState: reader.readString(Resources.pageStateField) } : entry;
+  }
+}
