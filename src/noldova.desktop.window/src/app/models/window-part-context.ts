@@ -319,8 +319,8 @@ export class WindowPartContext implements IWindowPartContext {
       const unregister = this.host.registerCloseCheck(document, instance => this.runCloseCheckAsync(document, check, instance));
       this.closeChecks.add(document);
       const withdraw = (): void => {
-        if (this.closeChecks.delete(document))
-          unregister();
+        this.closeChecks.delete(document);
+        unregister();
       };
       return this.keep(withdraw);
     }));
