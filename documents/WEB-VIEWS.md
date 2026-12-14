@@ -107,6 +107,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 
 - The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
   A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
+  It does so once the page has entered, or after one second when the page doesn't answer, as a page that hangs: the engine tells a page nothing of a full screen that ended before the page entered, and the page would wait for it without end and never enter full screen again.
   The window also keeps a page in full screen unseen, with the view's own place empty, until the host says it let the page in, so a refused page never covers the window, not even for a frame.
   The view shows again as soon as the full screen ends, however it ends.
   The page then sees itself enter and leave, and can ask again on the person's next press.
@@ -119,6 +120,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
   The window runs the shortcut, or asks its question, only once its own document has left full screen, since the engine ignores a focus on anything outside the page until then; a window that is hidden, which draws no frames, doesn't wait.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
+  Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
   The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
   So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.

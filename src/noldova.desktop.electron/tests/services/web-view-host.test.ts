@@ -618,12 +618,14 @@ export class WebViewHostTests {
     contents.onInput = () => undefined;
     asked.push(ask());
     contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 1);
     const unpressed = [WebViewHostTests.escapes(contents), WebViewHostTests.refusals(window)];
     contents.emit("leave-html-full-screen");
     contents.inputInPage("mouseDown");
     electron.webViews.time += 5001;
     asked.push(ask());
     contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 2);
     unpressed.push(WebViewHostTests.escapes(contents), WebViewHostTests.refusals(window));
     const unfilled = WebViewHostTests.screenFills(window);
     contents.emit("leave-html-full-screen");
@@ -634,6 +636,7 @@ export class WebViewHostTests {
     const entered = WebViewHostTests.screenFills(window);
     contents.emit("leave-html-full-screen");
     contents.emit("enter-html-full-screen");
+    await WebViewHostTests.escapedAsync(contents, 3);
 
     Assert.areEqual("true,false,false,true,true,true", asked.join(","));
     Assert.areEqual("1,1,2,2", unpressed.join(","));
@@ -740,17 +743,21 @@ export class WebViewHostTests {
     note();
     WebViewHostTests.enterFullScreen(electron, contents);
     answers.push(await WebViewHostTests.leaveFullScreenAsync(electron, "1"));
+    await WebViewHostTests.escapedAsync(contents, 1);
     note();
     contents.emit("leave-html-full-screen");
     WebViewHostTests.enterFullScreen(electron, contents);
     note();
     await this.commandAsync(launcher, connection, WebViewAction.LeaveFullScreen, "1");
+    await WebViewHostTests.escapedAsync(contents, 2);
     note();
     WebViewHostTests.enterFullScreen(electron, contents);
     contents.prevent("before-input-event", WebViewHostTests.input("k", "KeyK", true, "linux"));
+    await WebViewHostTests.escapedAsync(contents, 3);
     note();
     WebViewHostTests.enterFullScreen(electron, contents);
     const isEscapeTaken = window.webContents.pressKey("keyDown", "Escape");
+    await WebViewHostTests.escapedAsync(contents, 4);
     note();
     WebViewHostTests.enterFullScreen(electron, contents);
     contents.destroyed = true;
@@ -3012,6 +3019,10 @@ export class WebViewHostTests {
 
   private static refusals(window: FakeMainProcessWindow): number {
     return WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "RequestRefused").length;
+  }
+
+  private static escapedAsync(contents: FakeWebViewContents, count: number): Promise<void> {
+    return Condition.waitAsync(() => WebViewHostTests.escapes(contents) === count);
   }
 
   private static escapes(contents: FakeWebViewContents): number {

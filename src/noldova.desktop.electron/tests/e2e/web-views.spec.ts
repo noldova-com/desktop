@@ -2501,6 +2501,29 @@ test.describe("web views", () => {
     }
   });
 
+  test("a page refused full screen while its script is busy still leaves it, and fills the display on the person's next click", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      const before = await readWindowFillAsync(mainProcess);
+      await readFirstViewAsync(mainProcess, "document.getElementById('v').addEventListener('click', () => { const end = performance.now() + 400; while (performance.now() < end); }, { once: true })");
+
+      await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
+      await expect(view(window, 0)).toHaveText("Windowed 2");
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await expect(view(window, 0)).toHaveText("Full 3");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect(view(window, 0)).toHaveText("Windowed 4");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view fills the display with its page's full screen on the person's own click, not on a script's or a relayed click's, and Escape, a tab switch, a navigation and closing its tab each put the window back as it was", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const pageKey = "document/pages.page/1";
