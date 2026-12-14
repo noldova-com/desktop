@@ -1,0 +1,50 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: var(--nol-space-6) var(--nol-space-4);
+  border: 0;
+  overflow: hidden;
+  background: none;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+:host(:popover-open) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.nol-page-full-screen-notice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nol-space-1) var(--nol-space-3);
+  margin: 0;
+  padding: var(--nol-space-3) var(--nol-space-4);
+  border: var(--nol-border-width) solid var(--nol-notification-border);
+  border-radius: var(--nol-radius-large);
+  background-color: var(--nol-notification);
+  box-shadow: var(--nol-shadow-large);
+  color: var(--nol-text);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+}
+
+.nol-page-full-screen-site {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+  overflow-wrap: anywhere;
+}

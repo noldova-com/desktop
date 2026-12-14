@@ -88,6 +88,15 @@ describe("WebViewHandle", () => {
     expect([inFirst, view.frame.parentElement, second.childElementCount]).toEqual([first, null, 0]);
   });
 
+  it("is no longer full screen once closed", () => {
+    const view = handle();
+    view.isFullScreen = true;
+
+    view.close();
+
+    expect(view.isFullScreen).toBe(false);
+  });
+
   it("is wanted after a show and not after a hide, and ignores both once closed", () => {
     const view = handle();
 

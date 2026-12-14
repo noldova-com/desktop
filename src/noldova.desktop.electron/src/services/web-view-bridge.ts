@@ -71,7 +71,8 @@ export class WebViewBridge {
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press) => this.sendShortcut(windowId, stroke, press),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
-      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance, this.downloads,
+      t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
+      (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => windows.find(t)?.window.getContentBounds().y, this.downloads,
       new WebViewFilterCaller(runtime, log), this.sessions, t => windows.find(t)?.key);
   }
 
@@ -130,7 +131,16 @@ export class WebViewBridge {
     this.windows.sendTo(windowId, Resources.webViewEventChannel, event.toJson());
   }
 
+  private fillScreen(windowId: number, isFullScreen: boolean): void {
+    const full = this.windows.find(windowId)?.pageFullScreen;
+    if (isFullScreen)
+      full?.enter(() => this.host.leaveFullScreen(windowId));
+    else
+      full?.leave();
+  }
+
   private sendShortcut(windowId: number, stroke: IKeyStroke, press: number): void {
+    this.windows.find(windowId)?.pageFullScreen.end();
     this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press });
   }
 

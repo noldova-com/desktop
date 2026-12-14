@@ -36,6 +36,7 @@ export class WindowBoundsKeeper {
   private hasUnsaved: boolean = false;
   private isMaximizedAtShow: boolean = false;
   private isHeld: boolean = false;
+  private kept: WindowState | null = null;
 
   public constructor(window: IMainProcessWindow, displays: IDisplayHost, saveDelay: number, log: IMainProcessLog, holdsPersonsMoves: boolean, keepsStoredPosition: boolean = false) {
     this.window = window;
@@ -98,6 +99,17 @@ export class WindowBoundsKeeper {
     this.shownBounds = this.window.getNormalBounds();
   }
 
+  public keep(): void {
+    this.kept = this.readState();
+  }
+
+  public release(): void {
+    const wasKept = !Object.isNull(this.kept);
+    this.kept = null;
+    if (wasKept && !Object.isUndefined(this.store) && !this.window.isDestroyed())
+      this.scheduleSave();
+  }
+
   public async saveAsync(): Promise<void> {
     this.cancelSave();
     if (this.window.isDestroyed())
@@ -111,10 +123,9 @@ export class WindowBoundsKeeper {
         throw new WindowStateNotConnectedException();
       return;
     }
-    const bounds = this.window.getNormalBounds();
-    const [x, y] = this.keepsStoredPosition ? [this.restored?.x ?? null, this.restored?.y ?? null] : [bounds.x, bounds.y];
+    const state = this.kept ?? this.readState();
     this.hasUnsaved = true;
-    await this.store.writeAsync(new WindowState(x, y, Math.max(Resources.windowMinimumWidth, bounds.width), Math.max(Resources.windowMinimumHeight, bounds.height), this.window.isMaximized() || this.isMaximizedAtShow).toJson());
+    await this.store.writeAsync(state.toJson());
     this.hasUnsaved = false;
   }
 
@@ -138,6 +149,12 @@ export class WindowBoundsKeeper {
     if (!Object.isUndefined(this.timer))
       clearTimeout(this.timer);
     this.timer = undefined;
+  }
+
+  private readState(): WindowState {
+    const bounds = this.window.getNormalBounds();
+    const [x, y] = this.keepsStoredPosition ? [this.restored?.x ?? null, this.restored?.y ?? null] : [bounds.x, bounds.y];
+    return new WindowState(x, y, Math.max(Resources.windowMinimumWidth, bounds.width), Math.max(Resources.windowMinimumHeight, bounds.height), this.window.isMaximized() || this.isMaximizedAtShow);
   }
 
   private place(state: WindowState): void {

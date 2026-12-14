@@ -38,6 +38,7 @@ export class WebViewHandle implements IOwnedWebView {
   public isWanted: boolean = false;
   public isShown: boolean = false;
   public isControlled: boolean = false;
+  public isFullScreen: boolean = false;
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
@@ -95,6 +96,10 @@ export class WebViewHandle implements IOwnedWebView {
 
   public stopAsync(): Promise<WebViewNavigation> {
     return this.host.actAsync(this, WebViewAction.Stop);
+  }
+
+  public async leaveFullScreenAsync(): Promise<void> {
+    await this.host.actAsync(this, WebViewAction.LeaveFullScreen);
   }
 
   public getZoomAsync(): Promise<number> {
@@ -155,6 +160,7 @@ export class WebViewHandle implements IOwnedWebView {
     if (this.isClosedValue)
       return false;
     this.isClosedValue = true;
+    this.isFullScreen = false;
     this.listeners.clear();
     return true;
   }

@@ -121,6 +121,11 @@ export class Resources {
   public static readonly imageField: string = "image";
   public static readonly factorField: string = "factor";
   public static readonly isControlledField: string = "isControlled";
+  public static readonly isFullScreenField: string = "isFullScreen";
+  public static readonly fullScreenPermission: string = "fullscreen";
+  public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
+  public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
+  public static readonly escapeKey: string = "Escape";
   public static readonly matchesField: string = "matches";
   public static readonly activeField: string = "active";
   public static readonly textField: string = "text";
@@ -375,6 +380,11 @@ export class Resources {
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
   public static readonly scrollBackWorld: number = 1998;
+  public static readonly fullScreenWorld: number = 1996;
+  public static readonly fullScreenEntryTimeout: number = 1000;
+  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
+    + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
+    + "addEventListener('fullscreenchange', look, true); addEventListener('resize', look, true); look(); })";
   public static readonly isDownField: string = "isDown";
   public static readonly blurEvent: "blur" = "blur";
   public static readonly editableFocusScript: string = "(() => { const element = document.activeElement; "
@@ -408,7 +418,7 @@ export class Resources {
   public static readonly webViewScrollRedirected: string = "its page went to another address while it loaded";
   public static readonly pointerMoveTypes: readonly string[] = ["mouseMove", "mouseEnter", "mouseLeave"];
   public static readonly autoRepeatField: string = "autoRepeat";
-  public static readonly keyDownType: string = "keyDown";
+  public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly rawKeyDownType: string = "rawKeyDown";
   public static readonly charType: string = "char";
   public static readonly keyUpType: string = "keyUp";
@@ -522,6 +532,10 @@ export class Resources {
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
+  public static readonly inputTopEdgeKind: string = "TopEdge";
+  public static readonly fullScreenTopEdge: number = 4;
+  public static readonly refreshZoomStep: number = 1.001;
+  public static readonly windowReturnMilliseconds: number = 2000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
@@ -1014,7 +1028,9 @@ export class Resources {
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
   public static readonly resizeEvent: "resize" = "resize";
+  public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
+  public static readonly movedEvent: "moved" = "moved";
   public static readonly willMoveEvent: "will-move" = "will-move";
   public static readonly willResizeEvent: "will-resize" = "will-resize";
   public static readonly maximizeEvent: "maximize" = "maximize";

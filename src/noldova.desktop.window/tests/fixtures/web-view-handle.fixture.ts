@@ -22,6 +22,7 @@ export class WebViewHandleFixture implements IOwnedWebView {
   public readonly calls: string[] = [];
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
   public isClosed: boolean = false;
+  public isFullScreen: boolean = false;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;
@@ -65,6 +66,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
 
   public stopAsync(): Promise<WebViewNavigation> {
     return this.answerAsync("stop");
+  }
+
+  public leaveFullScreenAsync(): Promise<void> {
+    this.calls.push("leave full screen");
+    return Promise.resolve();
   }
 
   public getZoomAsync(): Promise<number> {

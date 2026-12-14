@@ -89,6 +89,22 @@ export class RawConnectionFixture implements Disposable {
     return message;
   }
 
+  public async readAnswerAsync(id: string): Promise<Response> {
+    const passed: string[] = [];
+    try {
+      for (;;) {
+        const frame = await this.readTextAsync();
+        const message = new WireDecoder().decode(frame);
+        if (message instanceof Response && message.id === id)
+          return message;
+        passed.push(frame);
+      }
+    }
+    finally {
+      this.frames.unshift(...passed);
+    }
+  }
+
   public async readEventAsync(): Promise<Event> {
     const message = new WireDecoder().decode(await this.readTextAsync());
     if (!(message instanceof Event))

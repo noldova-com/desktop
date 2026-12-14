@@ -29,6 +29,7 @@ export class WebViewCommandTests {
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
       [WebViewAction.SetControlled, "7", false],
+      [WebViewAction.LeaveFullScreen, "7", null],
       [WebViewAction.SetFiltered, "7", false]
     ];
 
@@ -57,6 +58,7 @@ export class WebViewCommandTests {
       [WebViewAction.Send, "Page.enable"],
       [WebViewAction.SetControlled, null],
       [WebViewAction.SetControlled, "true"],
+      [WebViewAction.LeaveFullScreen, true],
       [WebViewAction.SetFiltered, null]
     ];
 
