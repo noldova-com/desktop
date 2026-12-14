@@ -28,6 +28,7 @@ export class FakePreloadElectron {
   public readonly sent: unknown[][] = [];
   public readonly invoked: unknown[][] = [];
   public readonly waited: unknown[][] = [];
+  public readonly storageUses: number[] = [];
   public answer: (values: readonly unknown[]) => unknown = values => values.length % 2 === 0;
   public readonly contextBridge: object = {
     exposeInMainWorld: (name: string, api: Record<string, unknown>): void => {
@@ -86,7 +87,13 @@ export class FakePreloadElectron {
     process.argv.push(...added);
     require.cache[electronPath] = fake;
     const kept = Object.getOwnPropertyDescriptor(globalThis, FakePreloadElectron.STORAGE);
-    Object.defineProperty(globalThis, FakePreloadElectron.STORAGE, { value: storage, configurable: true, writable: true });
+    Object.defineProperty(globalThis, FakePreloadElectron.STORAGE, {
+      configurable: true,
+      get: () => {
+        this.storageUses.push(this.waited.length);
+        return storage;
+      }
+    });
     try {
       require(preloadPath);
     }

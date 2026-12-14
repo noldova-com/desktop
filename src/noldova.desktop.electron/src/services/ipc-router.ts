@@ -58,7 +58,8 @@ export class IpcRouter {
     ipc.handle(Resources.startupActionChannel, (event, action) => Object.isNull(this.findTrusted(event)) ? false : owners.startup.actAsync(action));
     ipc.handle(Resources.readLayoutChannel, event => owners.layout.readAsync(event));
     ipc.on(Resources.fileOriginStorageChannel, event => void this.answerFileOriginStorageAsync(event, owners.fileOriginStorage));
-    ipc.on(Resources.pageChannel, (event, page) => this.startPage(event, page));
+    ipc.on(Resources.windowStorageKeptChannel, event => this.keepWindowStorage(event));
+    ipc.on(Resources.pageChannel, (event, page) => this.answerPage(event, page));
     ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
     ipc.handle(Resources.readBuildChannel, event => Object.isNull(this.findTrusted(event)) ? null : RuntimeBuild.identity.toJson());
@@ -143,21 +144,39 @@ export class IpcRouter {
   private async answerFileOriginStorageAsync(event: IIpcEvent, storage: FileOriginStorage): Promise<void> {
     let entries: readonly StorageEntry[] | null = null;
     try {
-      if (!Object.isNull(this.findTrusted(event)))
+      if (!Object.isNull(this.findTrusted(event))) {
+        void this.owners.windowStorage.checkAsync();
         entries = await storage.readAsync();
+      }
     }
     finally {
       event.returnValue = entries;
     }
   }
 
-  private startPage(event: IIpcEvent, page: unknown): void {
+  private keepWindowStorage(event: IIpcEvent): void {
+    if (!Object.isNull(this.findTrusted(event)))
+      void this.owners.windowStorage.keepAsync();
+  }
+
+  private answerPage(event: IIpcEvent, page: unknown): void {
+    let hasStarted = false;
+    try {
+      hasStarted = this.startPage(event, page);
+    }
+    finally {
+      event.returnValue = hasStarted;
+    }
+  }
+
+  private startPage(event: IIpcEvent, page: unknown): boolean {
     if (Object.isNull(this.findTrusted(event)) || !Object.isString(page) || page.length === 0)
-      return;
+      return false;
     const contentsId = event.sender.id;
     const ended = this.windows.startPage(contentsId, page);
     if (!Object.isNull(ended))
       void this.owners.runtime.callAsync(ShellMethods.endFileGrants, new FileGrantsEnded(contentsId, ended.serial).toJson());
+    return true;
   }
 
   private findTrusted(event: IIpcEvent): OpenWindow | null {

@@ -83,8 +83,8 @@ export class OpenWebView {
   private windowRequests: readonly number[] = [];
   private downloadRequests: readonly number[] = [];
   private unpressedDownloads: number = 0;
-  private personInputs: number = 0;
-  private countedInputs: number = 0;
+  private pressedDownloads: number = 0;
+  private downloadPress: number | undefined;
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
@@ -538,14 +538,15 @@ export class OpenWebView {
   public takeDownload(): boolean {
     const now = this.now();
     this.downloadRequests = this.downloadRequests.filter(t => now - t < Resources.downloadRequestMilliseconds);
-    if (this.hadInput(now) && this.countedInputs !== this.personInputs) {
-      this.countedInputs = this.personInputs;
-      this.unpressedDownloads = 0;
-    }
-    if (this.downloadRequests.length >= Resources.downloadRequestLimit || this.unpressedDownloads >= Resources.unpressedDownloadLimit)
+    const isPressed = !Object.isUndefined(this.downloadPress) && now - this.downloadPress <= Resources.recentInputMilliseconds
+      && this.pressedDownloads < Resources.pressedDownloadLimit;
+    if (this.downloadRequests.length >= Resources.downloadRequestLimit || (!isPressed && this.unpressedDownloads >= Resources.unpressedDownloadLimit))
       return false;
     this.downloadRequests = [...this.downloadRequests, now];
-    this.unpressedDownloads += 1;
+    if (isPressed)
+      this.pressedDownloads += 1;
+    else
+      this.unpressedDownloads += 1;
     return true;
   }
 
@@ -1302,8 +1303,10 @@ export class OpenWebView {
     else if (this.relayedInputs === 0 && isPersonInput) {
       const now = this.now();
       this.lastInput = now;
-      if (!isHeld)
-        this.personInputs += 1;
+      if (!isHeld) {
+        this.downloadPress = now;
+        this.pressedDownloads = 0;
+      }
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
         this.lastLinkPress = now;

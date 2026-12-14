@@ -102,6 +102,7 @@ export class WebViewDownloadRegistry {
   public closeWindow(windowId: number): void {
     for (const entry of [...this.entries.values()].filter(t => t.windowId === windowId)) {
       this.entries.delete(entry.id);
+      entry.store?.abandon();
       WebViewDownloadRegistry.cancel(entry);
     }
   }
@@ -115,6 +116,7 @@ export class WebViewDownloadRegistry {
     this.cancelAll();
     for (const store of this.stores)
       try {
+        store.abandon();
         store.remove();
       }
       catch (error) {
