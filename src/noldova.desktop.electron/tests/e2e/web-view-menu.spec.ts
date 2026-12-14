@@ -21,14 +21,14 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 const host = "127.0.0.1";
 const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const menuPage = "<!doctype html><title>Menus</title><body style=\"margin:0\">"
-  + "<a href=\"/next\" style=\"position:absolute;left:0;top:0;width:200px;height:40px;font-size:30px\">Next page</a>"
-  + "<img src=\"/dot.png\" style=\"position:absolute;left:0;top:50px;width:100px;height:50px\">"
-  + "<input id=\"field\" value=\"size\" style=\"position:absolute;left:0;top:110px;width:200px;height:30px;box-sizing:border-box;font-size:20px\">"
-  + "<iframe src=\"/player\" style=\"position:absolute;left:20px;top:150px;width:320px;height:60px;border:0\"></iframe>"
-  + "<p id=\"own\" style=\"position:absolute;left:210px;top:0;width:100px;height:40px;margin:0\""
+  + "<a href=\"/next\" style=\"position:absolute;left:0;top:0;width:90px;height:24px;font-size:16px\">Next page</a>"
+  + "<img src=\"/dot.png\" style=\"position:absolute;left:0;top:26px;width:60px;height:50px\">"
+  + "<input id=\"field\" value=\"size\" style=\"position:absolute;left:150px;top:0;width:100px;height:24px;box-sizing:border-box;font-size:14px\">"
+  + "<iframe src=\"/player\" style=\"position:absolute;left:70px;top:26px;width:260px;height:50px;border:0\"></iframe>"
+  + "<p id=\"own\" style=\"position:absolute;left:100px;top:0;width:40px;height:24px;margin:0\""
   + " oncontextmenu=\"event.preventDefault(); globalThis.owned = true\">Own</p></body>";
 const playerPage = "<!doctype html><title>Player</title><body style=\"margin:0\">"
-  + "<audio src=\"/tone.wav\" controls preload=\"auto\" style=\"width:300px;height:54px\"></audio></body>";
+  + "<audio src=\"/tone.wav\" controls preload=\"auto\" style=\"width:250px;height:50px\"></audio></body>";
 
 let server: Server;
 
@@ -153,32 +153,32 @@ test.describe("web view menus", () => {
     const events = await listenAsync(window);
     const readField = (): Promise<unknown> => readAsync(mainProcess, "document.getElementById(\"field\").value");
 
-    const link = await askAsync(mainProcess, events, 20, 20);
+    const link = await askAsync(mainProcess, events, 20, 10);
     expect(link.readString("link")).toMatch(/\/next$/u);
     expect(link.readString("linkText")).toBe("Next page");
     expect(link.readBoolean("isEditable")).toBe(false);
     expect(link.readStringArray("actions")).not.toContain("Inspect");
     expect(await actAsync(window, view, "Inspect")).toBe(false);
 
-    const picture = await askAsync(mainProcess, events, 50, 75);
+    const picture = await askAsync(mainProcess, events, 30, 50);
     expect([picture.readString("media"), picture.readStringArray("actions").includes("CopyImage")]).toEqual(["Image", true]);
     await mainProcess.application.evaluate(({ clipboard }) => clipboard.clear());
     expect(await actAsync(window, view, "CopyImage")).toBe(true);
     await expect.poll(() => mainProcess.application.evaluate(async ({ clipboard }) =>
       (await clipboard.read()).some(t => t.types.includes("image/png")))).toBe(true);
 
-    await pressAsync(mainProcess, 250, 20);
+    await pressAsync(mainProcess, 115, 10);
     await expect.poll(() => readAsync(mainProcess, "globalThis.owned === true")).toBe(true);
 
-    expect((await askAsync(mainProcess, events, 12, 125)).readBoolean("isEditable")).toBe(true);
+    expect((await askAsync(mainProcess, events, 162, 12)).readBoolean("isEditable")).toBe(true);
     expect(await actAsync(window, view, "SelectAll")).toBe(true);
     const length = "document.getElementById(\"field\").selectionEnd - document.getElementById(\"field\").selectionStart";
     await expect.poll(() => readAsync(mainProcess, length)).toBe(4);
-    const selected = await askAsync(mainProcess, events, 12, 125);
+    const selected = await askAsync(mainProcess, events, 162, 12);
     expect(selected.readString("selection")).toBe("size");
     expect(await actAsync(window, view, "Cut")).toBe(true);
     await expect.poll(readField).toBe(String.empty);
-    expect((await askAsync(mainProcess, events, 12, 125)).readStringArray("actions")).toContain("Paste");
+    expect((await askAsync(mainProcess, events, 162, 12)).readStringArray("actions")).toContain("Paste");
     expect(await actAsync(window, view, "Paste")).toBe(true);
     await expect.poll(readField).toBe("size");
     expect(await readMenusAsync(events)).toHaveLength(5);
@@ -198,7 +198,7 @@ test.describe("web view menus", () => {
       ["MuteMedia", "UnmuteMedia", "muted", true], ["UnmuteMedia", "MuteMedia", "muted", false],
       ["PlayMedia", "PauseMedia", "paused", false], ["PauseMedia", "PlayMedia", "paused", true]
     ] as const) {
-      const menu = await askAsync(mainProcess, events, 200, 210);
+      const menu = await askAsync(mainProcess, events, 200, 56);
       const actions = menu.readStringArray("actions");
       expect([menu.readString("media"), actions.includes(action), actions.includes(opposite)]).toEqual(["Audio", true, false]);
       expect(menu.readString("frame")).toMatch(/\/player$/u);
