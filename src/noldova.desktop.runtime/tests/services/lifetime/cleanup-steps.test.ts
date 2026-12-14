@@ -24,4 +24,16 @@ export class CleanupStepsTests {
     const failure = Assert.throws(() => steps.complete(), Error);
     Assert.areEqual("The first step failed.,second", [failure.message, ...ran].join(","));
   }
+
+  @TestMethod
+  public async throwsEveryFailureTogetherWhenMoreThanOneStepFailed(): Promise<void> {
+    const steps = new CleanupSteps(null);
+
+    await steps.runAsync(() => Promise.reject(new Error("The first step failed.")));
+    await steps.runAsync(() => Promise.reject(new Error("The second step failed.")));
+
+    const failure = Assert.throws(() => steps.complete(), AggregateError);
+    Assert.areEqual("2 steps of the runtime's stop failed.|Error: The first step failed.|Error: The second step failed.",
+      [failure.message, ...failure.errors.map(String)].join("|"));
+  }
 }
