@@ -49,9 +49,9 @@ export class WorkspaceComponent {
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
-  private focused: HTMLElement | null = null;
+  private focused: WeakRef<HTMLElement> | null = null;
   private focusedGroup: number | null = null;
-  private readonly dockEntries: Map<DockSide, HTMLElement> = new Map<DockSide, HTMLElement>();
+  private readonly dockEntries: Map<DockSide, WeakRef<HTMLElement>> = new Map<DockSide, WeakRef<HTMLElement>>();
 
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly layout: LayoutService = inject(LayoutService);
@@ -100,15 +100,15 @@ export class WorkspaceComponent {
       return;
     const group = WorkspaceComponent.groupOf(target);
     const side = this.sideOf(group);
-    const before = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : this.focused;
-    if (!Object.isUndefined(side) && !Object.isNull(before) && this.sideOf(WorkspaceComponent.groupOf(before)) !== side)
+    const before = event.relatedTarget instanceof HTMLElement ? new WeakRef(event.relatedTarget) : this.focused;
+    if (!Object.isUndefined(side) && !Object.isNull(before) && this.sideOf(WorkspaceComponent.groupOf(before.deref())) !== side)
       this.dockEntries.set(side, before);
-    this.focused = target;
+    this.focused = new WeakRef(target);
     this.focusedGroup = group;
   }
 
-  private static groupOf(element: HTMLElement): number | null {
-    const group = element.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
+  private static groupOf(element: HTMLElement | undefined): number | null {
+    const group = element?.closest<HTMLElement>(Resources.tabGroupSelector)?.dataset[Resources.tabGroupData];
     return Object.isUndefined(group) ? null : Number(group);
   }
 
@@ -133,8 +133,9 @@ export class WorkspaceComponent {
     const document = this.element.ownerDocument;
     if (document.activeElement !== document.body)
       return;
-    if (!Object.isNull(this.focused) && this.element.contains(this.focused)) {
-      this.focused.focus({ preventScroll: true });
+    const focused = this.focused?.deref();
+    if (!Object.isUndefined(focused) && this.element.contains(focused)) {
+      focused.focus({ preventScroll: true });
       return;
     }
     const tab = this.layout.layout().groups.find(t => t.id === this.focusedGroup)?.active;
@@ -156,7 +157,7 @@ export class WorkspaceComponent {
     const side = this.sideOf(this.focusedGroup);
     if (document.activeElement !== document.body || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
       return;
-    const before = this.dockEntries.get(side);
+    const before = this.dockEntries.get(side)?.deref();
     this.dockEntries.delete(side);
     if (!Object.isUndefined(before) && before.isConnected && before.checkVisibility(Resources.regionVisibility) && Object.isNull(before.closest(Resources.dockStripSelector))) {
       before.focus({ preventScroll: true });

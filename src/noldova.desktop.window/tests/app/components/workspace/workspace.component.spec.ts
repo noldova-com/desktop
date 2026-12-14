@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { FocusTrapFactory } from "@angular/cdk/a11y";
 import { Component, EnvironmentInjector, type Signal, type WritableSignal, afterNextRender, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { cdp } from "vitest/browser";
 
 import { AppearanceService, DefaultTheme, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
@@ -1112,6 +1113,30 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect(returned).toBe(field);
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
+  });
+
+  it("doesn't keep a removed field in memory, whether the focus went from it into a dock or was lost with it, and gives the focus to the active document", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const group = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group");
+
+    const left = DomFixture.focusNewField(group);
+    DomFixture.tabOf(host, files).focus();
+    DomFixture.one(group, "input").remove();
+    await cdp().send("HeapProfiler.collectGarbage");
+    const kept = [left.deref()];
+    DomFixture.focusNewField(group);
+    DomFixture.one(group, "input").remove();
+    await cdp().send("HeapProfiler.collectGarbage");
+    DomFixture.tabOf(host, files).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(kept).toEqual([undefined]);
     expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
   });
 
