@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
+import { ScrollPosition } from "../../src/models/scroll-position.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 
@@ -19,7 +20,7 @@ export class WebViewSavedSessionTests {
   public readsBackTheEntriesTheActiveOneTheirPageStateAndTheScrollPositionItFormats(): void {
     const session = new WebViewSavedSession(new WebViewHistory([
       { url: "https://example.com/a", title: "A", pageState: "state" }, { url: "https://example.com/b", title: "B" }
-    ], 1), [0, 640]);
+    ], 1), new ScrollPosition(0, 640));
 
     const read = WebViewSavedSession.parse(session.format());
     const unscrolled = WebViewSavedSession.parse(new WebViewSavedSession(session.history, null).format());

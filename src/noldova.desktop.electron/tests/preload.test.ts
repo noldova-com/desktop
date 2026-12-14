@@ -24,7 +24,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
-      "navigateWebView", "actOnWebView", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -277,12 +277,13 @@ export class PreloadTests {
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
       PreloadTests.invoke(api["takeOpenPath"], true),
-      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1"),
+      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true),
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
       PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
+      PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
     ]);
@@ -322,12 +323,13 @@ export class PreloadTests {
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
       ["desktop:takeOpenPath", true],
-      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1"],
+      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true],
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],
       ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true],
       ["desktop:webViewAct", "browser", "1", "back"],
+      ["desktop:webViewMenuAct", "browser", "1", "ReplaceMisspelling", "world"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]
     ]), JSON.stringify(electron.invoked));

@@ -11,13 +11,14 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import type { NavigationEntry } from "electron";
 
 import { Resources } from "../resources.js";
+import { ScrollPosition } from "./scroll-position.js";
 import { WebViewHistory } from "./web-view-history.js";
 
 export class WebViewSavedSession {
   public readonly history: WebViewHistory;
-  public readonly scroll: readonly [number, number] | null;
+  public readonly scroll: ScrollPosition | null;
 
-  public constructor(history: WebViewHistory, scroll: readonly [number, number] | null) {
+  public constructor(history: WebViewHistory, scroll: ScrollPosition | null) {
     this.history = history;
     this.scroll = scroll;
   }
@@ -27,7 +28,7 @@ export class WebViewSavedSession {
     const entries = reader.readObjectArray(Resources.entriesField).map(t => WebViewSavedSession.readEntry(t));
     const scroll = reader.hasField(Resources.scrollField) ? reader.readObject(Resources.scrollField) : null;
     return new WebViewSavedSession(new WebViewHistory(entries, reader.readInteger(Resources.indexField)),
-      Object.isNull(scroll) ? null : [scroll.readInteger(Resources.xField), scroll.readInteger(Resources.yField)]);
+      Object.isNull(scroll) ? null : new ScrollPosition(scroll.readInteger(Resources.xField), scroll.readInteger(Resources.yField)));
   }
 
   public limit(): WebViewSavedSession {
@@ -60,7 +61,7 @@ export class WebViewSavedSession {
     return JSON.stringify({
       [Resources.entriesField]: entries,
       [Resources.indexField]: this.history.index,
-      ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll[0], [Resources.yField]: this.scroll[1] } }
+      ...Object.isNull(this.scroll) ? {} : { [Resources.scrollField]: { [Resources.xField]: this.scroll.x, [Resources.yField]: this.scroll.y } }
     });
   }
 

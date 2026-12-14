@@ -94,6 +94,8 @@ declare global {
   var desktopWindowRestore: (() => void) | undefined;
   var desktopAskedBoxes: string[] | undefined;
   var nativePerformanceNow: (() => number) | undefined;
+  var nativeWait: typeof import("node:timers/promises").setTimeout | undefined;
+  var entryNotes: string[] | undefined;
   var scrollReveals: WeakMap<Element, () => void> | undefined;
   var tabSwitchFrames: ITabSwitchRecorder | undefined;
   var desktopTabHoldLimit: number | undefined;

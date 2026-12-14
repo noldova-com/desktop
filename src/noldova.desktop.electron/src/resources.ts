@@ -101,6 +101,7 @@ export class Resources {
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
   public static readonly webViewDownloadActChannel: string = "desktop:webViewDownloadAct";
+  public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewZoomMinimum: number = 0.25;
@@ -379,7 +380,11 @@ export class Resources {
   public static readonly layoutViewportField: string = "cssLayoutViewport";
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
+  public static readonly clientWidthField: string = "clientWidth";
+  public static readonly clientHeightField: string = "clientHeight";
   public static readonly scrollBackWorld: number = 1998;
+  public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
+    + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
@@ -391,6 +396,7 @@ export class Resources {
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
     + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
+  public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
@@ -506,6 +512,9 @@ export class Resources {
   public static readonly profileKeyField: string = "profileKey";
   public static readonly viewField: string = "view";
   public static readonly downloadField: string = "download";
+  public static readonly menuField: string = "menu";
+  public static readonly webViewMenuTextLimit: number = 16_384;
+  public static readonly mediaWorld: string = "noldova.media";
   public static readonly moduleField: string = "module";
   public static readonly partitionField: string = "partition";
   public static readonly keysField: string = "keys";
@@ -781,6 +790,10 @@ export class Resources {
   public static readonly wordField: string = "word";
   public static readonly suggestionsField: string = "suggestions";
   public static readonly keyboardMenuSource: string = "keyboard";
+  public static readonly mouseMenuSource: string = "mouse";
+  public static readonly passwordControl: string = "input-password";
+  public static readonly maskedTextPattern: RegExp = /^[\u2022\u25E6\u25A0]+$/u;
+  public static readonly mouseDownType: string = "mouseDown";
   public static readonly spellingTextLimit: number = 100;
   public static readonly languageTagPattern: RegExp = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
   public static readonly dictionaryFilePattern: RegExp = /^[A-Za-z0-9-]+\.bdic$/;
@@ -967,6 +980,7 @@ export class Resources {
     webViewEvent: Resources.webViewEventChannel,
     webViewFind: Resources.webViewFindChannel,
     webViewFocusRelease: Resources.webViewFocusReleaseChannel,
+    webViewMenuAct: Resources.webViewMenuActChannel,
     webViewPress: Resources.webViewPressChannel,
     webViewInput: Resources.webViewInputChannel,
     webViewNavigate: Resources.webViewNavigateChannel,
@@ -1519,6 +1533,83 @@ export class Resources {
 
   public static get updateBarrierNotClearedDetail(): string {
     return `Open ${Resources.applicationName} again in a moment. If this keeps happening, its log has the reason.`;
+  }
+
+  public static formatMediaScript(x: number, y: number, action: string): string {
+    return `(() => {
+  const find = (root, x, y) => {
+    for (const element of root.elementsFromPoint(x, y)) {
+      if (element.getRootNode() !== root)
+        continue;
+      if (element.localName === "video" || element.localName === "audio")
+        return element;
+      const box = element.getBoundingClientRect();
+      const page = element.localName === "iframe" ? element.contentDocument : null;
+      const inner = element.shadowRoot ? find(element.shadowRoot, x, y)
+        : page ? find(page, x - box.left - element.clientLeft, y - box.top - element.clientTop) : null;
+      if (inner)
+        return inner;
+    }
+    return null;
+  };
+  const media = find(document, ${x}, ${y});
+  if (media === null)
+    return false;
+  switch (${JSON.stringify(action)}) {
+    case "PlayMedia": media.play().catch(() => undefined); return true;
+    case "PauseMedia": media.pause(); return true;
+    case "MuteMedia": media.muted = true; return true;
+    case "UnmuteMedia": media.muted = false; return true;
+    case "LoopMedia": media.loop = true; return true;
+    case "StopLoopingMedia": media.loop = false; return true;
+    case "ShowMediaControls": media.controls = true; return true;
+    case "HideMediaControls": media.controls = false; return true;
+  }
+  return false;
+})()`;
+  }
+
+  public static formatMenuFieldScript(menu: number, control: string, until: number): string {
+    return `(() => {
+  const field = document.activeElement;
+  const control = ${JSON.stringify(control)};
+  const isRich = control === "none" && document.designMode !== "on" && field instanceof HTMLElement && field !== document.documentElement
+    && field.isContentEditable && !field.parentElement?.isContentEditable;
+  const isOwn = control === "text-area" ? field instanceof HTMLTextAreaElement : control.startsWith("input-") ? field instanceof HTMLInputElement : isRich;
+  const kept = isOwn && Date.now() <= ${until} ? new WeakRef(field) : null;
+  Object.defineProperty(globalThis, Symbol.for("noldova.menu"), { configurable: true, value: { menu: ${menu}, field: kept, type: field?.type } });
+})()`;
+  }
+
+  public static formatMenuFocusScript(menu: number, isEditable: boolean, until: number): string {
+    return `(() => {
+  if (Date.now() > ${until})
+    return false;
+  const isControl = element => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  const readSelection = field => {
+    const selection = getSelection();
+    return isControl(field) ? [field.selectionStart, field.selectionEnd]
+      : [selection?.anchorNode, selection?.anchorOffset, selection?.focusNode, selection?.focusOffset];
+  };
+  if (!${isEditable}) {
+    const active = document.activeElement;
+    if (isControl(active) || active?.isContentEditable)
+      return false;
+    focus();
+    return true;
+  }
+  const kept = globalThis[Symbol.for("noldova.menu")];
+  const field = kept?.menu === ${menu} ? kept.field?.deref() : undefined;
+  if (field === undefined || !field.isConnected || field.ownerDocument !== document)
+    return false;
+  if (isControl(field) ? field.disabled || field.readOnly || field.type !== kept.type : !field.isContentEditable)
+    return false;
+  const before = readSelection(field);
+  if (!isControl(field) && !(field.contains(before[0] ?? null) && field.contains(before[2] ?? null) && before[0]))
+    return false;
+  field.focus({ preventScroll: true });
+  return document.activeElement === field && readSelection(field).every((part, index) => part === before[index]);
+})()`;
   }
 
   public static formatScrollBackScript(x: number, y: number): string {

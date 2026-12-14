@@ -11,6 +11,7 @@ import { setImmediate } from "node:timers/promises";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
+import { ScrollPosition } from "../../src/models/scroll-position.js";
 import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
@@ -36,7 +37,7 @@ export class WebViewSessionKeeperTests {
     let reads = 0;
     const read = (url: string) => (): Promise<WebViewSavedSession> => {
       reads += 1;
-      return Promise.resolve(WebViewSessionKeeperTests.session([url], [0, 5]));
+      return Promise.resolve(WebViewSessionKeeperTests.session([url], new ScrollPosition(0, 5)));
     };
 
     for (let change = 0; change < 3; change++)
@@ -53,13 +54,13 @@ export class WebViewSessionKeeperTests {
     await Condition.waitAsync(() => record.writes.length === 2);
 
     Assert.areEqual(0, early);
-    Assert.areEqual("b 0 [0,5]", record.lastWrite);
+    Assert.areEqual('b 0 {"x":0,"y":5}', record.lastWrite);
     Assert.areEqual("2000,2000,2000", clock.waits.join(","));
   }
 
   @TestMethod
   public savesAtOnceAtTheEndWithTheLastScrollKnownForTheSamePage(): void {
-    const { keeper, record } = new KeeperHarness(WebViewSessionKeeperTests.session(["a"], [0, 70]));
+    const { keeper, record } = new KeeperHarness(WebViewSessionKeeperTests.session(["a"], new ScrollPosition(0, 70)));
 
     keeper.saveLast(WebViewSessionKeeperTests.session(["z", "a"]).history);
     const same = record.lastWrite;
@@ -67,7 +68,7 @@ export class WebViewSessionKeeperTests {
     const other = record.lastWrite;
     keeper.saveLast(null);
 
-    Assert.areEqual("z a 1 [0,70]", same);
+    Assert.areEqual('z a 1 {"x":0,"y":70}', same);
     Assert.areEqual("a b 1 null", other);
     Assert.areEqual(2, record.writes.length);
   }
@@ -165,7 +166,7 @@ export class WebViewSessionKeeperTests {
     Assert.areEqual(0, clock.waits.length);
   }
 
-  private static session(urls: readonly string[], scroll: readonly [number, number] | null = null): WebViewSavedSession {
+  private static session(urls: readonly string[], scroll: ScrollPosition | null = null): WebViewSavedSession {
     return new WebViewSavedSession(new WebViewHistory(urls.map(t => ({ url: t, title: t })), urls.length - 1), scroll);
   }
 }
