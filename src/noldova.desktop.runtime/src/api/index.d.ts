@@ -1955,10 +1955,10 @@ export declare class MigratedDatabase implements Disposable {
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. When the newest `<backupOwner>-before-update-<time>.sqlite` still matches
-   * its record and its `-source` file, which {@link UpdateBackup.createAsync} writes, shows the database hasn't changed
-   * since that backup copied it, that update backup is the migration's backup instead, already verified, and the log
-   * says so; it then copies nothing. It removes no older backups: the runtime does that once it has started.
+   * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
+   * committed data and holds it through the first pending migration. It always makes its own copy, even after an
+   * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
+   * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
@@ -2129,10 +2129,7 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped. When a database has no write-ahead log with data in it and its file system id, size,
-   * modification time and SQLite change counter are the same after its copy as before, it writes them to the backup's
-   * `<name>-source`, readable and writable only by its owner, so a migration of that unchanged database keeps this
-   * backup instead of copying it again; a `-source` it can't write goes to the diagnostics.
+   * module's id, is skipped. An update backup is kept separately from a migration's own verified copy.
    *
    * @param directory The data directory, whose runtime has stopped.
    * @param moment The time that names the backups; now by default.

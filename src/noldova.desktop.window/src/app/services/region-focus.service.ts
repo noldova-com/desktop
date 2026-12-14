@@ -19,7 +19,7 @@ import { Resources } from "../../resources.js";
 export class RegionFocusService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly checker: InteractivityChecker = inject(InteractivityChecker);
-  private readonly lastFocused: WeakMap<Element, HTMLElement> = new WeakMap();
+  private readonly lastFocused: WeakMap<Element, WeakRef<HTMLElement>> = new WeakMap();
 
   public constructor() {
     const listening = new AbortController();
@@ -68,11 +68,11 @@ export class RegionFocusService {
       return;
     const region = target.closest(Resources.regionSelector);
     if (!Object.isNull(region))
-      this.lastFocused.set(region, target);
+      this.lastFocused.set(region, new WeakRef(target));
   }
 
   private lastFocusedIn(region: Element, isOutside: (element: Element) => boolean): HTMLElement | null {
-    const element = this.lastFocused.get(region);
+    const element = this.lastFocused.get(region)?.deref();
     if (Object.isUndefined(element) || !region.contains(element) || !isOutside(element) || element.matches(Resources.regionPassedSelector)
       || !this.checker.isFocusable(element))
       return null;

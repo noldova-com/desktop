@@ -30,7 +30,7 @@ export class BackupRetentionTests {
   private static readonly NEWEST: string = "desktop-before-update-20261003T080910Z.sqlite";
 
   @TestMethod
-  public async keepsTheNewestRecordedBackupOfEachKindForEveryOwnerAndThoseDatedAfterTheStart(): Promise<void> {
+  public async keepsTheNewestRecordedBackupOfActiveOwnersAndThoseDatedAfterTheStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
       "desktop-before-migration-9-20261011T080910Z.sqlite", "desktop-before-migration-10-20261010T080910Z.sqlite",
@@ -47,7 +47,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), name);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set(["team-notes"]));
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", ...others], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -65,7 +65,7 @@ export class BackupRetentionTests {
     await writeFile(path.join(folder.path, unrecorded), `${BackupRetentionTests.HEADER}${unrecorded}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [made], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [made], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard"], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -87,7 +87,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), `${BackupRetentionTests.HEADER}${name}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", directory, unrecorded], [recorded, truncated]), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -101,7 +101,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), `${BackupRetentionTests.HEADER}${name}`);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.areEqual([".backup-guard", ...unrecorded].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
@@ -120,11 +120,11 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), name);
     const first = new TextOutputFixture();
     await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, `${old}-wal`),
-      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, first));
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, first, new Set<string>()));
     const left = (await readdir(folder.path)).sort().join(",");
     const second = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, second);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, second, new Set<string>());
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", foreign, ...sides, `${old}-record`], [newest]), left);
     const said = `The runtime could not remove the older backup ${path.join(folder.path, old)}, so what it could not remove stays: `;
@@ -139,7 +139,7 @@ export class BackupRetentionTests {
     const missing = path.join(folder.path, "backups");
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(missing, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(missing, [], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.isFalse(existsSync(missing));
     Assert.areEqual(String.empty, output.text);
@@ -154,7 +154,7 @@ export class BackupRetentionTests {
     await writeFile(path.join(folder.path, ".backup-guard"), "This is plain text, not a SQLite database, and it is long enough to have a header.");
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.areEqual([".backup-guard", ...older].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.isTrue(output.text.startsWith(`The runtime could not check ${folder.path} for older backups, so it kept them: `), output.text);
@@ -169,7 +169,7 @@ export class BackupRetentionTests {
     using guard = await BackupGuard.holdAsync(folder.path);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
 
     Assert.isTrue(guard.isHeld);
     Assert.areEqual(BackupRetentionTests.list([".backup-guard"], older), (await readdir(folder.path)).sort().join(","));
@@ -185,7 +185,7 @@ export class BackupRetentionTests {
     const output = new TextOutputFixture();
 
     try {
-      await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+      await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
     }
     finally {
       holder.close();
@@ -202,9 +202,22 @@ export class BackupRetentionTests {
     const output = new TextOutputFixture();
 
     await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, stuck),
-      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output));
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>()));
 
     await BackupRetentionTests.assertStuckKeptAsync(folder.path, stuck, output);
+  }
+
+  @TestMethod
+  public async retriesRemovalWhenThePreviousBackupIsMomentarilyBusy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const stuck = await BackupRetentionTests.writeStuckAsync(folder.path);
+    const output = new TextOutputFixture();
+
+    await BackupRetentionTests.failingRemovalAsync(path.join(folder.path, stuck),
+      () => BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>()), 1);
+
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], [BackupRetentionTests.NEWEST]), (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual(String.empty, output.text);
   }
 
   private static async writeStuckAsync(folder: string): Promise<string> {
@@ -224,9 +237,9 @@ export class BackupRetentionTests {
     Assert.isTrue(output.text.startsWith(said), output.text);
   }
 
-  private static async failingRemovalAsync(file: string, action: () => Promise<void>): Promise<void> {
+  private static async failingRemovalAsync(file: string, action: () => Promise<void>, failures: number = Number.POSITIVE_INFINITY): Promise<void> {
     const rm = fs.promises.rm;
-    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file
+    const removal = mock.method(fs.promises, "rm", (target: fs.PathLike, options?: fs.RmOptions): Promise<void> => String(target) === file && failures-- > 0
       ? Promise.reject(Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: "EBUSY" }))
       : rm(target, options));
     syncBuiltinESMExports();
