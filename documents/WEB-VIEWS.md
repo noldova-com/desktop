@@ -103,7 +103,9 @@ A **layer** draws the part's component over the live page: an element of the win
 A page that asks for full screen, such as from a video's button, fills the display, as in a browser.
 
 - The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
-  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help, so it never covers the window.
+  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
+  The window also keeps a page in full screen unseen, with the view's own place empty, until the host says it let the page in, so a refused page never covers the window, not even for a frame.
+  The view shows again as soon as the full screen ends, however it ends.
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
@@ -118,6 +120,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The wait can lose: if the system takes longer, such as on a busy Mac, the window still ends up maximized, and the app then saves that state, so it opens maximized the next time.
   [#802](https://github.com/noldova-com/desktop/issues/802) tracks putting the window back without the wait.
 - While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
+  Stopping only releases isn't enough, since macOS sends back presses too.
   A held key's repeats pass, except Escape's.
   During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.

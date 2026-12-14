@@ -70,9 +70,12 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    const change = (): void => this.applyFullScreen();
+    this.document.addEventListener(Resources.fullScreenChangeEvent, change);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+      this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
     });
     effect(() => {
       const keys = commands.shortcuts().viewKeys;
@@ -357,11 +360,20 @@ export class WebViewService {
       if (!handle.frame.contains(this.document.fullscreenElement))
         WebViewService.cover(handle);
       this.fullScreenPageValue.set(new FullScreenPage(handle.id, FullScreenPage.siteOf(event.details[Resources.webViewOriginField])));
+      this.applyFullScreen();
     }
     else
       this.clearFullScreen(handle);
     if (!handle.isShown)
       this.leaveFullScreen(handle);
+  }
+
+  private applyFullScreen(): void {
+    for (const handle of this.handles.values())
+      if (handle.frame.contains(this.document.fullscreenElement) && this.fullScreenPageValue()?.view !== handle.id)
+        handle.guest.style.setProperty(Resources.visibilityProperty, Resources.hiddenVisibility);
+      else
+        handle.guest.style.removeProperty(Resources.visibilityProperty);
   }
 
   private clearFullScreen(handle: WebViewHandle): void {
