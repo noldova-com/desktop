@@ -2271,6 +2271,10 @@ export class Resources {
     return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
+  public static formatCheckNotCancelled(file: string, reason: string): string {
+    return `The launcher could not withdraw permission to migrate after checking the backup in ${file}: ${reason}\n`;
+  }
+
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
   }

@@ -150,7 +150,7 @@ export class RuntimeLauncher {
           waited = this.settings.launchLimit;
           limit = Date.now() + waited;
         }
-        joining ||= Object.isNull(started) && this.readActivity(progress) !== String.empty;
+        joining ||= Object.isNull(started) && this.readActivity(progress)[0] !== String.empty;
         const discovery = await DiscoveryReader.readAsync(this.settings.dataDirectory);
         if (!Object.isNull(discovery) && OwnershipLock.isOwned(this.settings.dataDirectory)) {
           const client = await this.tryConnectAsync(discovery, clientName, listener).catch(async (error: unknown) => {
@@ -197,8 +197,7 @@ export class RuntimeLauncher {
         }
         progress = reported;
         const now = Date.now();
-        const current = this.readActivity(progress);
-        const verification = current === Resources.checkingBackup ? this.verificationFile(progress) : null;
+        const [current, verification] = this.readActivity(progress);
         if (activity !== current || verification !== permit) {
           activity = current;
           since = this.progressWritten;
@@ -266,18 +265,16 @@ export class RuntimeLauncher {
     }
   }
 
-  private readActivity(progress: string | null): string {
-    const match = Resources.startActivityPattern.exec(progress ?? String.empty) ?? Resources.verificationPattern.exec(progress ?? String.empty);
+  private readActivity(progress: string | null): readonly [string, string | null] {
+    const text = progress ?? String.empty;
+    const match = Resources.startActivityPattern.exec(text) ?? Resources.verificationPattern.exec(text);
     if (Object.isNull(match) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(match[1])))
-      return String.empty;
+      return [String.empty, null];
     if (match[2] === Resources.copyActivity)
-      return Resources.copyingDatabase;
-    return match[2] === Resources.migrateActivity ? Resources.migratingDatabase : Resources.checkingBackup;
-  }
-
-  private verificationFile(progress: string | null): string | null {
-    const id = Resources.verificationPattern.exec(progress ?? String.empty)?.[2];
-    return Object.isUndefined(id) ? null : `${this.settings.dataDirectory.startProgressFile}.${id}`;
+      return [Resources.copyingDatabase, null];
+    if (match[2] === Resources.migrateActivity)
+      return [Resources.migratingDatabase, null];
+    return [Resources.checkingBackup, `${this.settings.dataDirectory.startProgressFile}.${match[2]}`];
   }
 
   private cancelCheck(file: string): void {
@@ -286,7 +283,7 @@ export class RuntimeLauncher {
     }
     catch (error) {
       if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
-        this.log(Resources.formatStartProgressNotWritten(file, String(error)));
+        this.log(Resources.formatCheckNotCancelled(file, String(error)));
     }
   }
 

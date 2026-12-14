@@ -897,6 +897,58 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async startsOnceWhenTheRuntimeItWasJoiningReleasesOwnershipBeforeDiscovery(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 900000 migrate`);
+    let starts = 0;
+    const starter: IProcessStarter = {
+      startAsync: async () => {
+        starts++;
+        await fake.ownAgainAsync();
+        return process.pid;
+      }
+    };
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (text: string) => {
+        if (starts === 0) {
+          Assert.isTrue(text.startsWith("Updating your data · "));
+          fake.release();
+        }
+      }
+    });
+    const client = await launcher.attachAsync("second", listener);
+    client.close();
+    Assert.areEqual(1, starts);
+  }
+
+  @TestMethod
+  public async reportsWhenItCannotWithdrawPermissionOnQuit(): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    const permit = `${fake.dataDirectory.startProgressFile}.${id}`;
+    await writeFile(permit, String.empty);
+    await mkdir(`${permit}.quit`);
+    await writeFile(fake.dataDirectory.startProgressFile, `${process.pid} 1 verify ${id}`);
+    const logged: string[] = [];
+    const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, undefined, t => logged.push(t));
+    const seen = Promise.withResolvers<void>();
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (_text: string, cancel?: () => void) => {
+        cancel?.();
+        seen.resolve();
+      }
+    });
+    const connecting = launcher.attachAsync("main", listener);
+    await Promise.race([seen.promise, connecting]);
+    await fake.publishAsync();
+    (await connecting).close();
+    Assert.isTrue(logged.some(t => t.startsWith("The launcher could not withdraw permission to migrate") && t.includes(permit)));
+  }
+
+  @TestMethod
   public async keepsWaitingPastItsLimitWhileTheStartingRuntimeReportsProgress(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     await mkdir(fake.dataDirectory.logsFolder, { recursive: true });

@@ -377,6 +377,33 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async leavesTheCopyUnpublishedWhenItCannotRemoveTheVerificationPermit(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    const file = path.join(folder.path, "progress");
+    const progress = new StartProgress(file);
+    const report = progress.report.bind(progress);
+    const replace = mock.method(progress, "report", (activity: string = String.empty): void => {
+      report(activity);
+      if (activity.startsWith("verify ")) {
+        const permit = `${file}.${activity.slice(7)}`;
+        fs.renameSync(permit, `${permit}.old`);
+        fs.mkdirSync(permit);
+      }
+    });
+    try {
+      source.exec("CREATE TABLE notes (title TEXT)");
+      const error = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, new TextOutputFixture(), progress), Error);
+      Assert.isTrue(error.message.includes("unlink"), error.message);
+      Assert.isFalse(existsSync(path.join(folder.path, "copy.sqlite")));
+    }
+    finally {
+      replace.mock.restore();
+      source.close();
+    }
+  }
+
+  @TestMethod
   public async refusesAnExitWithoutAResultOrAnErrorAfterAResult(): Promise<void> {
     for (const script of ["process.exit(0)", "process.exit(1)", "require('node:worker_threads').parentPort.postMessage(['ok']); throw Error('failed')"]) {
       const worker = new Worker(script, { eval: true });
