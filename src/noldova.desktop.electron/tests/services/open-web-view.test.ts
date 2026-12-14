@@ -2280,9 +2280,9 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async scrollsARestoredPageThatLoadedBeforeItsViewHadASizeBackOnlyOnceItHasOneUnlessAnInputCameMeanwhileOrTheWaitFailed(): Promise<void> {
+  public async scrollsARestoredPageThatLoadedBeforeItsViewHadASizeBackOnlyOnceItHasOneUnlessAnInputCameMeanwhileOrTheWaitFailedOrThePageWentAway(): Promise<void> {
     const results: string[] = [];
-    for (const step of ["width", "height", "keyDown", "failed"]) {
+    for (const step of ["width", "height", "keyDown", "failed", "destroyed", "close", "replaced", "did-navigate", "render-process-gone"]) {
       const harness = await OpenWebViewTests.showAsync();
       const fresh = OpenWebViewTests.rendererless();
       const sized = Promise.withResolvers<unknown>();
@@ -2302,6 +2302,12 @@ export class OpenWebViewTests {
         fresh.inputInPage(step);
       if (step === "failed")
         sized.reject(new Error("The page went away."));
+      else if (step === "close")
+        harness.open.close();
+      else if (step === "replaced")
+        await harness.open.bindAsync(new FakeWebView(9, 3, OpenWebViewHarness.PARTITION).contents);
+      else if (["destroyed", "did-navigate", "render-process-gone"].includes(step))
+        fresh.emit(step);
       else
         sized.resolve(undefined);
       await OpenWebViewTests.drainAsync();
@@ -2312,6 +2318,11 @@ export class OpenWebViewTests {
       "waits;1998 scrollTo(0, 1200):",
       "waits;1998 scrollTo(0, 1200):",
       "waits;:Web view 1 of browser was not scrolled back to (0, 1200): an input came while its page loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its restored page did not answer where it was scrolled.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): a navigation came while its page loaded.",
       "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its restored page did not answer where it was scrolled."
     ].join("|"), results.join("|"));
   }
