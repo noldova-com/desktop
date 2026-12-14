@@ -677,7 +677,7 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async hearsNoMouseOfAnEarlierGuestOfAFullScreenView(): Promise<void> {
+  public async hearsNoMouseNorFullScreenOfAnEarlierGuestOfAFullScreenView(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);
     await WebViewHostTests.openAsync(electron);
@@ -689,12 +689,16 @@ export class WebViewHostTests {
 
     earlier.mouseInFrame("mouseMove", window.bounds.y);
     const reaches = window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("TopEdge")).length;
+    earlier.emit("enter-html-full-screen");
+    earlier.emit("leave-html-full-screen");
+    const fills = WebViewHostTests.screenFills(window);
     next.emit("leave-html-full-screen");
     earlier.mouseInFrame("mouseDown", window.bounds.y);
 
     session.askPermission(next.id, "fullscreen");
 
     Assert.areEqual(0, reaches);
+    Assert.areEqual("setFullScreen true", fills);
     Assert.areEqual(1, WebViewHostTests.refusals(window));
   }
 
