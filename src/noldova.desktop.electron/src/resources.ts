@@ -416,6 +416,8 @@ export class Resources {
   public static readonly webViewBatchLimit: number = 64;
   public static readonly webViewCommitTimeout: number = 250;
   public static readonly webViewFilterTimeout: number = 500;
+  public static readonly maximumFilterBatch: number = 64;
+  public static readonly maximumFilterBatchLength: number = 262_144;
   public static readonly webViewInjectTimeout: number = 1_500;
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly userCssOrigin: "user" = "user";

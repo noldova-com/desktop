@@ -3173,7 +3173,7 @@ export declare class WebViewFilterDeclaration {
 }
 
 /**
- * One request of a web view's page, which the module's filter judges, in `desktop.webViewFilterRequest`. It holds no headers,
+ * One request of a web view's page, which the module's filter judges, in `desktop.webViewFilterRequests`. It holds no headers,
  * cookies, body or network address.
  */
 export declare class WebViewRequest {
@@ -5707,11 +5707,18 @@ export declare class ShellMethods {
   public static readonly webViewAnswered: QualifiedName;
 
   /**
-   * `desktop.webViewFilterRequest`: the main process asks the filter of the module that owns a web view about one request of its
-   * page; its payload is a `WebViewRequest` and its answer a `WebViewVerdict`, `Allow` from a runtime that knows no such view
-   * or filter.
+   * `desktop.webViewFilterRequests`: the main process asks the filters of the modules that own web views about requests of their
+   * pages; its payload is a list of `WebViewRequest` and its answer a list as long, with each request's own `WebViewVerdict`:
+   * `Allow` for one the runtime can't read or whose view or filter it doesn't know. A number in a verdict's place names one the
+   * filter hasn't given yet, so a slow one holds up no other; `desktop.webViewFilterAnswer` waits for it.
    */
-  public static readonly webViewFilterRequest: QualifiedName;
+  public static readonly webViewFilterRequests: QualifiedName;
+
+  /**
+   * `desktop.webViewFilterAnswer`: the main process waits for a verdict that `desktop.webViewFilterRequests` answered with a
+   * number; its payload is that number and its answer the `WebViewVerdict`, `Allow` for a number the runtime doesn't hold.
+   */
+  public static readonly webViewFilterAnswer: QualifiedName;
 
   /**
    * `desktop.webViewInjectRequest`: the main process asks the filter of the module that owns a web view what to put in a page the

@@ -400,7 +400,8 @@ export class Resources {
   public static readonly webViewBlockedPortsMember: string = "webViewBlockedPorts";
   public static readonly webViewPortsBlockedMember: string = "webViewPortsBlocked";
   public static readonly readWebViewBlockedPortsMember: string = "readWebViewBlockedPorts";
-  public static readonly webViewFilterRequestMember: string = "webViewFilterRequest";
+  public static readonly webViewFilterRequestsMember: string = "webViewFilterRequests";
+  public static readonly webViewFilterAnswerMember: string = "webViewFilterAnswer";
   public static readonly webViewInjectRequestMember: string = "webViewInjectRequest";
   public static readonly agentControlMember: string = "agentControl";
   public static readonly agentControlChangedMember: string = "agentControlChanged";

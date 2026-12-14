@@ -242,6 +242,10 @@ The filter runs in the module's runtime part, so it works on while the window pa
 ### Requests
 
 - For each request a view's page makes, the main process asks the filter's `judge`, which answers `Allow` or `Block`, at once or as a promise; the request waits for the answer.
+- Requests that arrive in the same turn of the main process's event loop go to the runtime in one message, so a page with hundreds of them costs few.
+  The first of a turn goes at once, and the rest at the turn's end; nothing waits on a timer to fill a message.
+  A message holds at most 64 requests and 256 KB of addresses: the request that would pass either sends what was gathered at once and starts the next message, and a longer address goes in a message of its own.
+  Each request keeps its own answer, time limit and let-through: an unreadable one is allowed alone, and one whose filter answers with a promise that is still open gets its answer later, while the others go on.
 - The host asks only after its own origin and address checks let the request through, so a filter blocks more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
@@ -422,6 +426,7 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | A filter's verdict | Within 250 ms, or the request goes on. |
+| A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
 | A new page's first requests | Held until the engine shows the page, at most 250 ms; only for a view whose filter is asked. |
 | A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |

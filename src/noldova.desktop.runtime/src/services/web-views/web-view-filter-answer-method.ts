@@ -7,20 +7,19 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { WebViewRequest } from "@noldova/desktop.protocol";
 
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
 import type { RequestContext } from "../../models/request-context.js";
-import type { WebViewCenter } from "./web-view-center.js";
+import type { WebViewVerdicts } from "./web-view-verdicts.js";
 
-export class WebViewFilterRequestMethod implements IMethodHandler {
-  private readonly center: WebViewCenter;
+export class WebViewFilterAnswerMethod implements IMethodHandler {
+  private readonly verdicts: WebViewVerdicts;
 
-  public constructor(center: WebViewCenter) {
-    this.center = center;
+  public constructor(verdicts: WebViewVerdicts) {
+    this.verdicts = verdicts;
   }
 
   public handleAsync(context: RequestContext): Promise<JsonValue> {
-    return this.center.judgeAsync(context.connection, WebViewRequest.fromJson(context.payload));
+    return this.verdicts.takeAsync(context.connection, context.payload);
   }
 }

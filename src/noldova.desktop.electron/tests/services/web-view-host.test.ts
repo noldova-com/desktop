@@ -1136,7 +1136,7 @@ export class WebViewHostTests {
     await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
     for (const host of ["example.com", "cdn.example.net"])
       session.addresses.set(host, ["93.184.215.14"]);
-    connection.answers.set("desktop.webViewFilterRequest", Response.success("r", "Block"));
+    connection.answers.set("desktop.webViewFilterRequests", Response.success("r", ["Block"]));
     connection.answers.set("desktop.webViewInjectRequest", Response.success("r", { styles: ".ad {}" }));
     const requestAsync = (url: string, resourceType: string): Promise<boolean> => session.requestAsync({ id: 1, url, webContentsId: contents.id, resourceType });
 
@@ -1144,14 +1144,14 @@ export class WebViewHostTests {
     contents.show("https://example.com/");
     const blocked = [await requestAsync("https://cdn.example.net/ad.js", "script"), await requestAsync("https://example.com/frame", "subFrame")];
     const refused = [await requestAsync("http://192.168.1.1/a.png", "image"), await requestAsync("https://example.net/", "mainFrame")];
-    const asked = connection.calls.filter(t => t === "desktop.webViewFilterRequest" || t === "desktop.webViewInjectRequest");
+    const asked = connection.calls.filter(t => t === "desktop.webViewFilterRequests" || t === "desktop.webViewInjectRequest");
     const off = await this.commandAsync(launcher, connection, WebViewAction.SetFiltered, "1", false);
     const unfiltered = [await requestAsync("https://example.com/", "mainFrame"), await requestAsync("https://cdn.example.net/ad.js", "script")];
-    const after = connection.calls.filter(t => t === "desktop.webViewFilterRequest" || t === "desktop.webViewInjectRequest");
+    const after = connection.calls.filter(t => t === "desktop.webViewFilterRequests" || t === "desktop.webViewInjectRequest");
 
     Assert.isTrue(page);
     Assert.areEqual("false,false|false,false|true,true", [blocked, refused, unfiltered].map(t => t.join(",")).join("|"));
-    Assert.areEqual("desktop.webViewInjectRequest,desktop.webViewFilterRequest,desktop.webViewFilterRequest", asked.join(","));
+    Assert.areEqual("desktop.webViewInjectRequest,desktop.webViewFilterRequests,desktop.webViewFilterRequests", asked.join(","));
     Assert.areEqual(asked.length, after.length);
     Assert.areEqual(".ad {}", contents.styles.join("|"));
     Assert.areEqual(JSON.stringify({ call: this.calls, value: null }), JSON.stringify({ call: this.calls, value: off["value"] ?? null }));

@@ -7,15 +7,17 @@
  */
 
 import "@noldova/context.core";
-import { JsonException, type JsonObject } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ShellEvents, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewInjection, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import { RequestContext } from "../../../src/models/request-context.js";
 import { EventRegistry } from "../../../src/services/registry/event-registry.js";
 import { WebViewCenter } from "../../../src/services/web-views/web-view-center.js";
-import { WebViewFilterRequestMethod } from "../../../src/services/web-views/web-view-filter-request-method.js";
+import { WebViewFilterAnswerMethod } from "../../../src/services/web-views/web-view-filter-answer-method.js";
+import { WebViewFilterRequestsMethod } from "../../../src/services/web-views/web-view-filter-requests-method.js";
 import { WebViewInjectRequestMethod } from "../../../src/services/web-views/web-view-inject-request-method.js";
+import { WebViewVerdicts } from "../../../src/services/web-views/web-view-verdicts.js";
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -38,7 +40,7 @@ export class WebViewFilterMethodsTests {
           return Promise.resolve(new WebViewInjection(`.${module} {}`));
         }
       });
-    const judge = new WebViewFilterRequestMethod(center);
+    const judge = new WebViewFilterRequestsMethod(new WebViewVerdicts(center));
     const inject = new WebViewInjectRequestMethod(center);
 
     const verdicts = [
@@ -61,7 +63,7 @@ export class WebViewFilterMethodsTests {
   @TestMethod
   public async replacesAModulesFilterByItsNextAndKeepsThatOneWhenTheFirstIsReleased(): Promise<void> {
     const center = WebViewFilterMethodsTests.create();
-    const judge = new WebViewFilterRequestMethod(center);
+    const judge = new WebViewFilterRequestsMethod(new WebViewVerdicts(center));
     const verdictAsync = async (): Promise<string> => String(await judge.handleAsync(WebViewFilterMethodsTests.request("1")));
 
     const before = await verdictAsync();
@@ -80,8 +82,36 @@ export class WebViewFilterMethodsTests {
   public async refusesAPayloadThatIsNoRequestOrDocument(): Promise<void> {
     const center = WebViewFilterMethodsTests.create();
 
-    Assert.throws(() => new WebViewFilterRequestMethod(center).handleAsync(WebViewFilterMethodsTests.context({ viewId: "1" })), JsonException);
+    await Assert.throwsAsync(() => new WebViewFilterRequestsMethod(new WebViewVerdicts(center)).handleAsync(WebViewFilterMethodsTests.context({ viewId: "1" })), JsonException);
     await Assert.throwsAsync(() => new WebViewInjectRequestMethod(center).handleAsync(WebViewFilterMethodsTests.context({ viewId: "1" })), JsonException);
+  }
+
+  @TestMethod
+  public async givesEachRequestOfAListItsOwnVerdictAndALaterOneByItsNumberOnceAndOnlyToItsConnection(): Promise<void> {
+    const center = WebViewFilterMethodsTests.create();
+    const slow = [Promise.withResolvers<WebViewVerdict>(), Promise.withResolvers<WebViewVerdict>(), Promise.withResolvers<WebViewVerdict>()];
+    const waiting = [...slow];
+    center.filter("notes", {
+      judge: t => {
+        if (t.url.endsWith("broken"))
+          throw new Error("No lists.");
+        return t.url.endsWith("slow") ? waiting.shift()?.promise ?? WebViewVerdict.Allow : Promise.resolve(WebViewVerdict.Block);
+      }
+    });
+    const verdicts = new WebViewVerdicts(center, 100);
+    const answer = new WebViewFilterAnswerMethod(verdicts);
+    const takeAsync = async (id: JsonValue, connection?: number): Promise<string> => String(await answer.handleAsync(WebViewFilterMethodsTests.context(id, connection)));
+    const questions = ["a", "slow", "broken", "slow", "b", "slow"].map(t => WebViewFilterMethodsTests.question("1", `https://ads.example/${t}`));
+
+    const first = await new WebViewFilterRequestsMethod(verdicts).handleAsync(WebViewFilterMethodsTests.context([...questions, { viewId: "1" }]));
+    for (const { resolve } of slow)
+      resolve(WebViewVerdict.Block);
+    const taken = [await takeAsync(1, WebViewFilterMethodsTests.MAIN + 1), await takeAsync(1), await takeAsync(1), await takeAsync(2), await takeAsync("2"), await takeAsync(9)];
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const forgotten = await takeAsync(3);
+
+    Assert.areEqual("[\"Block\",1,\"Allow\",2,\"Block\",3,\"Allow\"]", JSON.stringify(first));
+    Assert.areEqual("Allow,Block,Allow,Block,Allow,Allow|Allow", `${taken.join(",")}|${forgotten}`);
   }
 
   private static create(): WebViewCenter {
@@ -97,14 +127,18 @@ export class WebViewFilterMethodsTests {
   }
 
   private static request(viewId: string, connection: number = WebViewFilterMethodsTests.MAIN): RequestContext {
-    return WebViewFilterMethodsTests.context({ viewId, url: "https://ads.example/ad.js", resourceType: "Script", pageOrigin: "https://example.com" }, connection);
+    return WebViewFilterMethodsTests.context([WebViewFilterMethodsTests.question(viewId, "https://ads.example/ad.js")], connection);
+  }
+
+  private static question(viewId: string, url: string): JsonValue {
+    return { viewId, url, resourceType: "Script", pageOrigin: "https://example.com" };
   }
 
   private static document(viewId: string, connection: number = WebViewFilterMethodsTests.MAIN): RequestContext {
     return WebViewFilterMethodsTests.context({ viewId, url: "https://example.com/" }, connection);
   }
 
-  private static context(payload: JsonObject, connection: number = WebViewFilterMethodsTests.MAIN): RequestContext {
+  private static context(payload: JsonValue, connection: number = WebViewFilterMethodsTests.MAIN): RequestContext {
     return new RequestContext("main", payload, new AbortController().signal, connection);
   }
 }

@@ -452,8 +452,11 @@ export class Resources {
   public static readonly commandTimeoutMilliseconds: number = 30_000;
   public static readonly webViewListTimeoutMilliseconds: number = 30_000;
   public static readonly webViewFilterTimeoutMilliseconds: number = 250;
+  public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
   public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
   public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow or Block.";
+  public static readonly payloadPath: string = "$";
+  public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
