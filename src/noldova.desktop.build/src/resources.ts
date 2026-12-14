@@ -84,7 +84,41 @@ export class Resources {
   public static readonly settingScopesKind: string = "settingScopes";
   public static readonly settingsPagesKind: string = "settingsPages";
   public static readonly webViewsFileName: string = "webViews.json";
-  public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab"];
+  public static readonly shellMenuPlaces: readonly string[] = ["desktop.file", "desktop.edit", "desktop.view", "desktop.window", "desktop.help", "desktop.tab",
+    "desktop.field", "desktop.link", "desktop.layoutMenu"];
+  public static readonly shellMenuGroups: ReadonlyMap<string, readonly string[]> = new Map([
+    ["desktop.updates", ["desktop.app", "desktop.help"]],
+    ["desktop.new", ["desktop.file"]],
+    ["desktop.close", ["desktop.file"]],
+    ["desktop.editing", ["desktop.edit"]],
+    ["desktop.search", ["desktop.view"]],
+    ["desktop.modules", ["desktop.view"]],
+    ["desktop.docks", ["desktop.view"]],
+    ["desktop.maximizeDock", ["desktop.view"]],
+    ["desktop.bottomDock", ["desktop.view"]],
+    ["desktop.groups", ["desktop.view"]],
+    ["desktop.viewToolbars", ["desktop.view"]],
+    ["desktop.layout", ["desktop.view"]],
+    ["desktop.support", ["desktop.help"]],
+    ["desktop.settings", ["desktop.app"]],
+    ["desktop.commandLine", ["desktop.app"]],
+    ["desktop.tabArrange", ["desktop.tab"]],
+    ["desktop.tabToolbars", ["desktop.tab"]],
+    ["desktop.tabClose", ["desktop.tab"]],
+    ["desktop.tabDestinations", ["desktop.tabMoveTo"]],
+    ["desktop.tabSplitEdges", ["desktop.tabSplit"]],
+    ["desktop.tabDockSides", ["desktop.tabDock"]],
+    ["desktop.fieldSpelling", ["desktop.field"]],
+    ["desktop.fieldEditing", ["desktop.field"]],
+    ["desktop.linkOpen", ["desktop.link"]],
+    ["desktop.layoutDocks", ["desktop.layoutMenu"]],
+    ["desktop.layoutViews", ["desktop.layoutMenu"]],
+    ["desktop.layoutReset", ["desktop.layoutMenu"]],
+    ["desktop.toolbarList", ["desktop.toolbars"]],
+    ["desktop.toolbarMove", ["desktop.toolbar"]],
+    ["desktop.toolbarHide", ["desktop.toolbar"]],
+    ["desktop.toolbarsSubmenu", ["desktop.toolbar"]]
+  ]);
   public static readonly cliCommandsKind: string = "cliCommands";
   public static readonly galleryMarkers: readonly string[] = ["nol-gallery-scope-frame", "nol-gallery-forms", "Plate, center chosen", "\"data-nol-state\""];
   public static readonly updateFeedOption: string = "--update-feed";
@@ -883,7 +917,9 @@ export class Resources {
   public static readonly keysField: string = "keys";
   public static readonly macKeysField: string = "macKeys";
   public static readonly loadingKeysField: string = "loadingKeys";
+  public static readonly watchedKeysField: string = "watchedKeys";
   public static readonly escapeKey: string = "Escape";
+  public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
   public static readonly filterField: string = "filter";
   public static readonly requestsField: string = "requests";
@@ -1028,7 +1064,8 @@ export class Resources {
   public static readonly menuToolbarFields: readonly string[] = [Resources.shownField, Resources.afterField, Resources.beforeField, Resources.newRowField, Resources.bandField];
   public static readonly menuAnchorFields: readonly string[] = [Resources.afterField, Resources.beforeField];
   public static readonly menuPlaceFields: readonly string[] = [Resources.nameField, Resources.titleField, Resources.showsField, Resources.iconField, ...Resources.menuToolbarFields];
-  public static readonly menuGroupFields: readonly string[] = [Resources.nameField, Resources.placeField, Resources.exclusiveField, Resources.dynamicField, Resources.itemsField];
+  public static readonly menuGroupFields: readonly string[] = [Resources.nameField, Resources.placeField, Resources.exclusiveField, Resources.dynamicField, Resources.itemsField,
+    ...Resources.menuAnchorFields];
   public static readonly menuCommandFields: readonly string[] = [Resources.commandField, Resources.argumentsField, Resources.labelField];
   public static readonly menuSubmenuFields: readonly string[] = [Resources.submenuField];
   public static readonly menuChoiceFields: readonly string[] = [Resources.choiceField];
@@ -1036,7 +1073,7 @@ export class Resources {
   public static readonly menusPlaceRepeated: string = "describes a place more than once";
   public static readonly menusGroupRepeated: string = "names a group more than once";
   public static readonly menusPlaceInvalid: string = "must describe each place with a name, a title and optionally shows";
-  public static readonly menusGroupInvalid: string = "must describe each group with a name, a place, its items or dynamic, and optionally exclusive";
+  public static readonly menusGroupInvalid: string = "must describe each group with a name, a place, its items or dynamic, and optionally exclusive, after or before";
   public static readonly settingsFileFields: readonly string[] = [Resources.settingsKind, Resources.pagesField];
   public static readonly settingsPageFields: readonly string[] = [Resources.nameField, Resources.titleField];
   public static readonly settingFields: readonly string[] = [
@@ -1117,6 +1154,7 @@ export class Resources {
   public static readonly webViewStopAgentControlKey: string = "Mod+Shift+Period";
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewChordsLimit: number = 4;
+  public static readonly webViewWatchedKeysLimit: number = 4;
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -1125,23 +1163,25 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.filterField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField];
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
   public static readonly webViewKeyFields: readonly string[] = [Resources.nameField, Resources.keysField, Resources.macKeysField];
+  public static readonly webViewWatchedKeyFields: readonly string[] = [Resources.nameField, Resources.keysField];
   public static readonly webViewRuleFields: readonly string[] = [
     Resources.requiredField, Resources.valuesField, Resources.minimumField, Resources.maximumField, Resources.maxLengthField, Resources.fieldsField
   ];
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField} and ${Resources.filterField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField} and ${Resources.filterField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or both as true or false, at least one of them true`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
+  public static readonly webViewWatchedKeysInvalid: string = `must name at most ${Resources.webViewWatchedKeysLimit} watched keys, each with a name no other key has`;
   public static readonly modulePackageFixturesFolder: string = `${Resources.moduleFixtureFolder}/packages`;
   public static readonly modulesSourceFolder: string = `${Resources.sourceFolder}/modules`;
   public static readonly angularCorePackage: string = "@angular/core";
@@ -1366,6 +1406,7 @@ export class Resources {
   public static readonly productTitleBarNameField: string = "titleBarName";
   public static readonly productTitleBarIconField: string = "titleBarIcon";
   public static readonly productTitleBarDocumentTabsField: string = "titleBarDocumentTabs";
+  public static readonly productHiddenMenuGroupsField: string = "hiddenMenuGroups";
   public static readonly productManyWindowsField: string = "manyWindows";
   public static readonly productWindowOpacityField: string = "windowOpacity";
   public static readonly productLayoutField: string = "layout";
@@ -2027,6 +2068,7 @@ export class Resources {
   public static readonly productTitleBarNameExpected: string = "one line of text";
   public static readonly productTitleBarIconExpected: string = "a PNG or SVG file's path from the app's root, such as assets/title-bar.svg, or a data: URL of a PNG or SVG image";
   public static readonly productTitleBarDocumentTabsExpected: string = "true or false";
+  public static readonly productHiddenMenuGroupsExpected: string = `a list of Noldova Desktop's menu groups, each named once, among ${[...Resources.shellMenuGroups.keys()].join(", ")}`;
   public static readonly productManyWindowsExpected: string = "true or false";
   public static readonly productWindowOpacityExpected: string = "true or false";
   public static readonly productLayoutExpected: string = "an object with the app's views and collapsedDocks, each optional";
@@ -3475,6 +3517,10 @@ export class Resources {
     return `${file} puts the toolbar ${place} next to ${anchor}, which is not a toolbar of its own or of a module it depends on.`;
   }
 
+  public static formatMenusGroupAnchorUnknown(file: string, group: string, anchor: string, place: string): string {
+    return `${file} puts the group ${group} next to ${anchor}, which is not a group in ${place} of the shell's, its own or a dependency's.`;
+  }
+
   public static formatMenusGroupPlaceUnknown(file: string, group: string, place: string): string {
     return `${file} adds the group ${group} to ${place}, which is neither the shell's place nor its own or a dependency's.`;
   }
@@ -3541,6 +3587,18 @@ export class Resources {
 
   public static formatMenusGroupDynamicInvalid(name: string): string {
     return `must give the group ${name} a ${Resources.dynamicField} of true or false`;
+  }
+
+  public static formatMenusGroupAnchorsRepeated(name: string): string {
+    return `must give the group ${name} at most one of ${Resources.afterField} and ${Resources.beforeField}`;
+  }
+
+  public static formatMenusGroupAnchorInvalid(name: string, field: string): string {
+    return `must give the group ${name} a name in ${field} of another group, as "${Resources.qualifiedNameForm}"`;
+  }
+
+  public static formatMenusGroupAnchorCycle(group: string, path: readonly string[]): string {
+    return `places the group ${group} next to itself: ${[...path, group].join(" > ")}`;
   }
 
   public static formatMenusDynamicGroupItems(name: string): string {
@@ -3610,6 +3668,14 @@ export class Resources {
 
   public static formatWebViewKeyNameInvalid(field: string, index: number): string {
     return `must name ${field}[${index}] with a lowercase letter followed by letters and digits`;
+  }
+
+  public static formatWebViewWatchedKeyInvalid(index: number): string {
+    return `must describe ${Resources.watchedKeysField}[${index}] with a name and its keys`;
+  }
+
+  public static formatWebViewWatchedKeyRefused(where: string, text: string): string {
+    return `gives ${where} ${text}, which cannot be watched: it must be ${Resources.spaceKey} or a function key, with no modifier, and not a key that the operating system or Noldova Desktop holds`;
   }
 
   public static formatWebViewChordsInvalid(where: string): string {
@@ -3874,6 +3940,10 @@ export class Resources {
 
   public static formatProductTitleBarLine(titleBar: Readonly<Record<string, unknown>>): string {
     return `export const productTitleBar: IProductTitleBar = ${JSON.stringify(titleBar)};`;
+  }
+
+  public static formatProductHiddenMenuGroupsLine(groups: readonly string[]): string {
+    return `export const productHiddenMenuGroups: readonly string[] = ${JSON.stringify(groups)};`;
   }
 
   public static formatProductLayoutLine(layout: Readonly<Record<string, unknown>>): string {

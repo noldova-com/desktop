@@ -9,7 +9,9 @@
 import { WindowApplication } from "@noldova/desktop.window/build";
 
 import { gallery } from "../../../_build/generated/gallery";
-import { productAbout, productLayout, productName, productTitleBar } from "../../../_build/generated/product";
+import { productAbout, productHiddenMenuGroups, productLayout, productName, productTitleBar } from "../../../_build/generated/product";
 import { moduleMenus, windowPartSources } from "../../../_build/generated/window-parts";
 
-await WindowApplication.startAsync({ productName, about: productAbout, titleBar: productTitleBar, layout: productLayout, windowParts: windowPartSources, menus: moduleMenus, gallery });
+await WindowApplication.startAsync({
+  productName, about: productAbout, titleBar: productTitleBar, layout: productLayout, hiddenMenuGroups: productHiddenMenuGroups, windowParts: windowPartSources, menus: moduleMenus, gallery
+});

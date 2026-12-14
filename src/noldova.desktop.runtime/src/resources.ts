@@ -175,7 +175,23 @@ export class Resources {
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record"];
+  public static readonly sourceSuffix: string = "-source";
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
+  public static readonly backupSpaceMargin: number = 1.1;
+  public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
+  public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
+  public static readonly posixTemporaryVariables: readonly string[] = ["SQLITE_TMPDIR", "TMPDIR"];
+  public static readonly posixTemporaryFolders: readonly string[] = ["/var/tmp", "/usr/tmp", "/tmp"];
+  public static readonly bytesPerMegabyte: number = 1_000_000;
+  public static readonly megabytesLocale: string = "en-US";
+  public static readonly headerCounterOffset: number = 24;
+  public static readonly headerCounterLength: number = 4;
+  public static readonly backupPagesPerStep: number = 1024;
+  public static readonly startProgressFileName: string = "start-progress.txt";
+  public static readonly startProgressInterval: number = 1_000;
+  public static readonly unmeasuredStepLimit: number = 900_000;
+  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
+  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)$/u;
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -255,6 +271,7 @@ export class Resources {
   public static readonly memoryDatabaseLocation: string = ":memory:";
   public static readonly sqlitePrimaryCodeModulus: number = 256;
   public static readonly ioErrorCode: number = 10;
+  public static readonly fullErrorCode: number = 13;
   public static readonly ioErrorNames: readonly string[] = [
     "SQLITE_IOERR",
     "SQLITE_IOERR_READ",
@@ -331,7 +348,7 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
@@ -1695,6 +1712,10 @@ export class Resources {
     return `The migration ${id} of the ${database} failed and was rolled back.`;
   }
 
+  public static formatMigrationSpaceShort(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space to update the database, and nothing was lost. ${Resources.formatSpaceToFree(folder, needed, free)}`;
+  }
+
   public static formatHistoryNotRecognized(database: string): string {
     return `The ${database}'s migration history is not one this build recognizes.`;
   }
@@ -2214,6 +2235,52 @@ export class Resources {
 
   public static formatOlderBackupsBusy(folder: string): string {
     return `The runtime kept the older backups in ${folder}, since a backup there was still running.\n`;
+  }
+
+  public static formatBackupSpaceShort(folder: string, needed: number, free: number): string {
+    return `There wasn't enough disk space to back up the database, so nothing was changed. ${Resources.formatSpaceToFree(folder, needed, free)}`;
+  }
+
+  public static formatSpaceToFree(folder: string, needed: number, free: number): string {
+    const neededMegabytes = Resources.formatMegabytes(Math.ceil(needed / Resources.bytesPerMegabyte));
+    const freeMegabytes = Resources.formatMegabytes(Math.floor(free / Resources.bytesPerMegabyte));
+    return `Free up space until the drive of ${folder} has at least ${neededMegabytes} free (it has ${freeMegabytes} now), then quit and open the app again.`;
+  }
+
+  public static formatMegabytes(megabytes: number): string {
+    return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
+  }
+
+  public static formatUpdateBackupReused(file: string, backup: string, linked: string): string {
+    return `The migration of ${file} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`;
+  }
+
+  public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {
+    return `The runtime could not keep the update's backup ${backup} as ${target} too, so the migration makes its own backup: ${reason}\n`;
+  }
+
+  public static formatUpdateBackupNotChecked(file: string, reason: string): string {
+    return `The runtime could not check whether the update's backup of ${file} still matches it, so the migration makes its own backup: ${reason}\n`;
+  }
+
+  public static formatSourceNotRecorded(file: string, reason: string): string {
+    return `The runtime could not note which database the backup ${file} copied, so a migration makes its own backup: ${reason}\n`;
+  }
+
+  public static formatStartProgressNotWritten(file: string, reason: string): string {
+    return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
+  }
+
+  public static formatStartProgressNotRead(file: string, reason: string): string {
+    return `The launcher could not read the runtime's start progress in ${file}, so it waits only its usual limit: ${reason}\n`;
+  }
+
+  public static formatStartProgress(processId: number, count: number): string {
+    return `${processId} ${count}`;
+  }
+
+  public static formatUnmeasuredStartProgress(processId: number, count: number, wait: number): string {
+    return `${processId} ${count} ${wait}`;
   }
 
   public static formatBackupNotRecorded(file: string, reason: string): string {

@@ -24,4 +24,15 @@ export class MenuGroupTests {
       JSON.stringify(new MenuGroup("notes.recent", "file", false, [], true).toJson()));
     Assert.isFalse(group.isDynamic);
   }
+
+  @TestMethod
+  public writesTheGroupItStandsNextToOnlyWhenItNamesOne(): void {
+    const after = new MenuGroup("notes.files", "file", false, [new MenuItem("notes.open", {}, null)], false, "desktop.new");
+    const before = new MenuGroup("notes.recent", "file", false, [], true, null, "desktop.close");
+
+    Assert.areEqual(JSON.stringify({ name: "notes.files", place: "file", exclusive: false, items: [{ command: "notes.open", arguments: {} }], after: "desktop.new" }), JSON.stringify(after.toJson()));
+    Assert.areEqual(JSON.stringify({ name: "notes.recent", place: "file", exclusive: false, dynamic: true, before: "desktop.close" }), JSON.stringify(before.toJson()));
+    Assert.areEqual("desktop.new, desktop.close", [after.anchor, before.anchor].join(", "));
+    Assert.isNull(new MenuGroup("notes.recent", "file", false, [], true).anchor);
+  }
 }

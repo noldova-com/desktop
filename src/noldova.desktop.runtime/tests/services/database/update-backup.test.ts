@@ -7,13 +7,14 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupVerificationException, DatabaseIoException, DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
+import { BackupVerificationException, DatabaseBackup, DatabaseIoException, DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
@@ -46,8 +47,8 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite", "tasks-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    const records = names.map(t => `${t}-record`);
-    Assert.areEqual([".backup-guard", kept, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    const sides = names.flatMap(t => [`${t}-record`, `${t}-source`]);
+    Assert.areEqual([".backup-guard", kept, ...names, ...sides].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual("shell,notes,tasks", backups.map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual("shell,notes,tasks", [directory.shellDatabase, directory.locateModuleDatabase("notes"), directory.locateModuleDatabase("tasks")].map(t => UpdateBackupTests.read(t)).join(","));
     Assert.areEqual(String.empty, output.text);
@@ -85,8 +86,8 @@ export class UpdateBackupTests {
 
     const names = ["desktop-before-update-20261019T120000Z.sqlite", "notes-before-update-20261019T120000Z.sqlite"];
     Assert.areEqual(names.map(t => path.join(directory.backupsFolder, t)).join(","), backups.join(","));
-    const records = names.map(t => `${t}-record`);
-    Assert.areEqual([".backup-guard", ...older, ...names, ...records].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    const sides = names.flatMap(t => [`${t}-record`, `${t}-source`]);
+    Assert.areEqual([".backup-guard", ...older, ...names, ...sides].sort().join(","), (await readdir(directory.backupsFolder)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
   }
 
@@ -150,7 +151,7 @@ export class UpdateBackupTests {
     await Assert.throwsAsync(() => UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT), BackupVerificationException);
 
     const shell = "desktop-before-update-20261019T120000Z.sqlite";
-    Assert.areEqual([".backup-guard", shell, `${shell}-record`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
+    Assert.areEqual([".backup-guard", shell, `${shell}-record`, `${shell}-source`].join(","), (await readdir(directory.backupsFolder)).sort().join(","));
   }
 
   @TestMethod
@@ -176,10 +177,95 @@ export class UpdateBackupTests {
     Assert.isTrue(error.message.startsWith("ELOOP"), error.message);
   }
 
+  @TestMethod
+  public async notesWhatEachBackupCopiedOnlyForADatabaseWithoutDataInItsLog(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    UpdateBackupTests.write(directory.shellDatabase, "shell");
+    await mkdir(directory.locateModuleFolder("notes"), { recursive: true });
+    const open = new DatabaseSync(directory.locateModuleDatabase("notes"));
+    try {
+      open.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('in the log');");
+      const output = new TextOutputFixture();
+
+      const backups = await UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT, output);
+
+      const [shell, notes] = backups.map(t => String(t));
+      const status = await stat(directory.shellDatabase, { bigint: true });
+      const fields = (await readFile(`${shell}-source`, "utf8")).split(" ");
+      Assert.areEqual([status.dev, status.ino, status.size, status.mtimeNs].join(" "), fields.slice(0, 4).join(" "));
+      Assert.areEqual(5, fields.length);
+      Assert.isFalse(existsSync(`${notes}-source`));
+      Assert.areEqual("in the log", UpdateBackupTests.read(String(notes)));
+      Assert.areEqual(String.empty, output.text);
+    }
+    finally {
+      open.close();
+    }
+  }
+
+  @TestMethod
+  public async notesNothingForADatabaseThatChangedWhileItWasCopied(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    UpdateBackupTests.write(directory.shellDatabase, "shell");
+    const original = DatabaseBackup.createAsync;
+    const creating = mock.method(DatabaseBackup, "createAsync", async (...values: Parameters<typeof DatabaseBackup.createAsync>): Promise<string> => {
+      const made = await original(...values);
+      UpdateBackupTests.append(directory.shellDatabase, "later");
+      return made;
+    });
+    let backups: readonly string[];
+    try {
+      backups = await UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT, new TextOutputFixture());
+    }
+    finally {
+      creating.mock.restore();
+    }
+
+    Assert.areEqual("shell", UpdateBackupTests.read(String(backups[0])));
+    Assert.isFalse(existsSync(`${String(backups[0])}-source`));
+  }
+
+  @TestMethod
+  public async keepsTheBackupAndSaysSoWhenItCannotNoteWhatTheBackupCopied(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    UpdateBackupTests.write(directory.shellDatabase, "shell");
+    const original = DatabaseBackup.createAsync;
+    const creating = mock.method(DatabaseBackup, "createAsync", async (...values: Parameters<typeof DatabaseBackup.createAsync>): Promise<string> => {
+      const made = await original(...values);
+      await mkdir(`${made}-source`);
+      return made;
+    });
+    const output = new TextOutputFixture();
+    let backups: readonly string[];
+    try {
+      backups = await UpdateBackup.createAsync(directory, UpdateBackupTests.MOMENT, output);
+    }
+    finally {
+      creating.mock.restore();
+    }
+
+    const backup = String(backups[0]);
+    Assert.areEqual("shell", UpdateBackupTests.read(backup));
+    Assert.isTrue(output.text.startsWith(`The runtime could not note which database the backup ${backup} copied, so a migration makes its own backup: Error: EEXIST`), output.text);
+  }
+
   private static write(file: string, text: string): void {
     const database = new DatabaseSync(file);
     try {
       database.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text TEXT) STRICT;");
+      database.prepare("INSERT INTO notes VALUES (?)").run(text);
+    }
+    finally {
+      database.close();
+    }
+  }
+
+  private static append(file: string, text: string): void {
+    const database = new DatabaseSync(file);
+    try {
       database.prepare("INSERT INTO notes VALUES (?)").run(text);
     }
     finally {

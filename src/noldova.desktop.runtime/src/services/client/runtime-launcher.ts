@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm } from "node:fs/promises";
+import { open, readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -68,6 +68,8 @@ export class RuntimeLauncher {
   private readonly presence: ProcessPresence;
   private readonly ender: HungRuntimeEnder;
   private readonly log: (text: string) => void;
+  private isProgressFailureLogged: boolean = false;
+  private progressWritten: number = 0;
 
   public constructor(settings: LaunchSettings, identity: BuildIdentity, installation: Installation, log: (text: string) => void,
     starter: IProcessStarter = new ChildProcessStarter(), presence: ProcessPresence = ProcessPresence.create(process.platform)) {
@@ -127,6 +129,10 @@ export class RuntimeLauncher {
       let deadline = Date.now() + this.settings.launchTimeout;
       let limit = Date.now() + this.settings.launchLimit;
       let started: StartedRuntime | null = null;
+      this.isProgressFailureLogged = false;
+      let progress = await this.readProgressAsync();
+      if (!Object.isNull(progress))
+        limit = Math.max(limit, this.readAnnouncedEnd(progress) ?? limit);
       let refusals = 0;
       let isRefusedBefore = false;
       for (;;) {
@@ -166,6 +172,10 @@ export class RuntimeLauncher {
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
           throw await this.describeExitAsync(started);
+        const reported = await this.readProgressAsync();
+        if (reported !== progress)
+          limit = Date.now() + RuntimeLauncher.readPatience(reported, this.settings.launchLimit);
+        progress = reported;
         const now = Date.now();
         const timeout = this.readTimeout(now, deadline, limit);
         if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
@@ -177,7 +187,7 @@ export class RuntimeLauncher {
           await RuntimeLauncher.forgetAsync(started);
           throw timeout;
         }
-        await watch.waitAsync((now < deadline ? deadline : limit) - Date.now(), () => this.isLost(started));
+        await watch.waitAsync(Math.min(now < deadline ? deadline : limit, now + this.settings.launchLimit) - Date.now(), () => this.isLost(started));
       }
     }
     finally {
@@ -196,6 +206,49 @@ export class RuntimeLauncher {
     if (isOwned && now < limit)
       return null;
     return isOwned ? new LaunchLimitReachedException(this.settings.launchLimit) : new LaunchTimedOutException();
+  }
+
+  private async readProgressAsync(): Promise<string | null> {
+    const file = this.settings.dataDirectory.startProgressFile;
+    try {
+      const handle = await open(file, Resources.readFlag);
+      try {
+        this.progressWritten = (await handle.stat()).mtimeMs;
+        return await handle.readFile(Resources.utf8Encoding);
+      }
+      finally {
+        await handle.close();
+      }
+    }
+    catch (error) {
+      if (!SystemErrorCode.isAny(error, Resources.missingPathCodes) && !this.isProgressFailureLogged) {
+        this.isProgressFailureLogged = true;
+        this.log(Resources.formatStartProgressNotRead(file, String(error)));
+      }
+      return null;
+    }
+  }
+
+  private readAnnouncedEnd(progress: string): number | null {
+    const announced = Resources.startProgressAnnouncementPattern.exec(progress);
+    if (Object.isNull(announced) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(announced[1])))
+      return null;
+    return Math.min(this.progressWritten, Date.now()) + Math.min(Number(announced[2]), Resources.unmeasuredStepLimit);
+  }
+
+  private static isRunning(processId: number): boolean {
+    try {
+      return new StartedRuntime(processId, String.empty).isRunning;
+    }
+    catch (error) {
+      SystemErrorCode.expect(error, Resources.refusedProcessCode);
+      return false;
+    }
+  }
+
+  private static readPatience(progress: string | null, launchLimit: number): number {
+    const wait = Resources.startProgressWaitPattern.exec(progress ?? String.empty)?.[1];
+    return Object.isUndefined(wait) ? launchLimit : Math.max(launchLimit, Math.min(Number(wait), Resources.unmeasuredStepLimit));
   }
 
   private static async forgetAsync(started: StartedRuntime | null): Promise<void> {

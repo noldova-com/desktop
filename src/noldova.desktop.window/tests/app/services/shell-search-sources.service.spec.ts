@@ -52,13 +52,15 @@ describe("ShellSearchSourcesService", () => {
     values = signal(new Map([["desktop.recentCommandCount", 2]]));
     updateKind = signal(UpdateStateKind.Off);
     menuRows = signal([new MenuSearchRow("desktop.view/notes.shown/0", "Forecast", null, "View")]);
-    const commands = [command("notes.newNote", "New note"), command("terminal.toggle", "Toggle terminal"), command("terminal.new", "New terminal"), command("notes.archive", "Archive")];
+    const commands = [command("notes.newNote", "New note"), command("terminal.toggle", "Toggle terminal"), command("terminal.new", "New terminal"), command("notes.archive", "Archive"),
+      command("desktop.hidden", "Hidden command")];
     const definitions: readonly SettingDefinition[] = [SettingsFixture.timeFormat, SettingsFixture.panelSize, SettingsFixture.updateChecks];
     TestBed.configureTestingModule({
       providers: [
         {
           provide: CommandService, useValue: {
             commands: signal(commands),
+            isHidden: (name: string) => name === "desktop.hidden",
             isEnabled: (name: string) => name !== "notes.archive",
             ownerOf: (name: string) => name.startsWith("notes") ? "Notes" : "Terminal",
             keyLabel: (name: string) => name === "terminal.toggle" ? "Ctrl+`" : null,
