@@ -7,8 +7,8 @@
  */
 
 import { renameSync, rmSync, writeFileSync } from "node:fs";
-import { link, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { link, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -115,16 +115,20 @@ export class WebViewDownloadStoreTests {
   @TestMethod
   public async saysWhyItsNameCouldNotBeTakenAndLeavesNoFile(): Promise<void> {
     await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
-      const files = { link: WebViewDownloadStoreTests.refuseLinkAsync, open, renameSync, rm, rmSync };
-      const store = WebViewDownloadStore.create(folder, new WebViewDownloadName(join("missing", "report.pdf")), files);
-      await mkdir(dirname(store.path));
-      await writeFile(store.path, "downloaded");
+      const [downloads, other] = [join(folder, "Downloads"), join(folder, "other.pdf")];
+      await writeFile(other, "other");
+      const store = await WebViewDownloadStoreTests.createAsync(downloads, WebViewDownloadStoreTests.refuseLinkAsync, {
+        open: async (_path, flags) => {
+          await rm(downloads, { recursive: true });
+          return await open(other, flags);
+        }
+      });
 
       const failure = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch((error: unknown) => String(error));
       await store.removeAsync();
 
       Assert.isTrue(String(failure).includes("ENOENT"));
-      Assert.areEqual(0, (await readdir(folder)).length);
+      Assert.areEqual("other.pdf", (await readdir(folder)).join(","));
     });
   }
 
