@@ -298,6 +298,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
 ### Injection
 
 - For each page a view loads, the main process asks the filter's `injectAsync`, which answers the page's extra `styles`, its `script`, both or `null`; it asks while the page's request is on its way, and again for each redirect.
+  It asks before it knows whether the load shows a page, so also for one that ends without a new page, such as a link to a file that downloads, an answer with no content or a load the person stops; the page on screen then stays, and being asked is no sign that the view moved to that address.
 - The styles are the person's own to the engine, not the page's, so an `!important` rule among them wins over every rule of the page, which can't remove them.
 - The script runs in the page's own world, before any script of the page and whatever the page's content security policy says, inside a function of its own.
   It runs in the page and in its frames of the same origin, and in no other frame; the styles reach the page alone, not its frames.
