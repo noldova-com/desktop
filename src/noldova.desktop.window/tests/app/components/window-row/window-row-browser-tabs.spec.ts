@@ -135,6 +135,14 @@ describe("The browser-style document tabs in the window row", () => {
     return DomFixture.one(document.body, ".cdk-overlay-container .nol-tab-group-overflow-menu");
   }
 
+  function shownCloses(): HTMLElement[] {
+    return [...tabs().querySelectorAll<HTMLElement>("nol-tab")].filter(t => {
+      const close = DomFixture.one(t, ".nol-tab-close");
+      const [inner, outer] = [close.getBoundingClientRect(), t.getBoundingClientRect()];
+      return getComputedStyle(close).visibility === "visible" && inner.width > 0 && inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5;
+    });
+  }
+
   function expectEqualTabs(width: number): void {
     for (const tab of boxes())
       expect(Math.abs(tab.width - width)).toBeLessThan(0.5);
@@ -168,12 +176,27 @@ describe("The browser-style document tabs in the window row", () => {
     const actions = box(".nol-window-row-tabs .nol-tab-group-actions");
 
     expectEqualTabs(AppearanceFixture.toPixels(4.5));
+    expect(shownCloses().length).toBe(12);
     expect(tabs().querySelector(".nol-tab-group-overflow")).not.toBeNull();
     expect(rowEnd.width).toBeGreaterThan(0);
     expect(rowEnd.left).toBeGreaterThanOrEqual(box(".nol-window-row-tabs .nol-tab-group-scroller").left - 0.5);
     expect(rowEnd.right).toBeLessThanOrEqual(actions.left + 0.5);
     const list = await openOverflowAsync();
     expect([list.querySelectorAll(".nol-tab-row-menu-command").length, list.querySelectorAll(".nol-tab-group-overflow-tab").length]).toEqual([0, 12]);
+  });
+
+  it("shows every tab's close button at rest", async () => {
+    useTitleBar("browser", true);
+    await renderAsync("win32", notes(3));
+
+    expect(shownCloses().length).toBe(3);
+  });
+
+  it("shows only the selected tab's close button at rest with panel tabs", async () => {
+    useTitleBar("panel", true);
+    await renderAsync("win32", notes(3));
+
+    expect(shownCloses().filter(t => !t.matches(":hover")).map(t => t.getAttribute("data-tab-key"))).toEqual(["document/notes.note/note 2"]);
   });
 
   for (const width of [1600, 1100, 700])
