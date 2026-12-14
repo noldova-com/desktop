@@ -31,6 +31,7 @@ export interface IMainProcessOptions {
   readonly settings: MainProcessSettings;
   readonly taskbar: TaskbarIdentity;
   readonly dataDirectory: DataDirectory;
+  readonly profileFolder: string;
   readonly deviceFolder: string;
   readonly isPackaged: boolean;
   readonly log: MainProcessLog;

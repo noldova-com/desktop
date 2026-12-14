@@ -15,6 +15,7 @@ import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -51,6 +52,37 @@ export class IpcRouterTests {
   }
 
   @TestMethod
+  public async answersEveryPageThatStartsSoItNeverWaitsAndTakesOnlyItsOwnWindowsPageWithAName(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const refused: IIpcEvent = { sender: { id: 1 }, senderFrame: null };
+    const unnamed = MainProcessStartFixture.trustedEvent("linux");
+
+    electron.ipcMain.send("desktop:page", trusted, "first");
+    electron.ipcMain.send("desktop:page", refused, "first");
+    electron.ipcMain.send("desktop:page", unnamed, String.empty);
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify([trusted.returnValue, refused.returnValue, unnamed.returnValue]));
+  }
+
+  @TestMethod
+  public async answersAPageWhoseStartFailsSoItNeverWaitsAndPassesTheFailureOn(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    const failure = new Error("Render frame was disposed before WebFrameMain could be accessed");
+    const failing: IIpcEvent = {
+      sender: { id: 1 },
+      get senderFrame(): never {
+        throw failure;
+      }
+    };
+
+    const thrown = Assert.throws(() => electron.ipcMain.send("desktop:page", failing, "first"), Error);
+
+    Assert.areEqual(failure, thrown);
+    Assert.areEqual(false, failing.returnValue);
+  }
+
+  @TestMethod
   public async givesOnlyItsOwnWindowTheKeysItsPageKeptUnderFileInAHiddenPageOfItsOwn(): Promise<void> {
     const electron = await MainProcessStartFixture.startReadyAsync("linux");
     const windows = electron.windows.length;
@@ -64,6 +96,25 @@ export class IpcRouterTests {
     const hidden = electron.windows[windows];
     Assert.isDefined(hidden);
     Assert.areEqual(JSON.stringify([null, [], false, true]), JSON.stringify([refused.returnValue, trusted.returnValue, hidden.options.show, hidden.loadedUrl?.endsWith("/file-origin-storage.js")]));
+  }
+
+  @TestMethod
+  public async recordsOnlyForItsOwnWindowThatItsPageKeptItsStorageAndLogsWhenAPageAsksAgain(): Promise<void> {
+    const process = new FakeMainProcessEnvironment("linux");
+    const files = new FakeDeviceFiles();
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    const trusted = MainProcessStartFixture.trustedEvent("linux");
+    const readLosses = (): readonly string[] => MainProcessStartFixture.readErrors(process, "The window's page asked again for the localStorage keys");
+
+    electron.ipcMain.send("desktop:windowStorageKept", { sender: { id: 1 }, senderFrame: null });
+    const refusedReads = files.windowStorage.reads;
+    electron.ipcMain.send("desktop:windowStorageKept", trusted);
+    await Condition.waitAsync(() => files.windowStorage.writes.length > 0);
+    const before = readLosses().length;
+    electron.ipcMain.send("desktop:fileOriginStorage", trusted);
+    await Condition.waitAsync(() => readLosses().length > 0);
+
+    Assert.areEqual(JSON.stringify([0, [{ isKept: true }], 0, 1]), JSON.stringify([refusedReads, files.windowStorage.writes, before, readLosses().length]));
   }
 
   @TestMethod
