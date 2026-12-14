@@ -11,7 +11,11 @@ import { Injectable } from "@angular/core";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { AppShortcut, AppShortcutList, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane, type WindowAction } from "@noldova/desktop.protocol";
+import {
+  AppShortcut, AppShortcutList, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
+  WebViewDownload, type WebViewDownloadAction, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
+  type WindowAction
+} from "@noldova/desktop.protocol";
 
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { QuitChoice } from "../enums/quit-choice.js";
@@ -345,8 +349,9 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isString(path) && !String.isNullOrWhitespace(path) ? path : null;
   }
 
-  public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null): Promise<IOpenedWebView | null> {
-    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name);
+  public async openWebViewAsync(moduleId: string, pane: WebViewPane, profileKey: string, name: string | null,
+    downloads: WebViewDownloads): Promise<IOpenedWebView | null> {
+    const answer = await this.bridge.openWebView(moduleId, pane.toJson(), profileKey, name, downloads);
     if (Object.isNull(answer))
       return null;
     const json = JsonReader.fromValue(answer);
@@ -357,6 +362,15 @@ export class PreloadBridgeService extends ClipboardWriter {
       return { view, partition, keys };
     this.bridge.closeWebView(moduleId, view.id);
     return null;
+  }
+
+  public async readWebViewDownloadsAsync(moduleId: string): Promise<readonly WebViewDownload[]> {
+    const answer = await this.bridge.listWebViewDownloads(moduleId);
+    return Array.isArray(answer) ? answer.map(t => WebViewDownload.fromJson(t)) : [];
+  }
+
+  public actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean> {
+    return this.bridge.actOnWebViewDownload(moduleId, id, action);
   }
 
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {

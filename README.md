@@ -478,6 +478,13 @@ A spec reads such an element through the same fixture instead: `DomFixture.one(r
 Code that runs in the page, inside a Playwright `evaluate`, can't reach the fixture, so it reads with the typed generic, `document.querySelector<HTMLElement>(…)`, and throws an error that names the selector when the result is `null`.
 It reads one line at a time: it refuses an assertion that a line break splits from its expression, a line that starts with `as HTMLElement` or a code line that ends in `as`, but a read that a line break splits after its `=` passes, as does an untyped `nativeElement` passed to a typed parameter.
 
+### Memory in window specs
+
+A spec that checks that something left memory holds it through a `WeakRef`, calls `MemoryFixture.collectTwiceAsync()`, in `src/noldova.desktop.window/tests/fixtures/memory.fixture.ts`, and expects `deref()` to give `undefined`.
+The fixture always runs two full collections, one straight after the other, because one isn't always enough: on the Linux x64 CI runner a removed element was still there after the first in 10 of 84 tries, though nothing held it, and the second freed it every time.
+The likely reason is a collection the engine had already begun: a forced collection then ends that cycle, which keeps what was in use when it was marked, and only the next full one frees it.
+Two collections don't hide a leak, since what the app holds stays through any number of them, so a spec never repeats its check or waits for the memory to go.
+
 ### Window dates
 
 Desktop's own window writes every date and time it shows, in About, the Modules list, the notifications popover and the toasts, through `TimeFormatService`, so each follows `desktop.timeFormat` and `desktop.dateTimeFormat` as they change, as a module's do ([MODULES.md](documents/MODULES.md#settings-and-their-scopes)).

@@ -9,7 +9,9 @@
 import type { Signal, Type } from "@angular/core";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
+import type {
+  AgentControlState, NotificationPost, SettingChange, SettingEntry, SettingOption, SettingScope, WebViewDownloads, WebViewPane
+} from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../enums/accent-edge-side.js";
@@ -32,11 +34,12 @@ import type { IFolderChoiceOptions } from "./i-folder-choice-options.js";
 import type { IFileGrantOptions } from "./i-file-grant-options.js";
 import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
+import type { IWebViewDownloadsHost } from "./i-web-view-downloads-host.js";
 import type { IWebViewHandle } from "./i-web-view-handle.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
-export interface IWindowPartHost {
+export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly agentControl: Signal<AgentControlState | null>;
   readonly maximizedDock: Signal<DockSide | null>;
   readonly platform: string;
@@ -118,7 +121,8 @@ export interface IWindowPartHost {
 
   openFileAsync(path: string): Promise<void>;
 
-  openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null): Promise<IWebViewHandle>;
+  openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
+    downloads: WebViewDownloads): Promise<IWebViewHandle>;
 
   chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null>;
 

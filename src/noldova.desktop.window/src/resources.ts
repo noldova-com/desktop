@@ -1241,6 +1241,7 @@ export class Resources {
   public static readonly fullScreenUnnamedSite: string = "This page";
   public static readonly fullScreenLeaveText: string = "Press Esc to exit full screen";
   public static readonly webViewViewField: string = "view";
+  public static readonly webViewDownloadField: string = "download";
   public static readonly webViewPartitionField: string = "partition";
   public static readonly webViewKeysField: string = "keys";
   public static readonly webViewIsAttachedField: string = "isAttached";

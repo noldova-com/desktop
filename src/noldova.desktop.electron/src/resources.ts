@@ -82,6 +82,11 @@ export class Resources {
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
   public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
+  public static readonly windowStorageKeptChannel: string = "desktop:windowStorageKept";
+  public static readonly windowStorageFile: string = "window-storage.json";
+  public static readonly windowStorageKeptField: string = "isKept";
+  public static readonly windowStorageNotKept: string =
+    "The window's page asked again for the localStorage keys it had already taken from file://, so its localStorage didn't keep what it had stored, or couldn't be read.";
   public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
@@ -500,6 +505,7 @@ export class Resources {
   public static readonly downloadRequestLimit: number = 5;
   public static readonly downloadRequestMilliseconds: number = 1000;
   public static readonly unpressedDownloadLimit: number = 3;
+  public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;
@@ -868,6 +874,7 @@ export class Resources {
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
     fileOriginStorage: Resources.fileOriginStorageChannel,
+    windowStorageKept: Resources.windowStorageKeptChannel,
     fullScreen: Resources.fullScreenChannel,
     grantFiles: Resources.grantFilesChannel,
     installCommand: Resources.installCommandChannel,
@@ -2214,6 +2221,14 @@ export class Resources {
 
   public static formatAppearanceUnsaved(reason: string): string {
     return `The device's appearance could not be kept for the next start: ${reason}`;
+  }
+
+  public static formatWindowStorageRecordUnread(reason: string): string {
+    return `The record that the window's page stored its localStorage couldn't be read, so a lost localStorage isn't noticed in this run: ${reason}`;
+  }
+
+  public static formatWindowStorageRecordUnsaved(reason: string): string {
+    return `The record that the window's page stored its localStorage couldn't be written: ${reason}`;
   }
 
   public static formatFileOriginStorageUnread(reason: string): string {

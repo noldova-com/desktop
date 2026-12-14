@@ -18,6 +18,12 @@ import { NoAncestorMatchesException } from "../exceptions/no-ancestor-matches.ex
 import { NoElementMatchesException } from "../exceptions/no-element-matches.exception";
 
 export class DomFixture {
+  public static focusNewField(parent: HTMLElement): WeakRef<HTMLElement> {
+    const field = parent.appendChild(document.createElement("input"));
+    field.focus();
+    return new WeakRef<HTMLElement>(field);
+  }
+
   public static host(fixture: ComponentFixture<unknown> | ElementRef<unknown>): HTMLElement {
     const host = fixture.nativeElement;
     if (!(host instanceof HTMLElement))

@@ -6,24 +6,32 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewPane } from "@noldova/desktop.protocol";
+import "@noldova/context.core";
+import { type WebViewDownload, WebViewDownloadAction, WebViewDownloads, type WebViewPane } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
+import type { IWebViewDownloadsHost } from "../interfaces/i-web-view-downloads-host.js";
 import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
 import type { IWebViewOpenOptions } from "../interfaces/i-web-view-open-options.js";
 import type { IWindowWebViews } from "../interfaces/i-window-web-views.js";
 
 export class WindowWebViews implements IWindowWebViews {
-  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null) => Promise<IWebViewHandle>;
+  private readonly moduleId: string;
+  private readonly host: IWebViewDownloadsHost;
+  private readonly open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads) => Promise<IWebViewHandle>;
   private readonly handles: Set<IWebViewHandle> = new Set();
+  private readonly releases: Set<() => void> = new Set();
   private isWithdrawn: boolean = false;
 
-  public constructor(open: (pane: WebViewPane, profileKey: string, name: string | null) => Promise<IWebViewHandle>) {
+  public constructor(moduleId: string, host: IWebViewDownloadsHost,
+    open: (pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads) => Promise<IWebViewHandle>) {
+    this.moduleId = moduleId;
+    this.host = host;
     this.open = open;
   }
 
   public async openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle> {
-    const handle = await this.open(pane, profileKey, options?.name ?? null);
+    const handle = await this.open(pane, profileKey, options?.name ?? null, options?.downloads ?? WebViewDownloads.Refuse);
     if (this.isWithdrawn) {
       handle.close();
       throw new WebViewClosedException();
@@ -34,10 +42,52 @@ export class WindowWebViews implements IWindowWebViews {
     return handle;
   }
 
+  public onDownload(listener: (download: WebViewDownload) => void): () => void {
+    if (this.isWithdrawn)
+      return () => undefined;
+    const stop = this.host.onWebViewDownload(this.moduleId, listener);
+    const release = (): void => {
+      if (this.releases.delete(release))
+        stop();
+    };
+    this.releases.add(release);
+    return release;
+  }
+
+  public async downloadsAsync(): Promise<readonly WebViewDownload[]> {
+    return this.isWithdrawn ? [] : await this.host.readWebViewDownloadsAsync(this.moduleId);
+  }
+
+  public pauseDownloadAsync(id: string): Promise<boolean> {
+    return this.actAsync(id, WebViewDownloadAction.Pause);
+  }
+
+  public resumeDownloadAsync(id: string): Promise<boolean> {
+    return this.actAsync(id, WebViewDownloadAction.Resume);
+  }
+
+  public cancelDownloadAsync(id: string): Promise<boolean> {
+    return this.actAsync(id, WebViewDownloadAction.Cancel);
+  }
+
+  public openDownloadAsync(id: string): Promise<boolean> {
+    return this.actAsync(id, WebViewDownloadAction.Open);
+  }
+
+  public showDownloadAsync(id: string): Promise<boolean> {
+    return this.actAsync(id, WebViewDownloadAction.ShowInFolder);
+  }
+
   public withdraw(): void {
     this.isWithdrawn = true;
+    for (const release of [...this.releases])
+      release();
     for (const handle of [...this.handles].filter(t => !t.isClosed))
       handle.close();
     this.handles.clear();
+  }
+
+  private async actAsync(id: string, action: WebViewDownloadAction): Promise<boolean> {
+    return !this.isWithdrawn && await this.host.actOnWebViewDownloadAsync(this.moduleId, id, action);
   }
 }

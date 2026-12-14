@@ -15,4 +15,14 @@ LICENSE file in the root directory of this source tree.
 @for (view of views(); track view.id) {
   <p class="nol-pages-page-view" [attr.data-fixture-content]="'pages-view-' + $index" [attr.data-view]="view.id" [attr.data-event]="view.event" [attr.data-keys]="view.keys" [attr.data-requests]="view.requests" [attr.data-zoom]="view.zoom" [attr.data-found]="view.found" [attr.data-icons]="view.icons" [attr.data-icon]="view.icon">{{ view.title }}</p>
 }
+@for (download of downloads(); track download.id) {
+  <p [attr.data-fixture-content]="'pages-download-' + download.id" [attr.data-state]="download.state" [attr.data-received]="download.received" [attr.data-resumes]="download.canResume" [attr.data-path]="download.path" [attr.data-acts]="acts()">
+    {{ download.name }}
+    <button type="button" (click)="act(download.id, 'pause')">Pause</button>
+    <button type="button" (click)="act(download.id, 'resume')">Resume</button>
+    <button type="button" (click)="act(download.id, 'cancel')">Cancel</button>
+    <button type="button" (click)="act(download.id, 'open')">Open</button>
+    <button type="button" (click)="act(download.id, 'show')">Show</button>
+  </p>
+}
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>
