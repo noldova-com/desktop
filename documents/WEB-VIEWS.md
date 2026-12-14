@@ -286,6 +286,9 @@ A view is opened with one of three choices for the files its page downloads, a `
 
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
+  It does so with a hard link; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
+  Before that move the host writes the file through to the disk, then takes the free name with an empty file of its own and moves the download over it, both at once, since a move would replace a file already there.
+  Only a crash or a power cut between those two steps can leave that empty file behind; the whole one is then still in the download's own folder.
   The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
   Once its window closes or the app quits, no file is put in place any more.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.

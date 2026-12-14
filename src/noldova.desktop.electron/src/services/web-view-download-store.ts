@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { constants, copyFile } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -48,7 +47,7 @@ export class WebViewDownloadStore {
     await markAsync(this.path);
     let path = join(this.folder, this.name.text);
     for (let copy = 1; !this.isAbandoned; copy += 1) {
-      if (await this.tryPublishAsync(path, markAsync))
+      if (await this.tryPublishAsync(path))
         return path;
       path = join(this.folder, this.name.copy(copy));
     }
@@ -63,20 +62,44 @@ export class WebViewDownloadStore {
     this.files.rmSync(this.temporary, Resources.webViewDownloadFolderRemoval);
   }
 
-  private async tryPublishAsync(path: string, markAsync: (path: string) => Promise<void>): Promise<boolean> {
+  private async tryPublishAsync(path: string): Promise<boolean> {
     try {
       await this.files.link(this.path, path);
       return true;
     }
     catch (error) {
-      return !WebViewDownloadStore.isTaken(error) && !this.isAbandoned && await this.tryCopyAsync(path, markAsync);
+      return !WebViewDownloadStore.isTaken(error) && !this.isAbandoned && await this.tryMoveAsync(path);
     }
   }
 
-  private async tryCopyAsync(path: string, markAsync: (path: string) => Promise<void>): Promise<boolean> {
+  private async tryMoveAsync(path: string): Promise<boolean> {
+    const file = await this.files.open(this.path, Resources.readWriteFlag);
     try {
-      await copyFile(this.path, path, constants.COPYFILE_EXCL);
-      await markAsync(path);
+      await file.sync();
+    }
+    finally {
+      await file.close();
+    }
+    return !this.isAbandoned && this.tryMove(path);
+  }
+
+  private tryMove(path: string): boolean {
+    if (!WebViewDownloadStore.tryReserve(path))
+      return false;
+    try {
+      this.files.renameSync(this.path, path);
+      return true;
+    }
+    catch (error) {
+      if (statSync(path, { throwIfNoEntry: false })?.size === 0)
+        this.files.rmSync(path, Resources.webViewDownloadFolderRemoval);
+      throw error;
+    }
+  }
+
+  private static tryReserve(path: string): boolean {
+    try {
+      writeFileSync(path, String.empty, { flag: Resources.createOnlyFlag });
       return true;
     }
     catch (error) {

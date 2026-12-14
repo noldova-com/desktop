@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { link, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { renameSync, rmSync } from "node:fs";
+import { link, open, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -450,7 +450,7 @@ export class WebViewDownloadRegistryTests {
       const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
       try {
         const logged: string[] = [];
-        const registry = WebViewDownloadRegistryTests.createRegistry(folder, { link, rm: () => Promise.reject(new Error("EBUSY")), rmSync: rmSyncNow }, logged);
+        const registry = WebViewDownloadRegistryTests.createRegistry(folder, { link, open, renameSync, rm: () => Promise.reject(new Error("EBUSY")), rmSync: rmSyncNow }, logged);
         const item = new FakeWebViewDownloadItem();
         registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
         item.finish("cancelled");
