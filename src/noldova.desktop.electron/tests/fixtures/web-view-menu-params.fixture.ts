@@ -23,7 +23,7 @@ export class WebViewMenuParamsFixture {
     media: Partial<IWebViewMediaFlags> = {}): IWebViewMenuParams {
     return {
       x: 40, y: 60, menuSourceType: "mouse", frame: new FakeWebViewMenuFrame(), pageURL: "https://example.com/", frameURL: String.empty, linkURL: String.empty, linkText: String.empty,
-      srcURL: String.empty, mediaType: "none", hasImageContents: false, selectionText: String.empty, isEditable: false,
+      srcURL: String.empty, mediaType: "none", hasImageContents: false, selectionText: String.empty, isEditable: false, formControlType: "none",
       misspelledWord: String.empty, dictionarySuggestions: [], ...params,
       editFlags: { ...WebViewMenuParamsFixture.EDIT, ...edit }, mediaFlags: { ...WebViewMenuParamsFixture.MEDIA, ...media }
     };

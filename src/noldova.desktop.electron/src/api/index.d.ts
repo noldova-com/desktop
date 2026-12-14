@@ -3662,6 +3662,11 @@ export interface IWebViewMenuParams extends IContextMenuParams {
   readonly isEditable: boolean;
 
   /**
+   * The kind of form control under the menu, such as `input-password`, or `none`.
+   */
+  readonly formControlType: string;
+
+  /**
    * What can be done with the field or selection.
    */
   readonly editFlags: IWebViewEditFlags;

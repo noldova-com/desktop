@@ -196,11 +196,13 @@ test.describe("web view menus", () => {
     const plain = await askAsync(mainProcess, events, 162, 12);
     await readAsync(mainProcess, `(() => { document.getElementById("field").type = "password"; ${fill}; })()`);
     const secret = await askAsync(mainProcess, events, 162, 12);
+    const beside = await askAsync(mainProcess, events, 30, 50);
 
     expect([plain.readString("selection"), plain.readBoolean("isEditable")]).toEqual([typed, true]);
     expect(secret.toJson()).toMatchObject({ isEditable: true, selection: "", linkText: "", suggestions: [] });
     expect(secret.toJson()).not.toHaveProperty("word");
     expect(JSON.stringify(secret.toJson())).not.toMatch(/wrold|dummy/u);
+    expect([beside.readString("media"), beside.readString("selection")]).toEqual(["Image", ""]);
   });
 
   test("a menu ends when its frame loads again, is replaced or navigates within itself, and not when another frame navigates", async ({ mainProcess }) => {

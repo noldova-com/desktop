@@ -283,7 +283,7 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 | `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
 | `link`, `linkText` | The link under the menu. |
 | `media`, `mediaAddress` | What kind of media is under the menu, `Image`, `Video`, `Audio`, `Canvas`, `File` or `Plugin`, and its address. |
-| `selection` | The selected text. |
+| `selection` | The selected text; empty for a password, so not even its length is told. |
 | `isEditable` | Whether the menu opened on a field the person can type in. |
 | `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it. |
 | `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |

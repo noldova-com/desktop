@@ -22,6 +22,7 @@ export interface IWebViewMenuParams extends IContextMenuParams {
   readonly hasImageContents: boolean;
   readonly selectionText: string;
   readonly isEditable: boolean;
+  readonly formControlType: string;
   readonly editFlags: IWebViewEditFlags;
   readonly mediaFlags: IWebViewMediaFlags;
 }

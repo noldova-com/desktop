@@ -59,6 +59,18 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
+  public leavesOutAPasswordsSelectionEvenMaskedOrWhenTheMenuOpensBesideIt(): void {
+    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const select = (selectionText: string, formControlType: string): string =>
+      menu.show(WebViewMenuParamsFixture.create({ selectionText, formControlType })).selection;
+
+    Assert.areEqual("||||• One|size", [
+      select("•••", "input-password"), select("dummy", "input-password"), select("•••", "none"), select("◦■", "none"),
+      select("• One", "none"), select("size", "input-text")
+    ].join("|"));
+  }
+
+  @TestMethod
   public offersTheEditsTheEngineCanDoAndInspectingOnlyWhereItIsAllowed(): void {
     const all = { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true };
     const menu = new WebViewMenu(new FakeWebViewSession(), true);

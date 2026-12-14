@@ -57,7 +57,7 @@ export class WebViewMenu {
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
     const word = params.misspelledWord.length === 0 ? null : params.misspelledWord;
     const shown = new WebViewContextMenu(params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
-      WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.cut(params.selectionText), params.isEditable,
+      WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.readSelection(params), params.isEditable,
       word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame));
     this.shown = shown;
     return shown;
@@ -139,6 +139,11 @@ export class WebViewMenu {
       [WebViewMenuAction.Inspect, this.allowsInspect]
     ]);
     return [...offers].filter(([, isOffered]) => isOffered).map(([action]) => action);
+  }
+
+  private static readSelection(params: IWebViewMenuParams): string {
+    const isSecret = params.formControlType === Resources.passwordControl || Resources.maskedTextPattern.test(params.selectionText);
+    return isSecret ? String.empty : WebViewMenu.cut(params.selectionText);
   }
 
   private static readAddress(address: string): string | null {
