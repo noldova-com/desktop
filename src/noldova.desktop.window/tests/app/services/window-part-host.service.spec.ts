@@ -12,7 +12,10 @@ import { TestBed } from "@angular/core/testing";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import { ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
+  WebViewDownloads, WebViewPane
+} from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -2374,11 +2377,31 @@ describe("WindowPartHostService", () => {
     if (Object.isNullOrUndefined(context))
       throw new Error("The notes part has no context.");
 
-    const refusal = await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), new DocumentTab("notes.note", "plan"), "workspace-1", null)
+    const refusal = await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"),
+      new DocumentTab("notes.note", "plan"), "workspace-1", null, WebViewDownloads.Refuse)
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(WebViewNotOpenedException);
     expect(bridge.webViewCalls).toEqual([]);
+  });
+
+  it("hands a window part its module's downloads and their events through the window's web views and the main process", async () => {
+    const { host } = start([], []);
+    const heard: string[] = [];
+    const stop = host.onWebViewDownload("notes", t => heard.push(t.id));
+    const download = {
+      id: "1", view: "1", address: "https://example.com/a", name: "a", type: "text/plain", received: 0, total: 0, canResume: false, state: "Progressing"
+    };
+    bridge.webViewDownloads = [download];
+
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Download", details: { download } });
+    stop();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Download", details: { download } });
+    const listed = await host.readWebViewDownloadsAsync("notes");
+    const isCancelled = await host.actOnWebViewDownloadAsync("notes", "1", WebViewDownloadAction.Cancel);
+
+    expect([heard, listed.map(t => t.name), isCancelled]).toEqual([["1"], ["a"], true]);
+    expect(bridge.webViewCalls).toEqual(["downloads notes", "download notes 1 Cancel"]);
   });
 
   it("gives a window part's web view the part's tokens for its layers, the active document while the view's tab is", async () => {
@@ -2388,13 +2411,14 @@ describe("WindowPartHostService", () => {
     if (Object.isNullOrUndefined(context))
       throw new Error("The notes part has no context.");
     const injectors: Injector[] = [];
-    vi.spyOn(TestBed.inject(WebViewService), "openAsync").mockImplementation((_moduleId, _pane, _tab, _profileKey, _name, injector) => {
+    vi.spyOn(TestBed.inject(WebViewService), "openAsync").mockImplementation((_moduleId, _pane, _tab, _profileKey, _name, _downloads, injector) => {
       injectors.push(injector);
       return Promise.reject(new WebViewNotOpenedException());
     });
     const [plan, todo] = [new DocumentTab("notes.note", "plan"), new DocumentTab("notes.note", "todo")];
 
-    await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null).catch(() => undefined);
+    await host.openWebViewAsync(context, "notes", new WebViewPane(QualifiedName.parse("notes.note"), "plan"), plan, "workspace-1", null,
+      WebViewDownloads.Refuse).catch(() => undefined);
     const [injector] = injectors;
     if (Object.isNullOrUndefined(injector))
       throw new Error("The web view got no injector.");

@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewDownloads } from "@noldova/desktop.protocol";
+
 export interface IWebViewOpenOptions {
   readonly name?: string;
+  readonly downloads?: WebViewDownloads;
 }

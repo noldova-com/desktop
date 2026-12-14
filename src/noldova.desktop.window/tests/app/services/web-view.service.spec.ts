@@ -12,7 +12,9 @@ import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { QualifiedName, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewPane
+} from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../../src/app/enums/content-padding";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
@@ -113,7 +115,7 @@ describe("WebViewService", () => {
   });
 
   function openAsync(injector: Injector = TestBed.inject(Injector)): Promise<WebViewHandle> {
-    return service.openAsync("notes", pane, plan, "workspace-1", null, injector);
+    return service.openAsync("notes", pane, plan, "workspace-1", null, WebViewDownloads.Refuse, injector);
   }
 
   function attach(handle: WebViewHandle, contentsId: number): void {
@@ -142,7 +144,8 @@ describe("WebViewService", () => {
     const handle = await openAsync();
     TestBed.inject(LayoutService).close(todo);
     TestBed.tick();
-    const closedPane = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null, TestBed.inject(Injector)).catch((error: unknown) => error);
+    const closedPane = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null,
+      WebViewDownloads.Refuse, TestBed.inject(Injector)).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
     const refused = await openAsync().catch((error: unknown) => error);
 
@@ -296,7 +299,7 @@ describe("WebViewService", () => {
   it("keeps a controlled view under the view of its pane that shows, paints a tab's content while any of its views is controlled, and ends control as each view closes", async () => {
     const first = await openAsync();
     const second = await openAsync();
-    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, TestBed.inject(Injector));
+    const other = await service.openAsync("notes", pane, todo, "workspace-1", null, WebViewDownloads.Refuse, TestBed.inject(Injector));
     first.mount(host);
     second.mount(host);
     first.show();
@@ -504,6 +507,36 @@ describe("WebViewService", () => {
     expect(heard.map(t => `${t.module} ${t.view} ${t.kind}`)).toEqual(["notes 1 Crashed", "notes 1 Closed"]);
     expect(errors).toEqual([failure]);
     expect([handle.isClosed, host.childElementCount, bridge.webViewCalls.some(t => t.startsWith("close"))]).toEqual([true, 0, false]);
+  });
+
+  it("tells each of the module's listeners of its views' downloads, after the view closes too, past one that throws, until its release", async () => {
+    const handle = await openAsync();
+    const id = "7";
+    const download = new WebViewDownload(id, "1", "https://example.com/report.pdf", "report.pdf", "/downloads/report.pdf", "application/pdf", 1024, 2048, true,
+      WebViewDownloadState.Progressing);
+    const event = { module: "notes", view: "1", kind: "Download", details: { download: download.toJson() } };
+    const heard: string[] = [];
+    const own: WebViewEvent[] = [];
+    const failure = new Error("listener");
+    handle.subscribe(t => own.push(t));
+    const stopFailing = service.onDownload("notes", () => {
+      throw failure;
+    });
+    const add = (): (() => void) => service.onDownload("notes", t => heard.push(`${t.id} ${t.state} ${t.received} of ${t.total}`));
+    const stops = [add(), add()];
+    service.onDownload("files", () => heard.push("files"));
+
+    bridge.publishWebViewEvent(event);
+    stopFailing();
+    stops[0]?.();
+    handle.close();
+    bridge.publishWebViewEvent(event);
+    stops[1]?.();
+    bridge.publishWebViewEvent(event);
+    bridge.publishWebViewEvent({ ...event, module: "tasks" });
+
+    expect(heard).toEqual(["7 Progressing 1024 of 2048", "7 Progressing 1024 of 2048", "7 Progressing 1024 of 2048"]);
+    expect([own.map(t => t.kind), errors]).toEqual([[WebViewEventKind.Download], [failure]]);
   });
 
   it("removes a view once when its own listener closes it on the main process's Closed event", async () => {

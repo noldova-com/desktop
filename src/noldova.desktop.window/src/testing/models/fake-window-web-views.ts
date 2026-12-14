@@ -6,10 +6,29 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewDownload } from "@noldova/desktop.protocol";
 import { Fake } from "@noldova/desktop.protocol/testing";
 
 import type { IWindowWebViews } from "../../app/interfaces/i-window-web-views.js";
 
 export class FakeWindowWebViews extends Fake<IWindowWebViews> implements IWindowWebViews {
+  private readonly downloadListeners: Set<(download: WebViewDownload) => void> = new Set();
+
   public readonly openAsync: IWindowWebViews["openAsync"] = (...args) => this.respondAsync("openAsync", args, this.answers.openAsync);
+  public readonly onDownload: IWindowWebViews["onDownload"] = listener => this.listen("onDownload", [listener], this.downloadListeners, listener);
+  public readonly downloadsAsync: IWindowWebViews["downloadsAsync"] = (...args) => this.respondAsync("downloadsAsync", args, this.answers.downloadsAsync);
+  public readonly pauseDownloadAsync: IWindowWebViews["pauseDownloadAsync"] =
+    (...args) => this.respondAsync("pauseDownloadAsync", args, this.answers.pauseDownloadAsync);
+  public readonly resumeDownloadAsync: IWindowWebViews["resumeDownloadAsync"] =
+    (...args) => this.respondAsync("resumeDownloadAsync", args, this.answers.resumeDownloadAsync);
+  public readonly cancelDownloadAsync: IWindowWebViews["cancelDownloadAsync"] =
+    (...args) => this.respondAsync("cancelDownloadAsync", args, this.answers.cancelDownloadAsync);
+  public readonly openDownloadAsync: IWindowWebViews["openDownloadAsync"] =
+    (...args) => this.respondAsync("openDownloadAsync", args, this.answers.openDownloadAsync);
+  public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"] =
+    (...args) => this.respondAsync("showDownloadAsync", args, this.answers.showDownloadAsync);
+
+  public raiseDownload(download: WebViewDownload): void {
+    this.raiseIsolated(this.downloadListeners, t => t(download));
+  }
 }
