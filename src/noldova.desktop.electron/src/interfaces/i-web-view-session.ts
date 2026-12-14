@@ -7,12 +7,15 @@
  */
 
 import type { IPreventableEvent } from "./i-preventable-event.js";
+import type { ISpellCheckHost } from "./i-spell-check-host.js";
 import type { IWebViewDownloadItem } from "./i-web-view-download-item.js";
+import type { IWebViewPermissionRequest } from "./i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "./i-web-view-redirect.js";
 import type { IWebViewRequest } from "./i-web-view-request.js";
 
-export interface IWebViewSession {
-  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void;
+export interface IWebViewSession extends ISpellCheckHost {
+  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void;
   setPermissionCheckHandler(handler: () => boolean): void;
   setDevicePermissionHandler(handler: () => boolean): void;
   setDisplayMediaRequestHandler(handler: (webContentsId: number | null, refuse: () => void) => void): void;

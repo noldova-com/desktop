@@ -13,6 +13,7 @@ import { type Session, webContents } from "electron";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
+import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -27,7 +28,8 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile = profile;
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.profile.setPermissionRequestHandler(handler);
   }
 
@@ -94,6 +96,22 @@ export class ElectronWebViewSession implements IWebViewSession {
       parts.push(part.value);
     }
     return Buffer.concat(parts);
+  }
+
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.profile.setSpellCheckerEnabled(isEnabled);
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.profile.setSpellCheckerLanguages(languages);
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.profile.setSpellCheckerDictionaryDownloadURL(url);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    return this.profile.addWordToSpellCheckerDictionary(word);
   }
 
   public async clearStorageDataAsync(): Promise<void> {

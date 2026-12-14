@@ -741,7 +741,153 @@ export declare enum WebViewEventKind {
    * A download the view started changed; its details are the `download`, a `WebViewDownload`'s wire form. It is sent at once for every change of state,
    * and at most four times a second for progress, and keeps coming after the view closed. Only the window part gets it.
    */
-  Download = "Download"
+  Download = "Download",
+
+  /**
+   * The person asked for a context menu in the view, with a right click or the keyboard, and the page didn't take it for a menu of its own;
+   * its details are the `menu`, a `WebViewContextMenu`'s wire form. Only the window part gets it.
+   */
+  ContextMenu = "ContextMenu"
+}
+
+/**
+ * What kind of media a web view's context menu opened on.
+ */
+export declare enum WebViewMenuMedia {
+  /**
+   * An image.
+   */
+  Image = "Image",
+
+  /**
+   * A video.
+   */
+  Video = "Video",
+
+  /**
+   * A sound player.
+   */
+  Audio = "Audio",
+
+  /**
+   * A canvas.
+   */
+  Canvas = "Canvas",
+
+  /**
+   * A file the engine shows itself.
+   */
+  File = "File",
+
+  /**
+   * A plugin.
+   */
+  Plugin = "Plugin"
+}
+
+/**
+ * What a web view's context menu can do in its page. The host offers in each menu the ones that apply where it opened, and runs no other.
+ */
+export declare enum WebViewMenuAction {
+  /**
+   * Undoes the last edit of the focused field.
+   */
+  Undo = "Undo",
+
+  /**
+   * Redoes the last edit undone.
+   */
+  Redo = "Redo",
+
+  /**
+   * Cuts the selection of the focused field.
+   */
+  Cut = "Cut",
+
+  /**
+   * Copies the selection.
+   */
+  Copy = "Copy",
+
+  /**
+   * Pastes the clipboard into the focused field.
+   */
+  Paste = "Paste",
+
+  /**
+   * Pastes the clipboard as plain text, in a field that takes styled text.
+   */
+  PasteAndMatchStyle = "PasteAndMatchStyle",
+
+  /**
+   * Deletes the selection of the focused field.
+   */
+  Delete = "Delete",
+
+  /**
+   * Selects everything in the focused field, or in the page.
+   */
+  SelectAll = "SelectAll",
+
+  /**
+   * Replaces the misspelled word with one of the menu's suggestions, which the call names.
+   */
+  ReplaceMisspelling = "ReplaceMisspelling",
+
+  /**
+   * Adds the misspelled word to the dictionary of the view's profile.
+   */
+  AddToDictionary = "AddToDictionary",
+
+  /**
+   * Copies the image or canvas.
+   */
+  CopyImage = "CopyImage",
+
+  /**
+   * Plays the paused video or sound.
+   */
+  PlayMedia = "PlayMedia",
+
+  /**
+   * Pauses the playing video or sound.
+   */
+  PauseMedia = "PauseMedia",
+
+  /**
+   * Mutes the video or sound.
+   */
+  MuteMedia = "MuteMedia",
+
+  /**
+   * Unmutes the video or sound.
+   */
+  UnmuteMedia = "UnmuteMedia",
+
+  /**
+   * Plays the video or sound again each time it ends.
+   */
+  LoopMedia = "LoopMedia",
+
+  /**
+   * Lets the video or sound stop at its end.
+   */
+  StopLoopingMedia = "StopLoopingMedia",
+
+  /**
+   * Shows the engine's controls on the video or sound.
+   */
+  ShowMediaControls = "ShowMediaControls",
+
+  /**
+   * Hides the engine's controls on the video or sound.
+   */
+  HideMediaControls = "HideMediaControls",
+
+  /**
+   * Opens the developer tools on the element at the point; offered only for a view opened to allow it.
+   */
+  Inspect = "Inspect"
 }
 
 /**
@@ -3879,6 +4025,149 @@ export declare class WebViewNavigation {
    * import { WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WebViewNavigation(WebViewNavigationKind.NoHistory).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The context of a menu the person asked for in a web view, as the host reports it in a `ContextMenu` event: what is under the menu and what can be done there.
+ */
+export declare class WebViewContextMenu {
+  /**
+   * The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
+   */
+  public readonly x: number;
+
+  /**
+   * The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
+   */
+  public readonly y: number;
+
+  /**
+   * Whether the keyboard asked for the menu, so it takes the focus on its first command.
+   */
+  public readonly isKeyboard: boolean;
+
+  /**
+   * The page's address.
+   */
+  public readonly page: string;
+
+  /**
+   * The address of the frame the menu opened in, or `null` for the page itself.
+   */
+  public readonly frame: string | null;
+
+  /**
+   * The address of the link under the menu, or `null` when there is none or it is longer than 32,768 characters.
+   */
+  public readonly link: string | null;
+
+  /**
+   * The link's text, empty when there is none; at most 16,384 characters.
+   */
+  public readonly linkText: string;
+
+  /**
+   * The kind of media under the menu, or `null` when there is none.
+   */
+  public readonly media: WebViewMenuMedia | null;
+
+  /**
+   * The media's address, or `null` when it has none or it is longer than 32,768 characters.
+   */
+  public readonly mediaAddress: string | null;
+
+  /**
+   * The selected text, empty when there is none; at most 16,384 characters.
+   */
+  public readonly selection: string;
+
+  /**
+   * Whether the menu opened on a field the person can type in.
+   */
+  public readonly isEditable: boolean;
+
+  /**
+   * The misspelled word under the menu, or `null` when there is none.
+   */
+  public readonly word: string | null;
+
+  /**
+   * The replacements the spell checker suggests for the word, best first.
+   */
+  public readonly suggestions: readonly string[];
+
+  /**
+   * What the host offers to do in the page for this menu.
+   */
+  public readonly actions: readonly WebViewMenuAction[];
+
+  /**
+   * Creates the context.
+   *
+   * @param x The menu's horizontal position in the window's page, from its left edge, in device-independent pixels whatever the window's or the page's zoom.
+   * @param y The menu's vertical position in the window's page, from its top edge, in device-independent pixels whatever the window's or the page's zoom.
+   * @param isKeyboard Whether the keyboard asked for the menu, so it takes the focus on its first command.
+   * @param page The page's address.
+   * @param frame The address of the frame the menu opened in, or `null` for the page itself.
+   * @param link The address of the link under the menu, or `null` when there is none or it is longer than 32,768 characters.
+   * @param linkText The link's text, empty when there is none; at most 16,384 characters.
+   * @param media The kind of media under the menu, or `null` when there is none.
+   * @param mediaAddress The media's address, or `null` when it has none or it is longer than 32,768 characters.
+   * @param selection The selected text, empty when there is none; at most 16,384 characters.
+   * @param isEditable Whether the menu opened on a field the person can type in.
+   * @param word The misspelled word under the menu, or `null` when there is none.
+   * @param suggestions The replacements the spell checker suggests for the word, best first.
+   * @param actions What the host offers to do in the page for this menu.
+   * @throws ArgumentException synchronously when the point is not two whole numbers, a media address or suggestions come without media or a word,
+   * the word is empty, or an action repeats.
+   *
+   * @example
+   * ```ts
+   * import { WebViewContextMenu, WebViewMenuAction } from "@noldova/desktop.protocol";
+   *
+   * export const menu: WebViewContextMenu = new WebViewContextMenu(40, 60, false, "https://example.com/", null,
+   *   "https://example.com/next", "Next", null, null, "", false, null, [], [WebViewMenuAction.SelectAll]);
+   * ```
+   */
+  public constructor(x: number, y: number, isKeyboard: boolean, page: string, frame: string | null, link: string | null, linkText: string,
+    media: WebViewMenuMedia | null, mediaAddress: string | null, selection: string, isEditable: boolean, word: string | null, suggestions: readonly string[],
+    actions: readonly WebViewMenuAction[]);
+
+  /**
+   * Reads a context from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The context.
+   * @throws JsonException synchronously when the value is not a valid context.
+   *
+   * @example
+   * ```ts
+   * import { WebViewContextMenu } from "@noldova/desktop.protocol";
+   *
+   * export const menu: WebViewContextMenu = WebViewContextMenu.fromJson({
+   *   x: 40, y: 60, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "text", isEditable: false, suggestions: [], actions: ["Copy"]
+   * });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewContextMenu;
+
+  /**
+   * Writes the context in its wire form.
+   *
+   * @returns The context's JSON object, without the fields that are `null`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import type { WebViewContextMenu } from "@noldova/desktop.protocol";
+   *
+   * export function write(menu: WebViewContextMenu): JsonObject {
+   *   return menu.toJson();
+   * }
    * ```
    */
   public toJson(): JsonObject;
