@@ -123,10 +123,11 @@ export class RuntimeStartup {
 
   private listen(): IRuntimeClientListener {
     const listener: IRuntimeClientListener = {
-      onStartProgress: (description, cancel) => {
-        if (!this.isClosed && listener === this.attaching && this.state.kind === StartupStateKind.Connecting) {
+      onStartProgress: (description, elapsed, cancel) => {
+        const waiting = this.state.kind === StartupStateKind.WaitingForWork && description !== String.empty;
+        if (!this.isClosed && listener === this.attaching && (this.state.kind === StartupStateKind.Connecting || waiting)) {
           this.cancelCheck = cancel;
-          this.update(StartupState.connecting(description));
+          this.update(StartupState.connecting(description, elapsed));
         }
       },
       onEvent: t => {

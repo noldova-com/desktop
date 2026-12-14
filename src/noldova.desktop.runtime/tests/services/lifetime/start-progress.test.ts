@@ -84,6 +84,29 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async clearsOnlyVerificationPermitsFromInterruptedStarts(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const id = "c3994db9-7889-4859-b422-6dd2c2e32025";
+    const stale = [`${file}.${id}`, `${file}.${id}.quit`];
+    const kept = [`${file}.notes`, `${file}.${id}.other`, path.join(folder.path, `other.${id}`)];
+    for (const name of [...stale, ...kept])
+      await writeFile(name, String.empty);
+    await new StartProgress(file).clearAsync();
+    Assert.isTrue(stale.every(t => !existsSync(t)));
+    Assert.isTrue(kept.every(t => existsSync(t)));
+  }
+
+  @TestMethod
+  public async reportsAnUnreadablePermitDirectoryAndContinues(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "missing", "start-progress.txt");
+    const output = new TextOutputFixture();
+    await new StartProgress(file, output).clearAsync();
+    Assert.isTrue(output.text.includes(file), output.text);
+  }
+
+  @TestMethod
   public async removesItsFileOnceEndedAndThenReportsNothing(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "start-progress.txt");
@@ -103,6 +126,7 @@ export class StartProgressTests {
 
   @TestMethod
   public async reportsNowhereWithoutAFile(): Promise<void> {
+    await StartProgress.none.clearAsync();
     StartProgress.none.report();
     StartProgress.none.reportUnmeasured();
     await StartProgress.none.endAsync();

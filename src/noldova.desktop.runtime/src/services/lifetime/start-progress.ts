@@ -7,7 +7,8 @@
  */
 
 import { writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
+import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -34,8 +35,19 @@ export class StartProgress {
   }
 
   public async clearAsync(): Promise<void> {
-    if (!Object.isNull(this.file))
-      await this.removeAsync(this.file);
+    if (Object.isNull(this.file))
+      return;
+    await this.removeAsync(this.file);
+    const directory = path.dirname(this.file);
+    const name = path.basename(this.file);
+    try {
+      for (const entry of await readdir(directory))
+        if (entry.startsWith(name) && Resources.permitSuffixPattern.test(entry.slice(name.length)))
+          await this.removeAsync(path.join(directory, entry));
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatStartProgressNotWritten(this.file, String(error)));
+    }
   }
 
   public report(activity: string = String.empty): void {

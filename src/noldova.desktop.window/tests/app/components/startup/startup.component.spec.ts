@@ -45,10 +45,25 @@ describe("StartupComponent", () => {
   }
 
   it("announces the current database operation while connecting", async () => {
-    const fixture = await renderAsync("Connecting", ["Checking the copy of your data · 3 min"]);
+    const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "3 min"]);
     expect(texts(fixture, "h1")).toEqual(["Checking the copy of your data · 3 min"]);
     expect(texts(fixture, "p")).toEqual(["This can take several minutes."]);
     expect(buttons(fixture)).toEqual([]);
+  });
+
+  it("updates elapsed time without changing the announced operation", async () => {
+    const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "12 s"]);
+    const title = DomFixture.one(DomFixture.host(fixture), "h1");
+    const time = DomFixture.one(title, "[aria-hidden=true]");
+    const operation = title.firstChild;
+    expect(operation?.textContent).toBe("Checking the copy of your data");
+    expect(time.textContent).toContain("12 s");
+    bridge.publishStartup({ kind: "Connecting", details: ["Checking the copy of your data", "13 s"] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(title.firstChild).toBe(operation);
+    expect(operation?.textContent).toBe("Checking the copy of your data");
+    expect(time.textContent).toContain("13 s");
   });
 
   it("says Noldova Desktop Sample is starting while it connects, as a polite status", async () => {
@@ -150,7 +165,7 @@ describe("StartupComponent", () => {
     for (const theme of AppearanceFixture.themes)
       it(`keeps the verification message aligned inside the ${theme.id} card in ${mode} mode`, async () => {
         AppearanceFixture.apply(theme, mode);
-        const fixture = await renderAsync("Connecting", ["Checking the copy of your data · 3 min"]);
+        const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "3 min"]);
         const root = DomFixture.host(fixture);
         const card = DomFixture.one(root, ".nol-startup-card");
         const title = DomFixture.one(root, "h1");

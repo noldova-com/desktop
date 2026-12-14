@@ -190,6 +190,7 @@ export class Resources {
   public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
   public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
   public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (copy|migrate)$/u;
+  public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
   public static readonly verificationPattern: RegExp = /^([1-9]\d{0,8}) \d+ verify ([0-9a-f-]{36})$/u;
   public static readonly quitSuffix: string = ".quit";
   public static readonly startupCancelled: string = "The app quit while it was checking the backup.";
@@ -2182,7 +2183,7 @@ export class Resources {
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {
-    return `A runtime held the data directory but was not reachable within ${milliseconds / 1000} s.`;
+    return `A runtime held the data directory but was not reachable within ${Math.round(milliseconds / Resources.millisecondsPerSecond)} s.`;
   }
 
   public static formatStartLogNameInvalid(name: string): string {
@@ -2283,10 +2284,9 @@ export class Resources {
     return `The launcher could not read the runtime's start progress in ${file}, so it waits only its usual limit: ${reason}\n`;
   }
 
-  public static formatStartActivity(activity: string, elapsed: number): string {
+  public static formatStartDuration(elapsed: number): string {
     const seconds = Math.max(0, Math.floor(elapsed / Resources.millisecondsPerSecond));
-    const duration = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
-    return `${activity} · ${duration}`;
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
   }
 
   public static formatStartProgress(processId: number, count: number): string {

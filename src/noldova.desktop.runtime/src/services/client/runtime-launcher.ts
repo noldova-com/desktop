@@ -42,6 +42,7 @@ import type { LaunchSettings } from "../../models/launch-settings.js";
 import { ProductInfo } from "../../models/product-info.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
+import { StartActivity } from "../../models/start-activity.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
@@ -137,7 +138,7 @@ export class RuntimeLauncher {
         limit = Math.max(limit, this.readAnnouncedEnd(progress) ?? limit);
       let activity = String.empty;
       let since = this.progressWritten;
-      let description = String.empty;
+      let duration = String.empty;
       let permit: string | null = null;
       let waited = limit - begin;
       let joining = false;
@@ -150,7 +151,7 @@ export class RuntimeLauncher {
           waited = this.settings.launchLimit;
           limit = Date.now() + waited;
         }
-        joining ||= Object.isNull(started) && this.readActivity(progress)[0] !== String.empty;
+        joining ||= Object.isNull(started) && this.readActivity(progress).description !== String.empty;
         const discovery = await DiscoveryReader.readAsync(this.settings.dataDirectory);
         if (!Object.isNull(discovery) && OwnershipLock.isOwned(this.settings.dataDirectory)) {
           const client = await this.tryConnectAsync(discovery, clientName, listener).catch(async (error: unknown) => {
@@ -197,16 +198,18 @@ export class RuntimeLauncher {
         }
         progress = reported;
         const now = Date.now();
-        const [current, verification] = this.readActivity(progress);
-        if (activity !== current || verification !== permit) {
-          activity = current;
+        const current = this.readActivity(progress);
+        const verification = current.permit;
+        const changed = activity !== current.description || verification !== permit;
+        if (changed) {
+          activity = current.description;
+          permit = verification;
           since = this.progressWritten;
         }
-        const text = activity === String.empty ? String.empty : Resources.formatStartActivity(activity, now - since);
-        if (text !== description || verification !== permit) {
-          permit = verification;
-          description = text;
-          listener.onStartProgress?.(text, Object.isNull(verification) ? undefined : () => this.cancelCheck(verification));
+        const elapsed = activity === String.empty ? String.empty : Resources.formatStartDuration(now - since);
+        if (changed || elapsed !== duration) {
+          duration = elapsed;
+          listener.onStartProgress?.(activity, elapsed, Object.isNull(verification) ? undefined : () => this.cancelCheck(verification));
         }
         const checking = !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory))
@@ -265,16 +268,16 @@ export class RuntimeLauncher {
     }
   }
 
-  private readActivity(progress: string | null): readonly [string, string | null] {
+  private readActivity(progress: string | null): StartActivity {
     const text = progress ?? String.empty;
     const match = Resources.startActivityPattern.exec(text) ?? Resources.verificationPattern.exec(text);
     if (Object.isNull(match) || !OwnershipLock.isOwned(this.settings.dataDirectory) || !RuntimeLauncher.isRunning(Number(match[1])))
-      return [String.empty, null];
+      return StartActivity.none;
     if (match[2] === Resources.copyActivity)
-      return [Resources.copyingDatabase, null];
+      return new StartActivity(Resources.copyingDatabase);
     if (match[2] === Resources.migrateActivity)
-      return [Resources.migratingDatabase, null];
-    return [Resources.checkingBackup, `${this.settings.dataDirectory.startProgressFile}.${match[2]}`];
+      return new StartActivity(Resources.migratingDatabase);
+    return new StartActivity(Resources.checkingBackup, `${this.settings.dataDirectory.startProgressFile}.${match[2]}`);
   }
 
   private cancelCheck(file: string): void {

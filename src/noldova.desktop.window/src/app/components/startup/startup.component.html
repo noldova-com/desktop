@@ -55,7 +55,7 @@ LICENSE file in the root directory of this source tree.
     }
     @default {
       @if (state().details[0]) {
-        <h1 class="nol-startup-title">{{ state().details[0] }}</h1>
+        <h1 class="nol-startup-title">{{ state().details[0] }}@if (state().details[1]) {<span aria-hidden="true"> · {{ state().details[1] }}</span>}</h1>
         <p class="nol-startup-detail">{{ resources.startupDuration }}</p>
       } @else {
         <p class="nol-startup-quiet">{{ resources.formatStartingTitle(productName) }}</p>

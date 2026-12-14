@@ -162,6 +162,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   The step's end is written at once too, so a quick migration doesn't leave the longer wait standing for a stall after it.
   A launcher that comes while such a step runs, such as a second client, waits the rest of its announced wait, counted from when the file was written, as long as the data directory is owned and the process the file names still runs; a file an exited runtime left, or one whose process the launcher may not signal, gets only the 60 seconds.
   A file dated in the future, as after the clock was set back, counts as written now, so that wait never passes the announced one.
+  A runtime removes leftover verification permissions, including cancelled ones, when it takes ownership.
   A runtime removes the file an earlier start left as soon as it owns the directory and has opened its log, and the launcher then goes back to the 60 seconds, so another runtime's step never holds it.
   A progress file the launcher can't read, such as one locked or replaced by a folder, counts as no progress, and the 60 seconds stand; the launcher writes why to its log once per wait.
   A missing file is the usual case and isn't logged.
