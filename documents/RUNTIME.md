@@ -331,14 +331,17 @@ SQLite holds every durable record.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
   The update backup stays available independently of any later migration backup.
   If the drive cannot hold the migration copy, the migration stops before changing the schema.
-- Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
+- The runtime rotates migration and update backups separately for each database owner, so an update never pushes out the backup taken before a migration.
   Once a migration publishes its new verified copy, it tries to remove only older attempts for that owner at the same migration position.
   If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
   A failed copy leaves the previous backup in place.
   The runtime also checks all backups after its modules have activated and it has published its discovery.
-  Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
+  It trims migration backups across positions only for the shell once it has started and for modules that activated successfully.
+  A failed, disabled or absent module keeps its migration copies until it activates successfully, even when another module starts.
+  The runtime trims update backups for every owner regardless of activation.
+  While it holds the folder's guard alone, it removes eligible backups dated no later than that moment except the one to keep for each owner and kind.
   While a backup still holds the guard, it removes nothing and says so in the log.
-  The one to keep is the backup this start made for that database when its record matches it, even for a module whose migration or activation then failed, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
+  The one to keep is the backup this start made for that database when its record matches it, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.

@@ -30,7 +30,7 @@ export class BackupRetentionTests {
   private static readonly NEWEST: string = "desktop-before-update-20261003T080910Z.sqlite";
 
   @TestMethod
-  public async keepsTheNewestRecordedBackupOfEachKindForEveryOwnerAndThoseDatedAfterTheStart(): Promise<void> {
+  public async keepsTheNewestRecordedBackupOfActiveOwnersAndThoseDatedAfterTheStart(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
       "desktop-before-migration-9-20261011T080910Z.sqlite", "desktop-before-migration-10-20261010T080910Z.sqlite",
@@ -47,7 +47,7 @@ export class BackupRetentionTests {
       await writeFile(path.join(folder.path, name), name);
     const output = new TextOutputFixture();
 
-    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set(["team-notes"]));
 
     Assert.areEqual(BackupRetentionTests.list([".backup-guard", ...others], kept), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(String.empty, output.text);
