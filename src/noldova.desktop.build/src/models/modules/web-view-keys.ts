@@ -33,6 +33,10 @@ export class WebViewKeys {
     return form.split(Resources.keyChordSeparator).at(-1) === Resources.escapeKey;
   }
 
+  public static canWatch(text: string): boolean {
+    return (text === Resources.spaceKey || Resources.functionKeyPattern.test(text)) && [false, true].every(t => !WebViewKeys.refusedOn(t).includes(text));
+  }
+
   public static refusedOn(isMac: boolean): readonly string[] {
     return [
       ...Resources.webViewEditingKeys,

@@ -34,6 +34,7 @@ import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { LayoutMenuService } from "../../services/layout-menu.service.js";
 import { MenuBarService } from "../../services/menu-bar.service.js";
+import { MenuService } from "../../services/menu.service.js";
 import { SearchPaletteService } from "../../services/search-palette.service.js";
 import { SearchService } from "../../services/search.service.js";
 import { SettingsService } from "../../services/settings.service.js";
@@ -60,6 +61,7 @@ import { WindowControlsComponent } from "../window-controls/window-controls.comp
   }
 })
 export class WindowRowComponent {
+  private readonly menus: MenuService = inject(MenuService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly commands: CommandService = inject(CommandService);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -139,6 +141,7 @@ export class WindowRowComponent {
     const value = this.settings.values().get(Resources.menuBarSetting);
     return value === MenuBarStyle.Button || value === MenuBarStyle.Hidden ? value : MenuBarStyle.Inline;
   });
+  protected readonly hasLayoutMenu: Signal<boolean> = computed(() => this.menus.resolve(Resources.layoutMenu).length > 0);
   protected readonly isBarShown: Signal<boolean> = computed(() => !this.isMac && this.style() === MenuBarStyle.Inline && this.menuBar.shownPlaces().length > 0);
   protected readonly isButtonShown: Signal<boolean> = computed(() =>
     !this.isMac && this.menuBar.shownPlaces().length > 0 && (this.style() === MenuBarStyle.Button || (this.style() === MenuBarStyle.Inline && this.isFolded())));

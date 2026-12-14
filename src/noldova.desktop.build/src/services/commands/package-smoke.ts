@@ -47,6 +47,7 @@ import type { ProcessResult } from "../../models/processes/process-result.ts";
 import { ProcessRunner } from "../processes/process-runner.ts";
 import type { StartedProcess } from "../processes/started-process.ts";
 import { TemporaryFolder } from "../processes/temporary-folder.ts";
+import { FileErrors } from "../files/file-errors.ts";
 import { FolderCreation } from "../files/folder-creation.ts";
 import { Resources } from "../../resources.ts";
 
@@ -614,8 +615,11 @@ export class PackageSmoke {
 
   private static async readTailAsync(logs: readonly string[]): Promise<string> {
     const tails: string[] = [];
-    for (const log of logs.filter(t => existsSync(t)))
-      tails.push(Resources.formatSmokeLogTail(log, (await readFile(log, Resources.textEncoding)).slice(-Resources.smokeLogTailLength)));
+    for (const log of logs) {
+      const text = await PackageSmoke.readOptionalAsync(log);
+      if (!Object.isNull(text))
+        tails.push(Resources.formatSmokeLogTail(log, text.slice(-Resources.smokeLogTailLength)));
+    }
     return tails.join(Resources.lineSeparator);
   }
 
@@ -634,8 +638,19 @@ export class PackageSmoke {
   }
 
   private static async readDiscoveredIdAsync(data: string, segments: readonly string[]): Promise<number | null> {
-    const file = path.join(data, ...segments);
-    return existsSync(file) ? SmokeAnswer.read(await readFile(file, Resources.textEncoding), t => t.readNumber(Resources.discoveryProcessIdField)) : null;
+    const text = await PackageSmoke.readOptionalAsync(path.join(data, ...segments));
+    return Object.isNull(text) ? null : SmokeAnswer.read(text, t => t.readNumber(Resources.discoveryProcessIdField));
+  }
+
+  private static async readOptionalAsync(file: string): Promise<string | null> {
+    try {
+      return await readFile(file, Resources.textEncoding);
+    }
+    catch (error) {
+      if (FileErrors.codeOf(error) === Resources.fileNotFoundCode)
+        return null;
+      throw error;
+    }
   }
 
   private runCommandLineAsync(installed: InstalledPackage, commandArguments: readonly string[], data: string, folder: string, limit: number): Promise<ProcessResult> {

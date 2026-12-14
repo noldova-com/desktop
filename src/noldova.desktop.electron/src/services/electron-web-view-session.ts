@@ -12,10 +12,12 @@ import { type Session, webContents } from "electron";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
+import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ResponseBody } from "../models/response-body.js";
+import { WebViewDownloadSource } from "../models/web-view-download-source.js";
 import { FaviconFetch } from "./favicon-fetch.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
@@ -58,8 +60,8 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }
 
-  public on(event: "will-download", listener: (event: IPreventableEvent, url: string, webContentsId: number | null) => void): unknown {
-    return this.profile.on(event, (download, item, contents) => listener(download, item.getURL(), contents.id));
+  public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
+    return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
   }
 
   public async resolveHostAsync(host: string): Promise<readonly string[]> {

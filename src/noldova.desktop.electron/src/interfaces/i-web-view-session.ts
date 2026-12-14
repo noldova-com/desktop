@@ -7,6 +7,7 @@
  */
 
 import type { IPreventableEvent } from "./i-preventable-event.js";
+import type { IWebViewDownloadItem } from "./i-web-view-download-item.js";
 import type { IWebViewRedirect } from "./i-web-view-redirect.js";
 import type { IWebViewRequest } from "./i-web-view-request.js";
 
@@ -19,7 +20,7 @@ export interface IWebViewSession {
   onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
   onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
-  on(event: "will-download", listener: (event: IPreventableEvent, url: string, webContentsId: number | null) => void): unknown;
+  on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
   resolveHostAsync(host: string): Promise<readonly string[]>;
   resolveProxyAsync(url: string): Promise<string>;
   readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;

@@ -645,7 +645,93 @@ export declare enum WebViewEventKind {
    * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`
    * and the page's `origin`, null for a page without one.
    */
-  FullScreen = "FullScreen"
+  FullScreen = "FullScreen",
+
+  /**
+   * A download the view started changed; its details are the `download`, a `WebViewDownload`'s wire form. It is sent at once for every change of state,
+   * and at most four times a second for progress, and keeps coming after the view closed. Only the window part gets it.
+   */
+  Download = "Download"
+}
+
+/**
+ * What a web view does with a download its page starts, as the module chose when it opened the view.
+ */
+export declare enum WebViewDownloads {
+  /**
+   * Refuses it and sends `RequestRefused` with `download`; the default.
+   */
+  Refuse = "Refuse",
+
+  /**
+   * Shows the save dialog for each file, in the Downloads folder with the page's file name; a dismissed dialog cancels it.
+   */
+  Ask = "Ask",
+
+  /**
+   * Saves it in the person's Downloads folder without asking; a taken name gets ` (1)`, ` (2)` and so on.
+   */
+  ToDownloads = "ToDownloads"
+}
+
+/**
+ * Where a download stands.
+ */
+export declare enum WebViewDownloadState {
+  /**
+   * It is receiving bytes.
+   */
+  Progressing = "Progressing",
+
+  /**
+   * It is paused and can be resumed.
+   */
+  Paused = "Paused",
+
+  /**
+   * It finished and its file is at its path.
+   */
+  Completed = "Completed",
+
+  /**
+   * It was cancelled, by the module, the dismissed dialog or the app quitting, and its partial file is removed.
+   */
+  Cancelled = "Cancelled",
+
+  /**
+   * It stopped with an error; it carries the reason.
+   */
+  Failed = "Failed"
+}
+
+/**
+ * What the window part asks of one of its downloads.
+ */
+export declare enum WebViewDownloadAction {
+  /**
+   * Pauses a download that is progressing.
+   */
+  Pause = "Pause",
+
+  /**
+   * Resumes a paused download that can resume.
+   */
+  Resume = "Resume",
+
+  /**
+   * Cancels a download that is progressing or paused.
+   */
+  Cancel = "Cancel",
+
+  /**
+   * Opens a completed download's file with the system's app for it.
+   */
+  Open = "Open",
+
+  /**
+   * Shows a completed download's file in the system's file manager.
+   */
+  ShowInFolder = "ShowInFolder"
 }
 
 /**
@@ -3425,6 +3511,133 @@ export declare class WebViewNavigation {
    * import { WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WebViewNavigation(WebViewNavigationKind.NoHistory).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One download a web view's page started, as the host reports it in a `Download` event and lists it to the window part.
+ */
+export declare class WebViewDownload {
+  /**
+   * The download's id, which the host gives it.
+   */
+  public readonly id: string;
+
+  /**
+   * The id of the view whose page started it; the view may have closed since.
+   */
+  public readonly view: string;
+
+  /**
+   * The address it downloads from.
+   */
+  public readonly address: string;
+
+  /**
+   * Its file name.
+   */
+  public readonly name: string;
+
+  /**
+   * The full path it is saved to, or `null` while it isn't known yet.
+   */
+  public readonly path: string | null;
+
+  /**
+   * Its MIME type, empty when the server named none.
+   */
+  public readonly type: string;
+
+  /**
+   * The bytes received so far.
+   */
+  public readonly received: number;
+
+  /**
+   * Its size in bytes, 0 when it isn't known.
+   */
+  public readonly total: number;
+
+  /**
+   * Whether it can resume after a pause.
+   */
+  public readonly canResume: boolean;
+
+  /**
+   * Where it stands.
+   */
+  public readonly state: WebViewDownloadState;
+
+  /**
+   * Why it failed, or `null` when it didn't.
+   */
+  public readonly reason: string | null;
+
+  /**
+   * Creates the download.
+   *
+   * @param id The download's id.
+   * @param view The id of the view whose page started it.
+   * @param address The address it downloads from.
+   * @param name Its file name.
+   * @param path The path it is saved to, or `null` while it isn't known.
+   * @param type Its MIME type, or empty.
+   * @param received The bytes received so far.
+   * @param total Its size in bytes, or 0.
+   * @param canResume Whether it can resume after a pause.
+   * @param state Where it stands.
+   * @param reason Why it failed, for a failed download only; `null` by default.
+   * @throws ArgumentException synchronously when the id, view or name is blank, a byte count isn't a whole number of 0 or more, a failed download lacks its
+   * reason or another has one, or a completed download lacks its path.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
+   *
+   * export const download: WebViewDownload = new WebViewDownload("1", "7", "https://example.com/a.zip", "a.zip", null, "application/zip", 0, 0, true,
+   *   WebViewDownloadState.Progressing);
+   * ```
+   */
+  public constructor(id: string, view: string, address: string, name: string, path: string | null, type: string, received: number, total: number, canResume: boolean,
+    state: WebViewDownloadState, reason?: string | null);
+
+  /**
+   * Whether it is progressing or paused.
+   */
+  public get isActive(): boolean;
+
+  /**
+   * Reads a download from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The download.
+   * @throws JsonException synchronously when the value is not a valid download.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownload } from "@noldova/desktop.protocol";
+   *
+   * export const download: WebViewDownload = WebViewDownload.fromJson({ id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "",
+   *   received: 0, total: 0, canResume: false, state: "Paused" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewDownload;
+
+  /**
+   * Writes the download in its wire form, without `path` or `reason` when they are `null`.
+   *
+   * @returns Its JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewDownload("1", "7", "https://example.com/a.zip", "a.zip", "/downloads/a.zip", "", 9, 9, false,
+   *   WebViewDownloadState.Completed).toJson();
    * ```
    */
   public toJson(): JsonObject;

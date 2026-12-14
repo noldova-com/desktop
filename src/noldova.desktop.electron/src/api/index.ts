@@ -67,6 +67,7 @@ export type { IUtilityProcess } from "../interfaces/i-utility-process.js";
 export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 export type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
+export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 export type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 export type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 export type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";

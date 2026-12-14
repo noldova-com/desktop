@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { EditAction } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "../enums/bottom-dock-span.js";
@@ -47,7 +48,8 @@ export class ShellMenus {
     new MenuGroup(Resources.searchGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.searchCommand), MenuItem.ofCommand(Resources.showCommandsCommand)]),
     new MenuGroup(Resources.modulesGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.openModulesCommand)]),
     new MenuGroup(Resources.docksGroup, Resources.viewMenu, false,
-      [...Object.values(DockSide).map(t => MenuItem.ofCommand(Resources.toggleDockCommands[t], {}, Resources.dockRowLabels[t])), MenuItem.ofCommand(Resources.maximizeDockCommand)]),
+      Object.values(DockSide).map(t => MenuItem.ofCommand(Resources.toggleDockCommands[t], {}, Resources.dockRowLabels[t]))),
+    new MenuGroup(Resources.maximizeDockGroup, Resources.viewMenu, false, [MenuItem.ofCommand(Resources.maximizeDockCommand)]),
     new MenuGroup(Resources.bottomDockGroup, Resources.viewMenu, true, Object.values(BottomDockSpan).map(t => MenuItem.ofCommand(Resources.bottomSpanCommands[t]))),
     new MenuGroup(Resources.groupsGroup, Resources.viewMenu, false, [
       MenuItem.ofCommand(Resources.splitTabCommands[PanelEdge.Right], {}, Resources.splitLabels[PanelEdge.Right]),
@@ -105,5 +107,15 @@ export class ShellMenus {
     return new MenuDeclarations(Resources.shellOwner, [...ShellMenus.PLACES, new MenuPlace(Resources.appMenu, ProductName.current, false)], isMac
       ? [updates, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]
       : [updates, ShellMenus.EDITING, ShellMenus.FIELD_SPELLING, ShellMenus.FIELD_EDITING, ...ShellMenus.GROUPS]);
+  }
+
+  public static commandsHiddenBy(hidden: readonly string[], isMac: boolean): ReadonlySet<string> {
+    const groups = ShellMenus.of(isMac).groups;
+    const shown = new Set(ShellMenus.commandsOf(groups.filter(t => !hidden.includes(t.name))));
+    return new Set(ShellMenus.commandsOf(groups.filter(t => hidden.includes(t.name))).filter(t => !shown.has(t)));
+  }
+
+  private static commandsOf(groups: readonly MenuGroup[]): readonly string[] {
+    return groups.flatMap(t => t.items).flatMap(t => Object.isNull(t.command) ? [] : [t.command]);
   }
 }

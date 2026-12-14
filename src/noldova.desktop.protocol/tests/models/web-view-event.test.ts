@@ -33,7 +33,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
-    [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }]
+    [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
+    [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
+      canResume: true, state: "Progressing" } }]
   ]);
 
   @TestMethod
@@ -169,6 +171,11 @@ export class WebViewEventTests {
       [WebViewEventKind.Controlled, [
         {},
         { isControlled: "true" }
+      ]],
+      [WebViewEventKind.Download, [
+        {},
+        { download: [] },
+        { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9, canResume: true, state: "Done" } }
       ]]
     ]);
 
