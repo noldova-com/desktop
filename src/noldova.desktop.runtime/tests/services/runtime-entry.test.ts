@@ -9,7 +9,9 @@
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -24,6 +26,9 @@ import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
 
 @TestClass
 export class RuntimeEntryTests {
+  private static readonly UNREACHED: string = "No client reached the runtime within its launch timeout of 300 ms, so it stopped.";
+  private static readonly STOP_LIMIT: number = 15_000;
+  private static readonly EXIT_LIMIT: number = 10_000;
   private static readonly USAGE: string = "Usage: runtime-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--launch-timeout <milliseconds>] [--start-log <start log name>] [--installation-dir <folder>]";
 
   @TestMethod
@@ -185,6 +190,26 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
+  public async letsAModuleTakeLongerToStopThanTheExitLimitAndEndsByItselfOnceNothingIsOpen(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", [
+      "import { mkdirSync, writeFileSync } from \"node:fs\";",
+      "import { setTimeout as delay } from \"node:timers/promises\";",
+      "export class RuntimePart {",
+      "  async activateAsync(context) { this.folder = context.moduleFolder; this.timer = setInterval(() => undefined, 3_600_000); }",
+      "  async deactivateAsync() { await delay(4_000); clearInterval(this.timer); mkdirSync(this.folder, { recursive: true }); writeFileSync(`${this.folder}/stopped`, \"yes\"); }",
+      "}"
+    ].join("\n"));
+
+    await RuntimeEntryTests.runAsync(async fixture => {
+      const [code, lines] = await RuntimeEntryTests.endAsync([copy.entryPath], fixture);
+
+      Assert.areEqual(JSON.stringify([1, [RuntimeEntryTests.UNREACHED]]), JSON.stringify([code, lines]));
+      Assert.areEqual("yes", await readFile(path.join(fixture.dataDirectory.root, "modules", "notes", "stopped"), "utf8"));
+    });
+  }
+
+  @TestMethod
   public stopsOnAHangUpAsOnATerminate(): Promise<void> {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
       const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
@@ -333,22 +358,46 @@ export class RuntimeEntryTests {
 
   private static endsWithATimerLeftAsync(program: readonly string[]): Promise<void> {
     return RuntimeEntryTests.runAsync(async fixture => {
-      const child = spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
-        env: CoverageEnvironmentFixture.forChild(process.env),
-        stdio: ["ignore", "ignore", "pipe"],
-        windowsHide: true
-      });
-      let output = String.empty;
-      child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
+      const [code, lines] = await RuntimeEntryTests.endAsync(program, fixture);
 
-      const [code] = await once(child, "close");
-
-      const [stopped, ended] = output.replaceAll("\r\n", "\n").split("\n");
-      Assert.areEqual("No client reached the runtime within its launch timeout of 300 ms, so it stopped.", stopped);
-      Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Still open: .*\bTimeout\b.*\.$/u.test(String(ended)), output);
+      Assert.areEqual(2, lines.length, lines.join("\n"));
+      Assert.areEqual(RuntimeEntryTests.UNREACHED, lines[0]);
+      Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Still open: .*\bTimeout\b.*\.$/u.test(String(lines[1])), lines[1]);
       Assert.areEqual(1, code);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
+  }
+
+  private static async endAsync(program: readonly string[], fixture: RuntimeHostFixture): Promise<[unknown, readonly string[]]> {
+    const child = spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
+      env: CoverageEnvironmentFixture.forChild(process.env),
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true
+    });
+    let output = String.empty;
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
+    const stopped = once(child.stderr, "data");
+    const closed = once(child, "close");
+    try {
+      await RuntimeEntryTests.withinAsync(Promise.race([stopped, closed]), RuntimeEntryTests.STOP_LIMIT, "The runtime did not stop");
+      const [code] = await RuntimeEntryTests.withinAsync(closed, RuntimeEntryTests.EXIT_LIMIT, "The stopped runtime's process did not end");
+      return [code, output.trimEnd().split(/\r?\n/u)];
+    }
+    finally {
+      child.kill("SIGKILL");
+      await closed;
+    }
+  }
+
+  private static async withinAsync<T>(outcome: Promise<T>, limit: number, failure: string): Promise<T> {
+    const settled = new AbortController();
+    const late = delay(limit, undefined, { signal: settled.signal }).then(() => Promise.reject(new Error(`${failure} within ${limit} ms.`)));
+    try {
+      return await Promise.race([outcome, late]);
+    }
+    finally {
+      settled.abort();
+    }
   }
 
   private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {

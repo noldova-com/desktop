@@ -1585,6 +1585,10 @@ export class Resources {
     return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
   }
 
+  public static formatStopStepsFailed(count: number): string {
+    return `${count} steps of the runtime's stop failed.`;
+  }
+
   public static formatFailureLine(failure: string): string {
     return `${failure}${Resources.lineEnd}`;
   }

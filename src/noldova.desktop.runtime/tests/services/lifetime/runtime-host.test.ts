@@ -385,6 +385,32 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public deactivatesItsModulesAndClosesItsDatabaseWhenItsSocketCannotBeRemovedAndReportsEachFailure(): Promise<void> {
+    if (process.platform === "win32")
+      return Promise.resolve();
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostFixture.PART)]));
+      const socket = path.join(fixture.dataDirectory.discoveryFolder, "runtime.sock");
+      const databaseLog = `${fixture.dataDirectory.shellDatabase}-wal`;
+      Assert.isTrue(existsSync(socket) && existsSync(databaseLog), "the socket and the open database's log exist");
+      for (const file of [socket, fixture.dataDirectory.discoveryFile]) {
+        await rm(file);
+        await mkdir(file);
+      }
+
+      host.requestStop("test");
+      const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+
+      Assert.areEqual("2 steps of the runtime's stop failed.", failure.message);
+      Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "modules", "notes", "deactivated")), "the module stopped");
+      Assert.isFalse(existsSync(databaseLog), "the database closed");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      const log = await readFile(fixture.dataDirectory.runtimeLog, "utf8");
+      Assert.isTrue(log.includes(socket) && log.includes("DiscoveryPublisher.withdrawAsync"), log);
+    });
+  }
+
+  @TestMethod
   public writesItsDiagnosticsToItsLog(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const host = await fixture.startAsync();

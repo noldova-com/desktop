@@ -10,6 +10,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
+- Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - Once the runtime has stopped, with its parts' stops finished and its databases and log closed, its process ends by itself as soon as nothing is open in it.
   When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error and ends its process with the exit code the stop decided, so a leftover never holds up an update, which waits for the process to end.
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.

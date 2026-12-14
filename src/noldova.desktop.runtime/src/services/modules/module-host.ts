@@ -196,8 +196,12 @@ export class ModuleHost {
         const moduleId = activation.context.moduleId;
         const stopping = activation.processes.stopOwnedByAsync(moduleId);
         stops.push((endsLasting ? stopping.then(() => activation.processes.endLastingOfAsync(moduleId)) : stopping).finally(() => {
-          activation.context[Symbol.dispose]();
-          activation.database?.close();
+          try {
+            activation.context[Symbol.dispose]();
+          }
+          finally {
+            activation.database?.close();
+          }
         }));
       }
     }
