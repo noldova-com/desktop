@@ -19,6 +19,7 @@ import { WebViewFilterRequestsMethod } from "../../../src/services/web-views/web
 import { WebViewInjectRequestMethod } from "../../../src/services/web-views/web-view-inject-request-method.js";
 import { WebViewVerdicts } from "../../../src/services/web-views/web-view-verdicts.js";
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
+import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -87,7 +88,19 @@ export class WebViewFilterMethodsTests {
   }
 
   @TestMethod
+  public async failsARequestItCantReadForAReasonOfItsOwn(): Promise<void> {
+    const broken = {
+      get viewId(): string {
+        throw new TypeError("Not read.");
+      }
+    };
+
+    await Assert.throwsAsync(() => new WebViewVerdicts(WebViewFilterMethodsTests.create()).judgeAsync(WebViewFilterMethodsTests.MAIN, [broken]), TypeError);
+  }
+
+  @TestMethod
   public async givesEachRequestOfAListItsOwnVerdictAndALaterOneByItsNumberOnceAndOnlyToItsConnection(): Promise<void> {
+    using timers = new MockedTimersFixture();
     const center = WebViewFilterMethodsTests.create();
     const slow = [Promise.withResolvers<WebViewVerdict>(), Promise.withResolvers<WebViewVerdict>(), Promise.withResolvers<WebViewVerdict>()];
     const waiting = [...slow];
@@ -98,7 +111,7 @@ export class WebViewFilterMethodsTests {
         return t.url.endsWith("slow") ? waiting.shift()?.promise ?? WebViewVerdict.Allow : Promise.resolve(WebViewVerdict.Block);
       }
     });
-    const verdicts = new WebViewVerdicts(center, 100);
+    const verdicts = new WebViewVerdicts(center);
     const answer = new WebViewFilterAnswerMethod(verdicts);
     const takeAsync = async (id: JsonValue, connection?: number): Promise<string> => String(await answer.handleAsync(WebViewFilterMethodsTests.context(id, connection)));
     const questions = ["a", "slow", "broken", "slow", "b", "slow"].map(t => WebViewFilterMethodsTests.question("1", `https://ads.example/${t}`));
@@ -107,7 +120,7 @@ export class WebViewFilterMethodsTests {
     for (const { resolve } of slow)
       resolve(WebViewVerdict.Block);
     const taken = [await takeAsync(1, WebViewFilterMethodsTests.MAIN + 1), await takeAsync(1), await takeAsync(1), await takeAsync(2), await takeAsync("2"), await takeAsync(9)];
-    await new Promise(resolve => setTimeout(resolve, 200));
+    timers.tick(2_000);
     const forgotten = await takeAsync(3);
 
     Assert.areEqual("[\"Block\",1,\"Allow\",2,\"Block\",3,\"Allow\"]", JSON.stringify(first));

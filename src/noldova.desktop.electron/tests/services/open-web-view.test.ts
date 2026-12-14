@@ -867,6 +867,29 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async keepsAFramesRequestWaitingWhileOnlyTheContentsItsViewHadBeforeSaysAFrameMoved(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    await open.bindAsync(fresh);
+    fresh.show("https://example.com/");
+    const frame = new FakeWebViewFrame(9, "https://example.com");
+    const moved = (guest: FakeWebViewContents): void =>
+      guest.emit("did-frame-navigate", {}, "https://example.com/f", 200, "OK", false, FakeWebViewContents.PROCESS, 9);
+
+    await open.allowsResponseAsync({ id: 1, url: "https://example.com/f", resourceType: "subFrame", frame, statusCode: 200 });
+    const asked = open.allowsRequestAsync({ id: 2, url: "https://example.com/a.png", resourceType: "image", frame });
+    moved(contents);
+    await OpenWebViewTests.drainAsync();
+    const held = filterCaller.requests.length;
+    moved(fresh);
+    await asked;
+
+    Assert.areEqual("0,https://example.com", [held, ...filterCaller.requests.map(t => String(t.frameOrigin))].join(","));
+  }
+
+  @TestMethod
   public async allowsARequestOfAViewThatHasNoPageYet(): Promise<void> {
     const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
     harness.open.setAllowedOrigins(["https://example.com"]);

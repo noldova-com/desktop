@@ -16,13 +16,11 @@ import type { WebViewCenter } from "./web-view-center.js";
 
 export class WebViewVerdicts {
   private readonly center: WebViewCenter;
-  private readonly keepTime: number;
   private readonly late: Map<number, LateVerdict> = new Map();
   private nextLate: number = 1;
 
-  public constructor(center: WebViewCenter, keepTime: number = Resources.webViewLateVerdictKeepMilliseconds) {
+  public constructor(center: WebViewCenter) {
     this.center = center;
-    this.keepTime = keepTime;
   }
 
   public async judgeAsync(connection: number, requests: readonly JsonValue[]): Promise<readonly (WebViewVerdict | number)[]> {
@@ -59,7 +57,7 @@ export class WebViewVerdicts {
   private keep(late: LateVerdict): number {
     const id = this.nextLate++;
     this.late.set(id, late);
-    setTimeout(() => this.late.delete(id), this.keepTime).unref();
+    setTimeout(() => this.late.delete(id), Resources.webViewLateVerdictKeepMilliseconds).unref();
     return id;
   }
 }
