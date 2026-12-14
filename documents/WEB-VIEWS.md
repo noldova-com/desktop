@@ -220,6 +220,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
+| `ContextMenu` | The [menu](#a-views-context-menu) the person asked for in the view and what can be done there; only the window part gets it. |
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
@@ -294,7 +295,8 @@ A view is opened with one of three choices for the files its page downloads, a `
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
   The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
-  Once its window closes or the app quits, no file is put in place any more.
+  Once its window closes or the app quits, the host puts no further file in place.
+  A file the system was already putting in place at that moment stays, since another program may already be using it.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
@@ -310,10 +312,53 @@ A view is opened with one of three choices for the files its page downloads, a `
   The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
-- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file.
+- A cancelled download, or one unfinished when its window closes or the app quits, leaves no file, unless the system was already putting it in place.
 - The page never learns where a file was saved, and the runtime part gets no `Download` event.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
+
+## A view's context menu
+
+When the person right-clicks in a view, or presses the context menu key or Shift+F10 there, the host sends the window part a `ContextMenu` event with the `menu`, a `WebViewContextMenu`:
+
+| Field | Holds |
+|---|---|
+| `x`, `y` | The point in the window's page, not in the view, in device-independent pixels, whatever the window's or the page's zoom. |
+| `isKeyboard` | Whether the keyboard asked for it. |
+| `page`, `frame` | The page's address, and the frame's when the menu opened in one. |
+| `link`, `linkText` | The link under the menu. |
+| `media`, `mediaAddress` | What kind of media is under the menu, `Image`, `Video`, `Audio`, `Canvas`, `File` or `Plugin`, and its address. |
+| `selection` | The selected text; empty for a password, so not even its length is told. |
+| `isEditable` | Whether the menu opened on a field the person can type in. |
+| `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
+| `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
+
+- The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
+- The actions are:
+  - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
+  - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
+  - `CopyImage` for an image or a canvas.
+  - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
+  - `Inspect`, which opens the developer tools, only in a view opened to allow it; none is by default.
+- The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
+  The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
+  The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
+- The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
+  So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
+  It reads the focus and sends the edit in one step, so no focus change fits between them.
+  - A menu the window shows takes the focus out of the view.
+    Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+  - That puts the focus on the view's page itself, with the page's focused field as it was.
+    When the menu opened in a frame, the engine also takes the focus off that frame's field.
+    So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.
+    For a menu on no field, it focuses only the frame.
+    It then checks the menu's frames and the focus again, and only then runs the edit.
+  - Whatever is uncertain answers false and edits nothing: a field that is gone, has become read-only, disabled or another type since, such as a password field, or whose selection changed as it got the focus, one inside a shadow root in a frame, and a frame whose whole document is editable through `designMode` or its `<html>` element.
+    The same goes for a field the frame was too busy to remember within 1 second, never replaced by an earlier menu's field, and for a frame whose page doesn't answer within 1 second; it then leaves the focus alone, however late it gets to it.
+  - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
+- `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
+- A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
+- A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.
 
 ## The filter
 
@@ -538,6 +583,7 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, and one save dialog at a time; the host refuses the rest. |
+| A menu's link text and selection | At most 16,384 characters each; a longer one is cut. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | A filter's verdict | Within 250 ms, or the request goes on. |

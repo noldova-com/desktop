@@ -35,7 +35,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Controlled, { isControlled: true }],
     [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }],
     [WebViewEventKind.Download, { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9,
-      canResume: true, state: "Progressing" } }]
+      canResume: true, state: "Progressing" } }],
+    [WebViewEventKind.ContextMenu, { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false,
+      suggestions: [], actions: ["Copy"] } }]
   ]);
 
   @TestMethod
@@ -176,6 +178,12 @@ export class WebViewEventTests {
         {},
         { download: [] },
         { download: { id: "1", view: "7", address: "https://example.com/a.zip", name: "a.zip", type: "application/zip", received: 5, total: 9, canResume: true, state: "Done" } }
+      ]],
+      [WebViewEventKind.ContextMenu, [
+        {},
+        { menu: [] },
+        { menu: { x: 4, y: 5, isKeyboard: false, page: "https://example.com/", linkText: "", selection: "cat", isEditable: false, suggestions: [],
+          actions: ["Print"] } }
       ]]
     ]);
 

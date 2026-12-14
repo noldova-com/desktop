@@ -87,11 +87,13 @@ export class IpcRouter {
     const ipc = this.ipc;
     const views = this.owners.webViews;
     const downloads = this.owners.webViewDownloads;
-    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads) =>
-      this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads)));
+    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, allowInspect) =>
+      this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, allowInspect)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
     ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
+    ipc.handle(Resources.webViewMenuActChannel, (event, module, view, action, suggestion) =>
+      this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, action, suggestion)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));
     ipc.handle(Resources.webViewDownloadsChannel, (event, module) => this.onWebView(event, null, t => downloads.list(t, module)));

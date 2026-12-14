@@ -12,16 +12,19 @@ import { FakePermissionHost } from "./fake-permission-host.fixture.js";
 
 export class FakeSession extends FakePermissionHost implements ISpellCheckHost {
   public readonly spellCalls: string[] = [];
+  public isSpellChecking: boolean = true;
   public refusal: Error | null = null;
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
     this.spellCalls.push(`enabled ${isEnabled}`);
+    this.isSpellChecking = isEnabled;
   }
 
   public setSpellCheckerLanguages(languages: string[]): void {
     if (!Object.isNull(this.refusal))
       throw this.refusal;
     this.spellCalls.push(`languages ${languages.join(",")}`);
+    this.isSpellChecking = languages.length > 0;
   }
 
   public setSpellCheckerDictionaryDownloadURL(url: string): void {

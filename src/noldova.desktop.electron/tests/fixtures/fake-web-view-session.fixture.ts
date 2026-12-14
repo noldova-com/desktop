@@ -38,6 +38,9 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly clearedSites: string[] = [];
+  public readonly spellCalls: string[] = [];
+  public isSpellChecking: boolean = true;
+  public takesWords: boolean = true;
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
 
@@ -80,6 +83,25 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.redirectListener = listener;
+  }
+
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.spellCalls.push(`enabled ${isEnabled}`);
+    this.isSpellChecking = isEnabled;
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.spellCalls.push(`languages ${languages.join(",")}`);
+    this.isSpellChecking = languages.length > 0;
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.spellCalls.push(`url ${url}`);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    this.spellCalls.push(`add ${word}`);
+    return this.takesWords;
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {
