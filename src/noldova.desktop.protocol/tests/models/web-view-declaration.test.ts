@@ -130,6 +130,16 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public readsTheFilterItDeclaresAndLeavesOutNone(): void {
+    const declaration = WebViewDeclaration.fromJson({ filter: { requests: true } });
+
+    Assert.isTrue(declaration.filter?.requests === true && !declaration.filter.inject);
+    Assert.areEqual("{\"requests\":true}", JSON.stringify(declaration.toJson()["filter"]));
+    Assert.isFalse(Object.hasOwn(new WebViewDeclaration().toJson(), "filter"));
+    Assert.areEqual("$.filter.inject", Assert.throws(() => WebViewDeclaration.fromJson({ filter: { inject: 1 } }), JsonException).path);
+  }
+
+  @TestMethod
   public refusesAWatchedKeyThatRepeatsANameOrATakenKeyAndMoreThanFour(): void {
     const watched = (name: string, text: string): WebViewWatchedKey => new WebViewWatchedKey(name, [KeyChord.parse(text)]);
     const taken = new WebViewKey("reload", [KeyChord.parse("F5")], [KeyChord.parse("F6")]);

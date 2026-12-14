@@ -9,7 +9,7 @@
 import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
-import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
+import { ShellClients, ShellMethods, WebViewResourceType } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
@@ -416,6 +416,7 @@ export class Resources {
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
   public static readonly didNavigateEvent: "did-navigate" = "did-navigate";
+  public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
   public static readonly didFailLoadEvent: "did-fail-load" = "did-fail-load";
@@ -443,6 +444,21 @@ export class Resources {
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
+  public static readonly webViewCommitTimeout: number = 250;
+  public static readonly webViewFilterTimeout: number = 500;
+  public static readonly maximumFilterBatch: number = 64;
+  public static readonly maximumFilterBatchLength: number = 262_144;
+  public static readonly webViewInjectTimeout: number = 1_500;
+  public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
+  public static readonly userCssOrigin: "user" = "user";
+  public static readonly removeScriptMethod: string = "Page.removeScriptToEvaluateOnNewDocument";
+  public static readonly scriptUnidentified: string = "the engine gave it no identifier";
+  public static readonly identifierField: string = "identifier";
+  public static readonly webViewResourceTypes: ReadonlyMap<string, WebViewResourceType> = new Map([
+    ["subFrame", WebViewResourceType.SubFrame], ["stylesheet", WebViewResourceType.Stylesheet], ["script", WebViewResourceType.Script], ["image", WebViewResourceType.Image],
+    ["font", WebViewResourceType.Font], ["object", WebViewResourceType.Object], ["xhr", WebViewResourceType.Xhr], ["ping", WebViewResourceType.Ping],
+    ["cspReport", WebViewResourceType.CspReport], ["media", WebViewResourceType.Media], ["webSocket", WebViewResourceType.WebSocket]
+  ]);
   public static readonly addressField: string = "address";
   public static readonly descriptionField: string = "description";
   public static readonly isLoadingField: string = "isLoading";
@@ -1545,6 +1561,22 @@ export class Resources {
 
   public static formatWebViewCommandFailed(module: string, action: string, reason: string): string {
     return `The ${module} module's web view command ${action} failed, so it was answered as unavailable: ${reason}`;
+  }
+
+  public static formatWebViewFilterNotAnswered(method: string, reason: string): string {
+    return `The runtime didn't answer ${method}, so a web view loads without its module's filter until it does: ${reason}`;
+  }
+
+  public static formatWebViewScriptNotSet(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its module's script: ${reason}`;
+  }
+
+  public static formatWebViewInjectionNotRead(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its module's injection: ${reason}`;
+  }
+
+  public static formatInjectedScript(origin: string, script: string): string {
+    return `if (self.origin === ${JSON.stringify(origin)}) (() => {\n${script}\n})();`;
   }
 
   public static formatWebViewCommandInvalid(reason: string): string {

@@ -75,6 +75,7 @@ export class WebViewCommand {
       case WebViewAction.Send:
         return WebViewCommand.isSend(value);
       case WebViewAction.SetControlled:
+      case WebViewAction.SetFiltered:
         return Object.isBoolean(value);
       default:
         return Object.isNull(value);
