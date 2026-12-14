@@ -1402,6 +1402,44 @@ test.describe("web views", () => {
     }
   });
 
+  test("a restored page that finishes loading while its view has no size yet is scrolled back once the view gets one", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const shown = window.getByRole("dialog");
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const pageUrl = `${origin}/form?page&manual`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: pageUrl })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Form");
+      await runInViewAtAsync(mainProcess, pageUrl, "globalThis.kept = true; scrollTo(0, 1200);");
+      await expect.poll(() => runInViewAtAsync(mainProcess, pageUrl, formScript)).toEqual(["", 1200, true]);
+
+      await window.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync("dialog webview, [role=dialog] webview { width: 0 !important; height: 0 !important; min-width: 0 !important; min-height: 0 !important; flex: none !important; }");
+        document.adoptedStyleSheets.push(sheet);
+      });
+      await CommandSearchFixture.searchAsync(window, "Show the page in a dialog");
+      await window.keyboard.press("Enter");
+      await expect(shown.locator("[data-fixture-content=pages-view-0]")).toHaveText("Form");
+      await expect.poll(() => runInViewAtAsync(mainProcess, pageUrl, "[document.readyState, innerWidth, innerHeight, scrollY, globalThis.kept === true]")).toEqual(["complete", 0, 0, 0, false]);
+
+      await window.evaluate(() => {
+        document.adoptedStyleSheets.pop();
+      });
+      await expect.poll(() => runInViewAtAsync(mainProcess, pageUrl, formScript)).toEqual(["", 1200, false]);
+      expect(mainProcess.diagnostics).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view zooms on the person's keys, alone and across its navigations, reports each zoom to the window part, and finds in its page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const mod = process.platform === "darwin" ? "meta" : "control";

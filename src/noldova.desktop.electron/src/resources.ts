@@ -378,7 +378,11 @@ export class Resources {
   public static readonly layoutViewportField: string = "cssLayoutViewport";
   public static readonly pageXField: string = "pageX";
   public static readonly pageYField: string = "pageY";
+  public static readonly clientWidthField: string = "clientWidth";
+  public static readonly clientHeightField: string = "clientHeight";
   public static readonly scrollBackWorld: number = 1998;
+  public static readonly sizeWaitScript: string = "new Promise(resolve => { const settle = () => { if (innerWidth === 0 || innerHeight === 0) return; "
+    + "removeEventListener('resize', settle, true); resolve(); }; addEventListener('resize', settle, true); settle(); })";
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
