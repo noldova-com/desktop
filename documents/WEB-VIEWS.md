@@ -244,17 +244,23 @@ A view is opened with one of three choices for the files its page downloads, a `
 |---|---|
 | `Refuse` | Refuses each download with `RequestRefused`; the default. |
 | `Ask` | Asks the person where to save each file, in the system's save dialog, which starts in their downloads folder with the file's name. |
-| `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, the download is refused. |
+| `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
-- A page starts up to 5 downloads a second, and up to 3 in a row without the person's input in its view in the last 5 seconds, a key, mouse button or touch; the next input lets it start 3 more.
+- With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
+  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
+  The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  When the file can't be put in place, the download is `Failed`, and the app's log says why.
+- A page starts up to 5 downloads a second, and up to 3 in a row without a press of the person's in its view, a key, mouse button or touch.
+  Each press lets it start up to 3 more, once, within 5 seconds of the press; a held key counts once, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
   The host refuses the rest with `RequestRefused`.
 - A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
 - A saved file is marked as coming from the web, so the system checks a program the first time it is opened.
-  On macOS the host writes the `com.apple.quarantine` mark with `xattr` before the `Completed` event, since Electron has no call for it, and `Open` and `ShowInFolder` wait for it; when the mark can't be written, the download still completes and the app's log says why.
+  On macOS the host writes the `com.apple.quarantine` mark with `xattr` before the file gets its final name, or, with `Ask`, once it is saved, since Electron has no call for it.
+  Until then the download stays `Progressing` in events and in the list, and `Open` and `ShowInFolder` answer false; when the mark can't be written, the download still completes and the app's log says why.
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
-- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state` and, for a failed one, the `reason`.
   The `state` is `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - The host takes `Pause`, `Resume`, `Cancel`, `Open` and `ShowInFolder` for a download only from the window and the module whose view started it, and answers whether it did it.
   `Open` and `ShowInFolder` work only on a completed download, through the same checks as the window's other files, so a program is shown in its folder but never opened.
@@ -417,7 +423,7 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
-| Downloads | Up to 5 a second per view, up to 3 in a row without the person's input in the last 5 seconds, and one save dialog at a time; the host refuses the rest. |
+| Downloads | Up to 5 a second per view, up to 3 in a row for each press of the person's, used within 5 seconds, and one save dialog at a time; the host refuses the rest. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |

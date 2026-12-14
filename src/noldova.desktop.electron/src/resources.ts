@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { RmOptions } from "node:fs";
+
 import "@noldova/context.core";
 import { ShellClients, ShellMethods } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
@@ -422,6 +424,9 @@ export class Resources {
   public static readonly attributeProgram: string = "/usr/bin/xattr";
   public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
+  public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
+  public static readonly webViewDownloadFolderPrefix: string = ".download-";
+  public static readonly webViewDownloadFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly webViewDownloadProgressInterval: number = 250;
   public static readonly detachEvent: "detach" = "detach";
   public static readonly webViewReplyNotObject: string = "The engine's reply is not an object.";
@@ -1617,6 +1622,14 @@ export class Resources {
 
   public static formatWebViewDownloadNotMarked(error: string): string {
     return `A web view's download was saved without macOS's quarantine mark: ${error}`;
+  }
+
+  public static formatWebViewDownloadNotSaved(error: string): string {
+    return `A web view's download could not be saved in the Downloads folder: ${error}`;
+  }
+
+  public static formatWebViewDownloadFolderLeft(error: string): string {
+    return `A web view's download left its temporary folder in the Downloads folder: ${error}`;
   }
 
   public static formatWebViewDownloadsFolderUnread(error: string): string {

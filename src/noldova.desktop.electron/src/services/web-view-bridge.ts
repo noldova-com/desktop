@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rmSync } from "node:fs";
+import { link, rm } from "node:fs/promises";
 import { inspect } from "node:util";
 
 import { JsonException, type JsonValue } from "@noldova/context.json";
@@ -53,7 +55,8 @@ export class WebViewBridge {
     this.log = options.log;
     this.declarations = undefined;
     const { app, webViews } = options.electron;
-    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, t => options.log.write(t)), t => windows.find(t),
+    this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, t => options.log.write(t)),
+      { link, rm, rmSync }, t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, event) => this.sendEvent(windowId, event), t => options.log.write(t));

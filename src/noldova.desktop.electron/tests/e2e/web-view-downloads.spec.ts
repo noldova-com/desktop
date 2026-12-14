@@ -8,7 +8,7 @@
 
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -81,7 +81,7 @@ async function startSlowAsync(mainProcess: MainProcessFixture): Promise<void> {
   await followAsync(mainProcess, "slow");
   await expect(download(mainProcess.window, "1")).toHaveAttribute("data-state", "Progressing");
   await expect.poll(() => held.length).toBe(1);
-  await expect.poll(async () => (await readdir(folder)).length).toBe(1);
+  await expect.poll(async () => (await readdir(folder)).map(t => t.startsWith(".download-"))).toEqual([true]);
 }
 
 test.describe("web view downloads", () => {
@@ -139,7 +139,7 @@ test.describe("web view downloads", () => {
     const first = await download(window, "1").getAttribute("data-path") ?? String.empty;
     const second = await download(window, "2").getAttribute("data-path") ?? String.empty;
     expect([first, second]).toEqual([path.join(folder, "report.txt"), path.join(folder, "report (1).txt")]);
-    expect((await readdir(folder)).sort()).toEqual(["report (1).txt", "report.txt"]);
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["report (1).txt", "report.txt"]);
     expect([await readFile(first, "utf8"), await readFile(second, "utf8")]).toEqual(["report", "report"]);
     const calls = await asked.jsonValue();
     expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
@@ -173,7 +173,7 @@ test.describe("web view downloads", () => {
     expect(await readdir(folder)).toEqual([]);
   });
 
-  test("a download is paused and resumed, and one whose connection dropped resumes from where it stopped, each to the whole file", async ({ mainProcess }) => {
+  test("a download is paused and resumed, and one whose connection dropped resumes from where it stopped, to the whole file beside one another program made meanwhile", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await openPageAsync(mainProcess, "Open the saving page");
     const readReceivedAsync = async (): Promise<number> => Number(await download(window, "1").getAttribute("data-received"));
@@ -186,6 +186,7 @@ test.describe("web view downloads", () => {
     held[0]?.write(body.subarray(half, half * 1.5));
     await expect.poll(readReceivedAsync).toBe(half * 1.5);
 
+    await writeFile(path.join(folder, "slow.bin"), "another program's");
     held[0]?.socket?.resetAndDestroy();
     await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
     await expect(download(window, "1")).toHaveAttribute("data-resumes", "true");
@@ -193,8 +194,10 @@ test.describe("web view downloads", () => {
     await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
 
     expect([ranges.length, ranges[0], /^bytes=[1-9]\d*-/u.test(ranges[1] ?? String.empty)]).toEqual([2, "whole", true]);
-    expect(await readdir(folder)).toEqual(["slow.bin"]);
-    expect((await readFile(path.join(folder, "slow.bin"))).equals(body)).toBe(true);
+    await expect(download(window, "1")).toHaveAttribute("data-path", path.join(folder, "slow (1).bin"));
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["slow (1).bin", "slow.bin"]);
+    expect((await readFile(path.join(folder, "slow (1).bin"))).equals(body)).toBe(true);
+    expect(await readFile(path.join(folder, "slow.bin"), "utf8")).toBe("another program's");
   });
 
   test("a cancelled download leaves no file", async ({ mainProcess }) => {
