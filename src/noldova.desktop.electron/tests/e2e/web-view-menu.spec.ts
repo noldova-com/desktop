@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -118,6 +118,110 @@ test.describe("web view menus", () => {
         await expect.poll(() => menus.readAsync(read, frame)).toBe("aXYd");
         expect(await menus.readWindowFieldAsync()).toBe("window");
       }
+  });
+
+  test("in a frame, an edit reaches only what the menu opened on, and nothing in a shadow root or in design mode", async ({ mainProcess }) => {
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    const clipboardAsync = (): Promise<string> => mainProcess.application.evaluate(async ({ clipboard }) => (await clipboard.readText()).trim());
+    const writeAsync = (text: string): Promise<void> => mainProcess.application.evaluate(({ clipboard }, value) => clipboard.writeText(value), text);
+    const askInAsync = async (frame: string, x: number, y: number, select: string, isEditable: boolean): Promise<JsonReader> => {
+      let menu = JsonReader.fromValue({});
+      await expect(async () => {
+        await menus.readAsync(select, frame);
+        menu = await menus.askAsync(x, y, true);
+        expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, isEditable]);
+      }).toPass({ timeout: 20000 });
+      return menu;
+    };
+    const place = (id: string): string => `document.getElementById("${id}")`;
+
+    for (const origin of [menus.origin, menus.otherOrigin]) {
+      const mixed = await menus.addFrameAsync(origin, "/mixed");
+      await writeAsync("secret");
+      const text = await askInAsync(mixed, 55, 12, `getSelection().setBaseAndExtent(${place("line")}, 0, ${place("words")}.firstChild, 5)`, false);
+      expect(text.readString("selection").trim()).toBe("words");
+      await menus.focusWindowAsync();
+      expect([origin, await menus.giveFocusAndActAsync("Copy")]).toEqual([origin, true]);
+      await expect.poll(clipboardAsync).toBe("words");
+
+      await writeAsync("XY");
+      await askInAsync(mixed, 90, 36, "getSelection().removeAllRanges()", true);
+      await menus.readAsync(`getSelection().setBaseAndExtent(${place("edge")}, 1, ${place("edge")}, 1)`, mixed);
+      await menus.focusWindowAsync();
+      expect([origin, await menus.giveFocusAndActAsync("Paste")]).toEqual([origin, true]);
+      await expect.poll(() => menus.readAsync(`${place("edge")}.textContent`, mixed)).toBe("abXY");
+      expect(await menus.readAsync(`${place("inner")}.value`, mixed)).toBe("zz");
+
+      await askInAsync(mixed, 45, 60, "getSelection().removeAllRanges()", true);
+      await menus.focusWindowAsync();
+      expect([origin, await menus.giveFocusAndActAsync("Paste")]).toEqual([origin, false]);
+      expect(await menus.readAsync(`${place("shade")}.textContent + ${place("host")}.shadowRoot.querySelector("input").value`, mixed)).toBe("cdzz");
+
+      for (const [page, hasRun, left] of [["/design", false, "abcd"], ["/body", true, "aXYd"]] as const) {
+        const frame = await menus.addFrameAsync(origin, page);
+        await askInAsync(frame, 100, 12, "getSelection().removeAllRanges()", true);
+        await menus.readAsync("getSelection().setBaseAndExtent(document.body.firstChild, 1, document.body.firstChild, 3)", frame);
+        await menus.focusWindowAsync();
+        expect([origin, page, await menus.giveFocusAndActAsync("Paste")]).toEqual([origin, page, hasRun]);
+        await expect.poll(() => menus.readAsync("document.body.textContent", frame)).toBe(left);
+      }
+    }
+  });
+
+  test("in a frame, an edit never reaches an earlier menu's field, nor one that became read-only, disabled or a password field", async ({ mainProcess }) => {
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("XY"));
+    const plain = "document.getElementById(\"plain\")";
+    const readBoth = `[${plain}.value, document.getElementById("rich").textContent].join()`;
+    const askFieldAsync = async (frame: string, y: number): Promise<void> => {
+      await expect(async () => {
+        const menu = await menus.askAsync(12, y, true);
+        expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, true]);
+      }).toPass({ timeout: 20000 });
+    };
+
+    for (const change of ["readOnly = true", "disabled = true", "type = \"password\""]) {
+      const frame = await menus.addFrameAsync(menus.origin);
+      await askFieldAsync(frame, 12);
+      await menus.readAsync(`${plain}.${change}`, frame);
+      await menus.focusWindowAsync();
+      expect([change, await menus.giveFocusAndActAsync("Paste")]).toEqual([change, false]);
+      expect([change, await menus.readAsync(readBoth, frame)]).toEqual([change, "abcd,abcd"]);
+    }
+
+    const frame = await menus.addFrameAsync(menus.otherOrigin);
+    await askFieldAsync(frame, 12);
+    await menus.readAsync(`(() => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => { for (const end = Date.now() + 1500; Date.now() < end;); };
+      addEventListener("contextmenu", () => port2.postMessage(0), { once: true });
+    })()`, frame);
+    expect((await menus.askAsync(12, 36, true)).readBoolean("isEditable")).toBe(true);
+    await menus.readAsync("0", frame);
+    await menus.focusWindowAsync();
+    expect(await menus.giveFocusAndActAsync("Paste")).toBe(false);
+    expect(await menus.readAsync(readBoth, frame)).toBe("abcd,abcd");
+  });
+
+  test("a frame too busy to answer within a second edits nothing, and leaves the focus alone once it gets to it", async ({ mainProcess }) => {
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await mainProcess.application.evaluate(({ clipboard }) => clipboard.writeText("XY"));
+    const frame = await menus.addFrameAsync(menus.otherOrigin);
+    await expect(async () => {
+      const menu = await menus.askAsync(12, 12, true);
+      expect([menu.readString("frame"), menu.readBoolean("isEditable")]).toEqual([frame, true]);
+    }).toPass({ timeout: 20000 });
+    expect(await menus.readAsync("document.activeElement.id", frame)).toBe("plain");
+    await menus.focusWindowAsync();
+    await menus.readAsync("addEventListener(\"message\", () => { globalThis.isBusy = true; }, { once: true })");
+    const busy = menus.readAsync("parent.postMessage(\"busy\", \"*\"); for (const end = Date.now() + 3000; Date.now() < end;); true", frame);
+    await expect.poll(() => menus.readAsync("globalThis.isBusy === true")).toBe(true);
+
+    expect(await menus.giveFocusAndActAsync("Paste")).toBe(false);
+
+    expect(await busy).toBe(true);
+    expect(await menus.readAsync("[document.activeElement.localName, document.getElementById(\"plain\").value].join()", frame)).toBe("body,abcd");
+    expect(await menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
   });
 
   test("a view's field suggests words for a misspelled one, one of them replaces it, and turning spelling off ends that", async ({ mainProcess }) => {

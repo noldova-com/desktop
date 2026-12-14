@@ -35,15 +35,19 @@ export class WebViewMenu {
   private readonly session: IWebViewSession;
   private readonly allowsInspect: boolean;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly clock: () => number;
+  private count: number = 0;
   private shown: WebViewContextMenu | null = null;
   private documents: readonly WebViewFrameDocument[] = [];
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
-  public constructor(session: IWebViewSession, allowsInspect: boolean, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(session: IWebViewSession, allowsInspect: boolean, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
+    clock: () => number = Date.now) {
     this.session = session;
     this.allowsInspect = allowsInspect;
     this.waitAsync = waitAsync;
+    this.clock = clock;
   }
 
   public notePress(input: IWebViewPointerEvent): void {
@@ -62,6 +66,10 @@ export class WebViewMenu {
       WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.readSelection(params), params.isEditable,
       word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame, word));
     this.shown = shown;
+    this.count += 1;
+    if (params.isEditable && this.documents.length > 1)
+      for (const own of this.documents.slice(0, 1))
+        void own.rememberFieldAsync(this.count, params.formControlType, this.clock() + Resources.menuFocusTimeout);
     return shown;
   }
 
@@ -111,8 +119,8 @@ export class WebViewMenu {
     const own = this.documents.slice(0, 1);
     const page = this.documents.slice(-1);
     if (!WebViewMenu.isFocusIn(guest, own) && WebViewMenu.isFocusIn(guest, page)) {
-      const isOnField = await this.focusFieldAsync(own);
-      if (shown.isEditable && !isOnField || this.shown !== shown || !this.documents.every(t => t.isCurrent))
+      const isFocused = await this.focusFieldAsync(own, shown.isEditable);
+      if (!isFocused || this.shown !== shown || !this.documents.every(t => t.isCurrent))
         return false;
     }
     if (!WebViewMenu.isFocusIn(guest, own))
@@ -121,12 +129,13 @@ export class WebViewMenu {
     return true;
   }
 
-  private async focusFieldAsync(documents: readonly WebViewFrameDocument[]): Promise<boolean> {
+  private async focusFieldAsync(documents: readonly WebViewFrameDocument[], isEditable: boolean): Promise<boolean> {
     const abort = new AbortController();
+    const until = this.clock() + Resources.menuFocusTimeout;
     const late = this.waitAsync(Resources.menuFocusTimeout, abort.signal).then(() => false, () => false);
-    const isOnField = await Promise.race([...documents.map(t => t.focusFieldAsync()), late]);
+    const isFocused = await Promise.race([...documents.map(t => t.focusFieldAsync(this.count, isEditable, until)), late]);
     abort.abort();
-    return isOnField;
+    return isFocused;
   }
 
   private listActions(params: IWebViewMenuParams, frame: string | null, word: string | null): readonly WebViewMenuAction[] {

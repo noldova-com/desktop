@@ -9,6 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { WebViewFrameDocument } from "../../src/models/web-view-frame-document.js";
+import { Resources } from "../../src/resources.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 
 @TestClass
@@ -33,11 +34,24 @@ export class WebViewFrameDocumentTests {
 
     for (const answer of [(): Promise<unknown> => Promise.resolve(true), (): Promise<unknown> => Promise.resolve(false), (): Promise<unknown> => Promise.reject(new Error("gone"))]) {
       frame.onScript = answer;
-      answers.push(await document.focusFieldAsync());
+      answers.push(await document.focusFieldAsync(2, true, 1_000));
     }
 
     Assert.areEqual("true,false,false", answers.join(","));
-    Assert.isTrue(frame.scripts.length === 3 && frame.scripts.every(t => t.includes("field.focus(")));
+    Assert.isTrue(frame.scripts.length === 3 && frame.scripts.every(t => t === Resources.formatMenuFocusScript(2, true, 1_000)));
+  }
+
+  @TestMethod
+  public async asksItsFrameToRememberAFieldEvenWhenTheFrameIsGone(): Promise<void> {
+    const frame = new FakeWebViewMenuFrame();
+    const document = new WebViewFrameDocument(frame);
+
+    await document.rememberFieldAsync(2, "none", 1_000);
+    frame.onScript = () => Promise.reject(new Error("gone"));
+    await document.rememberFieldAsync(2, "none", 1_000);
+
+    const script = Resources.formatMenuFieldScript(2, "none", 1_000);
+    Assert.areEqual([script, script].join("|"), frame.scripts.join("|"));
   }
 
   @TestMethod

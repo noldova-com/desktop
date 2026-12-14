@@ -11,6 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { IWebViewMediaFlags, IWebViewMenuParams } from "@noldova/desktop.electron";
 import { WebViewMenuAction } from "@noldova/desktop.protocol";
 
+import { Resources } from "../../src/resources.js";
 import { WebViewMenu } from "../../src/services/web-view-menu.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
@@ -115,18 +116,19 @@ export class WebViewMenuTests {
       const page = new FakeWebViewMenuFrame(1, 1);
       const frame = new FakeWebViewMenuFrame(1, 3, page);
       contents.focusedFrame = page;
+      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }, { canPaste: true }));
       frame.onScript = () => {
         contents.focusedFrame = frame;
         change(menu, contents, frame);
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
       };
-      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }, { canPaste: true }));
       const hasRun = await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
       return `${String(hasRun)} ${contents.calls.length} ${frame.scripts.length}`;
     };
 
     const answers = [
       await runAsync(true, true, () => undefined),
+      await runAsync(false, true, () => undefined),
       await runAsync(false, false, () => undefined),
       await runAsync(true, false, () => undefined),
       await runAsync(true, new Error("gone"), () => undefined),
@@ -143,7 +145,7 @@ export class WebViewMenuTests {
       await runAsync(true, true, (_menu, _contents, frame) => frame.moveTo(1, 5))
     ];
 
-    Assert.areEqual("true 1 1,true 1 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1", answers.join(","));
+    Assert.areEqual("true 1 2,true 1 1,false 0 1,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2,false 0 2", answers.join(","));
   }
 
   @TestMethod
@@ -160,11 +162,11 @@ export class WebViewMenuTests {
       const page = new FakeWebViewMenuFrame(1, 1);
       const frame = new FakeWebViewMenuFrame(1, 3, page);
       contents.focusedFrame = page;
+      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true }, { canPaste: true }));
       frame.onScript = () => {
         contents.focusedFrame = frame;
         return answer;
       };
-      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true }, { canPaste: true }));
       return await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
     };
 
@@ -175,6 +177,27 @@ export class WebViewMenuTests {
     Assert.areEqual("false,false,true", [late, stopped, answered].join(","));
     Assert.areEqual("1000,1000,1000", waits.join(","));
     Assert.isTrue(signals.every(t => t.aborted));
+  }
+
+  @TestMethod
+  public async remembersTheFieldOfAMenuInAFrameAndGivesEachScriptTheTimeItHasToRunBy(): Promise<void> {
+    let time = 5_000;
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync, () => time);
+    const contents = new FakeWebViewContents(1);
+    const page = new FakeWebViewMenuFrame(1, 1);
+    const frame = new FakeWebViewMenuFrame(1, 3, page);
+    contents.focusedFrame = page;
+
+    menu.show(WebViewMenuParamsFixture.create({ frame: page, isEditable: true }));
+    menu.show(WebViewMenuParamsFixture.create({ frame }));
+    const before = page.scripts.length + frame.scripts.length;
+    menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true, formControlType: "input-text" }, { canPaste: true }));
+    time = 9_000;
+    await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+
+    Assert.areEqual(0, before);
+    const expected = [Resources.formatMenuFieldScript(3, "input-text", 6_000), Resources.formatMenuFocusScript(3, true, 10_000)];
+    Assert.areEqual(expected.join("|"), frame.scripts.join("|"));
   }
 
   @TestMethod

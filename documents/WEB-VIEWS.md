@@ -307,8 +307,11 @@ When the person right-clicks in a view, or presses the context menu key or Shift
     Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
   - That puts the focus on the view's page itself, with the page's focused field as it was.
     When the menu opened in a frame, the engine also takes the focus off that frame's field.
-    The host then focuses the field that holds the frame's selection, with the selection as it was, checks the menu's frames and the focus again, and only then runs the edit.
-    It answers false when an editable menu's field can't be found, as for one inside a shadow root in a frame, and when the frame's page doesn't answer within 1 second.
+    So when a menu opens on a field in a frame, the host has the frame remember that field, and before the edit it focuses that one again, with its selection as it was.
+    For a menu on no field, it focuses only the frame.
+    It then checks the menu's frames and the focus again, and only then runs the edit.
+  - Whatever is uncertain answers false and edits nothing: a field that is gone, has become read-only, disabled or another type since, such as a password field, or whose selection changed as it got the focus, one inside a shadow root in a frame, and a frame whose whole document is editable through `designMode` or its `<html>` element.
+    The same goes for a field the frame was too busy to remember within 1 second, never replaced by an earlier menu's field, and for a frame whose page doesn't answer within 1 second; it then leaves the focus alone, however late it gets to it.
   - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
 - `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
 - A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.

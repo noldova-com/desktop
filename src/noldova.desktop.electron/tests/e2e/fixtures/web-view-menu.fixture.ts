@@ -15,6 +15,7 @@ import { type JSHandle, type Page, expect } from "@playwright/test";
 
 import { ElementNotVisibleException } from "../exceptions/element-not-visible.exception.ts";
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
+import { Box } from "./box.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
@@ -38,6 +39,16 @@ export class WebViewMenuFixture {
     ["/fields", "<!doctype html><title>Fields</title><body style=\"margin:0;background:white\">"
       + "<input id=\"plain\" value=\"abcd\" style=\"display:block;width:180px;height:24px;box-sizing:border-box;font-size:14px\">"
       + "<div id=\"rich\" contenteditable style=\"height:24px;font-size:14px\"><b>abcd</b></div></body>"],
+    ["/mixed", "<!doctype html><title>Mixed</title><body style=\"margin:0;background:white;font-size:14px\">"
+      + "<div id=\"line\" style=\"height:24px\"><input id=\"first\" value=\"zz\" style=\"width:40px;box-sizing:border-box\">"
+      + "<span id=\"words\">words here</span></div>"
+      + "<div id=\"edge\" contenteditable style=\"height:24px\">ab<input id=\"inner\" value=\"zz\" style=\"width:40px;box-sizing:border-box\"></div>"
+      + "<div id=\"shade\" contenteditable style=\"height:24px\"><span id=\"host\"></span>cd</div>"
+      + "<script>document.getElementById(\"host\").attachShadow({ mode: \"open\" }).innerHTML = "
+      + "\"<input value=zz style='width:60px;box-sizing:border-box'>\";</script></body>"],
+    ["/design", "<!doctype html><title>Design</title><script>document.designMode = \"on\";</script>"
+      + "<body style=\"margin:0;background:white;font-size:14px\">abcd</body>"],
+    ["/body", "<!doctype html><title>Body</title><body contenteditable style=\"margin:0;height:70px;background:white;font-size:14px\">abcd</body>"],
     ["/empty", "<!doctype html><title>Empty</title>"]
   ]);
 
@@ -171,8 +182,8 @@ export class WebViewMenuFixture {
     return this.window.locator("#window-field").inputValue();
   }
 
-  public async addFrameAsync(origin: string): Promise<string> {
-    const address = `${origin}/fields`;
+  public async addFrameAsync(origin: string, page: string = "/fields"): Promise<string> {
+    const address = `${origin}${page}`;
     await this.readAsync(`new Promise(resolve => {
       document.getElementById("added")?.remove();
       const frame = document.createElement("iframe");
@@ -192,11 +203,11 @@ export class WebViewMenuFixture {
     await this.events.evaluate(events => events.splice(0));
   }
 
-  private async readEdgeAsync(): Promise<{ readonly x: number; readonly y: number }> {
+  private async readEdgeAsync(): Promise<Box> {
     const box = await this.window.locator("webview").first().boundingBox();
     if (Object.isNull(box))
       throw new ElementNotVisibleException();
-    return box;
+    return new Box(box.x, box.y, box.width, box.height);
   }
 
   private static listenAsync(window: Page): Promise<JSHandle<unknown[]>> {

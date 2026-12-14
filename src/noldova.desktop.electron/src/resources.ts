@@ -381,11 +381,6 @@ export class Resources {
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
     + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
-  public static readonly menuFocusScript: string = "(() => { const selection = getSelection(); const anchor = selection?.anchorNode; "
-    + "const node = anchor instanceof Element ? anchor.childNodes[selection.anchorOffset] ?? anchor : anchor; "
-    + "let field = node instanceof Element ? node : node?.parentElement; "
-    + "if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) { if (!field?.isContentEditable) { focus(); return false; } "
-    + "while (field.parentElement?.isContentEditable) field = field.parentElement; } field.focus({ preventScroll: true }); return true; })()";
   public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
@@ -1530,6 +1525,49 @@ export class Resources {
     case "HideMediaControls": media.controls = false; return true;
   }
   return false;
+})()`;
+  }
+
+  public static formatMenuFieldScript(menu: number, control: string, until: number): string {
+    return `(() => {
+  const field = document.activeElement;
+  const control = ${JSON.stringify(control)};
+  const isRich = control === "none" && document.designMode !== "on" && field instanceof HTMLElement && field !== document.documentElement
+    && field.isContentEditable && !field.parentElement?.isContentEditable;
+  const isOwn = control === "text-area" ? field instanceof HTMLTextAreaElement : control.startsWith("input-") ? field instanceof HTMLInputElement : isRich;
+  const kept = isOwn && Date.now() <= ${until} ? new WeakRef(field) : null;
+  Object.defineProperty(globalThis, Symbol.for("noldova.menu"), { configurable: true, value: { menu: ${menu}, field: kept, type: field?.type } });
+})()`;
+  }
+
+  public static formatMenuFocusScript(menu: number, isEditable: boolean, until: number): string {
+    return `(() => {
+  if (Date.now() > ${until})
+    return false;
+  const isControl = element => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  const readSelection = field => {
+    const selection = getSelection();
+    return isControl(field) ? [field.selectionStart, field.selectionEnd]
+      : [selection?.anchorNode, selection?.anchorOffset, selection?.focusNode, selection?.focusOffset];
+  };
+  if (!${isEditable}) {
+    const active = document.activeElement;
+    if (isControl(active) || active?.isContentEditable)
+      return false;
+    focus();
+    return true;
+  }
+  const kept = globalThis[Symbol.for("noldova.menu")];
+  const field = kept?.menu === ${menu} ? kept.field?.deref() : undefined;
+  if (field === undefined || !field.isConnected || field.ownerDocument !== document)
+    return false;
+  if (isControl(field) ? field.disabled || field.readOnly || field.type !== kept.type : !field.isContentEditable)
+    return false;
+  const before = readSelection(field);
+  if (!isControl(field) && !(field.contains(before[0] ?? null) && field.contains(before[2] ?? null) && before[0]))
+    return false;
+  field.focus({ preventScroll: true });
+  return document.activeElement === field && readSelection(field).every((part, index) => part === before[index]);
 })()`;
   }
 

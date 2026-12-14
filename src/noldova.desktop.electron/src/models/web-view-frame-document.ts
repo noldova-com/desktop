@@ -30,8 +30,12 @@ export class WebViewFrameDocument {
     return !this.frame.isDestroyed() && !this.frame.detached && this.isIn(this.frame.processId, this.frame.routingId);
   }
 
-  public async focusFieldAsync(): Promise<boolean> {
-    return await this.frame.executeJavaScript(Resources.menuFocusScript).catch(() => false) === true;
+  public async rememberFieldAsync(menu: number, control: string, until: number): Promise<void> {
+    await this.frame.executeJavaScript(Resources.formatMenuFieldScript(menu, control, until)).catch(() => undefined);
+  }
+
+  public async focusFieldAsync(menu: number, isEditable: boolean, until: number): Promise<boolean> {
+    return await this.frame.executeJavaScript(Resources.formatMenuFocusScript(menu, isEditable, until)).catch(() => false) === true;
   }
 
   public isIn(processId: number, routingId: number): boolean {
