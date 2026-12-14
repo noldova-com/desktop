@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { WebViewInjection, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewInjection, WebViewPrivacy, WebViewVerdict } from "@noldova/desktop.protocol";
 import type { IRuntimePart, IRuntimePartContext, IRuntimeWebViews } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -101,10 +101,29 @@ export class RuntimePart implements IRuntimePart {
     });
     RuntimePart.registerFocusMethods(context);
     this.registerFilterMethods(context);
+    this.registerPrivacyMethods(context);
   }
 
   public async deactivateAsync(): Promise<void> {
     this.release();
+  }
+
+  private registerPrivacyMethods(context: IRuntimePartContext): void {
+    const views = context.webViews;
+    const keys = (): readonly string[] => [...new Set(views.list().map(t => t.profileKey))];
+    context.registerMethod(Resources.privacyMethod, {
+      handleAsync: async request => {
+        const privacy = WebViewPrivacy.fromJson(request.payload);
+        await Promise.all(keys().map(t => views.setPrivacyAsync(t, privacy)));
+        return null;
+      }
+    });
+    context.registerMethod(Resources.clearSiteMethod, {
+      handleAsync: async request => {
+        await Promise.all(keys().map(t => views.clearSiteDataAsync(t, String(request.payload))));
+        return null;
+      }
+    });
   }
 
   private registerFilterMethods(context: IRuntimePartContext): void {

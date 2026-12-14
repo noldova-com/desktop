@@ -396,10 +396,11 @@ export class MainProcess {
 
   private static prepareBeforeReady(electron: IElectron, process: IMainProcessEnvironment, log: MainProcessLog): boolean {
     const app = electron.app;
-    if (process.platform === Resources.linuxPlatform) {
+    const added = [...process.platform === Resources.linuxPlatform ? [Resources.globalShortcutsPortalFeature] : [],
+      ...MainProcess.readPartitioned(process, log) ? [Resources.partitionConnectionsFeature] : []];
+    if (added.length > 0) {
       const features = app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch);
-      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch,
-        features.length === 0 ? Resources.globalShortcutsPortalFeature : Resources.formatFeatureList(features, Resources.globalShortcutsPortalFeature));
+      app.commandLine.appendSwitch(Resources.enableFeaturesSwitch, added.reduce((t, u) => t.length === 0 ? u : Resources.formatFeatureList(t, u), features));
     }
     MainProcess.refuseBluetooth(app);
     if (!app.requestSingleInstanceLock(new LaunchFolder(AppImageEnvironment.locateStartFolder(process)).toJson())) {
@@ -870,6 +871,16 @@ export class MainProcess {
       event.preventDefault();
       choose(String.empty);
     }));
+  }
+
+  private static readPartitioned(process: IMainProcessEnvironment, log: MainProcessLog): boolean {
+    try {
+      return process.areWebConnectionsPartitioned();
+    }
+    catch (error) {
+      log.write(Resources.formatPartitionUnread(String(error)));
+      return false;
+    }
   }
 
   private static readElevation(process: IMainProcessEnvironment, failures: string[]): boolean {

@@ -7,15 +7,16 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewInfo, WebViewPane } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
@@ -69,6 +70,7 @@ class OpenWebViewHarness {
   public readonly open: OpenWebView;
   public time: number = 0;
   public windowTop: number | undefined = undefined;
+  public privacy: WebViewPrivacy | null = null;
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
@@ -90,7 +92,8 @@ class OpenWebViewHarness {
         this.inputs.push(t);
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
-        new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)));
+        new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)),
+        new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)));
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -188,6 +191,38 @@ export class OpenWebViewTests {
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
     Assert.areEqual(1, harness.open.zoom);
+  }
+
+  @TestMethod
+  public async keepsTheNetworkDomainItsPrivacyGuardUsesFromTheModuleUntilTheModuleEnablesIt(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ methods: [{ name: "Network.enable" }, { name: "Network.disable" }], events: ["Network.requestWillBeSent"] });
+    const harness = await new OpenWebViewHarness(declaration).startAsync();
+    const { contents, open } = harness;
+    const hear = (id: string): void => contents.debugger.receive("Network.requestWillBeSent", { id });
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+
+    const allows = await open.allowsRequestAsync({ id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    hear("guard");
+    const disabled = await open.sendAsync(1, "Network.disable", {}, 1000);
+    const sentAfterDisable = contents.debugger.methods().filter(t => t === "Network.disable").length;
+    await open.sendAsync(2, "Network.enable", {}, 1000);
+    hear("module");
+    await open.sendAsync(3, "Network.disable", {}, 1000);
+    hear("guard again");
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1" });
+    await Condition.waitAsync(() => contents.debugger.framed.includes("frame-1 Runtime.runIfWaitingForDebugger"));
+    contents.debugger.lose();
+    harness.privacy = null;
+    await open.allowsRequestAsync({ id: 2, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    await open.sendAsync(4, "Network.disable", {}, 1000);
+
+    Assert.isTrue(allows);
+    Assert.isNull(disabled.failure);
+    Assert.areEqual(0, sentAfterDisable);
+    Assert.areEqual("module", harness.events.filter(t => t.kind === WebViewEventKind.Protocol).map(t => JsonReader.fromValue(t.details).readObject("params").readString("id")).join(","));
+    Assert.areEqual(1, contents.debugger.methods().filter(t => t === "Network.disable").length);
   }
 
   @TestMethod

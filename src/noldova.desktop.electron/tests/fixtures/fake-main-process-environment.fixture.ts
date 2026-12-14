@@ -58,6 +58,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public relaunchFailure: Error | null = null;
   public elevation: boolean | Error = false;
   public elevationReads: number = 0;
+  public partitioned: boolean | Error = false;
 
   public constructor(platform: string, argv: readonly string[] = [], env: NodeJS.ProcessEnv = {}, homeFolder: string = "/home/person") {
     this.platform = platform;
@@ -113,6 +114,12 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
     if (this.elevation instanceof Error)
       throw this.elevation;
     return this.elevation;
+  }
+
+  public areWebConnectionsPartitioned(): boolean {
+    if (this.partitioned instanceof Error)
+      throw this.partitioned;
+    return this.partitioned;
   }
 
   public readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {

@@ -51,7 +51,7 @@ A module declares itself in `module.json` at its folder's root, with exactly the
 | `contributes` | The names it registers, by kind: `methods`, `events`, `commands`, `notifications`, `views`, `documents`, `placeholders`, `statusBarItems`, `topBarActions`, `menus`, `themes`, `settings`, `settingScopes`, `settingsPages`, `cliCommands` and `tools`, and `formerNames`, the names its commands and documents had before, as [Former names](#former-names) says. |
 
 - A module that contributes settings defines them in `settings.json`, menus in `menus.json`, and command-line commands in `cli.json`, each beside `module.json`.
-  A module that opens web views declares them, the debugging calls its runtime part sends them and what its filter does to their pages, in `webViews.json` beside `module.json`, as [WEB-VIEWS.md](WEB-VIEWS.md#the-relay) says.
+  A module that opens web views declares them, the debugging calls its runtime part sends them, what its filter does to their pages and whether it sets their privacy, in `webViews.json` beside `module.json`, as [WEB-VIEWS.md](WEB-VIEWS.md#the-relay) says.
 - `tools` lists the names of its agent tools, as [TOOLS.md](TOOLS.md#declaring-and-registering) says.
 - `placeholders` lists at most one name, from a module with a window part, and a build refuses a second module that declares one, since the window shows one placeholder.
 - An id is never one of the words the command line keeps for its own commands.

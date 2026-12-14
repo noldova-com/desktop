@@ -2096,6 +2096,22 @@ export interface IMainProcessEnvironment {
   isElevated(): boolean;
 
   /**
+   * Reads whether a module's `webViews.json` asks for partitioned connections, before the engine starts, since the engine takes it
+   * only then.
+   *
+   * @returns Whether one does; it throws when the declarations can't be read, which the main process logs and starts without it.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function describeConnections(process: IMainProcessEnvironment): string {
+   *   return process.areWebConnectionsPartitioned() ? "partitioned" : "shared";
+   * }
+   * ```
+   */
+  areWebConnectionsPartitioned(): boolean;
+
+  /**
    * Reads the `webViews.json` declarations of the app's modules from the runtime's build, so the main process opens web views only for a
    * module that declares the file and relays only what it declares.
    *
@@ -4313,10 +4329,11 @@ export interface IWebViewDebugger {
   detach(): void;
 
   /**
-   * Sends a call to the view's own page, never to a child target's session.
+   * Sends a call to the view's own page, or to one of its frames that runs in its own process.
    *
    * @param method The protocol method, such as `Page.captureScreenshot`.
    * @param params Its parameters.
+   * @param sessionId The frame's session; left out, the call goes to the page. A module's calls never name one.
    * @returns The reply; a refused call rejects with the engine's message.
    * @example
    * ```ts
@@ -4327,7 +4344,7 @@ export interface IWebViewDebugger {
    * }
    * ```
    */
-  sendCommand(method: string, params: object): Promise<unknown>;
+  sendCommand(method: string, params: object, sessionId?: string): Promise<unknown>;
 
   /**
    * Listens for the page's protocol events.
@@ -4464,6 +4481,21 @@ export interface IWebViewDownloadItem {
 }
 
 /**
+ * What becomes of a request whose headers are known.
+ */
+export interface IWebViewHeadersAnswer {
+  /**
+   * Whether the request is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * The headers the request goes out with, in place of its own; left out, its own stay.
+   */
+  readonly requestHeaders?: Record<string, string>;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
 export interface IWebViewSession {
@@ -4521,9 +4553,9 @@ export interface IWebViewSession {
   /**
    * Judges every request of the session once its headers are known.
    *
-   * @param listener Receives the request with its headers and the callback that lets it go or cancels it.
+   * @param listener Receives the request with its headers and the callback that lets it go, with other headers when the answer has them, or cancels it.
    */
-  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void;
 
   /**
    * Judges every response of the session, a redirect's too, once its headers arrive and before the page reads it.
@@ -4624,6 +4656,23 @@ export interface IWebViewSession {
    * ```
    */
   clearStorageDataAsync(): Promise<void>;
+
+  /**
+   * Clears what one site stored: the cookies of the origin's site, and the origin's own storage, cache and service workers.
+   *
+   * @param origin The site's origin, such as `https://example.com`.
+   * @returns A promise that settles once they are cleared.
+   * @throws ProfileNotClearedException asynchronously when the engine can't clear them; the host answers the module's call as `Unavailable`.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function forgetSiteAsync(session: IWebViewSession): Promise<void> {
+   *   return session.clearSiteDataAsync("https://example.com");
+   * }
+   * ```
+   */
+  clearSiteDataAsync(origin: string): Promise<void>;
 }
 
 /**

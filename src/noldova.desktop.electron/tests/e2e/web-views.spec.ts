@@ -7,7 +7,8 @@
  */
 
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import { crc32, deflateSync } from "node:zlib";
 
 import "@noldova/context.core";
@@ -42,6 +43,8 @@ const host = "127.0.0.1";
 const titles = new Map([["/first", "First page"], ["/second", "Second page"]]);
 const iconRequests: string[] = [];
 const filterRequests: string[] = [];
+const privacyRequests: string[] = [];
+const privacySockets: Map<Socket, Set<string>> = new Map();
 const filteredPage = "<!doctype html><title>Filtered</title><style>#ad { display: block !important; }</style><script>globalThis.seen = String(globalThis.fixed);</script><p id=\"ad\">Ad</p><p id=\"text\">Text</p><script src=\"/ads/unwanted.js\" onerror=\"globalThis.failed = true\"></script><script src=\"/wanted.js\"></script><iframe src=\"/filtered-frame\"></iframe>";
 const filteredScript = "globalThis.seen === undefined ? null : [String(globalThis.seen), String(globalThis.failed === true), (globalThis.loaded ?? []).join(\" \"), getComputedStyle(document.getElementById(\"ad\")).display, getComputedStyle(document.getElementById(\"text\")).display, String(frames[0].seen)]";
 const reboundName = "rebound.invalid";
@@ -655,6 +658,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(iconPage("Foreign icon page", `${decodeURIComponent(request.url.slice("/foreign-icon?".length))}/small.png`, "/small.png"));
       return;
     }
+    if (request.url?.startsWith("/privacy") === true) {
+      servePrivacy(request, response);
+      return;
+    }
     if (request.url?.startsWith("/filtered?") === true) {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "max-age=600", "Content-Security-Policy": "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'" }).end(filteredPage);
       return;
@@ -693,9 +700,42 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>${title}</title><p>${title}</p>`);
   });
+  server.on("upgrade", (request: IncomingMessage, socket: Socket) => {
+    notePrivacy("socket", request);
+    socket.destroy();
+  });
   server.listen(0, host);
   await once(server, "listening");
   return server;
+}
+
+function notePrivacy(kind: string, request: IncomingMessage): void {
+  const headers = request.headers;
+  privacyRequests.push([kind, headers.cookie ?? "-", headers.referer ?? "-", String(headers["sec-gpc"] ?? "-")].join(" "));
+}
+
+function servePrivacy(request: IncomingMessage, response: ServerResponse): void {
+  const kind = (request.url ?? String.empty).slice("/privacy-".length).replace(/\?.*$/, String.empty);
+  const other = `b.localhost:${String(request.socket.localPort)}`;
+  notePrivacy(kind, request);
+  if (kind === "image")
+    privacySockets.set(request.socket, (privacySockets.get(request.socket) ?? new Set()).add(new URL(request.headers.referer ?? "http://none/").host));
+  if (kind === "page") {
+    const script = `const told = new Promise(resolve => addEventListener("message", t => resolve(t.data))); const closed = new Promise(resolve => { new WebSocket("ws://${other}/privacy-socket").onerror = resolve; }); addEventListener("load", async () => { const frame = await told; await closed; document.getElementById("link").click(); globalThis.shown = [frame, String(navigator.globalPrivacyControl)]; });`;
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "own=a; SameSite=None; Secure", "Referrer-Policy": "unsafe-url" })
+      .end(`<!doctype html><title>Privacy</title><a id="link" href="#clicked" ping="http://${other}/privacy-ping">Link</a><script>${script}</script><img src="http://${other}/privacy-image?${String(privacyRequests.length)}${Date.now()}"><iframe src="http://${other}/privacy-frame"></iframe>`);
+    return;
+  }
+  if (kind === "frame") {
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "kept=b; SameSite=None; Secure" })
+      .end("<!doctype html><script>parent.postMessage([document.cookie, String(navigator.globalPrivacyControl)], \"*\");</script>");
+    return;
+  }
+  if (kind === "image") {
+    response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=600" }).end(png(16));
+    return;
+  }
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "own=b; SameSite=None; Secure" }).end("<!doctype html><title>Own</title>");
 }
 
 async function stopServerAsync(server: Server): Promise<void> {
@@ -2915,6 +2955,68 @@ test.describe("web views", () => {
       expect(await showAsync(`${origin}/moved-filtered`, `${origin}/filtered?moved`)).toEqual(filtered);
       expect(await showAsync(`${origin}/first`)).toBeNull();
       expect(await showAsync(`${origin}/filtered?moved`)).toEqual(filtered);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a profile's privacy settings keep another site's cookies from its requests, frames and sockets, cut the referrer, send Global Privacy Control and stop pings, leave an exempt site alone, clear one site's data, and no two sites' pages share a connection", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    server.keepAliveTimeout = 60_000;
+    privacySockets.clear();
+    try {
+      const port = portOf(server);
+      const [first, second, third] = ["a", "b", "c"].map(t => `http://${t}.localhost:${port}`);
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [first ?? null, second ?? null, third ?? null]);
+      const openAsync = async (url: string): Promise<void> => {
+        privacyRequests.length = 0;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: expect.stringMatching(new RegExp(`^${url.replace("?", "\\?")}`)), isLoading: false });
+      };
+      const showAsync = async (site: string | undefined, query: string, hasPing: boolean): Promise<readonly unknown[]> => {
+        await openAsync(`${site ?? String.empty}/privacy-page?${query}`);
+        await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.shown ?? null")).not.toBeNull();
+        if (hasPing)
+          await expect.poll(() => privacyRequests.some(t => t.startsWith("ping "))).toBe(true);
+        return [await readFirstViewAsync(mainProcess, "globalThis.shown"), privacyRequests.filter(t => !t.startsWith("page ") && !t.startsWith("ping ")).sort()];
+      };
+      await openAsync(`${second ?? String.empty}/privacy-own`);
+      const before = await showAsync(first, "before", true);
+      await requestAsync(window, "pages.privacy", {
+        thirdPartyCookies: "Block", referrer: "OriginAcrossOrigins", hyperlinkAuditing: false, globalPrivacyControl: true, exemptSites: ["c.localhost"]
+      });
+      const guarded = await showAsync(first, "guarded", false);
+      const again = await showAsync(first, "again", false);
+      const pings = privacyRequests.filter(t => t.startsWith("ping "));
+      const exempt = await showAsync(third, "exempt", true);
+      const back = await showAsync(first, "back", false);
+      await openAsync(`${second ?? String.empty}/privacy-own`);
+      const direct = [...privacyRequests];
+      await requestAsync(window, "pages.clearSite", second ?? null);
+      await openAsync(`${second ?? String.empty}/privacy-own?cleared`);
+      const cleared = [...privacyRequests];
+      await openAsync(`${first ?? String.empty}/privacy-own`);
+      const kept = [...privacyRequests];
+
+      const requests = (cookies: string, referrer: string, signal: string): readonly string[] =>
+        [`frame ${cookies} ${referrer} ${signal}`, `image ${cookies} ${referrer} ${signal}`, `socket ${cookies} - ${signal}`];
+      const isolated = [[["", "true"], "true"], requests("-", `${first ?? String.empty}/`, "1")];
+      expect(before[1]).toEqual(requests("own=b", `${first ?? String.empty}/privacy-page?before`, "-").map(t => t.startsWith("socket") ? expect.stringMatching(/^socket own=b/) : t));
+      expect(before[0]).toEqual([["own=b; kept=b", "undefined"], "undefined"]);
+      expect([guarded, again, back]).toEqual([isolated, isolated, isolated]);
+      expect(pings).toEqual([]);
+      expect(exempt[0]).toEqual([["own=b; kept=b", "undefined"], "undefined"]);
+      expect(exempt[1]).toEqual(["frame", "image", "socket"].map(t => expect.stringMatching(new RegExp(`^${t} own=b; kept=b ${t === "socket" ? "-" : `${third ?? String.empty}/privacy-page\\?exempt`} -$`))));
+      expect([direct, cleared, kept]).toEqual([["own own=b; kept=b - 1"], ["own - - 1"], ["own own=a - 1"]]);
+      const sharing = [...privacySockets.values()].filter(t => t.size > 1);
+      expect([privacySockets.size > 1, sharing]).toEqual([true, []]);
     }
     finally {
       await stopServerAsync(server);

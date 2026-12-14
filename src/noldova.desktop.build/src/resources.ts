@@ -922,8 +922,11 @@ export class Resources {
   public static readonly spaceKey: string = "Space";
   public static readonly newWindowsField: string = "newWindows";
   public static readonly filterField: string = "filter";
+  public static readonly webViewSettingsField: string = "settings";
   public static readonly requestsField: string = "requests";
   public static readonly injectField: string = "inject";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly partitionConnectionsField: string = "partitionConnections";
   public static readonly parametersField: string = "parameters";
   public static readonly valuesField: string = "values";
   public static readonly minimumField: string = "minimum";
@@ -1163,8 +1166,9 @@ export class Resources {
     "Input.setInterceptDrags", "DOM.getFileInfo", "Input.setIgnoreInputEvents"
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
-  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField];
+  public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField];
   public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField];
+  public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
   public static readonly webViewKeyFields: readonly string[] = [Resources.nameField, Resources.keysField, Resources.macKeysField];
   public static readonly webViewWatchedKeyFields: readonly string[] = [Resources.nameField, Resources.keysField];
@@ -1174,12 +1178,13 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField} and ${Resources.filterField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField} and ${Resources.webViewPrivacyField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or both as true or false, at least one of them true`;
+  public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField} or both as true or false, at least one of them true`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
   public static readonly webViewWatchedKeysInvalid: string = `must name at most ${Resources.webViewWatchedKeysLimit} watched keys, each with a name no other key has`;
   public static readonly modulePackageFixturesFolder: string = `${Resources.moduleFixtureFolder}/packages`;

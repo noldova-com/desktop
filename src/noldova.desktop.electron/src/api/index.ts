@@ -71,6 +71,7 @@ export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-ite
 export type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 export type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 export type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
+export type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
 export type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 export type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
 export type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";

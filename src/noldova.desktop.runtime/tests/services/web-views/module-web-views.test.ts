@@ -10,9 +10,10 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailureKind, WebViewRequest, WebViewResourceType, WebViewVerdict
+  ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
 } from "@noldova/desktop.protocol";
 import { EventRegistry, MethodRegistry, type ModuleContext, ModuleDeclaration, ServiceRegistry, WebViewCenter, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -68,6 +69,48 @@ export class ModuleWebViewsTests {
       "{\"call\":8,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
       "{\"call\":9,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}"
     ].join("\n"), sink.sent.map(([event]) => JSON.stringify(event.payload)).join("\n"));
+  }
+
+  @TestMethod
+  public async setsPrivacyAndClearsASiteOnlyForAModuleThatDeclaresItAndGivesTheSettingsToEachMainProcess(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const sink = new EventSinkFixture();
+    const diagnostics = new TextOutputFixture();
+    const center = new WebViewCenter(diagnostics, new EventRegistry(sink).declare(ShellEvents.webViewCommand));
+    const create = (webViews: WebViewDeclaration): ModuleContext => ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center,
+      new ModuleDeclaration("notes", "0.0.1", "Notes", "Keeps notes.", new Map(), "@noldova/desktop.notes.runtime", new Map(), [], null, [], webViews));
+    const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+
+    const undeclared = create(new WebViewDeclaration());
+    const refused = [
+      await Assert.throwsAsync(() => undeclared.webViews.setPrivacyAsync("workspace-1", privacy), WebViewFailureException),
+      await Assert.throwsAsync(() => undeclared.webViews.clearSiteDataAsync("workspace-1", "https://example.com"), WebViewFailureException)
+    ];
+    undeclared[Symbol.dispose]();
+    const declared = create(WebViewDeclaration.fromJson({ privacy: { settings: true } }));
+    await declared.webViews.setPrivacyAsync("workspace-1", privacy);
+    const invalid = await Assert.throwsAsync(() => declared.webViews.setPrivacyAsync("Not a key", privacy), ArgumentException);
+    const before = sink.sent.length;
+    center.check(7);
+    center.answer(7, new WebViewAnswered(2, null, new WebViewFailure(WebViewFailureKind.NotAllowed)));
+    const setting = declared.webViews.setPrivacyAsync("workspace-2", new WebViewPrivacy());
+    const clearing = declared.webViews.clearSiteDataAsync("workspace-1", "https://example.com");
+    center.answer(7, new WebViewAnswered(4));
+    center.answer(7, new WebViewAnswered(5));
+    await setting;
+    await clearing;
+    await yieldTurn();
+    declared[Symbol.dispose]();
+
+    Assert.areEqual("NotAllowed,NotAllowed", refused.map(t => t.failure.kind).join(","));
+    Assert.areEqual("value", invalid.parameterName);
+    Assert.areEqual(0, before);
+    Assert.areEqual("2 SetPrivacy workspace-1,3 List undefined,4 SetPrivacy workspace-2,5 ClearSiteData workspace-1", sink.sent.map(([event]) => {
+      const command = JsonReader.fromValue(event.payload).toJson();
+      return `${command["call"]} ${command["action"]} ${Object.isPlainObject(command["value"]) ? Reflect.get(command["value"], "profileKey") : undefined}`;
+    }).join(","));
+    Assert.isTrue(diagnostics.text.includes("The main process did not take the privacy settings of the module notes's web view profile workspace-1: "), diagnostics.text);
   }
 
   @TestMethod

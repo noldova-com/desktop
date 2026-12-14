@@ -13,11 +13,13 @@ import { type Session, webContents } from "electron";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
+import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { ResponseBody } from "../models/response-body.js";
 import { WebViewDownloadSource } from "../models/web-view-download-source.js";
+import { Resources } from "../resources.js";
 import { FaviconFetch } from "./favicon-fetch.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
@@ -48,7 +50,7 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeRequest((details, callback) => listener(details, callback));
   }
 
-  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void {
+  public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeSendHeaders((details, callback) => listener(details, callback));
   }
 
@@ -100,6 +102,15 @@ export class ElectronWebViewSession implements IWebViewSession {
     try {
       await this.profile.clearStorageData();
       await this.profile.clearCache();
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
+  }
+
+  public async clearSiteDataAsync(origin: string): Promise<void> {
+    try {
+      await this.profile.clearData({ origins: [origin], dataTypes: [...Resources.siteDataTypes] });
     }
     catch (error) {
       throw new ProfileNotClearedException(new ExceptionOptions(error));

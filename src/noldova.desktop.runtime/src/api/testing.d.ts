@@ -1973,6 +1973,50 @@ export declare class FakeRuntimeWebViews extends Fake<IRuntimeWebViews> implemen
   public readonly leaveFullScreenAsync: IRuntimeWebViews["leaveFullScreenAsync"];
 
   /**
+   * Stands in for {@link IRuntimeWebViews.setPrivacyAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerSetPrivacyAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["setPrivacyAsync"]>>): void {
+   *   fake.answer("setPrivacyAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly setPrivacyAsync: IRuntimeWebViews["setPrivacyAsync"];
+
+  /**
+   * Stands in for {@link IRuntimeWebViews.clearSiteDataAsync}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerClearSiteDataAsync(fake: FakeRuntimeWebViews, value: Awaited<ReturnType<IRuntimeWebViews["clearSiteDataAsync"]>>): void {
+   *   fake.answer("clearSiteDataAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly clearSiteDataAsync: IRuntimeWebViews["clearSiteDataAsync"];
+
+  /**
    * Stands in for {@link IRuntimeWebViews.clearProfileAsync}. Records each
    * call, which {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns; while unanswered, the promise it returns

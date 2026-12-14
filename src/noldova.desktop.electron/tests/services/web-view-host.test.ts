@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebViewCommand, WebViewDeclaration } from "@noldova/desktop.protocol";
+import { Event, Failure, FailureCode, Response, ShellEvents, WebViewAction, WebViewCommand, WebViewDeclaration, WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
@@ -2374,6 +2374,39 @@ export class WebViewHostTests {
     Assert.areEqual(JSON.stringify([{ id: "1", module: "browser", pane: WebViewHostTests.PANE, profileKey: "workspace-1" }]), JSON.stringify(browser["value"]));
     Assert.areEqual(JSON.stringify([{ id: "2", module: "notes", pane: { name: "notes.page", instance: "n1" }, profileKey: "a" }]), JSON.stringify(notes["value"]));
     Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(refused["failure"]));
+  }
+
+  @TestMethod
+  public async appliesAProfilesPrivacyToItsOwnPagesRequestsAndClearsOneSiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({
+      browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }), notes: WebViewDeclaration.fromJson({ privacy: { partitionConnections: true } }), plain: new WebViewDeclaration()
+    });
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-2");
+    const contents = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
+    const sessions = [electron.webViews.session(WebViewHostTests.PARTITION), electron.webViews.session("persist:browser.workspace-2")];
+    const privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, true).toJson();
+    const answer = (index: number, webContentsId: number | undefined): unknown => sessions[index]?.answerHeaders(
+      { id: 1, url: "https://example.com/a.png", resourceType: "image", requestHeaders: { Accept: "*/*" }, ...Object.isUndefined(webContentsId) ? {} : { webContentsId } });
+    const set = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy }, module);
+    const clear = (module: string): Promise<JsonObject> => this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }, module);
+    sessions[0]?.addresses.set("example.com", ["93.184.215.14"]);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+
+    const settled = [await set("browser"), await clear("browser")];
+    const refused = [await set("notes"), await set("plain"), await set("unknown"), await clear("notes")];
+    await sessions[0]?.requestAsync({ id: 2, url: "https://example.com/", webContentsId: contents[0]?.id ?? 0, resourceType: "mainFrame" });
+    for (const session of sessions)
+      session.clearFailure = new ProfileNotClearedException();
+    const failed = await clear("browser");
+
+    Assert.areEqual("undefined,undefined", settled.map(t => String(t["failure"])).join(","));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => ({ kind: "NotAllowed" }))), JSON.stringify(refused.map(t => t["failure"])));
+    Assert.areEqual(JSON.stringify({ kind: "Unavailable" }), JSON.stringify(failed["failure"]));
+    Assert.areEqual("https://example.com,https://example.com", sessions[0]?.clearedSites.join(","));
+    Assert.areEqual(JSON.stringify([{ cancel: false, requestHeaders: { "Accept": "*/*", "Sec-GPC": "1" } }, { cancel: false }, { cancel: false }]),
+      JSON.stringify([answer(0, contents[0]?.id), answer(0, undefined), answer(1, contents[1]?.id)]));
+    Assert.areEqual(true, contents[0]?.debugger.methods().includes("Network.setCookieControls"));
   }
 
   @TestMethod

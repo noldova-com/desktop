@@ -51,6 +51,7 @@ import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
 export class OpenWebView {
   private readonly session: IWebViewSession;
@@ -68,6 +69,7 @@ export class OpenWebView {
   private readonly log: (text: string) => void;
   private readonly readWindowTop: () => number | undefined;
   private readonly filtering: WebViewFiltering;
+  private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly commit: WebViewCommit;
   private readonly frameCommits: WebViewFrameCommits;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -167,7 +169,8 @@ export class OpenWebView {
     refusedPage: WebViewRefusedPage,
     log: (text: string) => void,
     readWindowTop: () => number | undefined,
-    filtering: WebViewFiltering) {
+    filtering: WebViewFiltering,
+    privacyGuard: WebViewPrivacyGuard) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -186,6 +189,7 @@ export class OpenWebView {
     this.log = log;
     this.readWindowTop = readWindowTop;
     this.filtering = filtering;
+    this.privacyGuard = privacyGuard;
     this.commit = new WebViewCommit(waitAsync);
     this.frameCommits = new WebViewFrameCommits(waitAsync);
     this.lastInput = undefined;
@@ -446,8 +450,11 @@ export class OpenWebView {
       && await this.connectsAsync(request.url);
     if (!allows)
       this.refuseLoad(request, isRedirect);
+    const guest = this.guest;
     if (allows && isPage)
       this.filtering.startLoad(request);
+    if (allows && isPage && !Object.isNull(guest))
+      await this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain));
     return allows && (isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)));
   }
 
@@ -634,7 +641,8 @@ export class OpenWebView {
       this.uncountedInputs += 1;
     if (isPageCall)
       this.startPageCall();
-    const sent = isPageCall ? this.holdFocusAsync(guest).then(() => OpenWebView.relayAsync(guest, method, params)) : OpenWebView.relayAsync(guest, method, params);
+    const sendAsync = (): Promise<unknown> => this.privacyGuard.absorbs(method) ? Promise.resolve({}) : OpenWebView.relayAsync(guest, method, params);
+    const sent = isPageCall ? this.holdFocusAsync(guest).then(sendAsync) : sendAsync();
     if (isInput) {
       const settle = this.untilReleased(() => this.settleInput(guest, press, release, isUncounted));
       void sent.then(settle, settle);
@@ -839,7 +847,7 @@ export class OpenWebView {
     guest.on(Resources.destroyedEvent, () => this.unbind(guest));
     guest.debugger.on(Resources.messageEvent, (_event, method, params, sessionId) => {
       if (this.isBound(guest))
-        this.receive(method, params, sessionId);
+        this.receive(guest, method, params, sessionId);
     });
     guest.debugger.on(Resources.detachEvent, () => {
       if (this.isBound(guest))
@@ -1464,6 +1472,7 @@ export class OpenWebView {
   }
 
   private detach(guest: IWebViewContents): void {
+    this.privacyGuard.reset();
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;
@@ -1484,7 +1493,8 @@ export class OpenWebView {
       this.lost();
   }
 
-  private receive(method: string, params: unknown, sessionId: string): void {
+  private receive(guest: IWebViewContents, method: string, params: unknown, sessionId: string): void {
+    this.privacyGuard.receive(guest, method, params);
     if (!String.isNullOrWhitespace(sessionId))
       return;
     if (method === Resources.fileChooserOpenedEvent)
@@ -1494,7 +1504,8 @@ export class OpenWebView {
       return;
     if (method === Resources.frameNavigatedEvent)
       this.mainFrameId = OpenWebView.readMainFrameId(fields) ?? this.mainFrameId;
-    const event = this.declaration.allowsEvent(method) ? WebViewEventCut.fit(this.info.module, this.info.id, method, fields, Resources.webViewEventLimit) : null;
+    const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
+    const event = isSent ? WebViewEventCut.fit(this.info.module, this.info.id, method, fields, Resources.webViewEventLimit) : null;
     if (!Object.isNull(event))
       this.report(event);
     if (this.startsMainFrame(method, fields)) {

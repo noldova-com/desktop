@@ -30,7 +30,9 @@ export class WebViewCommandTests {
       [WebViewAction.SetControlled, "7", true],
       [WebViewAction.SetControlled, "7", false],
       [WebViewAction.LeaveFullScreen, "7", null],
-      [WebViewAction.SetFiltered, "7", false]
+      [WebViewAction.SetFiltered, "7", false],
+      [WebViewAction.SetPrivacy, null, { profileKey: "workspace-1", privacy: { thirdPartyCookies: "Block" } }],
+      [WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://example.com" }]
     ];
 
     for (const [action, view, value] of commands) {
@@ -65,6 +67,17 @@ export class WebViewCommandTests {
     for (const [action, value] of values)
       Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, "7", value), ArgumentException).parameterName);
     Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "A"), ArgumentException).parameterName);
+    for (const [action, value] of [
+      [WebViewAction.SetPrivacy, "workspace-1"],
+      [WebViewAction.SetPrivacy, { privacy: {} }],
+      [WebViewAction.SetPrivacy, { profileKey: "A", privacy: {} }],
+      [WebViewAction.SetPrivacy, { profileKey: "workspace-1", privacy: { thirdPartyCookies: "Some" } }],
+      [WebViewAction.SetPrivacy, { profileKey: "workspace-1", privacy: {}, view: "7" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "https://example.com/path" }],
+      [WebViewAction.ClearSiteData, { profileKey: "workspace-1", origin: "file:///etc" }]
+    ] as const)
+      Assert.areEqual("value", Assert.throws(() => new WebViewCommand(1, "browser", action, null, value), ArgumentException).parameterName);
     Assert.areEqual("view", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.Navigate, null, "https://example.com/"), ArgumentException).parameterName);
     Assert.areEqual("view", Assert.throws(() => new WebViewCommand(1, "browser", WebViewAction.List, "7"), ArgumentException).parameterName);
     Assert.areEqual("call", Assert.throws(() => new WebViewCommand(0, "browser", WebViewAction.List), ArgumentException).parameterName);

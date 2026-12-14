@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewEvent, WebViewInfo } from "@noldova/desktop.protocol";
+import type { WebViewEvent, WebViewInfo, WebViewPrivacy } from "@noldova/desktop.protocol";
 
 import type { ModuleWebViewFilter } from "../services/web-views/module-web-view-filter.js";
 
 export class WebViewModule {
   public readonly views: Map<string, WebViewInfo> = new Map();
   public readonly listeners: Set<(event: WebViewEvent) => void> = new Set();
+  public readonly privacies: Map<string, WebViewPrivacy> = new Map();
   public filter: ModuleWebViewFilter | null = null;
 }

@@ -188,6 +188,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
 | `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
+| `setPrivacyAsync(profileKey, privacy)` | Sets the profile's [privacy settings](#privacy), in place of any it had. |
+| `clearSiteDataAsync(profileKey, origin)` | Clears what one site stored in the profile, as [Privacy](#privacy) says. |
 | `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage and cache, and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
@@ -346,6 +348,34 @@ The filter runs in the module's runtime part, so it works on while the window pa
   The runtime's log names the module once for each of the two, and again only after it has answered in between.
 - A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
 
+## Privacy
+
+A module whose `webViews.json` says `"privacy": { "settings": true }` sets how its profiles treat the sites that follow a person around, one `WebViewPrivacy` per profile.
+The main process applies them to every page of the profile's views; no setting changes anything until the module sets it.
+
+| Setting | What it does |
+|---|---|
+| `thirdPartyCookies` | `Block` keeps the cookies of another site than the page's out of requests, frames, sockets and scripts; a site the person opens itself keeps its own. `Allow` is the default. |
+| `referrer` | `OriginAcrossOrigins` cuts the `Referer` header of a request to another origin to the sender's origin, whatever the page's policy says, and drops it from `https:` to `http:`. `Default` leaves it to the engine and the page. |
+| `hyperlinkAuditing` | `false` stops the pings a link's `ping` attribute sends; `navigator.sendBeacon` goes on. `true` is the default. |
+| `globalPrivacyControl` | `true` sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` in every page and frame. `false` is the default. |
+| `exemptSites` | Up to 1,000 lower-case host names, such as `example.com`; a page on one of them, or on a host under it, loads without these settings, with everything in it. |
+
+- The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
+- A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
+- `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
+  What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
+- `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
+  The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
+- The host already keeps no HTTP cache for a view's profile, and [its WebRTC policy](#the-hosts-defaults) already sends nothing around a proxy, so neither has a setting.
+
+The limits:
+
+- For a WebSocket's cookies the main process takes a host's last two labels as its site, since it has no list of public suffixes, so a socket between two sites under one such suffix, such as `one.co.uk` and `two.co.uk`, keeps them.
+- A page's script reads `document.referrer` as the page before it allowed, uncut.
+- A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
+- Names a module looks up itself aren't part of this, such as for a check of its own.
+
 ## The relay
 
 The runtime part sends its views calls of the window's web engine's debugging protocol, such as taking a screenshot, through `context.webViews.relay`.
@@ -390,7 +420,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with seven optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, has the app partition its connections, `{ "partitionConnections": true }`, or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -414,7 +444,8 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
     { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
   ],
   "events": ["Page.loadEventFired"],
-  "filter": { "requests": true, "inject": true }
+  "filter": { "requests": true, "inject": true },
+  "privacy": { "settings": true, "partitionConnections": true }
 }
 ```
 
@@ -527,6 +558,7 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
 - The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
+- The [privacy settings](#privacy) fail open, on purpose, and the main process logs it: a page loads without those the engine doesn't take in time.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 
 ## What stays product-neutral

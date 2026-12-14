@@ -16,6 +16,7 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
   private attached: boolean = false;
   public readonly versions: string[] = [];
   public readonly sent: [string, object][] = [];
+  public readonly framed: string[] = [];
   public readonly replies: Map<string, (params: object) => Promise<unknown>> = new Map();
   public isRefusingAttach: boolean = false;
   public detaches: number = 0;
@@ -36,7 +37,9 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
     this.attached = false;
   }
 
-  public sendCommand(method: string, params: object): Promise<unknown> {
+  public sendCommand(method: string, params: object, sessionId: string = String.empty): Promise<unknown> {
+    if (sessionId.length > 0)
+      this.framed.push(`${sessionId} ${method}`);
     this.sent.push([method, params]);
     return this.replies.get(method)?.(params) ?? Promise.resolve({});
   }

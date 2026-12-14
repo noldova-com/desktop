@@ -13,12 +13,13 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { WebViewAction } from "../enums/web-view-action.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
+import { WebViewPrivacy } from "./web-view-privacy.js";
 
 export class WebViewCommand {
   private static readonly FIELDS: readonly string[] = [Resources.callField, Resources.moduleField, Resources.actionField, Resources.viewField, Resources.valueField];
   private static readonly SEND_FIELDS: readonly string[] = [Resources.methodField, Resources.paramsField, Resources.timeoutField];
   private static readonly ACTIONS: readonly WebViewAction[] = Object.values(WebViewAction);
-  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile];
+  private static readonly WITHOUT_VIEW: readonly WebViewAction[] = [WebViewAction.List, WebViewAction.ClearProfile, WebViewAction.SetPrivacy, WebViewAction.ClearSiteData];
 
   public readonly call: number;
   public readonly module: string;
@@ -77,8 +78,29 @@ export class WebViewCommand {
       case WebViewAction.SetControlled:
       case WebViewAction.SetFiltered:
         return Object.isBoolean(value);
+      case WebViewAction.SetPrivacy:
+        return WebViewCommand.isOfProfile(value, Resources.webViewPrivacyField, t => WebViewCommand.isPrivacy(t));
+      case WebViewAction.ClearSiteData:
+        return WebViewCommand.isOfProfile(value, Resources.originField, t => Object.isString(t) && Resources.webViewOriginPattern.test(t));
       default:
         return Object.isNull(value);
+    }
+  }
+
+  private static isOfProfile(value: JsonValue, field: string, fits: (value: unknown) => boolean): boolean {
+    if (!Object.isPlainObject(value) || Object.keys(value).some(t => t !== Resources.profileKeyField && t !== field))
+      return false;
+    const key: unknown = Reflect.get(value, Resources.profileKeyField);
+    return Object.isString(key) && Resources.profileKeyPattern.test(key) && fits(Reflect.get(value, field));
+  }
+
+  private static isPrivacy(value: unknown): boolean {
+    try {
+      WebViewPrivacy.fromJson(value);
+      return true;
+    }
+    catch {
+      return false;
     }
   }
 

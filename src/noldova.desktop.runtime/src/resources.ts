@@ -79,6 +79,8 @@ export class Resources {
   public static readonly optionalDependencyAbsent: string = "the app doesn't include it.";
   public static readonly webViewPaneField: string = "pane";
   public static readonly webViewProfileKeyField: string = "profileKey";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly webViewOriginField: string = "origin";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
@@ -2041,6 +2043,10 @@ export class Resources {
 
   public static formatWebViewFailed(kind: string): string {
     return `The web view call failed: ${kind}.`;
+  }
+
+  public static formatWebViewPrivacyNotRestored(moduleId: string, profileKey: string, reason: string): string {
+    return `The main process did not take the privacy settings of the module ${moduleId}'s web view profile ${profileKey}: ${reason}\n`;
   }
 
   public static formatWebViewsNotListed(moduleId: string, reason: string): string {
