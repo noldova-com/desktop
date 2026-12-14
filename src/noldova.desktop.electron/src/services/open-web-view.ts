@@ -40,6 +40,7 @@ import { CaughtFailure } from "../models/caught-failure.js";
 import { EnabledDomain } from "../models/enabled-domain.js";
 import { HeldWatchedKey } from "../models/held-watched-key.js";
 import { ObservedPreventableEvent } from "../models/observed-preventable-event.js";
+import { ScrollPosition } from "../models/scroll-position.js";
 import { WebViewHeldInput } from "../models/web-view-held-input.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -49,6 +50,7 @@ import { WebViewEventCut } from "./web-view-event-cut.js";
 import { WebViewFavicon } from "./web-view-favicon.js";
 import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
+import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
@@ -80,6 +82,8 @@ export class OpenWebView {
   private readonly replays: IKeyStroke[] = [];
   private readonly finds: Map<number, (found: JsonObject | null) => void> = new Map();
   private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
+  private readonly loadStop: WebViewGuestWait = new WebViewGuestWait();
+  private readonly sizeWait: WebViewGuestWait = new WebViewGuestWait();
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
   private downloadRequests: readonly number[] = [];
@@ -116,9 +120,9 @@ export class OpenWebView {
   private pendingUrl: string | undefined;
   private committedUrl: string | undefined;
   private kept: WebViewHistory | null = null;
-  private keptScroll: readonly [number, number] | null = null;
-  private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: readonly [number, number]; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
-  private loadStop: { readonly guest: IWebViewContents; readonly settle: () => void } | null = null;
+  private keptScroll: ScrollPosition | null = null;
+  private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
+  private documentCount: number = 0;
   private navigationCount: number = 0;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
@@ -222,7 +226,7 @@ export class OpenWebView {
     this.keptScroll = null;
     const pending = this.pendingScroll;
     if (!Object.isNull(pending) && pending.guest === guest && pending.url === guest.getURL() && pending.count === this.navigationCount && pending.inputs === this.inputCount) {
-      this.log(Resources.formatWebViewScrollKeptPending(this.info.module, this.info.id, pending.scroll[0], pending.scroll[1]));
+      this.log(Resources.formatWebViewScrollKeptPending(this.info.module, this.info.id, pending.scroll.x, pending.scroll.y));
       this.keptScroll = pending.scroll;
       return;
     }
@@ -243,7 +247,8 @@ export class OpenWebView {
     if (!Object.isNull(previous)) {
       this.setFullScreen(false);
       this.favicon.close();
-      this.settleLoadStop(previous);
+      this.loadStop.end(previous);
+      this.sizeWait.end(previous);
       this.endFind();
       this.end(WebViewFailureKind.Unavailable);
       this.releaseCalls();
@@ -602,7 +607,8 @@ export class OpenWebView {
       settle(null);
     const guest = this.guest;
     this.guest = null;
-    this.settleLoadStop(null);
+    this.loadStop.end(null);
+    this.sizeWait.end(null);
     if (!Object.isNull(guest) && !guest.isDestroyed()) {
       if (this.isAttached)
         guest.debugger.detach();
@@ -787,6 +793,8 @@ export class OpenWebView {
     guest.on(Resources.didNavigateEvent, () => {
       if (!this.isBound(guest))
         return;
+      this.documentCount += 1;
+      this.sizeWait.end(guest);
       this.commit.end();
       this.frameCommits.clear();
       this.filtering.noteNavigation(guest);
@@ -798,7 +806,7 @@ export class OpenWebView {
       this.favicon.noteNavigation();
     });
     guest.on(Resources.didStopLoadingEvent, () => {
-      this.settleLoadStop(guest);
+      this.loadStop.end(guest);
       if (!this.isBound(guest))
         return;
       this.commit.end();
@@ -860,7 +868,8 @@ export class OpenWebView {
     this.favicon.close();
     this.guest = null;
     this.refocusGuest = null;
-    this.settleLoadStop(guest);
+    this.loadStop.end(guest);
+    this.sizeWait.end(guest);
     this.isAttached = false;
     this.isReady = false;
     this.isFocusHeld = false;
@@ -1064,7 +1073,7 @@ export class OpenWebView {
       settle(answer);
   }
 
-  private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: readonly [number, number] | null): Promise<JsonObject | null> {
+  private async restoreAsync(guest: IWebViewContents, kept: WebViewHistory, scroll: ScrollPosition | null): Promise<JsonObject | null> {
     const count = this.navigationCount;
     const inputs = this.inputCount;
     const url = kept.currentUrl;
@@ -1098,50 +1107,40 @@ export class OpenWebView {
   private waitForLoadStopAsync(guest: IWebViewContents): Promise<void> {
     if (!guest.isLoading())
       return Promise.resolve();
-    return new Promise(resolve => {
-      this.settleLoadStop(null);
-      this.loadStop = { guest, settle: resolve };
-    });
+    return this.loadStop.startAsync(guest);
   }
 
-  private settleLoadStop(guest: IWebViewContents | null): void {
-    const stop = this.loadStop;
-    if (Object.isNull(stop) || (!Object.isNull(guest) && stop.guest !== guest))
+  private async scrollBackAsync(guest: IWebViewContents, kept: WebViewHistory, count: number, inputs: number, scroll: ScrollPosition | null): Promise<void> {
+    if (Object.isNull(scroll) || scroll.isTop)
       return;
-    this.loadStop = null;
-    stop.settle();
-  }
-
-  private async scrollBackAsync(guest: IWebViewContents, kept: WebViewHistory, count: number, inputs: number, scroll: readonly [number, number] | null): Promise<void> {
-    if (Object.isNull(scroll) || (scroll[0] === 0 && scroll[1] === 0))
+    const documents = this.documentCount;
+    const shown = await this.readSizedScrollAsync(guest);
+    if (!Object.isNull(shown) && shown.equals(scroll))
       return;
-    const shown = await this.readLayoutScrollAsync(guest);
-    if (!Object.isNull(shown) && shown[0] === scroll[0] && shown[1] === scroll[1])
-      return;
-    const stop = this.findScrollBackStop(guest, kept, count, inputs, shown);
+    const stop = this.findScrollBackStop(guest, kept, count, documents, inputs, shown);
     if (!Object.isNull(stop)) {
-      this.log(Resources.formatWebViewScrollNotRestored(this.info.module, this.info.id, scroll[0], scroll[1], stop));
+      this.log(Resources.formatWebViewScrollNotRestored(this.info.module, this.info.id, scroll.x, scroll.y, stop));
       return;
     }
-    await guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.formatScrollBackScript(scroll[0], scroll[1]) }]).catch((error: unknown) =>
-      this.log(Resources.formatWebViewScrollNotRestored(this.info.module, this.info.id, scroll[0], scroll[1], Resources.formatWebViewScrollScriptFailed(String(error)))));
+    await guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.formatScrollBackScript(scroll.x, scroll.y) }]).catch((error: unknown) =>
+      this.log(Resources.formatWebViewScrollNotRestored(this.info.module, this.info.id, scroll.x, scroll.y, Resources.formatWebViewScrollScriptFailed(String(error)))));
   }
 
-  private findScrollBackStop(guest: IWebViewContents, kept: WebViewHistory, count: number, inputs: number, shown: readonly [number, number] | null): string | null {
+  private findScrollBackStop(guest: IWebViewContents, kept: WebViewHistory, count: number, documents: number, inputs: number, shown: ScrollPosition | null): string | null {
     if (this.guest !== guest)
       return Resources.webViewScrollUnbound;
+    if (this.navigationCount !== count || this.documentCount !== documents)
+      return Resources.webViewScrollNavigated;
     if (Object.isNull(shown))
       return Resources.webViewScrollUnread;
-    if (this.navigationCount !== count)
-      return Resources.webViewScrollNavigated;
     if (guest.getURL() !== kept.currentUrl)
       return Resources.webViewScrollRedirected;
     if (this.inputCount !== inputs)
       return Resources.webViewScrollInput;
-    return shown[0] !== 0 || shown[1] !== 0 ? Resources.formatWebViewScrollShown(shown[0], shown[1]) : null;
+    return shown.isTop ? null : Resources.formatWebViewScrollShown(shown.x, shown.y);
   }
 
-  private async readScrollAsync(guest: IWebViewContents): Promise<readonly [number, number] | null> {
+  private async readScrollAsync(guest: IWebViewContents): Promise<ScrollPosition | null> {
     const abort = new AbortController();
     const read = this.readLayoutScrollAsync(guest);
     const late = this.waitAsync(Resources.webViewScrollReadTimeout, abort.signal).then(() => null, () => null);
@@ -1150,14 +1149,28 @@ export class OpenWebView {
     return scroll;
   }
 
-  private readLayoutScrollAsync(guest: IWebViewContents): Promise<readonly [number, number] | null> {
-    return guest.debugger.sendCommand(Resources.layoutMetricsMethod, {}).then(t => OpenWebView.readScroll(t), () => null);
+  private async readSizedScrollAsync(guest: IWebViewContents): Promise<ScrollPosition | null> {
+    const viewport = await this.readLayoutViewportAsync(guest);
+    if (viewport?.[Resources.clientWidthField] !== 0 && viewport?.[Resources.clientHeightField] !== 0)
+      return OpenWebView.readScroll(viewport);
+    const ended = this.sizeWait.startAsync(guest).then(() => false);
+    const sized = guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.sizeWaitScript }]).then(() => true, () => false);
+    const isSized = await Promise.race([sized, ended]);
+    this.sizeWait.end(guest);
+    return isSized ? this.readLayoutScrollAsync(guest) : null;
   }
 
-  private static readScroll(reply: unknown): readonly [number, number] | null {
-    const viewport = OpenWebView.readObject(OpenWebView.readObject(reply)?.[Resources.layoutViewportField]);
+  private readLayoutScrollAsync(guest: IWebViewContents): Promise<ScrollPosition | null> {
+    return this.readLayoutViewportAsync(guest).then(t => OpenWebView.readScroll(t));
+  }
+
+  private readLayoutViewportAsync(guest: IWebViewContents): Promise<JsonObject | null> {
+    return guest.debugger.sendCommand(Resources.layoutMetricsMethod, {}).then(t => OpenWebView.readObject(OpenWebView.readObject(t)?.[Resources.layoutViewportField]), () => null);
+  }
+
+  private static readScroll(viewport: JsonObject | null): ScrollPosition | null {
     const [x, y] = [viewport?.[Resources.pageXField], viewport?.[Resources.pageYField]];
-    return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? [Number(x), Number(y)] : null;
+    return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? new ScrollPosition(Number(x), Number(y)) : null;
   }
 
   private async actOnNewPageAsync(action: WebViewAction): Promise<JsonObject | null> {
@@ -1456,6 +1469,7 @@ export class OpenWebView {
   private crash(): void {
     this.releaseWatchedKeys();
     this.isCrashed = true;
+    this.sizeWait.end(null);
     this.setFullScreen(false);
     this.end(WebViewFailureKind.Crashed);
     this.endAttachWaits(WebViewFailureKind.Crashed);

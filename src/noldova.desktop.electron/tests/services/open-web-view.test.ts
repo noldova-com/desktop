@@ -2420,6 +2420,54 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async scrollsARestoredPageThatLoadedBeforeItsViewHadASizeBackOnlyOnceItHasOneUnlessAnInputCameMeanwhileOrTheWaitFailedOrThePageWentAway(): Promise<void> {
+    const results: string[] = [];
+    for (const step of ["width", "height", "keyDown", "failed", "destroyed", "close", "replaced", "did-navigate", "render-process-gone"]) {
+      const harness = await OpenWebViewTests.showAsync();
+      const fresh = OpenWebViewTests.rendererless();
+      const sized = Promise.withResolvers<unknown>();
+      OpenWebViewTests.scrolled(harness.contents, 0, 1200);
+      fresh.debugger.replies.set("Page.getLayoutMetrics", () => Promise.resolve({
+        cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: step === "width" ? 0 : 514, clientHeight: step === "width" ? 80 : 0 }
+      }));
+      fresh.onIsolated = () => sized.promise;
+      await harness.open.keepAsync();
+      OpenWebViewTests.destroy(harness);
+      await harness.open.bindAsync(fresh, true);
+      await OpenWebViewTests.drainAsync();
+      const waiting = fresh.isolated.splice(0).map(t => t.includes("addEventListener('resize'") ? "waits" : t).join(",");
+
+      fresh.debugger.replies.set("Page.getLayoutMetrics", () => Promise.resolve({ cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 514, clientHeight: 80 } }));
+      if (step === "keyDown")
+        fresh.inputInPage(step);
+      if (step === "failed")
+        sized.reject(new Error("The page went away."));
+      else if (step === "close")
+        harness.open.close();
+      else if (step === "replaced")
+        await harness.open.bindAsync(new FakeWebView(9, 3, OpenWebViewHarness.PARTITION).contents);
+      else if (["destroyed", "did-navigate", "render-process-gone"].includes(step))
+        fresh.emit(step);
+      else
+        sized.resolve(undefined);
+      await OpenWebViewTests.drainAsync();
+      results.push(`${waiting};${fresh.isolated.join(",")}:${harness.logs.join(",")}`);
+    }
+
+    Assert.areEqual([
+      "waits;1998 scrollTo(0, 1200):",
+      "waits;1998 scrollTo(0, 1200):",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): an input came while its page loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its restored page did not answer where it was scrolled.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its page was replaced or closed while it loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): a navigation came while its page loaded.",
+      "waits;:Web view 1 of browser was not scrolled back to (0, 1200): its restored page did not answer where it was scrolled."
+    ].join("|"), results.join("|"));
+  }
+
+  @TestMethod
   public async scrollsARestoredPageBackWhenItAnswersWhereItIsScrolledOnlyAfterTheKeepsLimit(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const fresh = OpenWebViewTests.rendererless();
