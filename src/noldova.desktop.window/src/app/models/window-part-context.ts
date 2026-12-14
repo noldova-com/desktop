@@ -98,7 +98,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly settingsRows: WritableSignal<ReadonlyMap<string, readonly SettingsRow[]>> = signal(new Map());
   private readonly saveList: (() => Promise<void>)[] = [];
   private readonly closeChecks: Set<string> = new Set();
-  private readonly subscriptions: (() => void)[] = [];
+  private readonly subscriptions: Set<() => void> = new Set();
   private readonly dependencyListeners: Set<(moduleId: string, isActive: boolean) => void> = new Set();
   private readonly activeDependencies: Set<string> = new Set();
   private readonly badgedViews: Set<string> = new Set();
@@ -322,8 +322,7 @@ export class WindowPartContext implements IWindowPartContext {
         if (this.closeChecks.delete(document))
           unregister();
       };
-      this.subscriptions.push(withdraw);
-      return withdraw;
+      return this.keep(withdraw);
     }));
   }
 
@@ -332,8 +331,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unregister = this.host.registerSelectionSource(element, source);
-      this.subscriptions.push(unregister);
-      return unregister;
+      return this.keep(unregister);
     }));
   }
 
@@ -342,8 +340,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const withdraw = this.host.provideUndo(provider);
-      this.subscriptions.push(withdraw);
-      return withdraw;
+      return this.keep(withdraw);
     }));
   }
 
@@ -352,8 +349,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const withdraw = this.host.registerPathOpener(this.moduleId, open);
-      this.subscriptions.push(withdraw);
-      return withdraw;
+      return this.keep(withdraw);
     }));
   }
 
@@ -369,8 +365,7 @@ export class WindowPartContext implements IWindowPartContext {
           this.noteIcon(t.icon);
           return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);
         }));
-      this.subscriptions.push(withdraw);
-      return withdraw;
+      return this.keep(withdraw);
     }));
   }
 
@@ -382,8 +377,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const withdraw = this.host.provideMenuCount(place, provider);
-      this.subscriptions.push(withdraw);
-      return withdraw;
+      return this.keep(withdraw);
     }));
   }
 
@@ -393,8 +387,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const stop = this.host.provideSettingOptions(setting, provider);
-      this.subscriptions.push(stop);
-      return stop;
+      return this.keep(stop);
     }));
   }
 
@@ -421,8 +414,7 @@ export class WindowPartContext implements IWindowPartContext {
           return null;
         }
       });
-      this.subscriptions.push(stop);
-      return stop;
+      return this.keep(stop);
     }));
   }
 
@@ -545,8 +537,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onDocumentClosed(name, listener);
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -558,8 +549,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (!this.viewList.some(t => t.name === name && t.isRenamable) && !this.documentList.some(t => t.name === name && t.isRenamable))
         throw new ContributionNotDeclaredException(this.moduleId, name, Resources.renamableKind);
       const unsubscribe = this.host.onTabRenamed(name, listener);
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -650,8 +640,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.growViewDock(name, instance ?? null, minimum);
-      this.subscriptions.push(release);
-      return release;
+      return this.keep(release);
     }));
   }
 
@@ -660,8 +649,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.requestTranslucentWindow(this.moduleId);
-      this.subscriptions.push(release);
-      return release;
+      return this.keep(release);
     }));
   }
 
@@ -675,8 +663,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.showViewAccentEdge(name, instance ?? null, [...sides], reach);
-      this.subscriptions.push(release);
-      return release;
+      return this.keep(release);
     }));
   }
 
@@ -687,8 +674,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const release = this.host.showDocumentAccentEdge(name, instance, [...sides], reach);
-      this.subscriptions.push(release);
-      return release;
+      return this.keep(release);
     }));
   }
 
@@ -725,8 +711,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onViewClosed(name, listener);
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -754,8 +739,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onPlaceShown(view, listener);
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -806,8 +790,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unregister = this.host.registerInAppBrowser(browser, message => this.log(message));
-      this.subscriptions.push(unregister);
-      return unregister;
+      return this.keep(unregister);
     }));
   }
 
@@ -899,8 +882,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const unsubscribe = this.host.onEvent(event, listener);
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -941,8 +923,7 @@ export class WindowPartContext implements IWindowPartContext {
         if (t.key.name.text === name)
           listener(t.value, t.key.scope, t.isSet);
       });
-      this.subscriptions.push(unsubscribe);
-      return unsubscribe;
+      return this.keep(unsubscribe);
     }));
   }
 
@@ -955,8 +936,7 @@ export class WindowPartContext implements IWindowPartContext {
       const stop = (): void => {
         this.dependencyListeners.delete(entry);
       };
-      this.subscriptions.push(stop);
-      return stop;
+      return this.keep(stop);
     }));
   }
 
@@ -989,8 +969,8 @@ export class WindowPartContext implements IWindowPartContext {
       this.webViews.withdraw();
       this.discard([...this.fileGrants]);
       this.fileGrants.clear();
-      for (const unsubscribe of this.subscriptions.splice(0))
-        unsubscribe();
+      for (const release of [...this.subscriptions])
+        release();
       this.withdrawnViews.push(...this.viewList.splice(0));
       this.documentList.length = 0;
       this.placeholderList.length = 0;
@@ -1023,6 +1003,15 @@ export class WindowPartContext implements IWindowPartContext {
 
   public isAllowed(name: string): boolean {
     return this.owners.includes(name.substring(0, name.indexOf(Resources.contributionSeparator)));
+  }
+
+  private keep(stop: () => void): () => void {
+    const release = (): void => {
+      if (this.subscriptions.delete(release))
+        stop();
+    };
+    this.subscriptions.add(release);
+    return release;
   }
 
   private get knownViews(): readonly ViewContribution[] {
