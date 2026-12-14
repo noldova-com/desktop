@@ -303,8 +303,10 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 - The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
   So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
   It reads the focus and sends the edit in one step, so no focus change fits between them.
-  - A menu the window shows takes the focus out of the view. Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
-  - That puts the focus on the view's page itself, with the page's focused field as it was. When the menu opened in a frame, the engine also takes the focus off that frame's field.
+  - A menu the window shows takes the focus out of the view.
+    Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+  - That puts the focus on the view's page itself, with the page's focused field as it was.
+    When the menu opened in a frame, the engine also takes the focus off that frame's field.
     The host then focuses the field that holds the frame's selection, with the selection as it was, checks the menu's frames and the focus again, and only then runs the edit.
     It answers false when an editable menu's field can't be found, as for one inside a shadow root in a frame, and when the frame's page doesn't answer within 1 second.
   - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
