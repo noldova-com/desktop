@@ -1233,6 +1233,7 @@ export class OpenWebViewTests {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const old = harness.contents;
     const frame = new FakeWebViewMenuFrame(1, 3, new FakeWebViewMenuFrame(1, 2, new FakeWebViewMenuFrame(1, 1)));
+    old.focusedFrame = frame;
     const url = "https://example.com/";
     const navigations: readonly ((routingId: number, processId: number) => void)[] = [
       (routingId, processId) => old.emit("did-frame-navigate", {}, url, 200, "OK", false, processId, routingId),
@@ -1250,6 +1251,7 @@ export class OpenWebViewTests {
       for (const [processId, routingId] of [[1, 3], [1, 2], [1, 1], [1, 4], [2, 3]] as const)
         answers.push(String(await askThenAsync(() => navigate(routingId, processId))));
     const next = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION);
+    next.contents.focusedFrame = frame;
     await harness.open.bindAsync(next.contents);
     next.contents.emit("context-menu", {}, WebViewMenuParamsFixture.create({ frame }, { canCopy: true }));
     for (const navigate of navigations)

@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import type { WindowOpenHandlerResponse } from "electron";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { FakeWebViewDebugger } from "./fake-web-view-debugger.fixture.js";
+import { FakeWebViewMenuFrame } from "./fake-web-view-menu-frame.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
@@ -53,6 +54,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public onEditableFocused: () => Promise<boolean> = () => Promise.resolve(false);
   public readonly links: string[] = [];
   public isKeyboardOnHostValue: boolean = false;
+  public focusedFrame: IWebViewMenuFrame | null = new FakeWebViewMenuFrame();
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -162,6 +164,10 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public isKeyboardOnHost(): boolean {
     return this.isKeyboardOnHostValue;
+  }
+
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.focusedFrame;
   }
 
   public isEditableFocusedAsync(): Promise<boolean> {

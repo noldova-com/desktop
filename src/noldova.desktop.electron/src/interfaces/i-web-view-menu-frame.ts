@@ -12,4 +12,5 @@ export interface IWebViewMenuFrame {
   readonly detached: boolean;
   readonly parent: IWebViewMenuFrame | null;
   isDestroyed(): boolean;
+  executeJavaScript(code: string): Promise<unknown>;
 }

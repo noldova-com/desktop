@@ -26,6 +26,21 @@ export class WebViewFrameDocumentTests {
   }
 
   @TestMethod
+  public async tellsWhetherItsFrameFocusedItsField(): Promise<void> {
+    const frame = new FakeWebViewMenuFrame();
+    const document = new WebViewFrameDocument(frame);
+    const answers: boolean[] = [];
+
+    for (const answer of [(): Promise<unknown> => Promise.resolve(true), (): Promise<unknown> => Promise.resolve(false), (): Promise<unknown> => Promise.reject(new Error("gone"))]) {
+      frame.onScript = answer;
+      answers.push(await document.focusFieldAsync());
+    }
+
+    Assert.areEqual("true,false,false", answers.join(","));
+    Assert.isTrue(frame.scripts.length === 3 && frame.scripts.every(t => t.includes("field.focus(")));
+  }
+
+  @TestMethod
   public isCurrentUntilItsFrameMovesLeavesThePageOrGoes(): void {
     const frames = [new FakeWebViewMenuFrame(), new FakeWebViewMenuFrame(), new FakeWebViewMenuFrame(), new FakeWebViewMenuFrame()] as const;
     const documents = frames.map(t => new WebViewFrameDocument(t));

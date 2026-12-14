@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
+import { Resources } from "../resources.js";
 
 export class WebViewFrameDocument {
   private readonly frame: IWebViewMenuFrame;
@@ -27,6 +28,10 @@ export class WebViewFrameDocument {
 
   public get isCurrent(): boolean {
     return !this.frame.isDestroyed() && !this.frame.detached && this.isIn(this.frame.processId, this.frame.routingId);
+  }
+
+  public async focusFieldAsync(): Promise<boolean> {
+    return await this.frame.executeJavaScript(Resources.menuFocusScript).catch(() => false) === true;
   }
 
   public isIn(processId: number, routingId: number): boolean {

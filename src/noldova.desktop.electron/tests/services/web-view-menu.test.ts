@@ -19,11 +19,12 @@ import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixtu
 
 @TestClass
 export class WebViewMenuTests {
+  private static readonly neverAsync: () => Promise<void> = () => new Promise(() => undefined);
   private static readonly PLAYER: Partial<IWebViewMenuParams> = { mediaType: "video", srcURL: "https://example.com/a.mp4" };
 
   @TestMethod
   public tellsWhatIsUnderTheMenu(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
 
     const link = menu.show(WebViewMenuParamsFixture.create({ linkURL: "https://example.com/next", linkText: "Next" })).toJson();
     const image = menu.show(WebViewMenuParamsFixture.create({
@@ -44,7 +45,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public leavesOutAnAddressOverTheLimitOrWithoutMediaAndCutsLongTexts(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const long = `data:image/png;base64,${"A".repeat(32_768)}`;
 
     const image = menu.show(WebViewMenuParamsFixture.create({
@@ -60,7 +61,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public leavesOutAPasswordsSelectionEvenMaskedOrWhenTheMenuOpensBesideIt(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const select = (selectionText: string, formControlType: string): string =>
       menu.show(WebViewMenuParamsFixture.create({ selectionText, formControlType })).selection;
 
@@ -71,9 +72,115 @@ export class WebViewMenuTests {
   }
 
   @TestMethod
+  public leavesOutAMisspelledWordInAFieldThatIsOrWasAPassword(): void {
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+    const show = (formControlType: string): string => {
+      const shown = menu.show(WebViewMenuParamsFixture.create(
+        { isEditable: true, formControlType, misspelledWord: "wrold", dictionarySuggestions: ["world"], selectionText: "wrold" }, { canPaste: true }));
+      return `${String(shown.word)} ${shown.suggestions.length} ${shown.actions.join(",")} ${shown.selection}`;
+    };
+
+    Assert.areEqual("null 0 Paste |wrold 1 Paste,ReplaceMisspelling,AddToDictionary wrold", `${show("input-password")}|${show("input-text")}`);
+  }
+
+  @TestMethod
+  public async editsOnlyWhileTheMenusOwnFrameHasTheFocus(): Promise<void> {
+    const places: readonly (FakeWebViewMenuFrame | null)[] = [
+      new FakeWebViewMenuFrame(1, 3), null, new FakeWebViewMenuFrame(1, 2), new FakeWebViewMenuFrame(2, 3), new FakeWebViewMenuFrame(1, 4)
+    ];
+    const answers: string[] = [];
+    for (const place of places) {
+      const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+      const contents = new FakeWebViewContents(1);
+      const frame = new FakeWebViewMenuFrame(1, 3, new FakeWebViewMenuFrame(1, 2, new FakeWebViewMenuFrame(1, 1)));
+      const shown = menu.show(WebViewMenuParamsFixture.create({ frame, misspelledWord: "wrold", dictionarySuggestions: ["world"] },
+        { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true }));
+      contents.focusedFrame = place;
+
+      const ran = await Promise.all(shown.actions.filter(t => t !== WebViewMenuAction.AddToDictionary).map(t => menu.actAsync(contents, t, "world")));
+
+      answers.push(`${ran.filter(t => t).length} of ${ran.length}, ${contents.calls.length}, ${frame.scripts.length}`);
+    }
+
+    Assert.areEqual("9 of 9, 9, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0|0 of 9, 0, 0", answers.join("|"));
+  }
+
+  @TestMethod
+  public async givesTheFocusFromThePageBackToTheMenusFrameAndEditsOnlyOnceItIsThere(): Promise<void> {
+    const other = new FakeWebViewMenuFrame(1, 9);
+    const runAsync = async (isEditable: boolean, answer: unknown,
+      change: (menu: WebViewMenu, contents: FakeWebViewContents, frame: FakeWebViewMenuFrame) => void): Promise<string> => {
+      const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
+      const contents = new FakeWebViewContents(1);
+      const page = new FakeWebViewMenuFrame(1, 1);
+      const frame = new FakeWebViewMenuFrame(1, 3, page);
+      contents.focusedFrame = page;
+      frame.onScript = () => {
+        contents.focusedFrame = frame;
+        change(menu, contents, frame);
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      };
+      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable }, { canPaste: true }));
+      const hasRun = await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+      return `${String(hasRun)} ${contents.calls.length} ${frame.scripts.length}`;
+    };
+
+    const answers = [
+      await runAsync(true, true, () => undefined),
+      await runAsync(false, false, () => undefined),
+      await runAsync(true, false, () => undefined),
+      await runAsync(true, new Error("gone"), () => undefined),
+      await runAsync(true, true, (_menu, contents) => {
+        contents.focusedFrame = other;
+      }),
+      await runAsync(true, true, (_menu, contents) => {
+        contents.focusedFrame = null;
+      }),
+      await runAsync(true, true, menu => menu.clear()),
+      await runAsync(true, true, menu => {
+        menu.show(WebViewMenuParamsFixture.create({}, { canPaste: true }));
+      }),
+      await runAsync(true, true, (_menu, _contents, frame) => frame.moveTo(1, 5))
+    ];
+
+    Assert.areEqual("true 1 1,true 1 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1,false 0 1", answers.join(","));
+  }
+
+  @TestMethod
+  public async answersFalseWhenTheMenusFrameNeverAnswersAndStopsWaitingOnceItDoes(): Promise<void> {
+    const waits: string[] = [];
+    const signals: AbortSignal[] = [];
+    const runAsync = async (waitAsync: () => Promise<void>, answer: Promise<unknown>): Promise<boolean> => {
+      const menu = new WebViewMenu(new FakeWebViewSession(), false, (milliseconds, signal) => {
+        waits.push(String(milliseconds));
+        signals.push(signal);
+        return waitAsync();
+      });
+      const contents = new FakeWebViewContents(1);
+      const page = new FakeWebViewMenuFrame(1, 1);
+      const frame = new FakeWebViewMenuFrame(1, 3, page);
+      contents.focusedFrame = page;
+      frame.onScript = () => {
+        contents.focusedFrame = frame;
+        return answer;
+      };
+      menu.show(WebViewMenuParamsFixture.create({ frame, isEditable: true }, { canPaste: true }));
+      return await menu.actAsync(contents, WebViewMenuAction.Paste, undefined);
+    };
+
+    const late = await runAsync(() => Promise.resolve(), new Promise(() => undefined));
+    const stopped = await runAsync(() => Promise.reject(new Error("stopped")), new Promise(() => undefined));
+    const answered = await runAsync(WebViewMenuTests.neverAsync, Promise.resolve(true));
+
+    Assert.areEqual("false,false,true", [late, stopped, answered].join(","));
+    Assert.areEqual("1000,1000,1000", waits.join(","));
+    Assert.isTrue(signals.every(t => t.aborted));
+  }
+
+  @TestMethod
   public offersTheEditsTheEngineCanDoAndInspectingOnlyWhereItIsAllowed(): void {
     const all = { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true };
-    const menu = new WebViewMenu(new FakeWebViewSession(), true);
+    const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
 
     const every = menu.show(WebViewMenuParamsFixture.create({}, all)).actions.join(",");
     const rich = menu.show(WebViewMenuParamsFixture.create({}, { canEditRichly: true })).actions.join(",");
@@ -85,7 +192,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public offersWhatAVideoOrASoundCanDoNowInThePageOrAFrameOfItsOrigin(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const player = WebViewMenuTests.PLAYER;
     const capable = { hasAudio: true, canLoop: true, canToggleControls: true };
     const show = (params: Partial<IWebViewMenuParams>, flags: Partial<IWebViewMediaFlags>): string =>
@@ -106,7 +213,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public async runsEachEditOnThePage(): Promise<void> {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
     const shown = menu.show(WebViewMenuParamsFixture.create({},
       { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: true }));
@@ -120,7 +227,7 @@ export class WebViewMenuTests {
   @TestMethod
   public async replacesTheWordOnlyWithASuggestionAndAddsItToTheProfilesDictionary(): Promise<void> {
     const session = new FakeWebViewSession();
-    const menu = new WebViewMenu(session, false);
+    const menu = new WebViewMenu(session, false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
     menu.show(WebViewMenuParamsFixture.create({ isEditable: true, misspelledWord: "wrold", dictionarySuggestions: ["world"] }));
 
@@ -140,7 +247,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public async actsOnTheImageTheElementOrTheMediaAtTheMenusPoint(): Promise<void> {
-    const menu = new WebViewMenu(new FakeWebViewSession(), true);
+    const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
     contents.zoomFactor = 2;
     contents.onIsolated = () => Promise.resolve(true);
@@ -182,9 +289,10 @@ export class WebViewMenuTests {
     const answers: string[] = [];
     for (const change of changes) {
       const contents = new FakeWebViewContents(1);
+      contents.focusedFrame = new FakeWebViewMenuFrame(1, 3);
       contents.onIsolated = () => Promise.resolve(true);
       const session = new FakeWebViewSession();
-      const menu = new WebViewMenu(session, true);
+      const menu = new WebViewMenu(session, true, WebViewMenuTests.neverAsync);
       const page = new FakeWebViewMenuFrame(1, 1);
       const outer = new FakeWebViewMenuFrame(1, 2, page);
       const inner = new FakeWebViewMenuFrame(1, 3, outer);
@@ -202,7 +310,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public offersNothingWhenTheMenusFrameHasAlreadyGone(): void {
-    const menu = new WebViewMenu(new FakeWebViewSession(), true);
+    const menu = new WebViewMenu(new FakeWebViewSession(), true, WebViewMenuTests.neverAsync);
 
     const shown = menu.show(WebViewMenuParamsFixture.create({ frame: null, linkURL: "https://example.com/next" }, { canCopy: true }));
 
@@ -211,7 +319,7 @@ export class WebViewMenuTests {
 
   @TestMethod
   public async refusesAnActionTheShownMenuDoesNotOffer(): Promise<void> {
-    const menu = new WebViewMenu(new FakeWebViewSession(), false);
+    const menu = new WebViewMenu(new FakeWebViewSession(), false, WebViewMenuTests.neverAsync);
     const contents = new FakeWebViewContents(1);
 
     const before = await menu.actAsync(contents, WebViewMenuAction.Copy, undefined);

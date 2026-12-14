@@ -3605,6 +3605,14 @@ export interface IWebViewMenuFrame {
    * ```
    */
   isDestroyed(): boolean;
+
+  /**
+   * Runs a script in the frame's page.
+   *
+   * @param code The script.
+   * @returns A promise of the script's value; rejected when the script throws or the frame is gone.
+   */
+  executeJavaScript(code: string): Promise<unknown>;
 }
 
 /**
@@ -4211,6 +4219,13 @@ export interface IWebViewContents {
    * on no frame, or the page belongs to no window.
    */
   isKeyboardOnHost(): boolean;
+
+  /**
+   * Reads the view's frame the keyboard's focus is in, the only one an edit such as `paste` may reach.
+   *
+   * @returns The frame, the page's own or one inside it; `null` while the focus is outside the view.
+   */
+  readFocusedFrame(): IWebViewMenuFrame | null;
 
   /**
    * Whether the page's focused frame has a text field in focus: an editable element, a text-like input, a text area or a

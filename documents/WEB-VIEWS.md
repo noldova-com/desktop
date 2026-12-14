@@ -285,7 +285,7 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 | `media`, `mediaAddress` | What kind of media is under the menu, `Image`, `Video`, `Audio`, `Canvas`, `File` or `Plugin`, and its address. |
 | `selection` | The selected text; empty for a password, so not even its length is told. |
 | `isEditable` | Whether the menu opened on a field the person can type in. |
-| `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it. |
+| `word`, `suggestions` | The misspelled word and the spell checker's suggestions for it; left out in a field that is or was a password, even while the page shows its text. |
 | `actions` | What the host offers to do in the page for this menu, a list of `WebViewMenuAction`. |
 
 - The host sends none when the page shows a menu of its own, or when the menu came from a press or key the runtime part relayed.
@@ -298,6 +298,14 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 - The host runs an action only when the view's last menu offers it, at that menu's point, for the window and module that hold the view.
   The menu's actions end when the page or the menu's frame, or a frame around it, navigates, within itself too, or goes away, and when the page crashes or is replaced.
   The host checks those frames again right before it runs any action; a navigation in another frame, such as an ad's, ends nothing.
+- The engine sends an edit, from undo to select all and `ReplaceMisspelling`, to whichever frame in the window has the keyboard's focus.
+  So the host runs one only while the menu's own frame has the focus, and answers false otherwise: with the focus in the window, in another view, or in another frame of the page.
+  It reads the focus and sends the edit in one step, so no focus change fits between them.
+  - A menu the window shows takes the focus out of the view. Once the person chooses, the window part first focuses the view's element, then asks for the action, in the same task: the engine takes the two in that order.
+  - That puts the focus on the view's page itself, with the page's focused field as it was. When the menu opened in a frame, the engine also takes the focus off that frame's field.
+    The host then focuses the field that holds the frame's selection, with the selection as it was, checks the menu's frames and the focus again, and only then runs the edit.
+    It answers false when an editable menu's field can't be found, as for one inside a shadow root in a frame, and when the frame's page doesn't answer within 1 second.
+  - A stated limit: the edit goes to the process that shows the menu's frame, so it never reaches another process's page, but a page can still move the focus to another field, or to another frame of the same process, before its process takes the edit.
 - `CopyImage` and the media actions reach the page and its frames of the same origin, so a menu in a frame of another origin doesn't offer them.
 - A link or media address longer than [an address may be](#limits) is left out, and a text is cut at 16,384 characters.
 - A view checks spelling as the window does, with the person's settings and the dictionaries the app ships.

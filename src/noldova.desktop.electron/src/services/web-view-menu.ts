@@ -34,14 +34,16 @@ export class WebViewMenu {
 
   private readonly session: IWebViewSession;
   private readonly allowsInspect: boolean;
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private shown: WebViewContextMenu | null = null;
   private documents: readonly WebViewFrameDocument[] = [];
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
-  public constructor(session: IWebViewSession, allowsInspect: boolean) {
+  public constructor(session: IWebViewSession, allowsInspect: boolean, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
     this.session = session;
     this.allowsInspect = allowsInspect;
+    this.waitAsync = waitAsync;
   }
 
   public notePress(input: IWebViewPointerEvent): void {
@@ -55,10 +57,10 @@ export class WebViewMenu {
     const media = WebViewMenu.MEDIA.get(params.mediaType) ?? null;
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
-    const word = params.misspelledWord.length === 0 ? null : params.misspelledWord;
+    const word = params.misspelledWord.length === 0 || params.formControlType === Resources.passwordControl ? null : params.misspelledWord;
     const shown = new WebViewContextMenu(params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
       WebViewMenu.readAddress(params.linkURL), WebViewMenu.cut(params.linkText), media, mediaAddress, WebViewMenu.readSelection(params), params.isEditable,
-      word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame));
+      word, Object.isNull(word) ? [] : params.dictionarySuggestions, this.documents.length === 0 ? [] : this.listActions(params, frame, word));
     this.shown = shown;
     return shown;
   }
@@ -79,17 +81,14 @@ export class WebViewMenu {
     if (Object.isNull(shown) || Object.isUndefined(offered) || !this.documents.every(t => t.isCurrent))
       return false;
     const edit = WebViewMenu.EDITS.get(offered);
-    if (!Object.isUndefined(edit)) {
-      edit(guest);
-      return true;
-    }
+    if (!Object.isUndefined(edit))
+      return await this.editAsync(guest, shown, edit);
     switch (offered) {
       case WebViewMenuAction.ReplaceMisspelling: {
         const replacement = shown.suggestions.find(t => t === suggestion);
         if (Object.isUndefined(replacement))
           return false;
-        guest.replaceMisspelling(replacement);
-        return true;
+        return await this.editAsync(guest, shown, t => t.replaceMisspelling(replacement));
       }
       case WebViewMenuAction.AddToDictionary:
         return this.session.addWordToSpellCheckerDictionary(String(shown.word));
@@ -108,7 +107,29 @@ export class WebViewMenu {
     }
   }
 
-  private listActions(params: IWebViewMenuParams, frame: string | null): readonly WebViewMenuAction[] {
+  private async editAsync(guest: IWebViewContents, shown: WebViewContextMenu, edit: (guest: IWebViewContents) => void): Promise<boolean> {
+    const own = this.documents.slice(0, 1);
+    const page = this.documents.slice(-1);
+    if (!WebViewMenu.isFocusIn(guest, own) && WebViewMenu.isFocusIn(guest, page)) {
+      const isOnField = await this.focusFieldAsync(own);
+      if (shown.isEditable && !isOnField || this.shown !== shown || !this.documents.every(t => t.isCurrent))
+        return false;
+    }
+    if (!WebViewMenu.isFocusIn(guest, own))
+      return false;
+    edit(guest);
+    return true;
+  }
+
+  private async focusFieldAsync(documents: readonly WebViewFrameDocument[]): Promise<boolean> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.menuFocusTimeout, abort.signal).then(() => false, () => false);
+    const isOnField = await Promise.race([...documents.map(t => t.focusFieldAsync()), late]);
+    abort.abort();
+    return isOnField;
+  }
+
+  private listActions(params: IWebViewMenuParams, frame: string | null, word: string | null): readonly WebViewMenuAction[] {
     const edit = params.editFlags;
     const media = params.mediaFlags;
     const isReached = Object.isNull(frame) || WebViewMenu.isSameOrigin(frame, params.pageURL);
@@ -125,8 +146,8 @@ export class WebViewMenu {
       [WebViewMenuAction.PasteAndMatchStyle, edit.canPaste && edit.canEditRichly],
       [WebViewMenuAction.Delete, edit.canDelete],
       [WebViewMenuAction.SelectAll, edit.canSelectAll],
-      [WebViewMenuAction.ReplaceMisspelling, params.misspelledWord.length > 0 && params.dictionarySuggestions.length > 0],
-      [WebViewMenuAction.AddToDictionary, Resources.dictionaryWordPattern.test(params.misspelledWord)],
+      [WebViewMenuAction.ReplaceMisspelling, !Object.isNull(word) && params.dictionarySuggestions.length > 0],
+      [WebViewMenuAction.AddToDictionary, Resources.dictionaryWordPattern.test(word ?? String.empty)],
       [WebViewMenuAction.CopyImage, isReached && params.hasImageContents],
       [WebViewMenuAction.PlayMedia, isPlayer && media.isPaused],
       [WebViewMenuAction.PauseMedia, isPlayer && !media.isPaused],
@@ -139,6 +160,11 @@ export class WebViewMenu {
       [WebViewMenuAction.Inspect, this.allowsInspect]
     ]);
     return [...offers].filter(([, isOffered]) => isOffered).map(([action]) => action);
+  }
+
+  private static isFocusIn(guest: IWebViewContents, documents: readonly WebViewFrameDocument[]): boolean {
+    const focused = guest.readFocusedFrame();
+    return !Object.isNull(focused) && documents.some(t => t.isIn(focused.processId, focused.routingId));
   }
 
   private static readSelection(params: IWebViewMenuParams): string {

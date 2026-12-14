@@ -12,6 +12,8 @@ export class FakeWebViewMenuFrame implements IWebViewMenuFrame {
   private process: number;
   private routing: number;
   private readonly around: IWebViewMenuFrame | null;
+  public readonly scripts: string[] = [];
+  public onScript: () => Promise<unknown> = () => Promise.resolve(false);
   public detached: boolean = false;
   public destroyed: boolean = false;
 
@@ -35,6 +37,11 @@ export class FakeWebViewMenuFrame implements IWebViewMenuFrame {
 
   public isDestroyed(): boolean {
     return this.destroyed;
+  }
+
+  public executeJavaScript(code: string): Promise<unknown> {
+    this.scripts.push(code);
+    return this.onScript();
   }
 
   public moveTo(processId: number, routingId: number): void {

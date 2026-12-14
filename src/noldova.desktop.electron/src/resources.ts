@@ -381,6 +381,12 @@ export class Resources {
     + "if (element === null || !document.hasFocus()) return false; if (element.isContentEditable || element instanceof HTMLTextAreaElement "
     + "|| element instanceof HTMLSelectElement) return true; return element instanceof HTMLInputElement && !['button', 'checkbox', 'color', 'file', "
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
+  public static readonly menuFocusScript: string = "(() => { const selection = getSelection(); const anchor = selection?.anchorNode; "
+    + "const node = anchor instanceof Element ? anchor.childNodes[selection.anchorOffset] ?? anchor : anchor; "
+    + "let field = node instanceof Element ? node : node?.parentElement; "
+    + "if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) { if (!field?.isContentEditable) { focus(); return false; } "
+    + "while (field.parentElement?.isContentEditable) field = field.parentElement; } field.focus({ preventScroll: true }); return true; })()";
+  public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";

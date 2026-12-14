@@ -181,7 +181,7 @@ export class OpenWebView {
     this.pendingUrl = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
-    this.menu = new WebViewMenu(session, allowsInspect);
+    this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
     this.favicon = new WebViewFavicon(session, check, () => this.allowed, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
 

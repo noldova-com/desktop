@@ -18,6 +18,7 @@ import type { IWebViewDebugger } from "./i-web-view-debugger.js";
 import type { IWebViewInput } from "./i-web-view-input.js";
 import type { IWebViewInputEvent } from "./i-web-view-input-event.js";
 import type { IWebViewKeyEvent } from "./i-web-view-key-event.js";
+import type { IWebViewMenuFrame } from "./i-web-view-menu-frame.js";
 import type { IWebViewMenuParams } from "./i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "./i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
@@ -52,6 +53,7 @@ export interface IWebViewContents {
   sendInputEvent(event: IWebViewKeyEvent): void;
   sendMouseEvent(event: IWebViewMouseEvent): void;
   isKeyboardOnHost(): boolean;
+  readFocusedFrame(): IWebViewMenuFrame | null;
   isEditableFocusedAsync(): Promise<boolean>;
   insertText(text: string): Promise<void>;
   undo(): void;

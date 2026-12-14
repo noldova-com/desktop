@@ -15,6 +15,7 @@ import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
+import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
 import { WebViewHistory } from "../models/web-view-history.js";
@@ -128,6 +129,10 @@ export class ElectronWebViewContents implements IWebViewContents {
   public isKeyboardOnHost(): boolean {
     const host = this.page.hostWebContents;
     return !Object.isNull(host) && host.focusedFrame?.frameTreeNodeId === host.mainFrame.frameTreeNodeId;
+  }
+
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.page.focusedFrame;
   }
 
   public async isEditableFocusedAsync(): Promise<boolean> {
