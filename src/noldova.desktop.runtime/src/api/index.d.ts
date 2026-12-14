@@ -1956,8 +1956,8 @@ export declare class MigratedDatabase implements Disposable {
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
    * {@link DatabaseBackup.createAsync} does. When the newest `<backupOwner>-before-update-<time>.sqlite` still matches
-   * its record and its `-source` file, which {@link UpdateBackup.createAsync} writes, shows the database hasn't changed
-   * since that backup copied it, that update backup is the migration's backup instead, already verified, and the log
+   * its record and the first writable open consumes a matching reuse record for this version and database,
+   * that update backup is the migration's backup instead, already verified, and the log
    * says so; it then copies nothing. It removes no older backups: the runtime does that once it has started.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
@@ -2129,8 +2129,8 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped. When a database has no write-ahead log with data in it and its file system id, size,
-   * modification time and SQLite change counter are the same after its copy as before, it writes them to the backup's
+   * module's id, is skipped. With an empty write-ahead log and matching source stamps before and after copying,
+   * it records the intended product version and source stamp in the backup's
    * `<name>-source`, readable and writable only by its owner, so a migration of that unchanged database keeps this
    * backup instead of copying it again; a `-source` it can't write goes to the diagnostics.
    *
@@ -2138,6 +2138,10 @@ export declare class UpdateBackup {
    * @param moment The time that names the backups; now by default.
    * @param diagnostics Where it writes the leftovers and older backups it left and the folders it skipped; the
    * process's standard error by default.
+   * @param deferReuse Receives each pending source record as a function to call after a successful handoff.
+   * Pass the target product version to the function. Discard the functions if the update stops. Without this
+   * callback the records are written immediately for the current version. The first writable open consumes the
+   * database's `-update-reuse` file even when no migration is pending.
    * @returns A promise of the backups' paths, the shell database's first, then the modules' in order of their ids.
    * @throws {BackupSpaceException} The promise rejects when the backups folder's drive lacks the space for a backup; the
    * backups made before it stay.
@@ -2155,7 +2159,8 @@ export declare class UpdateBackup {
    * }
    * ```
    */
-  public static createAsync(directory: DataDirectory, moment?: Date, diagnostics?: Writable): Promise<readonly string[]>;
+  public static createAsync(directory: DataDirectory, moment?: Date, diagnostics?: Writable,
+    deferReuse?: (publishAsync: (version: string) => Promise<void>) => void): Promise<readonly string[]>;
 }
 
 /**

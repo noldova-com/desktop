@@ -292,7 +292,7 @@ SQLite holds every durable record.
 - Leaving a module out of a build keeps its database and files; deleting them needs the person's own request.
 - Migrations are ordered, explicit and transactional.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
-  When the database hasn't changed since the update backup before it, that backup is the migration's backup, as the update backup's `-source` file shows, so a start after an update doesn't copy and check a large database a second time.
+  When the first writable open after a successful update can reuse its verified backup, that backup is the migration's backup, so a start after an update doesn't copy and check a large database a second time.
   Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
@@ -328,8 +328,13 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
-  When a database had no data in its write-ahead log and its file system id, size, modification time and SQLite change counter are the same after its copy as before, the backup gets a `-source` file with them.
-  A migration that opens the same database later keeps the newest update backup of that owner as its own backup, without a copy, while that backup still matches its `-record` and the database still matches the `-source`, with no data in its write-ahead log: it gives that file a second name, a hard link named as its own backup, `<owner>-before-migration-<position>-<timestamp>.sqlite`, records both names anew and says so in the log.
+  The coordinator keeps the reuse records in memory until the installer handoff succeeds.
+  A failed or cancelled handoff leaves a recovery copy without permission to reuse it, even if the process crashes before releasing the update barrier.
+  With an empty write-ahead log and matching file identity, size, modification time and SQLite header counter before and after copying, it records the target version and those fields in the backup's `-source` file and writes the backup name next to the database in `<database>-update-reuse`.
+  The first writable open consumes that permission before changing the database, even if no migration is pending or the installed version differs.
+  If the runtime cannot read or remove an existing permission file, it stops before opening the database for writing.
+  Only that open can reuse the named backup, and only if it is the newest update backup for that owner, its `-record` matches, the target version and source fields match, and the write-ahead log holds no data.
+  The migration gives the verified backup a second name, a hard link named as its own backup, `<owner>-before-migration-<position>-<timestamp>.sqlite`, records both names anew and says so in the log.
   The two names share one file and take its space once, and each is kept or removed as a backup of its own kind, so a later update's backup removes the older update backup's name while the migration's backup stays.
   When the `-source` or `-record` can't be read, or the drive can't give the file a second name, the migration makes its own verified copy as before and the log says why.
 - Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.

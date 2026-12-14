@@ -14,7 +14,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupVerificationException, DatabaseBackup, DatabaseIoException, DataDirectory, UpdateBackup } from "@noldova/desktop.runtime";
+import { BackupVerificationException, DatabaseBackup, DatabaseIoException, DataDirectory, RuntimeBuild, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
@@ -193,8 +193,9 @@ export class UpdateBackupTests {
       const [shell, notes] = backups.map(t => String(t));
       const status = await stat(directory.shellDatabase, { bigint: true });
       const fields = (await readFile(`${shell}-source`, "utf8")).split(" ");
-      Assert.areEqual([status.dev, status.ino, status.size, status.mtimeNs].join(" "), fields.slice(0, 4).join(" "));
-      Assert.areEqual(5, fields.length);
+      Assert.areEqual([status.dev, status.ino, status.size, status.mtimeNs].join(" "), fields.slice(1, 5).join(" "));
+      Assert.areEqual(RuntimeBuild.identity.productVersion, fields[0]);
+      Assert.areEqual(6, fields.length);
       Assert.isFalse(existsSync(`${notes}-source`));
       Assert.areEqual("in the log", UpdateBackupTests.read(String(notes)));
       Assert.areEqual(String.empty, output.text);

@@ -175,6 +175,7 @@ export class Resources {
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly recordSeparator: string = " ";
+  public static readonly reuseSuffix: string = "-update-reuse";
   public static readonly sourceSuffix: string = "-source";
   public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
   public static readonly backupSpaceMargin: number = 1.1;

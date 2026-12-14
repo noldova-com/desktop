@@ -15,7 +15,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
+import { DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, RuntimeBuild, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
@@ -169,14 +169,76 @@ export class ModuleDatabaseTests {
   }
 
   @TestMethod
+  public async refusesToOpenForWritingWhenItCannotConsumeTheReuseRecord(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    await mkdir(`${file}-update-reuse`);
+
+    const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS]), Error);
+
+    Assert.isTrue(error.message.includes("EISDIR"), error.message);
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(file));
+  }
+
+  @TestMethod
+  public async makesAFreshCopyWhenTheReuseRecordCannotBePublished(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const pending: ((version: string) => Promise<void>)[] = [];
+    const output = new TextOutputFixture();
+    const [backup] = await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, output, t => pending.push(t));
+    const marker = `${directory.locateModuleDatabase("notes")}-update-reuse`;
+    await writeFile(marker, "incomplete");
+    for (const publishAsync of pending)
+      await publishAsync(RuntimeBuild.identity.productVersion);
+
+    Assert.isTrue(output.text.includes("EEXIST"), output.text);
+    Assert.areEqual("incomplete", await readFile(marker, "utf8"));
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
+    Assert.areNotEqual((await lstat(String(backup), { bigint: true })).ino, (await lstat(String(database.backup), { bigint: true })).ino);
+    Assert.isFalse(existsSync(marker));
+  }
+
+  @TestMethod
+  public async makesAFreshCopyWhenTheHandoffWasForAnotherVersion(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const pending: ((version: string) => Promise<void>)[] = [];
+    const output = new TextOutputFixture();
+    await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, output, t => pending.push(t));
+    Assert.areEqual(1, pending.length);
+    for (const publishAsync of pending)
+      await publishAsync("99.0.0");
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output);
+
+    const backup = path.join(directory.backupsFolder, ModuleDatabaseTests.UPDATE_BACKUP);
+    Assert.areNotEqual((await lstat(backup, { bigint: true })).ino, (await lstat(String(database.backup), { bigint: true })).ino);
+    Assert.isFalse(existsSync(`${directory.locateModuleDatabase("notes")}-update-reuse`));
+  }
+
+  @TestMethod
   public async copiesTheDatabaseAgainWhenItChangedSinceTheUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
+    const file = directory.locateModuleDatabase("notes");
+    await utimes(file, ModuleDatabaseTests.UPDATED, ModuleDatabaseTests.UPDATED);
+    const before = await lstat(file, { bigint: true });
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
+    Assert.isTrue(existsSync(`${file}-update-reuse`));
     const changed = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.isFalse(existsSync(`${file}-update-reuse`));
     changed.run("INSERT INTO notes (title) VALUES (?)", "Later");
     changed.close();
+    await utimes(file, ModuleDatabaseTests.UPDATED, ModuleDatabaseTests.UPDATED);
+    const after = await lstat(file, { bigint: true });
+    Assert.areEqual(before.size, after.size);
+    Assert.areEqual(before.mtimeNs, after.mtimeNs);
 
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT);
 

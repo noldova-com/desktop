@@ -14,6 +14,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
+import { RuntimeBuild } from "../../models/runtime-build.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePresence } from "../files/file-presence.js";
@@ -21,11 +22,13 @@ import { DatabaseBackup } from "./database-backup.js";
 import { SourceStamp } from "./source-stamp.js";
 
 export class UpdateBackup {
-  public static async createAsync(directory: DataDirectory, moment: Date = new Date(), diagnostics: Writable = process.stderr): Promise<readonly string[]> {
+  public static async createAsync(directory: DataDirectory, moment: Date = new Date(), diagnostics: Writable = process.stderr,
+    deferReuse?: (publishAsync: (version: string) => Promise<void>) => void): Promise<readonly string[]> {
     await DatabaseBackup.removeLeftoversAsync(directory.backupsFolder, diagnostics);
     const timestamp = Resources.formatTimestamp(moment);
     const backups: string[] = [];
     for (const [owner, file] of await UpdateBackup.listDatabasesAsync(directory, diagnostics)) {
+      await SourceStamp.takeAsync(file);
       const stamp = await SourceStamp.readAsync(file);
       const source = new DatabaseSync(file, { readOnly: true });
       let backup: string;
@@ -42,8 +45,13 @@ export class UpdateBackup {
         source.close();
       }
       backups.push(backup);
-      if (!Object.isNull(stamp) && await SourceStamp.readAsync(file) === stamp)
-        await SourceStamp.writeAsync(backup, stamp, diagnostics);
+      if (!Object.isNull(stamp) && await SourceStamp.readAsync(file) === stamp) {
+        const publishAsync = (version: string): Promise<void> => SourceStamp.writeAsync(file, backup, stamp, version, diagnostics);
+        if (Object.isUndefined(deferReuse))
+          await publishAsync(RuntimeBuild.identity.productVersion);
+        else
+          deferReuse(publishAsync);
+      }
     }
     return backups;
   }

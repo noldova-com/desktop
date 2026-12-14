@@ -509,7 +509,7 @@ export declare class UpdateStop {
    * @param log Records a barrier that could not be removed after the update stopped, even when tried again a second
    * later.
    * @param backUpAsync Backs up the databases of a recorded data directory once its runtime has exited;
-   * `UpdateBackup.createAsync` of `@noldova/desktop.runtime` by default.
+   * by default uses `UpdateBackup.createAsync` and publishes reuse records only after a successful handoff.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";

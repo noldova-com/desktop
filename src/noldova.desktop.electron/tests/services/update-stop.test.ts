@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
@@ -18,7 +18,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response, UpdateProcess, UpdateReady } from "@noldova/desktop.protocol";
-import { ConnectionClosedException, FolderCreation, Installation, type IProcessStarter, UpdateBarrier, UpdateBarrierState } from "@noldova/desktop.runtime";
+import { ConnectionClosedException, DataDirectory, FolderCreation, Installation, type IProcessStarter, Migration, ModuleDatabase, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus } from "@noldova/desktop.runtime";
 import {
   AppImageRestart, DatabasesNotBackedUpException, type IUpdateTarget, InstallerNotHeldException, InstallerUnsignedException, ProcessesNotExitedException,
   UpdateHolderNotFoundException, UpdateRefusedException, UpdateRuntimeNotReachedException, UpdateStop, UpdateStopException, UpdateStopFailedUnexpectedlyException,
@@ -621,6 +621,62 @@ export class UpdateStopTests {
   }
 
   @TestMethod
+  public leavesNoReusableCopyWhenTheHandoffFailsAndTheDatabaseChangesRightAway(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const root = await this.recordAsync(installation, folder, "first");
+      const directory = new DataDirectory(root);
+      const file = directory.locateModuleDatabase("notes");
+      const notes = new Migration("create-notes", ["CREATE TABLE notes (title TEXT NOT NULL) STRICT"]);
+      const tags = new Migration("create-tags", ["CREATE TABLE tags (name TEXT) STRICT"]);
+      const moment = new Date("2026-10-01T07:08:09Z");
+      (await ModuleDatabase.openAsync(directory, "notes", [notes])).close();
+      await utimes(file, moment, moment);
+      const before = await lstat(file, { bigint: true });
+
+      await Assert.throwsAsync(() => this.create(installation).runAsync("0.3.0", () => Promise.reject(new InstallerNotHeldException(32))), InstallerNotHeldException);
+      Assert.isFalse(existsSync(`${file}-update-reuse`));
+      const changed = await ModuleDatabase.openAsync(directory, "notes", [notes]);
+      changed.run("INSERT INTO notes (title) VALUES (?)", "Later");
+      changed.close();
+      await utimes(file, moment, moment);
+      const after = await lstat(file, { bigint: true });
+      Assert.areEqual(before.size, after.size);
+      Assert.areEqual(before.mtimeNs, after.mtimeNs);
+      Assert.isFalse(existsSync(installation.barrierFile));
+      Assert.isFalse((await readdir(directory.backupsFolder)).some(t => t.endsWith("-source")));
+
+      using migrated = await ModuleDatabase.openAsync(directory, "notes", [notes, tags]);
+      const copy = new DatabaseSync(String(migrated.backup), { readOnly: true });
+      try {
+        Assert.areEqual("Later", copy.prepare("SELECT title FROM notes").get()?.["title"]);
+      }
+      finally {
+        copy.close();
+      }
+    });
+  }
+
+  @TestMethod
+  public leavesNoReusableCopyAcrossAnInterruptedBarrierRelease(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const root = await this.recordAsync(installation, folder, "first");
+      UpdateStopTests.writeDatabase(join(root, "desktop.sqlite"));
+      {
+        using _rm = new FailingFileCallFixture("rm", installation.barrierFile, "EBUSY");
+        await Assert.throwsAsync(() => this.create(installation).runAsync("0.3.0", () => Promise.reject(new InstallerNotHeldException(32))), InstallerNotHeldException);
+      }
+
+      const recovered = new Installation(installation.folder, () => Promise.resolve(false));
+      Assert.areEqual(UpdateBarrierStatus.Unfinished, await recovered.checkAsync("0.2.0"));
+      Assert.areEqual("desktop-before-update-<time>.sqlite", await UpdateStopTests.listBackupsAsync(root));
+      Assert.isFalse(existsSync(join(root, "desktop.sqlite-update-reuse")));
+      Assert.isFalse((await readdir(join(root, "backups"))).some(t => t.endsWith("-source")));
+      Assert.isTrue(await recovered.removeAsync(String(await recovered.readTextAsync())));
+      Assert.areEqual(UpdateBarrierStatus.None, await recovered.checkAsync("0.2.0"));
+    });
+  }
+
+  @TestMethod
   public backsUpTheDatabasesOfEveryRecordedDataDirectoryBeforeTheHandoff(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
@@ -631,12 +687,17 @@ export class UpdateStopTests {
       let backups = String.empty;
 
       const result = await this.create(installation, t => t === unused).runAsync("0.3.0", async () => {
+        Assert.isFalse((await readdir(join(first, "backups"))).some(t => t.endsWith("-source")));
         backups = (await Promise.all([first, unused, empty].map(t => UpdateStopTests.listBackupsAsync(t)))).join("|");
         return null;
       });
 
       Assert.isTrue(result.isHandedOff);
       Assert.areEqual("desktop-before-update-<time>.sqlite|desktop-before-update-<time>.sqlite|", backups);
+      for (const root of [first, unused]) {
+        const name = await readFile(join(root, "desktop.sqlite-update-reuse"), "utf8");
+        Assert.isTrue((await readFile(join(root, "backups", `${name}-source`), "utf8")).startsWith("0.3.0 "));
+      }
     });
   }
 

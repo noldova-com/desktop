@@ -54,7 +54,7 @@ export class MigrationSpaceTests {
   }
 
   @TestMethod
-  public async asksForNoCopyWhenTheNextStartReusesTheUpdatesBackup(): Promise<void> {
+  public async countsAFreshCopyOnRetryAfterTheFirstStartConsumedReuse(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
@@ -62,7 +62,8 @@ export class MigrationSpaceTests {
 
     const exception = await MigrationSpaceTests.failAsync(directory, [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL]);
 
-    Assert.areEqual(MigrationSpaceTests.FREE + MigrationSpaceTests.MINIMUM, exception.neededBytes);
+    const used = Math.ceil((await stat(directory.locateModuleDatabase("notes"))).size * 1.1);
+    Assert.areEqual(MigrationSpaceTests.FREE + MigrationSpaceTests.MINIMUM + used, exception.neededBytes);
   }
 
   @TestMethod
@@ -114,7 +115,7 @@ export class MigrationSpaceTests {
     const exception = await MigrationSpaceTests.failAsync(directory, [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL]);
 
     Assert.isTrue(exception.neededBytes > 130_000_000, String(exception.neededBytes));
-    Assert.areEqual(Math.ceil((await stat(file)).size * 1.1), exception.neededBytes);
+    Assert.areEqual(2 * Math.ceil((await stat(file)).size * 1.1), exception.neededBytes);
   }
 
   @TestMethod
