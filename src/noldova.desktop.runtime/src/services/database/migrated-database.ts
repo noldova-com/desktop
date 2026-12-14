@@ -23,8 +23,12 @@ import type { Migration } from "../../models/migration.js";
 import { NewFileFlush } from "../../models/new-file-flush.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { BackupSpace } from "./backup-space.js";
 import { DatabaseBackup } from "./database-backup.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import { DatabaseIo } from "./database-io.js";
+import { MigrationSpace } from "./migration-space.js";
+import { SourceStamp } from "./source-stamp.js";
 
 export class MigratedDatabase implements Disposable {
   private static readonly flushes: WeakMap<DatabaseSync, NewFileFlush> = new WeakMap();
@@ -116,7 +120,7 @@ export class MigratedDatabase implements Disposable {
       }
     }
     catch (error) {
-      if (MigratedDatabase.isBusy(error))
+      if (MigratedDatabase.hasCode(error, Resources.busyErrorCode))
         throw new DatabaseBusyException(this.file);
       throw error;
     }
@@ -141,10 +145,12 @@ export class MigratedDatabase implements Disposable {
     backupOwner: string,
     moment: Date,
     diagnostics: Writable,
-    made: string[]): Promise<[DatabaseSync, readonly string[]]> {
+    made: string[],
+    progress: StartProgress = StartProgress.none): Promise<[DatabaseSync, readonly string[]]> {
     await DatabaseBackup.removeLeftoversAsync(backupsFolder, diagnostics);
     const isNew = await MigratedDatabase.prepareFileAsync(file, moment, diagnostics);
     const connection = DatabaseIo.run(file, () => new DatabaseSync(file, { timeout: Resources.databaseBusyTimeout }));
+    let appliedCount = 0;
     try {
       connection.exec(isNew ? Resources.creatingSynchronousStatement : Resources.migratingSynchronousStatement);
       connection.exec(Resources.secureDeleteStatement);
@@ -153,14 +159,18 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.writeAheadLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
+      appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
-        const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
-        const created = await DatabaseBackup.createAsync(connection, backupsFolder, backup, Resources.backupGuardWaitMilliseconds, null, diagnostics);
+        const created = await MigratedDatabase.backUpAsync(connection, file, backupsFolder, backupOwner, applied.length + 1, moment, diagnostics, progress);
         MigratedDatabase.backups.set(connection, created);
         made.push(created);
       }
-      for (const [index, migration] of pending.entries())
-        MigratedDatabase.apply(connection, name, migration, applied.length + index + 1);
+      for (const migration of pending) {
+        progress.reportUnmeasured();
+        MigratedDatabase.apply(connection, name, migration, appliedCount + 1);
+        appliedCount++;
+        progress.report();
+      }
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
       connection.exec(Resources.openSynchronousStatement);
       if (isNew) {
@@ -171,8 +181,49 @@ export class MigratedDatabase implements Disposable {
       return [connection, migrations.map(t => t.id)];
     }
     catch (error) {
-      connection.close();
-      throw DatabaseIo.describe(error, file);
+      if (!(error instanceof MigrationException) || !MigratedDatabase.hasCode(error.cause, Resources.fullErrorCode)) {
+        connection.close();
+        throw DatabaseIo.describe(error, file);
+      }
+      let leftBytes: number;
+      try {
+        leftBytes = await BackupSpace.measureFreeAsync(path.dirname(file));
+      }
+      finally {
+        connection.close();
+      }
+      const isCopiedNext = appliedCount > 0 && Object.isNull(await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics));
+      throw await MigrationSpace.describeAsync(error, file, leftBytes, isCopiedNext ? backupsFolder : null);
+    }
+  }
+
+  private static async backUpAsync(
+    connection: DatabaseSync,
+    file: string,
+    backupsFolder: string,
+    backupOwner: string,
+    position: number,
+    moment: Date,
+    diagnostics: Writable,
+    progress: StartProgress): Promise<string> {
+    const name = Resources.formatBackupName(backupOwner, position, Resources.formatTimestamp(moment));
+    const reused = await MigratedDatabase.findUpdateBackupAsync(file, backupsFolder, backupOwner, diagnostics);
+    const linked = Object.isNull(reused) ? null : await DatabaseBackup.linkAsync(reused, name, Resources.backupGuardWaitMilliseconds, diagnostics);
+    if (!Object.isNull(reused) && !Object.isNull(linked)) {
+      diagnostics.write(Resources.formatUpdateBackupReused(file, reused, linked));
+      return linked;
+    }
+    return DatabaseBackup.createAsync(connection, backupsFolder, name, Resources.backupGuardWaitMilliseconds, null, diagnostics, progress);
+  }
+
+  private static async findUpdateBackupAsync(file: string, backupsFolder: string, backupOwner: string, diagnostics: Writable): Promise<string | null> {
+    try {
+      const stamp = await SourceStamp.readAsync(file);
+      return Object.isNull(stamp) ? null : await SourceStamp.findBackupAsync(backupsFolder, backupOwner, stamp);
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatUpdateBackupNotChecked(file, String(error)));
+      return null;
     }
   }
 
@@ -190,8 +241,8 @@ export class MigratedDatabase implements Disposable {
     connection.prepare(Resources.truncateLogStatement).get();
   }
 
-  private static isBusy(error: unknown): boolean {
-    return Object.isObject(error) && Resources.errorCodeField in error && Number(error[Resources.errorCodeField]) % Resources.sqlitePrimaryCodeModulus === Resources.busyErrorCode;
+  private static hasCode(error: unknown, code: number): boolean {
+    return Object.isObject(error) && Resources.errorCodeField in error && Number(error[Resources.errorCodeField]) % Resources.sqlitePrimaryCodeModulus === code;
   }
 
   private static async prepareFileAsync(file: string, moment: Date, diagnostics: Writable): Promise<boolean> {
@@ -301,7 +352,8 @@ export class MigratedDatabase implements Disposable {
       connection.exec(Resources.commitStatement);
     }
     catch (error) {
-      connection.exec(Resources.rollbackStatement);
+      if (connection.isTransaction)
+        connection.exec(Resources.rollbackStatement);
       throw new MigrationException(name, migration.id, new ExceptionOptions(error));
     }
   }

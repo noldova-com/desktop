@@ -85,12 +85,17 @@ export class IpcRouter {
   private listenToWebViews(): void {
     const ipc = this.ipc;
     const views = this.owners.webViews;
-    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name) => this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name)));
+    const downloads = this.owners.webViewDownloads;
+    ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads) =>
+      this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
     ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));
+    ipc.handle(Resources.webViewDownloadsChannel, (event, module) => this.onWebView(event, null, t => downloads.list(t, module)));
+    ipc.handle(Resources.webViewDownloadActChannel, (event, module, id, action) =>
+      this.onWebView(event, false, t => downloads.actAsync(t, module, id, action)));
     ipc.on(Resources.webViewCloseChannel, (event, module, view) => this.onWebView(event, false, t => views.close(t, module, view)));
     ipc.on(Resources.webViewKeepChannel, (event, kept) => {
       if (Object.isNull(this.findTrusted(event)))

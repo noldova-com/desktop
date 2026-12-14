@@ -17,6 +17,7 @@ import type { Migration } from "../../models/migration.js";
 import { Resources } from "../../resources.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
 import type { OwnershipLock } from "../ownership/ownership-lock.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import { MigratedDatabase } from "./migrated-database.js";
 
 export class ShellDatabase extends MigratedDatabase {
@@ -24,7 +25,8 @@ export class ShellDatabase extends MigratedDatabase {
     lock: OwnershipLock,
     migrations: readonly Migration[],
     moment: Date = new Date(),
-    diagnostics: Writable = process.stderr): Promise<ShellDatabase> {
+    diagnostics: Writable = process.stderr,
+    progress: StartProgress = StartProgress.none): Promise<ShellDatabase> {
     lock.requireHeld();
     const directory = lock.dataDirectory;
     const inspection = await DataDirectoryInspector.inspectAsync(directory);
@@ -39,7 +41,8 @@ export class ShellDatabase extends MigratedDatabase {
       Resources.reservedModuleId,
       moment,
       diagnostics,
-      []);
+      [],
+      progress);
     return new ShellDatabase(connection, applied);
   }
 }

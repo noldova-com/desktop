@@ -75,6 +75,10 @@ export class OpenWebView {
   private readonly navigations: ((answer: JsonObject | null) => void)[] = [];
   private readonly favicon: WebViewFavicon;
   private windowRequests: readonly number[] = [];
+  private downloadRequests: readonly number[] = [];
+  private unpressedDownloads: number = 0;
+  private personInputs: number = 0;
+  private countedInputs: number = 0;
   private refusals: ReadonlyMap<string, number> = new Map();
   private lastInput: number | undefined;
   private lastPress: number | undefined;
@@ -489,6 +493,20 @@ export class OpenWebView {
     this.emit(WebViewEventKind.RequestRefused, { [Resources.requestField]: request, [Resources.originField]: origin });
   }
 
+  public takeDownload(): boolean {
+    const now = this.now();
+    this.downloadRequests = this.downloadRequests.filter(t => now - t < Resources.downloadRequestMilliseconds);
+    if (this.hadInput(now) && this.countedInputs !== this.personInputs) {
+      this.countedInputs = this.personInputs;
+      this.unpressedDownloads = 0;
+    }
+    if (this.downloadRequests.length >= Resources.downloadRequestLimit || this.unpressedDownloads >= Resources.unpressedDownloadLimit)
+      return false;
+    this.downloadRequests = [...this.downloadRequests, now];
+    this.unpressedDownloads += 1;
+    return true;
+  }
+
   public clearProfile(): void {
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
@@ -665,8 +683,14 @@ export class OpenWebView {
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame) => {
       if (this.isBound(guest) && isMainFrame)
         this.endNavigation();
-      if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url))
+      if (this.isBound(guest) && isMainFrame && code !== Resources.webViewAbortedLoadCode && !OpenWebView.isSourceDocument(url)) {
+        const committed = guest.getURL() === url;
+        if (committed)
+          this.reportState();
         this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
+        if (committed)
+          this.favicon.noteFailedNavigation();
+      }
     });
     guest.on(Resources.renderProcessGoneEvent, () => {
       if (this.isBound(guest))
@@ -1099,7 +1123,7 @@ export class OpenWebView {
     const origin = URL.parse(details.referrer.url)?.origin ?? Resources.nullOrigin;
     const request: JsonObject = {
       [Resources.addressField]: details.url,
-      [Resources.hadRecentInputField]: !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds,
+      [Resources.hadRecentInputField]: this.hadInput(now),
       [Resources.originField]: origin === Resources.nullOrigin ? null : origin,
       ...Object.isUndefined(details.disposition) ? {} : { [Resources.dispositionField]: details.disposition },
       [Resources.fromPressField]: this.takePress(now)
@@ -1137,6 +1161,10 @@ export class OpenWebView {
 
   private watchLinks(guest: IWebViewContents): void {
     void guest.executeJavaScriptInNamedWorld(Resources.linkRecordWorld, Resources.linkRecordScript).catch(() => undefined);
+  }
+
+  private hadInput(now: number): boolean {
+    return !Object.isUndefined(this.lastInput) && now - this.lastInput <= Resources.recentInputMilliseconds;
   }
 
   private takePress(now: number): boolean {
@@ -1206,7 +1234,7 @@ export class OpenWebView {
     });
   }
 
-  private noteInput(input: IWebViewInputEvent): void {
+  private noteInput(input: IWebViewInputEvent, isHeld: boolean = false): void {
     const type = input.type;
     if (!Resources.pointerMoveTypes.includes(type))
       this.inputCount += 1;
@@ -1221,6 +1249,8 @@ export class OpenWebView {
     else if (this.relayedInputs === 0 && isPersonInput) {
       const now = this.now();
       this.lastInput = now;
+      if (!isHeld)
+        this.personInputs += 1;
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
         this.lastLinkPress = now;
@@ -1334,7 +1364,7 @@ export class OpenWebView {
     this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
     if (!observed.isPrevented && Resources.everyFrameKeyTypes.includes(input.type))
-      this.noteInput(input);
+      this.noteInput(input, input.isAutoRepeat);
   }
 
   private judgeInput(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {

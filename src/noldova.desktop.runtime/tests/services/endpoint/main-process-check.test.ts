@@ -6,12 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { copyFile, writeFile } from "node:fs/promises";
 import { type IpcNetConnectOpts, Socket, type TcpNetConnectOpts, createServer } from "node:net";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -230,18 +229,17 @@ export class MainProcessCheckTests {
   public async checksALiveChildOverALocalSocketOnMacOs(): Promise<void> {
     const steps = new TestStepFixture();
     await using folder = await steps.runAsync("making its socket folder", () => SocketFolderFixture.createAsync("nol-main-"));
-    const copy = path.join(folder.path, "node");
-    await steps.runAsync("copying Node.js", () => promisify(execFile)("/bin/cp", ["-c", process.execPath, copy]));
+    const other = await MainProcessCheckTests.writeAsync(folder.path, "other", "another app");
 
     const plain = await steps.runAsync("checking Node.js", () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "a.sock") }, {}, MainProcessCheck.create()));
     const runAsNode = await steps.runAsync("checking Node.js run as Node.js",
       () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "b.sock") }, { ELECTRON_RUN_AS_NODE: "1" }, MainProcessCheck.create()));
-    const copied = await steps.runAsync("checking the copy of Node.js",
-      () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "c.sock") }, {}, MainProcessCheck.create(), copy));
+    const another = await steps.runAsync("checking Node.js against another app",
+      () => MainProcessCheckTests.checkChildAsync({ path: path.join(folder.path, "c.sock") }, {}, MainProcessCheck.create("darwin", other)));
 
     Assert.isTrue(plain);
     Assert.isFalse(runAsNode);
-    Assert.isFalse(copied);
+    Assert.isFalse(another);
   }
 
   private static peers(program: string, environment: readonly string[] = []): IPeerProcessApi {

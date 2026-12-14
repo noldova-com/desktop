@@ -16,6 +16,8 @@ import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type Settin
 import type { IRuntimePart } from "../../interfaces/i-runtime-part.js";
 import type { IRuntimePartLoader } from "../../interfaces/i-runtime-part-loader.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
+import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
+import { MigrationSpaceException } from "../../exceptions/migration-space.exception.js";
 import { ModuleActivationException } from "../../exceptions/module-activation.exception.js";
 import { UnknownSchemaException } from "../../exceptions/unknown-schema.exception.js";
 import type { EventChannel } from "../../models/event-channel.js";
@@ -28,6 +30,7 @@ import type { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { ClientClosures } from "../endpoint/client-closures.js";
 import { WindowKeys } from "../endpoint/window-keys.js";
 import { FileGrantTable } from "../files/file-grant-table.js";
+import { StartProgress } from "../lifetime/start-progress.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
 import { PermissionCenter } from "../permissions/permission-center.js";
@@ -71,6 +74,7 @@ export class ModuleHost {
   private readonly statuses: Map<string, ModuleStatus> = new Map();
   private readonly activations: ModuleActivation[] = [];
   private readonly madeBackups: string[] = [];
+  private readonly progress: StartProgress;
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
   private switchListener: Disposable | null = null;
@@ -100,9 +104,11 @@ export class ModuleHost {
     platform: string = process.platform,
     noldovaDesktop: string | null = null,
     windowKeys: WindowKeys = new WindowKeys(closures, diagnostics),
-    awake: WorkTracker = new WorkTracker(() => undefined)) {
+    awake: WorkTracker = new WorkTracker(() => undefined),
+    progress: StartProgress = StartProgress.none) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
+    this.progress = progress;
     this.dataDirectory = dataDirectory;
     this.methods = methods;
     this.events = events;
@@ -316,10 +322,10 @@ export class ModuleHost {
     let database: ModuleDatabase | undefined;
     if (!Object.isUndefined(part.migrations))
       try {
-        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups);
+        database = await ModuleDatabase.openAsync(this.dataDirectory, declaration.id, part.migrations, new Date(), this.diagnostics, this.madeBackups, this.progress);
       }
       catch (error) {
-        const cause = error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
+        const cause = ModuleHost.causeOfDatabase(error);
         this.writeDiagnostic(declaration, cause, error);
         return ModuleHost.describe(declaration, ModuleState.Failed, cause);
       }
@@ -357,6 +363,12 @@ export class ModuleHost {
 
   private static isOff(declaration: ModuleDeclaration, settings: SettingsService): boolean {
     return !Object.isNull(declaration.switchSetting) && settings.read(new SettingKey(QualifiedName.parse(declaration.switchSetting))) === false;
+  }
+
+  private static causeOfDatabase(error: unknown): string {
+    if (error instanceof BackupSpaceException || error instanceof MigrationSpaceException)
+      return error.message;
+    return error instanceof UnknownSchemaException ? Resources.moduleDatabaseUnknown : Resources.moduleDatabaseFailed;
   }
 
   private static describe(declaration: ModuleDeclaration, state: ModuleState, cause: string | null, blockedBy: string | null = null): ModuleStatus {
