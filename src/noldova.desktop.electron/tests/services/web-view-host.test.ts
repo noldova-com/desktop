@@ -1249,13 +1249,14 @@ export class WebViewHostTests {
     const first = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(first, new FakeRuntimeConnection());
     const [electron, process] = await WebViewHostTests.startWithAsync(launcher);
+    await WebViewHostTests.openAsync(electron);
+    await WebViewHostTests.openAsync(electron);
     const session = electron.webViews.session(WebViewHostTests.PARTITION);
     session.addresses.set("example.com", ["93.184.216.34"]);
     const request = (id: number): Promise<boolean> => session.requestAsync({
       id, url: "https://example.com/", webContentsId: WebViewHostTests.view(electron, id - 1).contents.id, resourceType: "mainFrame"
     });
     for (const id of [1, 2]) {
-      await WebViewHostTests.openAsync(electron);
       await this.commandAsync(launcher, first, WebViewAction.SetPublicNavigation, String(id), []);
       Assert.isTrue(await request(id));
     }
