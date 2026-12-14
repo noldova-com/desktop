@@ -443,6 +443,37 @@ export class WindowBoundsKeeperTests {
   }
 
   @TestMethod
+  public async savesTheBoundsItKeptForEverySaveUntilItReleasesThem(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    const store = new MemoryStore(null);
+    const keeper = new WindowBoundsKeeper(window, new FakeDisplayHost(), 1, new FakeMainProcessLog(), false);
+    await keeper.restoreAsync(store);
+    window.bounds = { x: 10, y: 20, width: 800, height: 600 };
+    window.isMaximizedNow = true;
+
+    keeper.keep();
+    window.bounds = { x: 0, y: 0, width: 1920, height: 1080 };
+    window.isMaximizedNow = false;
+    window.change("resize");
+    await Condition.waitAsync(() => store.writes.length === 1);
+    await keeper.saveAsync();
+    keeper.release();
+    await keeper.saveAsync();
+
+    keeper.keep();
+    keeper.release();
+    await Condition.waitAsync(() => store.writes.length === 4);
+    keeper.keep();
+    window.destroy();
+    keeper.release();
+    keeper.release();
+
+    const kept = { x: 10, y: 20, width: 800, height: 600, maximized: true };
+    const filled = { x: 0, y: 0, width: 1920, height: 1080, maximized: false };
+    Assert.areEqual(JSON.stringify([kept, kept, filled, filled]), JSON.stringify(store.writes));
+  }
+
+  @TestMethod
   public async savesOnceAfterAPauseInChanges(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const store = new MemoryStore(null);

@@ -3674,6 +3674,11 @@ export interface IWebViewInputEvent {
    * A key event's key, as the DOM's `KeyboardEvent.key` names it, such as `a`, `Escape` or `Shift`; other events have none.
    */
   readonly key?: string;
+
+  /**
+   * A mouse event's distance from the top of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
+   */
+  readonly globalY?: number;
 }
 
 /**
@@ -4089,6 +4094,23 @@ export interface IWebViewContents {
    * @returns A promise that settles with the script's result, by value, once the page's renderer has run it.
    */
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
+
+  /**
+   * Listens for the page going full screen, once the main process allowed its request, or leaving it.
+   *
+   * @param event The event's name.
+   * @param listener Runs on each event.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function watchFullScreen(contents: IWebViewContents, entered: () => void): void {
+   *   contents.on("enter-html-full-screen", entered);
+   * }
+   * ```
+   */
+  on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
 
   /**
    * Listens for a frame about to navigate, which the listener may cancel.
@@ -4872,6 +4894,26 @@ export interface IWindowContents {
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
 
   /**
+   * Listens for each key before the window's own page gets it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, which keeps the key from the page when prevented, and the key.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeEscape(contents: IWindowContents): void {
+   *   contents.on("before-input-event", (event, input) => {
+   *     if (input.key === "Escape")
+   *       event.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
+
+  /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the
    * request.
    *
@@ -5079,6 +5121,20 @@ export interface IWindowContents {
   selectAll(): void;
 
   /**
+   * Gives the window's page the keyboard's focus.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeKeys(contents: IWindowContents): void {
+   *   contents.focus();
+   * }
+   * ```
+   */
+  focus(): void;
+
+  /**
    * Replaces the misspelled word around the page's selection, as one step that Undo reverts.
    *
    * @param text The replacement.
@@ -5107,6 +5163,36 @@ export interface IWindowContents {
    * ```
    */
   getOSProcessId(): number;
+
+  /**
+   * Reads the page's zoom.
+   *
+   * @returns The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function percentOf(contents: IWindowContents): number {
+   *   return Math.round(contents.getZoomFactor() * 100);
+   * }
+   * ```
+   */
+  getZoomFactor(): number;
+
+  /**
+   * Sets the page's zoom.
+   *
+   * @param factor The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function reset(contents: IWindowContents): void {
+   *   contents.setZoomFactor(1);
+   * }
+   * ```
+   */
+  setZoomFactor(factor: number): void;
 
   /**
    * Runs code in the page and gives its result, as Electron's `executeJavaScript` does; the main process runs it only in a hidden
@@ -5759,6 +5845,21 @@ export interface IMainProcessWindow {
   getNormalBounds(): Rectangle;
 
   /**
+   * The bounds of the window's content, as the window is now.
+   *
+   * @returns The bounds in screen pixels.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function topOf(window: IMainProcessWindow): number {
+   *   return window.getContentBounds().y;
+   * }
+   * ```
+   */
+  getContentBounds(): Rectangle;
+
+  /**
    * The window's media source id, `window:<id>:<n>`, whose id is its window handle on Windows, its window number on macOS
    * and its X11 window on Linux; the main process reads the app's windows for the runtime from it, except under Wayland.
    *
@@ -5833,6 +5934,36 @@ export interface IMainProcessWindow {
    * ```
    */
   isFullScreen(): boolean;
+
+  /**
+   * Puts the window in full screen or takes it out. On macOS the window gets a space of its own.
+   *
+   * @param isFullScreen Whether the window is in full screen.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fill(window: IMainProcessWindow): void {
+   *   window.setFullScreen(true);
+   * }
+   * ```
+   */
+  setFullScreen(isFullScreen: boolean): void;
+
+  /**
+   * Fills the display with the window on macOS without a space of its own, or puts it back; does nothing elsewhere.
+   *
+   * @param isFullScreen Whether the window fills the display.
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function fillInSpace(window: IMainProcessWindow): void {
+   *   window.setSimpleFullScreen(true);
+   * }
+   * ```
+   */
+  setSimpleFullScreen(isFullScreen: boolean): void;
 
   /**
    * Maximizes the window.
@@ -6026,6 +6157,15 @@ export interface IMainProcessWindow {
   on(event: "resize", listener: () => void): unknown;
 
   /**
+   * Listens for the end of a resize, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been resized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "resized", listener: () => void): unknown;
+
+  /**
    * Listens for the window having been moved.
    *
    * @param event The event's name.
@@ -6033,6 +6173,15 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "move", listener: () => void): unknown;
+
+  /**
+   * Listens for the end of a move, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been moved.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "moved", listener: () => void): unknown;
 
   /**
    * Listens for the window being about to move.
@@ -7565,6 +7714,79 @@ export declare class UpdateSaveCoordinator {
 }
 
 /**
+ * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
+ * page itself already covers the window then. On macOS the window fills its display in its own space, without opening a
+ * full-screen space. A window the person had already put in full screen stays so.
+ */
+export declare class PageFullScreen {
+  /**
+   * Creates the state of a window with no page full screen.
+   *
+   * @param window The window.
+   * @param bounds Keeps the window's bounds; it keeps saving those from before the page went full screen until it leaves.
+   * @param platform The operating system's name, as Node reports it.
+   * @example
+   * ```ts
+   * import { type IMainProcessWindow, PageFullScreen, type WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function follow(window: IMainProcessWindow, bounds: WindowBoundsKeeper): PageFullScreen {
+   *   return new PageFullScreen(window, bounds, "linux");
+   * }
+   * ```
+   */
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string);
+
+  /**
+   * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
+   *
+   * @param endPage Ends the page's full screen at once, without waiting for the page.
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function enter(full: PageFullScreen, endPage: () => void): void {
+   *   full.enter(endPage);
+   * }
+   * ```
+   */
+  public enter(endPage: () => void): void;
+
+  /**
+   * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
+   * didn't fill the display. On macOS the system can then maximize the window by itself, when it goes back soon after it filled
+   * the display. That raises "will-resize" and "resized" but no "maximize", unlike the person's own; so the window is put
+   * back once more when it ends up maximized that way. The earlier bounds are saved until the window has settled: when
+   * that has happened, when the person maximizes, moves or resizes the window, or after 2 seconds without any of these.
+   *
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function leave(full: PageFullScreen): void {
+   *   full.leave();
+   * }
+   * ```
+   */
+  public leave(): void;
+
+  /**
+   * Ends the full screen of the page that is in it, when one is, as before the window asks the person something. The
+   * window goes back at once, whether or not the page still answers.
+   *
+   * @returns `true` when a page was full screen.
+   * @example
+   * ```ts
+   * import type { PageFullScreen } from "@noldova/desktop.electron";
+   *
+   * export function uncover(full: PageFullScreen): boolean {
+   *   return full.end();
+   * }
+   * ```
+   */
+  public end(): boolean;
+}
+
+/**
  * One open window: it shows once its page has painted and its startup has settled, or unpainted after a limit; asks
  * its guard whether it may close, then its page to save; and keeps its bounds.
  */
@@ -7594,6 +7816,11 @@ export declare class OpenWindow implements IQuitPrompt {
    * Restores and keeps the window's bounds.
    */
   public readonly bounds: WindowBoundsKeeper;
+
+  /**
+   * Fills the display with the window while a web view's page is full screen in it.
+   */
+  public readonly pageFullScreen: PageFullScreen;
 
   /**
    * Limits how many errors from the window's page reach the main process log: ten a minute, then one notice.
@@ -12681,6 +12908,36 @@ export declare class WindowBoundsKeeper {
    * ```
    */
   public show(): void;
+
+  /**
+   * Keeps the window's current size, place and maximized state for every save until {@link WindowBoundsKeeper.release},
+   * so a window that fills the display for a page reopens as it was before.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function beforeFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.keep();
+   * }
+   * ```
+   */
+  public keep(): void;
+
+  /**
+   * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}. It also saves them
+   * after the usual pause, since a change may have come meanwhile.
+   *
+   * @example
+   * ```ts
+   * import type { WindowBoundsKeeper } from "@noldova/desktop.electron";
+   *
+   * export function afterFilling(keeper: WindowBoundsKeeper): void {
+   *   keeper.release();
+   * }
+   * ```
+   */
+  public release(): void;
 
   /**
    * Saves the window's current bounds at once, cancelling a pending save; does nothing after the window is gone, or

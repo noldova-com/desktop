@@ -202,6 +202,7 @@ export { LinkPolicy } from "@noldova/desktop.protocol";
 export { WebViewOriginCheck } from "../services/web-view-origin-check.js";
 export { MainProcessRecovery } from "../services/main-process-recovery.js";
 export { OpenWindow } from "../services/open-window.js";
+export { PageFullScreen } from "../services/page-full-screen.js";
 export { PathCommand } from "../services/path-command.js";
 export { PublisherCheck } from "../services/publisher-check.js";
 export { UpdateSignatureCheck } from "../services/update-signature-check.js";

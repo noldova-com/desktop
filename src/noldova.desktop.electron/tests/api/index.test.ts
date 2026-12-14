@@ -70,6 +70,7 @@ export class MainProcessApiTests {
         "NotAnAppImageException",
         "OfferedFile",
         "OpenWindow",
+        "PageFullScreen",
         "PathCommand",
         "PathCommandException",
         "PathCommandOutcome",

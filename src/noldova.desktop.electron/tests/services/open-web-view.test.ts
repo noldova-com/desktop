@@ -68,6 +68,7 @@ class OpenWebViewHarness {
   public readonly lost: Promise<void>;
   public readonly open: OpenWebView;
   public time: number = 0;
+  public windowTop: number | undefined = undefined;
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
@@ -88,7 +89,8 @@ class OpenWebViewHarness {
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
         this.inputs.push(t);
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)));
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
+        new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)));
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -3320,6 +3322,91 @@ export class OpenWebViewTests {
   private static destroy(harness: OpenWebViewHarness): void {
     harness.contents.destroyed = true;
     harness.contents.emit("destroyed");
+  }
+
+  @TestMethod
+  public async reportsThePointerAtTheTopOfAFullScreenViewOnlyWhileItsWindowIsThere(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.contents.inputInPage("mouseDown");
+    harness.open.askFullScreen();
+    harness.contents.emit("enter-html-full-screen");
+    const count = (): number => harness.inputs.filter(t => t === "TopEdge").length;
+
+    harness.contents.mouseInFrame("mouseMove", 30);
+    const withoutWindow = count();
+    harness.windowTop = 30;
+    harness.contents.mouseInFrame("mouseMove", 30);
+
+    Assert.isTrue(harness.open.isFullScreen);
+    Assert.areEqual("0,1", [withoutWindow, count()].join(","));
+  }
+
+  @TestMethod
+  public async endsARefusedPagesFullScreenOnlyOnceThePageEnteredItOrTheHostWaitedLongEnoughAndNeverAfterThePageLeft(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const contents = harness.contents;
+    const escapes = (): number => contents.inputs.filter(t => t.keyCode === "Escape").length;
+    const counts: number[] = [];
+    const enter = (): PromiseWithResolvers<unknown> => {
+      const entered = Promise.withResolvers<unknown>();
+      contents.onIsolated = () => entered.promise;
+      contents.emit("enter-html-full-screen");
+      counts.push(escapes());
+      return entered;
+    };
+    const endedAsync = async (): Promise<void> => {
+      await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      counts.push(escapes());
+      contents.emit("leave-html-full-screen");
+    };
+
+    enter().resolve(true);
+    await endedAsync();
+    enter().reject(new Error("The page went away."));
+    await endedAsync();
+    enter();
+    harness.waits.elapse(1000);
+    await Condition.waitAsync(() => escapes() === 3);
+    await endedAsync();
+    const left = enter();
+    contents.emit("leave-html-full-screen");
+    left.resolve(true);
+    await endedAsync();
+    const gone = enter();
+    contents.destroyed = true;
+    gone.resolve(true);
+    await endedAsync();
+
+    Assert.areEqual("0,1,1,2,2,3,3,3,3,3", counts.join(","));
+    Assert.isTrue(contents.isolated.every(t => t.startsWith("1996 ") && t.includes("document.fullscreenElement")));
+  }
+
+  @TestMethod
+  public async endsAnAdmittedPagesFullScreenAtOnceOnceThePageEnteredIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const escapes = (): number => harness.contents.inputs.filter(t => t.keyCode === "Escape").length;
+    const results: string[] = [];
+
+    for (const isEntered of [true, false]) {
+      const entered = Promise.withResolvers<unknown>();
+      harness.contents.onIsolated = () => entered.promise;
+      harness.contents.inputInPage("mouseDown");
+      harness.open.askFullScreen();
+      harness.contents.emit("enter-html-full-screen");
+      const before = escapes();
+      if (isEntered) {
+        entered.resolve(true);
+        await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      }
+      const kept = escapes();
+      harness.open.leaveFullScreen();
+      results.push([kept - before, escapes() - before, harness.open.isFullScreen].join(" "));
+      entered.resolve(true);
+      await Condition.waitAsync(() => escapes() === before + 1);
+      harness.contents.emit("leave-html-full-screen");
+    }
+
+    Assert.areEqual("0 1 false|0 0 false", results.join("|"));
   }
 
   @TestMethod

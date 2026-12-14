@@ -23,6 +23,21 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
+interface IScreenPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface IWindowFill {
+  readonly isFull: boolean;
+  readonly isSimple: boolean;
+  readonly isMaximized: boolean;
+  readonly bounds: IScreenPlace;
+  readonly display: IScreenPlace;
+}
+
 const host = "127.0.0.1";
 const titles = new Map([["/first", "First page"], ["/second", "Second page"]]);
 const iconRequests: string[] = [];
@@ -42,6 +57,7 @@ const fieldPage = "<!doctype html><title>Field</title><body style=\"margin:0\"><
 const clicksPage ="<!doctype html><title>Clicks 0</title><body style=\"margin:0;height:100vh\"><script>let clicks = 0; addEventListener(\"mousedown\", () => { clicks += 1; document.title = `Clicks ${clicks}`; });</script></body>";
 const linksPage = "<!doctype html><title>Loading</title><body style=\"margin:0;display:flex\"><a id=\"l\" href=\"/first\" style=\"width:50px;height:50px\">L</a><div id=\"d\" style=\"width:50px;height:50px\">D</div><a id=\"p\" href=\"/second\" style=\"width:50px;height:50px\">P</a><script>const d = document.getElementById(\"d\"); const p = document.getElementById(\"p\"); d.addEventListener(\"mousedown\", e => { if (e.button === 1) e.preventDefault(); }); d.addEventListener(\"auxclick\", e => { if (e.button === 1) window.open(\"/a\"); }); for (const type of [\"auxclick\", \"click\"]) p.addEventListener(type, e => { e.preventDefault(); window.open(p.href); }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Links\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const pressPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"d\" style=\"width:200px;height:100px\">D</div><script>const d = document.getElementById(\"d\"); d.addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } else if (e.pointerType === \"mouse\" && e.button === 0) window.open(\"/r\"); }); addEventListener(\"touchend\", () => window.open(\"/t\")); addEventListener(\"keydown\", e => window.open(\"/k/\" + e.key)); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Presses\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
+const fullScreenPage = "<!doctype html><title>Loading</title><body style=\"margin:0\"><div id=\"v\" style=\"width:200px;height:100px\">Play</div><script>const v = document.getElementById(\"v\"); let changes = 0; v.addEventListener(\"click\", () => void v.requestFullscreen()); document.addEventListener(\"fullscreenchange\", () => { changes += 1; document.title = `${document.fullscreenElement === null ? \"Windowed\" : \"Full\"} ${changes}`; }); new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Windowed 0\"; } }).observe({ type: \"paint\", buffered: true });</script></body>";
 const framePage = "<!doctype html><title>Frame</title><p>Frame</p><script>globalThis.isLive = true; navigation.addEventListener(\"navigate\", event => parent.postMessage(event.destination.url, \"*\")); addEventListener(\"message\", event => { location.href = event.data; });</script>";
 const linkFramePage = "<!doctype html><title>Out</title><body style=\"margin:0\"><a href=\"/first\" style=\"display:block;font-size:40px;width:300px;height:60px\">Out</a><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; });</script></body>";
 const pressFramePage = "<!doctype html><title>Pressed</title><body style=\"margin:0\"><div id=\"d\" style=\"width:300px;height:150px\">D</div><script>addEventListener(\"pointermove\", () => { globalThis.isPointed = true; }); document.getElementById(\"d\").addEventListener(\"pointerdown\", e => { if (e.button === 1) { e.preventDefault(); window.open(\"/a\"); window.open(\"/b\"); } });</script></body>";
@@ -320,6 +336,22 @@ function clickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: nu
   }, [x, y, button] as const);
 }
 
+function clickInViewAtAsync(mainProcess: MainProcessFixture, url: string, x: number, y: number): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, [address, left, top]) => {
+    const guest = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === address);
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      guest?.sendInputEvent({ type, x: left, y: top, button: "left", clickCount: 1 });
+  }, [url, x, y] as const);
+}
+
+function readCoveringViewAsync(window: Page): Promise<string | null> {
+  return window.evaluate(() => {
+    const corners = [document.elementFromPoint(2, 2), document.elementFromPoint(innerWidth - 2, innerHeight - 2)];
+    const [first] = corners;
+    return corners.every(t => t?.tagName === "WEBVIEW" && t === first) ? first?.getAttribute("webpreferences")?.replace("noldovaView=view:", "") ?? null : null;
+  });
+}
+
 function commandClickInFirstViewAsync(mainProcess: MainProcessFixture, x: number, y: number): Promise<boolean> {
   return mainProcess.application.evaluate(({ webContents }, point) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -344,6 +376,142 @@ function countWindowsAsync(mainProcess: MainProcessFixture): Promise<number> {
   return mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 }
 
+function readWindowFillAsync(mainProcess: MainProcessFixture): Promise<IWindowFill | null> {
+  return mainProcess.application.evaluate(({ BrowserWindow, screen }) => {
+    const [first] = BrowserWindow.getAllWindows();
+    if (first === undefined)
+      return null;
+    const isSimple = process.platform === "darwin" && first.isSimpleFullScreen();
+    const bounds = first.getBounds();
+    return { isFull: isSimple || first.isFullScreen(), isSimple, isMaximized: first.isMaximized(), bounds, display: screen.getDisplayMatching(bounds).bounds };
+  });
+}
+
+async function fillFromFirstViewAsync(mainProcess: MainProcessFixture): Promise<void> {
+  const before = await readWindowFillAsync(mainProcess);
+  expect(before?.isFull).toBe(false);
+  expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+  await expect.poll(async () => {
+    const filled = await readWindowFillAsync(mainProcess);
+    return filled === null ? null : [filled.isFull, filled.isSimple, filled.bounds];
+  }, { timeout: 10_000 }).toEqual([true, process.platform === "darwin", process.platform === "linux" ? before?.bounds : before?.display]);
+  await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
+  await expect.poll(() => mainProcess.window.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName)).toBe("WEBVIEW");
+}
+
+async function openFullScreenPageAsync(window: Page, origin: string): Promise<void> {
+  await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+  await CommandSearchFixture.searchAsync(window, "Open the page");
+  await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+  await window.keyboard.press("Enter");
+  await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+  await requestAsync(window, "pages.allow", [origin]);
+  expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full` })).toEqual({ kind: "Started", origin: null });
+  await expect(view(window, 0)).toHaveText("Windowed 0");
+}
+
+async function hangFirstViewAsync(mainProcess: MainProcessFixture): Promise<() => boolean> {
+  await readFirstViewAsync(mainProcess, "void setTimeout(() => { document.title = \"Hanging\"; const end = Date.now() + 8000; while (Date.now() < end); }, 0)");
+  await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getTitle())).toBe("Hanging");
+  let hasAnswered = false;
+  void readFirstViewAsync(mainProcess, "1").then(() => {
+    hasAnswered = true;
+  }, () => undefined);
+  return () => hasAnswered;
+}
+
+async function askFullScreenWhileBusyAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await mainProcess.application.evaluate(({ webContents }) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; document.title = 'Busy'; work(1500); void document.getElementById('v').requestFullscreen(); work(500);";
+    void first?.executeJavaScript(`(() => { ${script} })()`, true);
+  });
+  await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getTitle())).toBe("Busy");
+}
+
+function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, key) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    first?.sendInputEvent({ type: "keyDown", keyCode: key, modifiers: [process.platform === "darwin" ? "meta" : "control"] });
+  }, keyCode);
+}
+
+function markCoveredFramesAsync(window: Page): Promise<void> {
+  return window.evaluate(() => {
+    function look(): void {
+      if (document.elementFromPoint(2, 2)?.tagName === "WEBVIEW")
+        document.documentElement.setAttribute("data-was-covered", "yes");
+      requestAnimationFrame(look);
+    }
+    look();
+  });
+}
+
+function noteWindowEventsAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const first = BrowserWindow.getAllWindows()[0];
+    const notes: string[] = [];
+    Reflect.set(globalThis, "windowNotes", notes);
+    first?.on("will-resize", () => notes.push("will-resize"));
+    first?.on("resized", () => notes.push("resized"));
+    first?.on("maximize", () => notes.push("maximize"));
+  });
+}
+
+function leaveAsItEntersAsync(mainProcess: MainProcessFixture, isMaximizedNext: boolean): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow, webContents }, isMaximized) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    guest?.once("enter-html-full-screen", () => {
+      const notes: unknown = Reflect.get(globalThis, "windowNotes");
+      if (Array.isArray(notes))
+        notes.length = 0;
+      guest.emit("leave-html-full-screen");
+      if (isMaximized)
+        BrowserWindow.getAllWindows()[0]?.maximize();
+      guest.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    });
+  }, isMaximizedNext);
+}
+
+function readWindowEventsAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return mainProcess.application.evaluate(() => {
+    const notes: unknown = Reflect.get(globalThis, "windowNotes");
+    return Array.isArray(notes) ? notes.join(",") : "";
+  });
+}
+
+function holdHostsEscapeAsync(mainProcess: MainProcessFixture, isHeld: boolean): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, held) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    if (first === undefined)
+      return;
+    Reflect.deleteProperty(first, "sendInputEvent");
+    if (!held) {
+      first.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      return;
+    }
+    const send = first.sendInputEvent.bind(first);
+    first.sendInputEvent = input => {
+      if (!("keyCode" in input) || input.keyCode !== "Escape")
+        send(input);
+    };
+  }, isHeld);
+}
+
+function readFullScreenViewAsync(window: Page): Promise<string> {
+  return window.evaluate(() => {
+    const guest = document.querySelector("webview");
+    return [document.fullscreenElement === null ? "in place" : "full screen", guest === null ? "gone" : getComputedStyle(guest).visibility,
+      document.elementFromPoint(2, 2)?.tagName === "WEBVIEW" ? "covers" : "covers nothing"].join(", ");
+  });
+}
+
+function pressEscapeInWindowAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  });
+}
+
 function portOf(server: Server): number {
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
@@ -364,6 +532,15 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     }
     if (request.url === "/access") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(accessPage);
+      return;
+    }
+    if (request.url === "/full" || request.url === "/full?side") {
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage);
+      return;
+    }
+    if (request.url?.startsWith("/full-framed?") === true) {
+      const frame = `<style>iframe{position:absolute;left:0;top:${Number(request.url.slice("/full-framed?".length))}px;width:600px;height:300px;border:0;visibility:hidden}#v:fullscreen iframe{visibility:visible}</style><iframe src="http://localhost:${request.socket.localPort}/first"></iframe>`;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage.replace("Play</div>", `Play${frame}</div>`));
       return;
     }
     if (request.url === "/keys") {
@@ -2365,6 +2542,375 @@ test.describe("web views", () => {
       await expect.poll(async () => (await listAsync(window)).map(t => before.includes(t.readString("id")))).toEqual([false, false]);
       await expect.poll(() => requestAsync(window, "pages.events", null)).toEqual(expect.arrayContaining(before.map(id => `${id} Closed`)));
       expect((await eventsAsync(window)).filter(t => before.some(id => t === `${id} LoadFailed`))).toEqual([]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a page refused full screen while it is busy and its view changes size still sees itself enter and leave, and fills the display on the person's next click", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      const before = await readWindowFillAsync(mainProcess);
+
+      await askFullScreenWhileBusyAsync(mainProcess);
+      await window.locator("webview").first().evaluate((webview: HTMLElement) => webview.style.setProperty("height", "200px"));
+      await expect(view(window, 0)).toHaveText("Windowed 2");
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await expect(view(window, 0)).toHaveText("Full 3");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect(view(window, 0)).toHaveText("Windowed 4");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's web view fills the display with its page's full screen on the person's own click, not on a script's or a relayed click's, and Escape, a tab switch, a navigation and closing its tab each put the window back as it was", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const pageKey = "document/pages.page/1";
+    const noteKey = "document/notes.note/1";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await openFullScreenPageAsync(window, origin);
+      const id = await view(window, 0).getAttribute("data-view");
+      const before = await readWindowFillAsync(mainProcess);
+
+      await markCoveredFramesAsync(window);
+      const scripted = await readFirstViewAsync(mainProcess, "document.getElementById('v').requestFullscreen().then(() => 'full', () => 'refused')");
+      const changes = scripted === "refused" ? 0 : 2;
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes}`);
+      await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 2}`);
+      await expect.poll(() => eventsAsync(window)).toContain(`${id} RequestRefused`);
+      expect(await readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+      await expect(window.locator("html")).not.toHaveAttribute("data-was-covered");
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+      expect(await eventsAsync(window)).not.toContain(`${id} FullScreen`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await expect(window.locator("html")).toHaveAttribute("data-was-covered", "yes");
+      await expect.poll(async () => JSON.stringify(await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]")) === JSON.stringify(await window.evaluate(() => [innerWidth, innerHeight])), { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FullScreen`).length).toBe(1);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} FullScreen`).length).toBe(2);
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 4}`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await TabDragFixture.tab(window, noteKey).dispatchEvent("click");
+      await expect(window.locator("[data-fixture-content=notes-note-1]")).toBeVisible();
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe(`Windowed ${changes + 6}`);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.title")).toBe(`Windowed ${changes + 8}`);
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await TabDragFixture.tab(window, pageKey).click();
+      await expect.poll(() => readPlacesAsync(window)).toEqual([[true, expect.anything()], [false, expect.anything()]]);
+      await expect(view(window, 0)).toHaveText(`Windowed ${changes + 8}`);
+
+      await fillFromFirstViewAsync(mainProcess);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("First page");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Windowed 0");
+      await fillFromFirstViewAsync(mainProcess);
+      await pressInFirstViewAsync(mainProcess, "W", [process.platform === "darwin" ? "meta" : "control"]);
+      await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a page that isn't let in stays unseen while it waits to leave full screen, and its view shows again however that ends", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await openFullScreenPageAsync(window, origin);
+      const before = await readWindowFillAsync(mainProcess);
+      const reopenAsync = async (): Promise<void> => {
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full` })).toEqual({ kind: "Started", origin: null });
+        await expect(view(window, 0)).toHaveText("Windowed 0");
+      };
+      const ends: readonly (() => Promise<void>)[] = [
+        () => holdHostsEscapeAsync(mainProcess, false),
+        async () => {
+          await readFirstViewAsync(mainProcess, "document.exitFullscreen().then(() => true)");
+        },
+        async () => {
+          expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+          await expect(view(window, 0)).toHaveText("First page");
+          await reopenAsync();
+        },
+        async () => {
+          expect(await crashFirstViewAsync(mainProcess)).toBe(true);
+          await expect(view(window, 0)).toHaveAttribute("data-event", "Crashed");
+          await reopenAsync();
+        }
+      ];
+      await markCoveredFramesAsync(window);
+      const waitAsync = async (message: string): Promise<void> => {
+        await holdHostsEscapeAsync(mainProcess, true);
+        await requestAsync(window, "pages.click", { view: 0, x: 50, y: 50 });
+        await expect.poll(() => readFullScreenViewAsync(window), { message }).toBe("full screen, hidden, covers nothing");
+      };
+      for (const [index, endAsync] of ends.entries()) {
+        await waitAsync(`waits, end ${index}`);
+        await endAsync();
+        await expect.poll(() => readFullScreenViewAsync(window), { message: `ended, end ${index}` }).toBe("in place, visible, covers nothing");
+      }
+
+      await expect(window.locator("html")).not.toHaveAttribute("data-was-covered");
+      await holdHostsEscapeAsync(mainProcess, false);
+      await fillFromFirstViewAsync(mainProcess);
+      await expect.poll(() => readFullScreenViewAsync(window)).toBe("full screen, visible, covers");
+      await expect(window.locator("html")).toHaveAttribute("data-was-covered", "yes");
+      await pressEscapeInWindowAsync(mainProcess);
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+
+      await waitAsync("waits before its tab closes");
+      await pressInFirstViewAsync(mainProcess, "W", [process.platform === "darwin" ? "meta" : "control"]);
+      await expect(TabDragFixture.tab(window, "document/pages.page/1")).toHaveCount(0);
+      await expect.poll(() => readFullScreenViewAsync(window)).toBe("in place, gone, covers nothing");
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a full-screen page's site and how to leave show above it for a few seconds, and again when the pointer reaches the top", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      const notice = window.locator(".nol-page-full-screen-notice");
+      await expect(notice).toHaveCount(0);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText(`${host}:${portOf(server)}`);
+      await expect(notice).toContainText("Press Esc to exit full screen");
+      await expect(notice).toHaveCount(0, { timeout: 10_000 });
+      await window.mouse.move(200, 200);
+      await window.mouse.move(200, 1);
+      await expect(notice).toBeVisible();
+      await pressEscapeInWindowAsync(mainProcess);
+      await expect(notice).toHaveCount(0);
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(false);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  for (const frameTop of [-100, 500])
+    test(`a full-screen page's notice comes back only at the window's own top, also with a frame of another site that starts ${frameTop} pixels below it`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const origin = `http://${host}:${portOf(server)}`;
+        const page = `${origin}/full-framed?${frameTop}`;
+        const notice = window.locator(".nol-page-full-screen-notice");
+        await openFullScreenPageAsync(window, origin);
+        await requestAsync(window, "pages.allow", [origin, `http://localhost:${portOf(server)}`]);
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(async () => (await mainProcess.readFrameInViewAtAsync(page, "document.title"))?.value).toBe("First page");
+        await mainProcess.readFrameInViewAtAsync(page, "addEventListener(\"pointermove\", event => { globalThis.pointerTop = event.clientY; })");
+        await fillFromFirstViewAsync(mainProcess);
+        await expect(notice).toBeVisible();
+        await expect(notice).toHaveCount(0, { timeout: 10_000 });
+
+        const top = Math.max(frameTop, 50);
+        let moves = 0;
+        await expect(async () => {
+          moves += 1;
+          await window.mouse.move(200 + moves % 2, top);
+          expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.pointerTop"))?.value).toBe(top - frameTop);
+        }).toPass({ timeout: 20_000 });
+        await expect(notice).toHaveCount(0);
+        await window.mouse.move(200, 1);
+        await expect(notice).toBeVisible();
+        await pressEscapeInWindowAsync(mainProcess);
+        await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(false);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
+
+  test("a page that hangs in full screen can't keep the window: a tab switch, an app shortcut, Escape in the window and a close each put it back at once", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    const search = window.getByRole("combobox", { name: /^Search / });
+    const ways: readonly (() => Promise<void>)[] = [
+      () => TabDragFixture.tab(window, "document/notes.note/1").dispatchEvent("click"),
+      () => pressInHungViewAsync(mainProcess, "K"),
+      () => pressEscapeInWindowAsync(mainProcess),
+      () => pressInHungViewAsync(mainProcess, "W")
+    ];
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      const before = await readWindowFillAsync(mainProcess);
+      for (const [index, leaveAsync] of ways.entries()) {
+        await fillFromFirstViewAsync(mainProcess);
+        const hasAnswered = await hangFirstViewAsync(mainProcess);
+        await leaveAsync();
+        await expect.poll(() => readWindowFillAsync(mainProcess), { message: `way ${index}`, timeout: 4_000 }).toEqual(before);
+        await expect.poll(() => window.evaluate(() => document.fullscreenElement === null), { message: `the window's page, way ${index}`, timeout: 4_000 }).toBe(true);
+        expect(hasAnswered(), `the page still hangs, way ${index}`).toBe(false);
+        if (index === ways.length - 1)
+          break;
+        await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { message: `the page after its hang, way ${index}`, timeout: 15_000 }).toBe(true);
+        if (index === 1) {
+          await expect(search).toBeFocused();
+          await window.keyboard.press("Escape");
+          await expect(search).toHaveCount(0);
+        }
+        await TabDragFixture.tab(window, "document/pages.page/1").click();
+        await expect.poll(() => readPlacesAsync(window)).toEqual([[true, expect.anything()], [false, expect.anything()]]);
+      }
+      await expect(TabDragFixture.tab(window, "document/pages.page/1")).toHaveCount(0);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("Escape puts a maximized window back maximized", async ({ mainProcess }) => {
+    test.skip(process.platform === "linux", "The Linux workflows' display has no window manager to maximize a window.");
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.maximize());
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isMaximized).toBe(true);
+      const maximized = await readWindowFillAsync(mainProcess);
+
+      await fillFromFirstViewAsync(mainProcess);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(maximized);
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.unmaximize());
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a window that macOS maximizes as it goes back returns to its place, and one the person maximizes then stays so", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Only macOS maximizes a window that leaves full screen right after it entered.");
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await noteWindowEventsAsync(mainProcess);
+      const before = await readWindowFillAsync(mainProcess);
+
+      await leaveAsItEntersAsync(mainProcess, false);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toContain("will-resize,resized");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+
+      await leaveAsItEntersAsync(mainProcess, true);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toContain("maximize");
+      expect((await readWindowFillAsync(mainProcess))?.isMaximized).toBe(true);
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.unmaximize());
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a page covers a window that was already in full screen, and Escape leaves that window there", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      const before = await readWindowFillAsync(mainProcess);
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(true));
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
+      const full = await readWindowFillAsync(mainProcess);
+      const inPlace = await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]");
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
+      await expect.poll(async () => JSON.stringify(await readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]")) === JSON.stringify(await window.evaluate(() => [innerWidth, innerHeight])), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => window.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName)).toBe("WEBVIEW");
+      await expect(window.locator(".nol-page-full-screen-notice")).toBeVisible();
+      expect(await readWindowFillAsync(mainProcess)).toEqual(full);
+      for (const key of ["Escape", "Escape", "a"])
+        await pressInFirstViewAsync(mainProcess, key);
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]"), { timeout: 10_000 }).toEqual(inPlace);
+      expect(await readWindowFillAsync(mainProcess)).toEqual(full);
+      expect(full?.isSimple).toBe(false);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { timeout: 10_000 }).toBe(true);
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement?.id ?? null")).toBe("v");
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setFullScreen(false));
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => window.evaluate(() => document.fullscreenElement === null), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null"), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "[innerWidth, innerHeight]"), { timeout: 10_000 }).toEqual(inPlace);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a second view's page takes the window over from the first's, and once either leaves both views are back in their places", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      const [firstUrl, sideUrl] = [`${origin}/full`, `${origin}/full?side`];
+      const side = window.locator("[data-tab-content=\"view/pages.side/1\"] [data-fixture-content=pages-view-0]");
+      await openFullScreenPageAsync(window, origin);
+      const firstId = await view(window, 0).getAttribute("data-view");
+      await CommandSearchFixture.searchAsync(window, "Open the side page");
+      await window.keyboard.press("Enter");
+      await expect(side).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 2, url: sideUrl })).toEqual({ kind: "Started", origin: null });
+      await expect(side).toHaveText("Windowed 0");
+      const sideId = await side.getAttribute("data-view");
+      const before = await readWindowFillAsync(mainProcess);
+      const places = await readPlacesAsync(window);
+      const ends: readonly (() => Promise<unknown>)[] = [
+        () => runInViewAtAsync(mainProcess, sideUrl, "document.exitFullscreen().then(() => true)"),
+        () => runInViewAtAsync(mainProcess, firstUrl, "document.exitFullscreen().then(() => true)"),
+        () => pressEscapeInWindowAsync(mainProcess)
+      ];
+      for (const [index, endAsync] of ends.entries()) {
+        await clickInViewAtAsync(mainProcess, sideUrl, 20, 300);
+        await clickInViewAtAsync(mainProcess, firstUrl, 50, 50);
+        await expect.poll(() => readCoveringViewAsync(window), { message: `the first page covers, end ${index}` }).toBe(firstId);
+        expect(await runInViewAtAsync(mainProcess, sideUrl, "document.getElementById('v').requestFullscreen().then(() => 'full', error => String(error))")).toBe("full");
+        await expect.poll(() => readCoveringViewAsync(window), { message: `the second page covers, end ${index}` }).toBe(sideId);
+
+        await endAsync();
+        for (const url of [firstUrl, sideUrl])
+          await expect.poll(() => runInViewAtAsync(mainProcess, url, "document.fullscreenElement === null"), { message: `${url} left, end ${index}` }).toBe(true);
+        await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+        await expect.poll(() => readPlacesAsync(window)).toEqual(places);
+        await expect(window.locator("[popover]").filter({ has: window.locator("webview") })).toHaveCount(0);
+      }
     }
     finally {
       await stopServerAsync(server);

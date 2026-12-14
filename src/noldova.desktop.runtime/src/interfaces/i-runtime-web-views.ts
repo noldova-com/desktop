@@ -24,6 +24,8 @@ export interface IRuntimeWebViews {
 
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
 
+  leaveFullScreenAsync(id: string): Promise<void>;
+
   filter(filter: IWebViewFilter): () => void;
 
   setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
