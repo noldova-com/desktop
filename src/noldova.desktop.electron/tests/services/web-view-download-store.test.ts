@@ -57,6 +57,26 @@ export class WebViewDownloadStoreTests {
   }
 
   @TestMethod
+  public async triesNoOtherNameAndNoCopyOnceItIsAbandoned(): Promise<void> {
+    for (const code of ["EEXIST", "ENOTSUP"])
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        const tried: string[] = [];
+        const store = await WebViewDownloadStoreTests.createAsync(folder, (_from, to) => {
+          tried.push(to);
+          store.abandon();
+          return Promise.reject(Object.assign(new Error(code), { code }));
+        });
+
+        const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
+        await store.removeAsync();
+
+        Assert.isNull(path);
+        Assert.areEqual(join(folder, "report.pdf"), tried.join(","));
+        Assert.areEqual(0, (await readdir(folder)).length);
+      });
+  }
+
+  @TestMethod
   public async createsTheDownloadsFolderWhenItIsMissing(): Promise<void> {
     await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
       const missing = join(folder, "Downloads");

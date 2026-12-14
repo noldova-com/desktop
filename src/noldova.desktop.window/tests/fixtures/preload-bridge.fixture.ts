@@ -111,6 +111,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
   public isWebViewOpened: boolean = true;
+  public webViewDownloads: unknown = [];
+  public isDownloadActed: boolean = true;
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
   public webViewAttached: Promise<unknown> = Promise.resolve({ isAttached: true });
@@ -446,12 +448,23 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(path);
   }
 
-  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null): Promise<unknown> {
-    this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}`);
+  public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string): Promise<unknown> {
+    const choice = downloads === "Refuse" ? String.empty : ` downloads ${downloads}`;
+    this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
     this.webViewCount += 1;
     return Promise.resolve({ view: { id: String(this.webViewCount), module: moduleId, pane, profileKey }, partition: this.webViewPartition, ...Object.isUndefined(this.openedViewKeys) ? {} : { keys: this.openedViewKeys } });
+  }
+
+  public listWebViewDownloads(moduleId: string): Promise<unknown> {
+    this.webViewCalls.push(`downloads ${moduleId}`);
+    return Promise.resolve(this.webViewDownloads);
+  }
+
+  public actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean> {
+    this.webViewCalls.push(`download ${moduleId} ${download} ${action}`);
+    return Promise.resolve(this.isDownloadActed);
   }
 
   public attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown> {

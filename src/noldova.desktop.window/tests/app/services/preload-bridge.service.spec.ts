@@ -10,7 +10,10 @@ import "@noldova/context.core";
 import { TestBed } from "@angular/core/testing";
 
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewNavigationKind, WebViewPane, WindowAction } from "@noldova/desktop.protocol";
+import {
+  FileGrantsDiscard, KeyChord, QualifiedName, WebViewAction, WebViewDownload, WebViewDownloadAction, WebViewDownloads, WebViewDownloadState,
+  WebViewNavigationKind, WebViewPane, WindowAction
+} from "@noldova/desktop.protocol";
 
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
 import { QuitChoice } from "../../../src/app/enums/quit-choice";
@@ -681,22 +684,44 @@ describe("PreloadBridgeService", () => {
       [new WrittenStartupPhase("parts activated", 412.5)]]);
   });
 
+  it("reads a module's downloads, none when the main process gives no list, and acts on one, answering what the main process did", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const id = "1";
+    const download = new WebViewDownload(id, "1", "https://example.com/report.pdf", "report.pdf", "/downloads/report.pdf", "application/pdf", 1024, 2048, true,
+      WebViewDownloadState.Progressing);
+
+    bridge.webViewDownloads = [download.toJson()];
+    const listed = await service.readWebViewDownloadsAsync("notes");
+    bridge.webViewDownloads = null;
+    const none = await service.readWebViewDownloadsAsync("notes");
+    bridge.webViewDownloads = [{ id: "2" }];
+    const malformed = await service.readWebViewDownloadsAsync("notes").catch((error: unknown) => error);
+    const paused = await service.actOnWebViewDownloadAsync("notes", "1", WebViewDownloadAction.Pause);
+    bridge.isDownloadActed = false;
+    const refused = await service.actOnWebViewDownloadAsync("notes", "1", WebViewDownloadAction.Open);
+
+    expect([listed, none, malformed instanceof Error]).toEqual([[download], [], true]);
+    expect([paused, refused]).toEqual([true, false]);
+    expect(bridge.webViewCalls).toEqual(["downloads notes", "downloads notes", "downloads notes", "download notes 1 Pause", "download notes 1 Open"]);
+  });
+
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const pane = new WebViewPane(QualifiedName.parse("notes.note"), "plan");
     const events: string[] = [];
 
-    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser");
+    const opened = await service.openWebViewAsync("notes", pane, "workspace-1", "Notes' browser", WebViewDownloads.Ask);
     bridge.openedViewKeys = ["Mod+L", "F6"];
-    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null);
+    const withKeys = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
     bridge.openedViewKeys = undefined;
     bridge.webViewPartition = "";
-    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null);
+    const blank = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
     bridge.webViewPartition = 7;
-    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null).catch((error: unknown) => error);
+    const notText = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse).catch((error: unknown) => error);
     bridge.isWebViewOpened = false;
-    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null);
+    const refused = await service.openWebViewAsync("notes", pane, "workspace-1", null, WebViewDownloads.Refuse);
     const opens = bridge.webViewCalls.splice(0);
     const attached: boolean[] = [];
     for (const answer of [{ isAttached: true }, { isAttached: false }, { isAttached: "yes" }, {}, null]) {
@@ -717,7 +742,8 @@ describe("PreloadBridgeService", () => {
     expect([opened?.keys, withKeys?.keys.map(t => t.text)]).toEqual([[], ["Mod+L", "F6"]]);
     expect([blank, notText instanceof Error, refused]).toEqual([null, true, null]);
     expect(opens.filter(t => !t.startsWith("open"))).toEqual(["close notes 3"]);
-    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser", "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
+    expect(opens.slice(0, 2)).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 as Notes' browser downloads Ask",
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
     expect(attached).toEqual([true, false, false, false, false]);
     expect([navigation?.kind, ...unknown]).toEqual([WebViewNavigationKind.Started, null, null]);
     expect(bridge.webViewKeys).toEqual([["Mod+K", "Mod+Shift+P"]]);

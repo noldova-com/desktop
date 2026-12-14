@@ -54,11 +54,17 @@ class Preload {
       t => t.toString(Preload.HEX_RADIX).padStart(Preload.HEX_WIDTH, Preload.HEX_PAD)).join(Preload.NO_SEPARATOR);
   }
 
+  public startPage(): void {
+    this.sendSync("page", this.page);
+  }
+
   public takeFileOriginStorage(): void {
     try {
       const storage = globalThis.localStorage;
-      if (storage.getItem(Preload.STORAGE_MOVED_KEY) !== null)
+      if (storage.getItem(Preload.STORAGE_MOVED_KEY) !== null) {
+        this.send("windowStorageKept");
         return;
+      }
       const entries: unknown = this.sendSync("fileOriginStorage");
       if (!Array.isArray(entries))
         return;
@@ -70,6 +76,7 @@ class Preload {
           storage.setItem(key, value);
       }
       storage.setItem(Preload.STORAGE_MOVED_KEY, Preload.STORAGE_MOVED);
+      this.send("windowStorageKept");
     }
     catch (error: unknown) {
       this.send("windowError", null, `${Preload.STORAGE_NOT_MOVED}${String(error)}`);
@@ -77,7 +84,6 @@ class Preload {
   }
 
   public expose(): void {
-    this.send("page", this.page);
     electron.contextBridge.exposeInMainWorld(this.bridge, {
       platform: process.platform,
       processor: process.arch,
@@ -262,5 +268,6 @@ class Preload {
 }
 
 const preload = new Preload(process.argv);
+preload.startPage();
 preload.takeFileOriginStorage();
 preload.expose();
