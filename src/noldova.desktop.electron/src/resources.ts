@@ -392,6 +392,7 @@ export class Resources {
   public static readonly webViewSessionByteLimit: number = 1024 * 1024;
   public static readonly webViewSessionLimit: number = 200;
   public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly partitionsFolder: string = "Partitions";
   public static readonly entriesField: string = "entries";
@@ -1626,6 +1627,10 @@ export class Resources {
 
   public static formatWebViewSessionFailed(owner: string, error: string): string {
     return `A web view session of ${owner} could not be written or dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not read its history to keep its session, so a restart brings back what was saved before: ${error}`;
   }
 
   public static formatWebViewSessionRefused(module: string, view: string): string {

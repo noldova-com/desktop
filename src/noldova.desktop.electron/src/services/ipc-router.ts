@@ -90,7 +90,7 @@ export class IpcRouter {
     ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, sessionKey) =>
       this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, sessionKey)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
-    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url)));
+    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening) => this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening)));
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));

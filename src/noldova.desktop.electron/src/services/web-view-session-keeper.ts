@@ -43,18 +43,19 @@ export class WebViewSessionKeeper {
     if (Object.isNull(this.record) || this.isWaiting || this.abort.signal.aborted)
       return;
     this.isWaiting = true;
-    this.waitAsync(Resources.webViewSessionSaveInterval, this.abort.signal).then(() => {
+    void this.waitAsync(Resources.webViewSessionSaveInterval, this.abort.signal).then(() => true, () => false).then(async isDue => {
       this.isWaiting = false;
-      return readAsync().then(t => this.save(t));
-    }).catch(() => undefined);
+      if (isDue)
+        this.save(await readAsync());
+    });
   }
 
   public saveLast(history: WebViewHistory | null): void {
     this.save(Object.isNull(history) ? null : new WebViewSavedSession(history, null));
   }
 
-  public clear(history: WebViewHistory | null): void {
-    this.cleared = new Set(Object.isNull(history) ? [] : history.entries.map(t => t.url));
+  public clear(addresses: readonly string[]): void {
+    this.cleared = new Set([...this.cleared, ...addresses]);
     this.last = String.empty;
   }
 

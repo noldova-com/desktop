@@ -23,7 +23,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.mount(host)` | Puts the view in the part's element, which it fills, so that element is positioned, such as with `position: relative`; views mounted in one element lie over each other, and mounting a view in another element moves it there. |
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url)` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. |
+| `handle.navigateAsync(url, { isOpening })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
@@ -92,9 +92,11 @@ An agent drives views the person doesn't look at, so while a view is marked cont
 A view opened with a `sessionKey` comes back after a restart as a browser's tab does: with its Back and Forward entries, its scroll position and, where the page allows it, the text of its form fields.
 
 - The key is 1 to 64 letters, digits, hyphens and underscores, and names one view among its pane's open ones, such as a browser tab's id; a second view under a key that is open in the pane doesn't open.
-- When a session is kept under the key, the view's first `navigateAsync`, from either part, restores it and answers `Started`; the URL it names doesn't load.
-  So a module calls it as it would for a new view, with the address it wants when there is nothing to restore.
-  A call of the relay's `sendAsync` before that also restores it, and the first `navigateAsync` then changes nothing.
+- When a session is kept under the key, the opening navigation, `handle.navigateAsync(url, { isOpening: true })`, restores it and answers `Started`; the URL it names doesn't load.
+  So the window part calls it once for each view it opens, with the address it wants when there is nothing to restore, such as a browser tab's saved one.
+  A call of the relay's `sendAsync` before that also restores it.
+- Only an opening navigation is ever passed over: once the view restored its session or started any navigation, it changes nothing and answers `Started`, however late it comes.
+  Every other `navigateAsync`, from either part, always loads its address: an address a person types or an agent asks for after the restore loads on top of the restored entries, and one that comes before it loads instead of the session, which then isn't restored.
 - The origin check judges the kept page first, so the runtime part sets the view's allowed origins before either call.
   When the page may not open any more, the asked URL loads instead; when the engine can't restore the entries, the kept page's address loads without them.
   The main log says which.
@@ -104,7 +106,8 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once.
   No window, module or page can read one.
-- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again.
+- The session is dropped when the module closes the view with `close()`, when its pane closes, when its window closes while others stay open, and when the module clears the profile; after a clear, the entries from before it are never saved again, whatever page the view showed then.
+  When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
 

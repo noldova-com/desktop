@@ -151,7 +151,7 @@ class Preload {
       actOnWebViewDownload: (moduleId: string, download: string, action: string): Promise<boolean> =>
         this.askAsync("webViewDownloadAct", moduleId, download, action),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
-      navigateWebView: (moduleId: string, view: string, url: string): Promise<unknown> => this.invokeAsync("webViewNavigate", moduleId, view, url),
+      navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown> => this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       zoomWebView: (moduleId: string, view: string, change: unknown): Promise<unknown> => this.invokeAsync("webViewZoom", moduleId, view, change),
       findInWebView: (moduleId: string, view: string, request: unknown): Promise<unknown> => this.invokeAsync("webViewFind", moduleId, view, request),

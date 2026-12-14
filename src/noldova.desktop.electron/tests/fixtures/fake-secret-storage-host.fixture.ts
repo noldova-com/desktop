@@ -14,6 +14,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
   public isAvailable: boolean = true;
   public backend: string = "gnome_libsecret";
   public encryptFailure: Error | null = null;
+  public onDecrypt: () => void = () => undefined;
   public readonly encrypted: string[] = [];
   public readonly decrypted: string[] = [];
 
@@ -38,6 +39,7 @@ export class FakeSecretStorageHost implements ISecretStorageHost {
       throw new Error("Error while decrypting the ciphertext provided to safeStorage.decryptString.");
     const plainText = text.slice(FakeSecretStorageHost.SEAL.length);
     this.decrypted.push(plainText);
+    this.onDecrypt();
     return plainText;
   }
 }

@@ -16,6 +16,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import type { IWebViewNavigateOptions } from "../interfaces/i-web-view-navigate-options.js";
 import type { WebViewService } from "../services/web-view.service.js";
 import type { Tab } from "./layout/tab.js";
 import { Resources } from "../../resources.js";
@@ -76,8 +77,8 @@ export class WebViewHandle implements IOwnedWebView {
     return this.host.openLayerAsync(this, load);
   }
 
-  public navigateAsync(url: string): Promise<WebViewNavigation> {
-    return this.host.navigateAsync(this, url);
+  public navigateAsync(url: string, options: IWebViewNavigateOptions = {}): Promise<WebViewNavigation> {
+    return this.host.navigateAsync(this, url, options.isOpening ?? false);
   }
 
   public goBackAsync(): Promise<WebViewNavigation> {

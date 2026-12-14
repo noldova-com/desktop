@@ -56,17 +56,23 @@ export class WebViewSavedSessionTests {
   }
 
   @TestMethod
-  @TestData("0,1", "2 0")
-  @TestData("", "0 2")
-  @TestData("1", "0 2")
-  @TestData("0,1,2", "none")
+  @TestData("0,1", "2 3 at 0")
+  @TestData("", "0 1 2 3 at 2")
+  @TestData("1", "0 2 3 at 1")
+  @TestData("1,3", "0 2 at 1")
+  @TestData("2", "none")
   @TestData("0,1,2,3", "none")
   public leavesOutTheEntriesFromBeforeAClearAndIsNoneWhileOneOfThemShows(cleared: string, kept: string): void {
     const urls = new Set(cleared.split(",").map(t => `https://example.com/${t}`));
 
     const rest = WebViewSavedSessionTests.createSession(4, 2).after(urls);
 
-    Assert.areEqual(kept, Object.isNull(rest) ? "none" : `${rest.history.entries[0]?.title} ${rest.history.index}`);
+    Assert.areEqual(kept, Object.isNull(rest) ? "none" : `${rest.history.entries.map(t => t.title).join(" ")} at ${rest.history.index}`);
+  }
+
+  @TestMethod
+  public isNoneAfterAClearWhenItHoldsNoEntry(): void {
+    Assert.isNull(new WebViewSavedSession(new WebViewHistory([], 0), null).after(new Set()));
   }
 
   private static createSession(count: number, index: number): WebViewSavedSession {

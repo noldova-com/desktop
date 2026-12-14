@@ -12,6 +12,7 @@ import type { WebViewEvent, WebViewNavigation, WebViewPane } from "@noldova/desk
 import type { IWebViewFindOptions } from "./i-web-view-find-options.js";
 import type { IWebViewFound } from "./i-web-view-found.js";
 import type { IWebViewLayer } from "./i-web-view-layer.js";
+import type { IWebViewNavigateOptions } from "./i-web-view-navigate-options.js";
 
 export interface IWebViewHandle {
   readonly id: string;
@@ -23,7 +24,7 @@ export interface IWebViewHandle {
   show(): void;
   hide(): void;
   openLayerAsync<T>(load: () => Promise<Type<T>>): Promise<IWebViewLayer<T>>;
-  navigateAsync(url: string): Promise<WebViewNavigation>;
+  navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
   goBackAsync(): Promise<WebViewNavigation>;
   goForwardAsync(): Promise<WebViewNavigation>;
   reloadAsync(): Promise<WebViewNavigation>;

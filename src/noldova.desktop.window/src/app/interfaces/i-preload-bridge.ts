@@ -74,7 +74,7 @@ export interface IPreloadBridge {
   listWebViewDownloads(moduleId: string): Promise<unknown>;
   actOnWebViewDownload(moduleId: string, download: string, action: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
-  navigateWebView(moduleId: string, view: string, url: string): Promise<unknown>;
+  navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   zoomWebView(moduleId: string, view: string, change: string | number | null): Promise<unknown>;
   findInWebView(moduleId: string, view: string, request: string | JsonObject): Promise<unknown>;

@@ -730,9 +730,9 @@ describe("PreloadBridgeService", () => {
       bridge.webViewAttached = Promise.resolve(answer);
       attached.push(await service.attachWebViewAsync("notes", "1", 7));
     }
-    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/");
+    const navigation = await service.navigateWebViewAsync("notes", "1", "https://example.com/", false);
     bridge.webViewAnswer = null;
-    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/")]);
+    const unknown = await Promise.all([service.actOnWebViewAsync("notes", "1", WebViewAction.Back), service.navigateWebViewAsync("notes", "1", "https://example.org/", false)]);
     service.setWebViewShortcuts([KeyChord.parse("Mod+K"), KeyChord.parse("Mod+Shift+P")]);
     const stop = service.onWebViewEvent(t => events.push(`${t.view} ${t.kind}`));
     bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "Crashed" });

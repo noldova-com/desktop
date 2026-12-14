@@ -169,10 +169,11 @@ export class WebViewSessionStoreTests {
       store.keepPanes("main", [keys.kept.pane]);
       store.dropWindow("other");
       store.keepWindows(["main", "other"]);
-      await store.dropProfileAsync(harness.profile("cleared"), "browser");
+      const isDropped = await store.dropProfileAsync(harness.profile("cleared"), "browser");
 
       Assert.areEqual(keys.kept.fileName, (await harness.filesAsync()).join(","));
       Assert.areEqual(0, (await harness.filesAsync("cleared")).length);
+      Assert.isTrue(isDropped);
       Assert.areEqual(String.empty, harness.logs.join("|"));
     });
   }
@@ -196,6 +197,21 @@ export class WebViewSessionStoreTests {
       Assert.areEqual("idle,after idle,after write,settled", order.join(","));
       Assert.areEqual("A web view session of browser could not be written or dropped: Error: The keychain is locked.", harness.logs.join("|"));
       Assert.areEqual(1, (await harness.filesAsync()).length);
+    });
+  }
+
+  @TestMethod
+  public async saysThatAProfilesSessionsWereNotDroppedLogsWhyAndGoesOnWithTheNext(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      await store.writeAsync(harness.profile("main"), WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+
+      const answers = [await store.dropProfileAsync(harness.profile("\0"), "browser"), await store.dropProfileAsync(harness.profile("main"), "browser")];
+
+      Assert.areEqual("false,true", answers.join(","));
+      Assert.areEqual(1, harness.logs.length);
+      Assert.isTrue(harness.logs[0]?.startsWith("A web view session of browser could not be written or dropped: ") === true);
+      Assert.areEqual(0, (await harness.filesAsync()).length);
     });
   }
 

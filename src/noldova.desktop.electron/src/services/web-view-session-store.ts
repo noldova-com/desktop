@@ -14,6 +14,7 @@ import type { WebViewPane } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { WebViewSavedSession } from "../models/web-view-saved-session.js";
+import { WebViewSessionFile } from "../models/web-view-session-file.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { Resources } from "../resources.js";
 import { FilePresence } from "./file-presence.js";
@@ -49,15 +50,15 @@ export class WebViewSessionStore {
     }
   }
 
-  public writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
+  public async writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
     if (!this.canProtect())
-      return Promise.resolve();
+      return;
     const limited = session.limit();
     const text = limited.format();
     const isOver = Buffer.byteLength(text) > Resources.webViewSessionByteLimit;
     if (isOver)
       this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
-    return this.run(key.module, async () => {
+    await this.run(key.module, async () => {
       const file = WebViewSessionStore.locate(profileFolder, key);
       const temporary = `${file}${Resources.temporarySuffix}`;
       await FolderCreation.createAsync(dirname(file));
@@ -71,8 +72,8 @@ export class WebViewSessionStore {
     void this.run(key.module, () => rm(WebViewSessionStore.locate(profileFolder, key), { force: true }));
   }
 
-  public dropProfileAsync(profileFolder: string, module: string): Promise<void> {
-    return this.run(module, () => rm(join(profileFolder, Resources.webViewSessionsFolder), { recursive: true, force: true }));
+  public dropProfileAsync(profileFolder: string, module: string): Promise<boolean> {
+    return this.run(module, () => rm(join(profileFolder, Resources.webViewSessionsFolder), Resources.webViewSessionsFolderRemoval));
   }
 
   public keepWindows(windows: readonly string[]): void {
@@ -110,9 +111,9 @@ export class WebViewSessionStore {
     const files = await this.listAsync(t => t.includes(part));
     if (files.length <= Resources.webViewSessionLimit)
       return;
-    const dated = await Promise.all(files.map(async t => ({ file: t, time: (await stat(t)).mtimeMs })));
-    for (const { file } of dated.sort((a, b) => b.time - a.time).slice(Resources.webViewSessionLimit))
-      await rm(file, { force: true });
+    const dated = await Promise.all(files.map(async t => new WebViewSessionFile(t, (await stat(t)).mtimeMs)));
+    for (const { path } of dated.sort((a, b) => b.time - a.time).slice(Resources.webViewSessionLimit))
+      await rm(path, { force: true });
   }
 
   private async listAsync(test: (name: string) => boolean): Promise<readonly string[]> {
@@ -134,12 +135,16 @@ export class WebViewSessionStore {
     return false;
   }
 
-  private run(owner: string, act: () => Promise<void>): Promise<void> {
+  private run(owner: string, act: () => Promise<void>): Promise<boolean> {
     this.pending += 1;
-    this.work = this.work.then(act).catch((error: unknown) => this.log(Resources.formatWebViewSessionFailed(owner, String(error)))).finally(() => {
+    const done = this.work.then(act).then(() => true, (error: unknown) => {
+      this.log(Resources.formatWebViewSessionFailed(owner, String(error)));
+      return false;
+    }).finally(() => {
       this.pending -= 1;
     });
-    return this.work;
+    this.work = done.then(() => undefined);
+    return done;
   }
 
   private static async namesIn(folder: string): Promise<readonly string[]> {

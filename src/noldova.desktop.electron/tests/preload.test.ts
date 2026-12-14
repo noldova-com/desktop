@@ -281,7 +281,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
-      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/"),
+      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
       PreloadTests.invoke(api["findInWebView"], "browser", "1", "next")
@@ -326,7 +326,7 @@ export class PreloadTests {
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],
-      ["desktop:webViewNavigate", "browser", "1", "https://example.com/"],
+      ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewZoom", "browser", "1", "in"],
       ["desktop:webViewFind", "browser", "1", "next"]

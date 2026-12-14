@@ -73,6 +73,7 @@ export class WebViewHost {
   private readonly sessions: Map<string, IWebViewSession> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
+  private readonly profileClears: Map<string, number> = new Map();
   private readonly shortcutPresses: Map<string, ShortcutPress> = new Map();
   private readonly backlog: WebViewEventBacklog = new WebViewEventBacklog(Resources.webViewBacklogLimit);
   private nextId: number = 0;
@@ -131,6 +132,7 @@ export class WebViewHost {
     const session = this.readSession(partition);
     this.nextId += 1;
     const waitAsync = (milliseconds: number, signal: AbortSignal): Promise<void> => this.engine.waitAsync(milliseconds, signal);
+    const clears = this.clearsOf(partition);
     const keeper = Object.isNull(sessionKey) ? WebViewSessionKeeper.createIdle(waitAsync) : await this.createKeeperAsync(windowId, info, session, sessionKey, waitAsync);
     if (!this.hasRoom(windowId, info, closes, sessionKey))
       return null;
@@ -138,6 +140,8 @@ export class WebViewHost {
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, keeper);
+    if (this.clearsOf(partition) !== clears)
+      open.clearProfile();
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -179,9 +183,9 @@ export class WebViewHost {
     return true;
   }
 
-  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown): Promise<JsonObject | null> {
+  public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
-    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url);
+    return Object.isNull(open) || !Object.isString(url) ? null : open.navigateAsync(url, isOpening === true);
   }
 
   public async actAsync(windowId: number, module: unknown, view: unknown, action: unknown): Promise<JsonObject | null> {
@@ -329,12 +333,12 @@ export class WebViewHost {
     const profileKey = String(command.value);
     const partition = Resources.formatWebViewPartition(command.module, profileKey);
     const views = [...this.views.values()].filter(t => t.info.module === command.module && t.info.profileKey === profileKey);
+    this.profileClears.set(partition, this.clearsOf(partition) + 1);
     for (const open of views)
       open.clearProfile();
     const session = this.readSession(partition);
     const folder = session.locateFolder();
-    if (!Object.isNull(folder))
-      await this.store.dropProfileAsync(folder, command.module);
+    const isDropped = Object.isNull(folder) || await this.store.dropProfileAsync(folder, command.module);
     try {
       await session.clearStorageDataAsync();
     }
@@ -343,6 +347,8 @@ export class WebViewHost {
         return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       throw error;
     }
+    if (!isDropped)
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     for (const open of views)
       this.report(open, WebViewHost.createEvent(open, WebViewEventKind.ProfileCleared, { [Resources.profileKeyField]: profileKey }));
     return new WebViewAnswered(command.call);
@@ -518,6 +524,10 @@ export class WebViewHost {
 
   private closesOf(windowId: number): number {
     return this.windowCloses.get(windowId) ?? 0;
+  }
+
+  private clearsOf(partition: string): number {
+    return this.profileClears.get(partition) ?? 0;
   }
 
   private report(open: OpenWebView, event: WebViewEvent): void {

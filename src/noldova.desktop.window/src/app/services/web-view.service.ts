@@ -164,8 +164,8 @@ export class WebViewService {
     return layer;
   }
 
-  public async navigateAsync(handle: WebViewHandle, url: string): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url));
+  public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening));
   }
 
   public async actAsync(handle: WebViewHandle, action: WebViewAction): Promise<WebViewNavigation> {

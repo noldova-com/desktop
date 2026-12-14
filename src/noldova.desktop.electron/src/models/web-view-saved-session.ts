@@ -38,11 +38,12 @@ export class WebViewSavedSession {
   }
 
   public after(cleared: ReadonlySet<string>): WebViewSavedSession | null {
-    const { entries, index } = this.history;
-    const first = entries.findIndex(t => !cleared.has(t.url));
-    if (first < 0 || first > index)
+    const { entries, index, currentUrl } = this.history;
+    if (Object.isNull(currentUrl) || cleared.has(currentUrl))
       return null;
-    return first === 0 ? this : new WebViewSavedSession(new WebViewHistory(entries.slice(first), index - first), this.scroll);
+    const rest = entries.filter(t => !cleared.has(t.url));
+    const earlier = entries.slice(0, index).filter(t => !cleared.has(t.url));
+    return new WebViewSavedSession(new WebViewHistory(rest, earlier.length), this.scroll);
   }
 
   public withActiveOnly(): WebViewSavedSession {
