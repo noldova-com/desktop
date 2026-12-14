@@ -22,7 +22,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
 | `handle.navigateAsync(url)` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin. |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. |
-| `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and asks it to leave; does nothing when it isn't. |
+| `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.getZoomAsync()`, `handle.setZoomAsync(factor)` | Read or set the view's zoom as a factor, 1 for 100%, held between 0.25 and 5; returns the zoom the view took. |
 | `handle.zoomInAsync()`, `handle.zoomOutAsync()` | Step the zoom to the next or previous of 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 and 500%; returns the zoom. |
 | `handle.findAsync(text, { matchCase })` | Searches the page for the text, ending any running search, and marks the first match; returns `{ matches, active, isTimedOut, isEnded }`, `active` 1-based and 0 when nothing matches. |
@@ -102,15 +102,21 @@ A **layer** draws the part's component over the live page: an element of the win
 
 A page that asks for full screen, such as from a video's button, fills the display, as in a browser.
 
-- The host lets the page in only on the person's own press in the view, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
-  A page that asks without one, from a script or on a press the runtime part relayed, is refused by the engine, or let in and asked to leave at once with a `RequestRefused` event of `permission`; the window never changes.
+- The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
+  A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help, so it never covers the window.
+  The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS it does so in its current space, without one of its own; a window already in full screen stays as it is.
-- The view raises a `FullScreen` event with `isFullScreen` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
-- The page leaves on Escape, which the engine takes before the page or a declared key, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
+- As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
+  It goes after 5 seconds and shows again when the pointer reaches the top 4 pixels of the window, which the host sees even while the page hangs, so a page that draws itself as the desktop still can't hide whose it is.
+- The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
+- The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
+- Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
+  On macOS a window that filled its display less than 100 ms ago goes back once that time has passed, because the system would maximize a window that goes back at once.
+- While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so the host takes a key that comes back to its window within the same turn.
+  During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
-- A stated limit: the engine shows no notice that Escape leaves, as a browser does.
 
 ### Zoom and find
 
@@ -163,7 +169,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
-| `leaveFullScreenAsync(id)` | Asks the view's page to leave [full screen](#full-screen); does nothing when it isn't in it. |
+| `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage and cache, and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
@@ -184,7 +190,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Favicon` | The page's icon as an `image`, a `data:image/png` URL of at most 64 by 64 pixels and 16 KB, or null when the page has none or none of its first four icons can be read; sent when the icon changes, after a navigation or when the page changes it, and only the window part gets it. The host fetches an HTTP or HTTPS icon without credentials, cookies or redirects. A separate origin must resolve only to public addresses and have a direct route. The host connects to the first checked address with the original host name and TLS checks, without a second lookup. A proxy, an unknown route or a session without `readPinnedIconAsync` skips that candidate. An explicitly allowed local page can use an icon on its own origin. Fetching an icon never permits navigation to its site. The host reads at most 1 MB per candidate within 10 seconds including address and proxy lookup and stops when the page navigates, names another icon or closes. If loading stops after a document commits without an icon report, the host reads that document’s icon links once in an isolated world. The same checks and decoder apply. A new document, a newer icon report or a closed view invalidates the read. The isolated world decodes raster and SVG icons as images, keeping their aspect ratio. The host checks the resulting PNG's size and dimensions. |
 | `Controlled` | `isControlled`, when the runtime part [marks](#a-controlled-view-keeps-painting) whether an agent controls the view and the mark changes; only the window part gets it. |
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
-| `FullScreen` | `isFullScreen`, as the view's page enters or leaves [full screen](#full-screen). |
+| `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |

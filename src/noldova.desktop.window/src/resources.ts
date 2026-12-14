@@ -1219,6 +1219,8 @@ export class Resources {
   public static readonly pressModifiersField: string = "modifiers";
   public static readonly pressModifiers: readonly string[] = ["shift", "control", "alt", "meta"];
   public static readonly webViewLayerClass: string = "nol-web-view-layer";
+  public static readonly manualPopover: string = "manual";
+  public static readonly webViewCoverStyle: Readonly<Record<string, string>> = { position: "fixed", width: "100%", height: "100%", margin: "0", padding: "0", border: "0" };
   public static readonly webViewFrameStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "block", overflow: "hidden" };
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex" };
   public static readonly webViewLayerStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", overflow: "hidden", "pointer-events": "none" };
@@ -1230,6 +1232,10 @@ export class Resources {
   public static readonly behindZIndex: string = "-1";
   public static readonly isControlledField: string = "isControlled";
   public static readonly isFullScreenField: string = "isFullScreen";
+  public static readonly webViewOriginField: string = "origin";
+  public static readonly fullScreenNoticeDuration: number = 5000;
+  public static readonly fullScreenUnnamedSite: string = "This page";
+  public static readonly fullScreenLeaveText: string = "Press Esc to exit full screen";
   public static readonly webViewViewField: string = "view";
   public static readonly webViewPartitionField: string = "partition";
   public static readonly webViewKeysField: string = "keys";

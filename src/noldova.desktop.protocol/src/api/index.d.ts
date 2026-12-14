@@ -642,7 +642,8 @@ export declare enum WebViewEventKind {
   Controlled = "Controlled",
 
   /**
-   * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`.
+   * The view's page went full screen, filling the window and the display, or left it; its details are `isFullScreen`
+   * and the page's `origin`, null for a page without one.
    */
   FullScreen = "FullScreen"
 }

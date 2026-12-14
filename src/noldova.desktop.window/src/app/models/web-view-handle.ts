@@ -155,6 +155,7 @@ export class WebViewHandle implements IWebViewHandle {
     if (this.isClosedValue)
       return false;
     this.isClosedValue = true;
+    this.isFullScreen = false;
     this.listeners.clear();
     return true;
   }

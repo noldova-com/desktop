@@ -17640,12 +17640,12 @@ export interface IRuntimeWebViews {
 
   /**
    * Makes a view's page leave full screen, which puts the window back as it
-   * was. A page that isn't full screen stays as it is. A `FullScreen` event
-   * reports each time a page goes full screen or leaves it.
+   * was at once, whether or not the page still answers. A page that isn't full
+   * screen stays as it is. A `FullScreen` event reports each time a page goes
+   * full screen or leaves it.
    *
    * @param id The view's id.
-   * @returns A promise that settles once the main process asked the page to
-   * leave.
+   * @returns A promise that settles once the window is back.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has

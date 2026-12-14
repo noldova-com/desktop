@@ -3664,6 +3664,11 @@ export interface IWebViewInputEvent {
    * A key event's key, as the DOM's `KeyboardEvent.key` names it, such as `a`, `Escape` or `Shift`; other events have none.
    */
   readonly key?: string;
+
+  /**
+   * A mouse event's distance from the top of the view, in pixels; other events have none.
+   */
+  readonly y?: number;
 }
 
 /**
@@ -4710,6 +4715,26 @@ export interface IWindowContents {
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): unknown;
 
   /**
+   * Listens for each key before the window's own page gets it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, which keeps the key from the page when prevented, and the key.
+   * @returns Electron's own return value, which the main process does not use.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function takeEscape(contents: IWindowContents): void {
+   *   contents.on("before-input-event", (event, input) => {
+   *     if (input.key === "Escape")
+   *       event.preventDefault();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
+
+  /**
    * Listens for the page asking for a context menu, which Electron reports only when the page did not cancel the
    * request.
    *
@@ -4959,6 +4984,36 @@ export interface IWindowContents {
    * ```
    */
   getOSProcessId(): number;
+
+  /**
+   * Reads the page's zoom.
+   *
+   * @returns The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function percentOf(contents: IWindowContents): number {
+   *   return Math.round(contents.getZoomFactor() * 100);
+   * }
+   * ```
+   */
+  getZoomFactor(): number;
+
+  /**
+   * Sets the page's zoom.
+   *
+   * @param factor The zoom as a factor, 1 for 100%.
+   * @example
+   * ```ts
+   * import type { IWindowContents } from "@noldova/desktop.electron";
+   *
+   * export function reset(contents: IWindowContents): void {
+   *   contents.setZoomFactor(1);
+   * }
+   * ```
+   */
+  setZoomFactor(factor: number): void;
 
   /**
    * Runs code in the page and gives its result, as Electron's `executeJavaScript` does; the main process runs it only in a hidden
@@ -7470,21 +7525,22 @@ export declare class PageFullScreen {
   /**
    * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
    *
-   * @param askPage Asks the page to leave full screen.
+   * @param endPage Ends the page's full screen at once, without waiting for the page.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
    *
-   * export function enter(full: PageFullScreen, askPage: () => void): void {
-   *   full.enter(askPage);
+   * export function enter(full: PageFullScreen, endPage: () => void): void {
+   *   full.enter(endPage);
    * }
    * ```
    */
-  public enter(askPage: () => void): void;
+  public enter(endPage: () => void): void;
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
-   * didn't fill the display.
+   * didn't fill the display. On macOS a window that filled its display less than 100 ms ago goes back once that time has
+   * passed, since the system maximizes a window that goes back at once.
    *
    * @example
    * ```ts
@@ -7498,18 +7554,20 @@ export declare class PageFullScreen {
   public leave(): void;
 
   /**
-   * Asks the page that is full screen, when one is, to leave it, as before the window asks the person something.
+   * Ends the full screen of the page that is in it, when one is, as before the window asks the person something. The
+   * window goes back at once, whether or not the page still answers.
    *
+   * @returns `true` when a page was full screen.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
    *
-   * export function uncover(full: PageFullScreen): void {
-   *   full.askToLeave();
+   * export function uncover(full: PageFullScreen): boolean {
+   *   return full.end();
    * }
    * ```
    */
-  public askToLeave(): void;
+  public end(): boolean;
 }
 
 /**

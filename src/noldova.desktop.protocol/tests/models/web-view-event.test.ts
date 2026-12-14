@@ -33,7 +33,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Found, { matches: 4, active: 2 }],
     [WebViewEventKind.Favicon, { image: "data:image/png;base64,iVBORw0KGgo=" }],
     [WebViewEventKind.Controlled, { isControlled: true }],
-    [WebViewEventKind.FullScreen, { isFullScreen: true }]
+    [WebViewEventKind.FullScreen, { isFullScreen: true, origin: "https://example.com" }]
   ]);
 
   @TestMethod

@@ -119,7 +119,7 @@ export class WebViewBridge {
   }
 
   private sendShortcut(windowId: number, stroke: IKeyStroke, press: number): void {
-    this.windows.find(windowId)?.pageFullScreen.askToLeave();
+    this.windows.find(windowId)?.pageFullScreen.end();
     this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press });
   }
 

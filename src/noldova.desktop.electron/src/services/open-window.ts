@@ -15,6 +15,7 @@ import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
+import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { QuitQuestion } from "../models/quit-question.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
@@ -30,6 +31,7 @@ export class OpenWindow implements IQuitPrompt {
   private readonly painted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly pagePainted: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
   private readonly openedAt: number = Date.now();
+  private readonly turnKeys: Set<string> = new Set();
   private closing: Promise<void> | undefined;
   private canClose: boolean = false;
   private isPainted: boolean = false;
@@ -65,16 +67,21 @@ export class OpenWindow implements IQuitPrompt {
     window.on(Resources.enterFullScreenEvent, () => window.webContents.send(Resources.fullScreenChannel, true));
     window.on(Resources.leaveFullScreenEvent, () => {
       window.webContents.send(Resources.fullScreenChannel, false);
-      this.pageFullScreen.askToLeave();
+      this.pageFullScreen.end();
     });
     window.on(Resources.maximizeEvent, () => window.webContents.send(Resources.maximizedChannel, true));
     window.on(Resources.unmaximizeEvent, () => window.webContents.send(Resources.maximizedChannel, false));
     window.on(Resources.closeEvent, event => {
-      this.pageFullScreen.askToLeave();
+      this.pageFullScreen.end();
       if (this.canClose)
         return;
       event.preventDefault();
       this.closing ??= this.closeWhenSavedAsync();
+    });
+    window.webContents.on(Resources.beforeInputEvent, (event, input) => {
+      const hasEnded = input.type === Resources.keyDownType && input.key === Resources.escapeKey && this.pageFullScreen.end();
+      if (this.hasComeBack(input) || hasEnded)
+        event.preventDefault();
     });
     window.webContents.on(Resources.renderProcessGoneEvent, () => this.coordinator.release());
     window.webContents.on(Resources.didStartNavigationEvent, t => {
@@ -158,13 +165,13 @@ export class OpenWindow implements IQuitPrompt {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
     if (!Object.isNull(question))
-      this.pageFullScreen.askToLeave();
+      this.pageFullScreen.end();
     this.window.webContents.send(Resources.quitQuestionChannel, question?.toJson() ?? null);
     return true;
   }
 
   public askAsync(): Promise<boolean> {
-    this.pageFullScreen.askToLeave();
+    this.pageFullScreen.end();
     return this.coordinator.requestAsync(CloseRequestKind.Ask);
   }
 
@@ -184,6 +191,16 @@ export class OpenWindow implements IQuitPrompt {
       return;
     this.canClose = true;
     this.window.close();
+  }
+
+  private hasComeBack(input: IWebViewInput): boolean {
+    const key = `${input.type} ${input.code}`;
+    if (this.turnKeys.has(key))
+      return true;
+    if (this.turnKeys.size === 0)
+      setImmediate(() => this.turnKeys.clear());
+    this.turnKeys.add(key);
+    return false;
   }
 
   private showUnpainted(milliseconds: number): void {

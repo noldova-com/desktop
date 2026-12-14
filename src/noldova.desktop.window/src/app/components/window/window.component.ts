@@ -29,6 +29,7 @@ import { WindowPartHostService } from "../../services/window-part-host.service.j
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
 import { FieldMenuComponent } from "../field-menu/field-menu.component.js";
 import { LinkMenuComponent } from "../link-menu/link-menu.component.js";
+import { PageFullScreenNoticeComponent } from "../page-full-screen-notice/page-full-screen-notice.component.js";
 import { StartupComponent } from "../startup/startup.component.js";
 import { StatusBarComponent } from "../status-bar/status-bar.component.js";
 import { ToolbarBandComponent } from "../toolbar-band/toolbar-band.component.js";
@@ -39,7 +40,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-window",
-  imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
+  imports: [CdkConnectedOverlay, CdkOverlayOrigin, FieldMenuComponent, LinkMenuComponent, PageFullScreenNoticeComponent, StartupComponent, StatusBarComponent, ToastsComponent, ToolbarBandComponent, WindowRowComponent, WorkspaceComponent],
   templateUrl: "./window.component.html",
   styleUrl: "./window.component.css",
   host: {

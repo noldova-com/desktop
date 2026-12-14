@@ -1410,12 +1410,12 @@ export interface IWebViewHandle {
 
   /**
    * Makes the view's page leave full screen, which puts the window back as it
-   * was; a page that isn't full screen stays as it is. The page also leaves
-   * when the person presses Escape, and when the view hides, closes or loads
-   * another page.
+   * was at once, whether or not the page still answers; a page that isn't full
+   * screen stays as it is. The page also leaves when the person presses
+   * Escape, and when the view hides, closes or loads another page.
    *
-   * @returns A promise that settles once the main process asked the page to
-   * leave; it rejects once the view is closed.
+   * @returns A promise that settles once the window is back; it rejects once
+   * the view is closed.
    * @example
    * ```ts
    * import type { IWebViewHandle } from "@noldova/desktop.window";

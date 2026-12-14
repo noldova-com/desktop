@@ -115,8 +115,7 @@ export class Resources {
   public static readonly fullScreenPermission: string = "fullscreen";
   public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
   public static readonly leaveHtmlFullScreenEvent: "leave-html-full-screen" = "leave-html-full-screen";
-  public static readonly leaveFullScreenWorld: number = 1999;
-  public static readonly leaveFullScreenScript: string = "(() => { const leave = () => void document.exitFullscreen().catch(() => undefined); if (document.fullscreenElement === null) document.addEventListener(\"fullscreenchange\", leave, { once: true, signal: AbortSignal.timeout(1000) }); else leave(); })()";
+  public static readonly escapeKey: string = "Escape";
   public static readonly matchesField: string = "matches";
   public static readonly activeField: string = "active";
   public static readonly textField: string = "text";
@@ -385,7 +384,7 @@ export class Resources {
   public static readonly webViewScrollRedirected: string = "its page went to another address while it loaded";
   public static readonly pointerMoveTypes: readonly string[] = ["mouseMove", "mouseEnter", "mouseLeave"];
   public static readonly autoRepeatField: string = "autoRepeat";
-  public static readonly keyDownType: string = "keyDown";
+  public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly rawKeyDownType: string = "rawKeyDown";
   public static readonly charType: string = "char";
   public static readonly keyUpType: string = "keyUp";
@@ -467,6 +466,10 @@ export class Resources {
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
+  public static readonly inputTopEdgeKind: string = "TopEdge";
+  public static readonly fullScreenTopEdge: number = 4;
+  public static readonly refreshZoomStep: number = 1.001;
+  public static readonly fullScreenSettleMilliseconds: number = 100;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";

@@ -6,12 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { PageFullScreen, WindowBoundsKeeper } from "@noldova/desktop.electron";
 
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+
+class FullScreenWindow {
+  public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 1);
+  public readonly full: PageFullScreen;
+
+  public constructor(platform: string) {
+    this.window.isShown = true;
+    this.full = new PageFullScreen(this.window, new WindowBoundsKeeper(this.window, new FakeDisplayHost(), 1, new FakeMainProcessLog(), false), platform);
+  }
+}
 
 @TestClass
 export class PageFullScreenTests {
@@ -20,56 +33,109 @@ export class PageFullScreenTests {
   @TestData("win32", "setFullScreen true|setFullScreen false")
   @TestData("darwin", "setSimpleFullScreen true|setSimpleFullScreen false")
   public fillsTheDisplayForAPageAndPutsTheWindowBackOnceInItsOwnSpaceOnMacos(platform: string, calls: string): void {
-    const [window, full] = PageFullScreenTests.create(platform);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow(platform);
 
-    full.leave();
-    full.enter(() => undefined);
-    full.enter(() => undefined);
-    full.leave();
-    full.leave();
+      full.leave();
+      full.enter(() => undefined);
+      full.enter(() => undefined);
+      mock.timers.tick(100);
+      full.leave();
+      full.leave();
 
-    Assert.areEqual(calls, window.calls.join("|"));
+      Assert.areEqual(calls, window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("darwin", "1,1,1,1,2,2")
+  @TestData("linux", "1,2,3,4,4,4")
+  public putsTheWindowBackOnMacosOnlyOnceItHasBeenFilledForAMomentSinceTheSystemWouldMaximizeItOtherwise(platform: string, expected: string): void {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow(platform);
+      const counts: number[] = [];
+      const steps: readonly (() => void)[] = [
+        () => full.enter(() => undefined),
+        () => full.leave(),
+        () => full.enter(() => undefined),
+        () => {
+          full.leave();
+          mock.timers.tick(99);
+        },
+        () => mock.timers.tick(1),
+        () => full.leave()
+      ];
+
+      for (const step of steps) {
+        step();
+        counts.push(window.calls.length);
+      }
+
+      Assert.areEqual(expected, counts.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
   @TestData("linux", "setFullScreen true|setFullScreen false")
   @TestData("darwin", "setSimpleFullScreen true|setSimpleFullScreen false|maximize")
   public maximizesAWindowAgainThatLeavingFullScreenLeftAtItsNormalSize(platform: string, calls: string): void {
-    const [window, full] = PageFullScreenTests.create(platform);
-    window.isMaximizedNow = true;
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow(platform);
+      window.isMaximizedNow = true;
 
-    full.enter(() => undefined);
-    full.leave();
+      full.enter(() => undefined);
+      mock.timers.tick(100);
+      full.leave();
 
-    Assert.areEqual(calls, window.calls.join("|"));
-    Assert.isTrue(window.isMaximizedNow);
+      Assert.areEqual(calls, window.calls.join("|"));
+      Assert.isTrue(window.isMaximizedNow);
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
   @TestData("darwin", "0,1,2,2,3")
   @TestData("linux", "0,0,0,0,0")
   public givesTheWindowsPageBackTheFocusMacosTakesAsItFillsTheDisplayOnceTheWindowHasIt(platform: string, focuses: string): void {
-    const [window, full] = PageFullScreenTests.create(platform);
-    window.gainFocus();
-    const counts = [window.webContents.calls.length];
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow(platform);
+      window.gainFocus();
+      const counts = [window.webContents.calls.length];
 
-    full.enter(() => undefined);
-    counts.push(window.webContents.calls.length);
-    full.leave();
-    counts.push(window.webContents.calls.length);
-    window.isFocusedNow = false;
-    full.enter(() => undefined);
-    counts.push(window.webContents.calls.length);
-    window.gainFocus();
-    window.gainFocus();
-    counts.push(window.webContents.calls.length);
+      full.enter(() => undefined);
+      counts.push(window.webContents.calls.length);
+      mock.timers.tick(100);
+      full.leave();
+      counts.push(window.webContents.calls.length);
+      window.isFocusedNow = false;
+      full.enter(() => undefined);
+      counts.push(window.webContents.calls.length);
+      window.gainFocus();
+      window.gainFocus();
+      counts.push(window.webContents.calls.length);
 
-    Assert.areEqual(focuses, counts.join(","));
+      Assert.areEqual(focuses, counts.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
   public leavesAWindowThePersonPutInFullScreenAsItIs(): void {
-    const [window, full] = PageFullScreenTests.create("linux");
+    const { window, full } = new FullScreenWindow("linux");
     window.isFullScreenNow = true;
 
     full.enter(() => undefined);
@@ -80,38 +146,56 @@ export class PageFullScreenTests {
   }
 
   @TestMethod
-  public asksOnlyThePageThatIsFullScreenToLeave(): void {
-    const [, full] = PageFullScreenTests.create("linux");
-    const asked: string[] = [];
+  public endsOnlyThePageThatIsFullScreenAndSaysWhetherOneWas(): void {
+    const { full } = new FullScreenWindow("linux");
+    const ended: string[] = [];
 
-    full.askToLeave();
-    full.enter(() => asked.push("first"));
-    full.enter(() => asked.push("second"));
-    full.askToLeave();
+    const answers = [full.end()];
+    full.enter(() => ended.push("first"));
+    full.enter(() => ended.push("second"));
+    answers.push(full.end());
     full.leave();
-    full.askToLeave();
+    answers.push(full.end());
 
-    Assert.areEqual("first", asked.join("|"));
+    Assert.areEqual("first", ended.join("|"));
+    Assert.areEqual("false,true,false", answers.join(","));
+  }
+
+  @TestMethod
+  @TestData("darwin", "2,1.5,false;4,1.5,false;4,1.5,true")
+  @TestData("linux", "0,1.5,false;0,1.5,false;0,1.5,true")
+  public async hasTheEngineTellTheWindowsPageItsStateAgainEachTimeMacosFinishesMovingTheWindowAsync(platform: string, expected: string): Promise<void> {
+    const { window } = new FullScreenWindow(platform);
+    window.webContents.zoomFactor = 1.5;
+    const states: string[] = [];
+    const readAsync = async (): Promise<void> => {
+      await setImmediate();
+      states.push([window.webContents.zooms.length, window.webContents.zoomFactor, window.isDestroyed()].join(","));
+    };
+
+    window.change("enter-full-screen");
+    await readAsync();
+    window.change("leave-full-screen");
+    await readAsync();
+    window.change("leave-full-screen");
+    window.destroy();
+    await readAsync();
+
+    Assert.areEqual(expected, states.join(";"));
   }
 
   @TestMethod
   public touchesNoWindowThatIsGone(): void {
-    const [closed, left] = PageFullScreenTests.create("linux");
-    const [gone, entered] = PageFullScreenTests.create("linux");
+    const left = new FullScreenWindow("linux");
+    const entered = new FullScreenWindow("linux");
 
-    left.enter(() => undefined);
-    closed.destroy();
-    left.leave();
-    gone.destroy();
-    entered.enter(() => undefined);
+    left.full.enter(() => undefined);
+    left.window.destroy();
+    left.full.leave();
+    entered.window.destroy();
+    entered.full.enter(() => undefined);
 
-    Assert.areEqual("setFullScreen true", closed.calls.join("|"));
-    Assert.areEqual(0, gone.calls.length);
-  }
-
-  private static create(platform: string): [FakeMainProcessWindow, PageFullScreen] {
-    const window = new FakeMainProcessWindow({}, 1);
-    window.isShown = true;
-    return [window, new PageFullScreen(window, new WindowBoundsKeeper(window, new FakeDisplayHost(), 1, new FakeMainProcessLog(), false), platform)];
+    Assert.areEqual("setFullScreen true", left.window.calls.join("|"));
+    Assert.areEqual(0, entered.window.calls.length);
   }
 }

@@ -75,14 +75,14 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  public async asksAFullScreenPageToLeaveBeforeItAsksThePersonAnythingAndWhenTheWindowLeavesFullScreenOrCloses(): Promise<void> {
+  public async endsAPagesFullScreenBeforeItAsksThePersonAnythingAndWhenTheWindowLeavesFullScreenOrCloses(): Promise<void> {
     const window = new FakeMainProcessWindow({}, 1);
     const guard = new FakeCloseGuard();
     guard.canClose = false;
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), guard, "linux");
-    const asked: string[] = [];
+    const ended: string[] = [];
     let step = "enter";
-    open.pageFullScreen.enter(() => asked.push(step));
+    open.pageFullScreen.enter(() => ended.push(step));
 
     step = "clear";
     open.show(null);
@@ -98,7 +98,38 @@ export class OpenWindowTests {
     window.close();
     await Condition.waitAsync(() => guard.prompts.length === 1);
 
-    Assert.areEqual("question,ask,window left,close", asked.join(","));
+    Assert.areEqual("question,ask,window left,close", ended.join(","));
+  }
+
+  @TestMethod
+  public endsAPagesFullScreenOnEscapeInItsOwnPageAndLeavesEveryOtherKeyToThePage(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux");
+    let ends = 0;
+
+    const taken = [window.webContents.pressKey("keyDown", "Escape")];
+    open.pageFullScreen.enter(() => {
+      ends += 1;
+    });
+    taken.push(window.webContents.pressKey("keyDown", "a"), window.webContents.pressKey("keyUp", "Escape"));
+    const before = ends;
+    taken.push(window.webContents.pressKey("keyDown", "Escape"));
+
+    Assert.areEqual("false,false,false,true", taken.join(","));
+    Assert.areEqual("0,1", [before, ends].join(","));
+  }
+
+  @TestMethod
+  public async takesAKeyThatComesBackInTheSameTurnSinceTheEngineWouldPassItBackForeverAsync(): Promise<void> {
+    const window = new FakeMainProcessWindow({}, 1);
+    new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "darwin");
+    const press = (): string => ["keyDown", "keyUp", "keyUp"].map(t => window.webContents.pressKey(t, "Escape")).join(",");
+
+    const taken = [press()];
+    await setImmediate();
+    taken.push(press());
+
+    Assert.areEqual("false,false,true;false,false,true", taken.join(";"));
   }
 
   @TestMethod

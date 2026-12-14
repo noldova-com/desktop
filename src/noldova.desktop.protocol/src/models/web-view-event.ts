@@ -56,7 +56,7 @@ export class WebViewEvent {
     [WebViewEventKind.Found]: new Map([[Resources.matchesField, WebViewEvent.COUNT], [Resources.activeField, WebViewEvent.COUNT]]),
     [WebViewEventKind.Favicon]: new Map([[Resources.imageField, WebViewEvent.ICON]]),
     [WebViewEventKind.Controlled]: new Map([[Resources.isControlledField, WebViewEvent.FLAG]]),
-    [WebViewEventKind.FullScreen]: new Map([[Resources.isFullScreenField, WebViewEvent.FLAG]])
+    [WebViewEventKind.FullScreen]: new Map([[Resources.isFullScreenField, WebViewEvent.FLAG], [Resources.originField, WebViewEvent.TEXT_OR_NULL]])
   };
 
   public readonly module: string;

@@ -16,23 +16,28 @@ export class PageFullScreen {
   private readonly window: IMainProcessWindow;
   private readonly bounds: WindowBoundsKeeper;
   private readonly isMac: boolean;
-  private askPage: (() => void) | null = null;
+  private endPage: (() => void) | null = null;
   private isFilled: boolean = false;
   private wasMaximized: boolean = false;
   private isFocusLost: boolean = false;
+  private isSettling: boolean = false;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string) {
     this.window = window;
     this.bounds = bounds;
     this.isMac = platform === Resources.macPlatform;
     window.on(Resources.focusEvent, () => this.restoreFocus());
+    if (!this.isMac)
+      return;
+    window.on(Resources.enterFullScreenEvent, () => this.refreshLater());
+    window.on(Resources.leaveFullScreenEvent, () => this.refreshLater());
   }
 
-  public enter(askPage: () => void): void {
-    if (!Object.isNull(this.askPage))
+  public enter(endPage: () => void): void {
+    if (!Object.isNull(this.endPage))
       return;
-    this.askPage = askPage;
-    if (this.window.isDestroyed() || this.window.isFullScreen())
+    this.endPage = endPage;
+    if (this.isFilled || this.window.isDestroyed() || this.window.isFullScreen())
       return;
     this.wasMaximized = this.window.isMaximized();
     this.bounds.keep();
@@ -41,9 +46,19 @@ export class PageFullScreen {
   }
 
   public leave(): void {
-    this.askPage = null;
-    if (!this.isFilled)
-      return;
+    this.endPage = null;
+    if (this.isFilled && !this.isSettling)
+      this.restore();
+  }
+
+  public end(): boolean {
+    if (Object.isNull(this.endPage))
+      return false;
+    this.endPage();
+    return true;
+  }
+
+  private restore(): void {
     this.isFilled = false;
     if (!this.window.isDestroyed()) {
       this.fill(false);
@@ -53,19 +68,37 @@ export class PageFullScreen {
     this.bounds.release();
   }
 
-  public askToLeave(): void {
-    this.askPage?.();
-  }
-
   private fill(isFilled: boolean): void {
     if (!this.isMac) {
       this.window.setFullScreen(isFilled);
       return;
     }
+    this.isSettling = isFilled;
     this.window.setSimpleFullScreen(isFilled);
+    if (isFilled)
+      this.settleLater();
     this.isFocusLost = true;
     if (this.window.isFocused())
       this.restoreFocus();
+  }
+
+  private settleLater(): void {
+    setTimeout(() => {
+      this.isSettling = false;
+      if (Object.isNull(this.endPage))
+        this.restore();
+    }, Resources.fullScreenSettleMilliseconds);
+  }
+
+  private refreshLater(): void {
+    setImmediate(() => {
+      if (this.window.isDestroyed())
+        return;
+      const contents = this.window.webContents;
+      const factor = contents.getZoomFactor();
+      contents.setZoomFactor(factor * Resources.refreshZoomStep);
+      contents.setZoomFactor(factor);
+    });
   }
 
   private restoreFocus(): void {

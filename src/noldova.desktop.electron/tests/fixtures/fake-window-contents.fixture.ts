@@ -26,6 +26,8 @@ export class FakeWindowContents implements IWindowContents {
   public crashed: boolean = false;
   public destroyed: boolean = false;
   public osProcessId: number = 4242;
+  public zoomFactor: number = 1;
+  public readonly zooms: number[] = [];
   public readonly calls: string[] = [];
   public onSent: ((channel: string, values: readonly unknown[]) => void) | null = null;
   public readonly ran: string[] = [];
@@ -136,6 +138,21 @@ export class FakeWindowContents implements IWindowContents {
   public navigate(event: string, url?: string): boolean {
     const preventable = new FakePreventableEvent();
     this.listeners.emit(event, preventable, url);
+    return preventable.isPrevented;
+  }
+
+  public getZoomFactor(): number {
+    return this.zoomFactor;
+  }
+
+  public setZoomFactor(factor: number): void {
+    this.zoomFactor = factor;
+    this.zooms.push(factor);
+  }
+
+  public pressKey(type: string, key: string): boolean {
+    const preventable = new FakePreventableEvent();
+    this.listeners.emit("before-input-event", preventable, { type, key, code: key, isAutoRepeat: false, control: false, alt: false, shift: false, meta: false });
     return preventable.isPrevented;
   }
 

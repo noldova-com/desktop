@@ -492,19 +492,19 @@ describe("WebViewService", () => {
     bridge.webViewCalls.length = 0;
 
     const before = handle.isFullScreen;
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin: "https://example.com" } });
     const shown = [...bridge.webViewCalls];
     await handle.leaveFullScreenAsync();
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false, origin: "https://example.com" } });
     const asked = bridge.webViewCalls.splice(0);
     handle.hide();
     const hidden = [...bridge.webViewCalls];
     handle.show();
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin: "https://example.com" } });
     handle.hide();
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false, origin: "https://example.com" } });
     const left = bridge.webViewCalls.splice(0);
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin: "https://example.com" } });
 
     expect(before).toBe(false);
     expect(heard).toEqual([true, false, true, false, true]);
@@ -512,11 +512,85 @@ describe("WebViewService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("names the page in full screen by its site until it leaves, and ends the window's own part of it when the page leaves or its view closes first", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const exits = vi.spyOn(document, "exitFullscreen").mockRejectedValue(new TypeError("Not full screen."));
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(null);
+    const enter = (origin: string | null): void => bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin } });
+    const leave = (): void => bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: false, origin: null } });
+
+    const pages = [service.fullScreenPage()];
+    enter("https://video.example.com:8443");
+    pages.push(service.fullScreenPage());
+    const lifted = [handle.frame.popover];
+    leave();
+    pages.push(service.fullScreenPage());
+    const counts = [exits.mock.calls.length];
+    element.mockReturnValue(handle.guest);
+    enter(null);
+    pages.push(service.fullScreenPage());
+    lifted.push(handle.frame.popover);
+    leave();
+    leave();
+    counts.push(exits.mock.calls.length);
+    enter(null);
+    handle.close();
+    pages.push(service.fullScreenPage());
+    counts.push(exits.mock.calls.length);
+
+    expect(pages.map(t => t?.site ?? null)).toEqual([null, "video.example.com:8443", null, "This page", null]);
+    expect(pages[1]?.view).toBe("1");
+    expect(lifted).toEqual(["manual", null]);
+    expect(counts).toEqual([0, 1, 2]);
+    expect(handle.isFullScreen).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("covers the whole window with the page in full screen, over everything else in it, and puts its view back where it was as it leaves", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const read = (): readonly unknown[] => {
+      const box = handle.frame.getBoundingClientRect();
+      return [box.left, box.top, box.width, box.height, document.elementFromPoint(innerWidth - 2, innerHeight - 2) === handle.guest];
+    };
+    const full = (isFullScreen: boolean): void => bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen, origin: null } });
+    const styled = handle.frame.getAttribute("style");
+    const before = read();
+
+    full(true);
+    const covering = read();
+    full(false);
+
+    expect(covering).toEqual([0, 0, innerWidth, innerHeight, true]);
+    expect(read()).toEqual(before);
+    expect([handle.frame.popover, handle.frame.style.position, styled?.includes("absolute")]).toEqual([null, "absolute", true]);
+  });
+
+  it("tells of the page in full screen again when the pointer reaches its top, and of no other", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const reach = (): void => bridge.publishWebViewInput({ module: "notes", view: "1", kind: WebViewInputKind.TopEdge });
+
+    reach();
+    const idle = service.fullScreenPage();
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin: "https://example.com" } });
+    const entered = service.fullScreenPage();
+    reach();
+    const again = service.fullScreenPage();
+
+    expect(idle).toBeNull();
+    expect([again === entered, again?.view, again?.site]).toEqual([false, "1", "example.com"]);
+  });
+
   it("reports a page that couldn't be asked to leave full screen as its view hid", async () => {
     const handle = await openAsync();
     handle.mount(host);
     handle.show();
-    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true } });
+    bridge.publishWebViewEvent({ module: "notes", view: "1", kind: "FullScreen", details: { isFullScreen: true, origin: "https://example.com" } });
     bridge.webViewAnswer = { kind: "Vanished" };
 
     handle.hide();

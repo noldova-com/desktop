@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Type, effect, inject, untracked } from "@angular/core";
+import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Signal, type Type, type WritableSignal, effect, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -20,6 +20,7 @@ import type { IWebViewFound } from "../interfaces/i-web-view-found.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
+import { FullScreenPage } from "../models/full-screen-page.js";
 import type { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
 import { WebViewHandle } from "../models/web-view-handle.js";
@@ -47,6 +48,9 @@ export class WebViewService {
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
+
+  public readonly fullScreenPage: Signal<FullScreenPage | null> = this.fullScreenPageValue.asReadonly();
 
   public constructor() {
     const commands = inject(CommandService);
@@ -168,6 +172,7 @@ export class WebViewService {
   public close(handle: WebViewHandle): void {
     if (!handle.end())
       return;
+    this.clearFullScreen(handle);
     this.bridge.closeWebView(handle.moduleId, handle.id);
     this.remove(handle);
   }
@@ -223,7 +228,7 @@ export class WebViewService {
     if (Object.isUndefined(handle) || handle.moduleId !== event.module)
       return;
     if (event.kind === WebViewEventKind.FullScreen)
-      this.followFullScreen(handle, event.details[Resources.isFullScreenField] === true);
+      this.followFullScreen(handle, event);
     try {
       handle.receive(event);
     }
@@ -242,6 +247,10 @@ export class WebViewService {
       return;
     if (input.kind === WebViewInputKind.Refocus) {
       this.refocus(handle);
+      return;
+    }
+    if (input.kind === WebViewInputKind.TopEdge) {
+      this.fullScreenPageValue.update(t => t?.view === handle.id ? new FullScreenPage(t.view, t.site) : t);
       return;
     }
     if (input.kind === WebViewInputKind.Start) {
@@ -342,10 +351,26 @@ export class WebViewService {
     }
   }
 
-  private followFullScreen(handle: WebViewHandle, isFullScreen: boolean): void {
-    handle.isFullScreen = isFullScreen;
+  private followFullScreen(handle: WebViewHandle, event: WebViewEvent): void {
+    handle.isFullScreen = event.details[Resources.isFullScreenField] === true;
+    if (handle.isFullScreen && handle.isShown) {
+      if (!handle.frame.contains(this.document.fullscreenElement))
+        WebViewService.cover(handle);
+      this.fullScreenPageValue.set(new FullScreenPage(handle.id, FullScreenPage.siteOf(event.details[Resources.webViewOriginField])));
+    }
+    else
+      this.clearFullScreen(handle);
     if (!handle.isShown)
       this.leaveFullScreen(handle);
+  }
+
+  private clearFullScreen(handle: WebViewHandle): void {
+    if (this.fullScreenPageValue()?.view !== handle.id)
+      return;
+    this.fullScreenPageValue.set(null);
+    WebViewService.uncover(handle);
+    if (!Object.isNull(this.document.fullscreenElement))
+      void this.document.exitFullscreen().catch(() => undefined);
   }
 
   private leaveFullScreen(handle: WebViewHandle): void {
@@ -419,6 +444,19 @@ export class WebViewService {
     const before = from.groupOf(tab);
     const after = to.groupOf(tab);
     return !Object.isNull(before) && !Object.isNull(after) && before.id !== after.id;
+  }
+
+  private static cover(handle: WebViewHandle): void {
+    handle.frame.popover = Resources.manualPopover;
+    WebViewService.style(handle.frame, Resources.webViewCoverStyle);
+    handle.frame.togglePopover(true);
+  }
+
+  private static uncover(handle: WebViewHandle): void {
+    handle.frame.popover = null;
+    for (const name of Object.keys(Resources.webViewCoverStyle))
+      handle.frame.style.removeProperty(name);
+    WebViewService.style(handle.frame, Resources.webViewFrameStyle);
   }
 
   private static style(element: HTMLElement, properties: Readonly<Record<string, string>>): void {
