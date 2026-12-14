@@ -176,12 +176,15 @@ test.describe("web view downloads", () => {
   test("a download is paused and resumed, and one whose connection dropped resumes from where it stopped, each to the whole file", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await openPageAsync(mainProcess, "Open the saving page");
+    const readReceivedAsync = async (): Promise<number> => Number(await download(window, "1").getAttribute("data-received"));
     await startSlowAsync(mainProcess);
+    await expect.poll(readReceivedAsync).toBe(half);
     await press(window, "1", "Pause");
     await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
     await press(window, "1", "Resume");
     await expect(download(window, "1")).toHaveAttribute("data-state", "Progressing");
-    await expect.poll(async () => Number(await download(window, "1").getAttribute("data-received"))).toBeGreaterThan(0);
+    held[0]?.write(body.subarray(half, half * 1.5));
+    await expect.poll(readReceivedAsync).toBe(half * 1.5);
 
     held[0]?.socket?.resetAndDestroy();
     await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
