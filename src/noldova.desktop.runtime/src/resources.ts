@@ -759,6 +759,7 @@ export class Resources {
   public static readonly launchTimeout: number = 20_000;
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
+  public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
@@ -1578,6 +1579,10 @@ export class Resources {
 
   public static formatUnreached(launchTimeout: number): string {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
+  }
+
+  public static formatExitForced(limit: number, resources: readonly string[]): string {
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
   }
 
   public static formatFailureLine(failure: string): string {

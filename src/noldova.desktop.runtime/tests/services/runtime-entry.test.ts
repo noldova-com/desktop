@@ -17,6 +17,7 @@ import { DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, P
 
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
+import { RuntimeCopyFixture } from "../fixtures/runtime-copy.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../fixtures/update-barrier.fixture.js";
@@ -171,6 +172,19 @@ export class RuntimeEntryTests {
   }
 
   @TestMethod
+  public endsItsProcessAndNamesWhatIsStillOpenOnceItHasStopped(): Promise<void> {
+    return RuntimeEntryTests.endsWithATimerLeftAsync(["--import", "data:text/javascript,setInterval(() => undefined, 3_600_000);", RuntimeEntry.entryPath]);
+  }
+
+  @TestMethod
+  public async endsItsProcessWhenAModuleLeavesATimerOpen(): Promise<void> {
+    await using copy = await RuntimeCopyFixture.createAsync();
+    await copy.addModuleAsync("notes", "export class RuntimePart { async activateAsync() { setInterval(() => undefined, 3_600_000); } async deactivateAsync() {} }");
+
+    await RuntimeEntryTests.endsWithATimerLeftAsync([copy.entryPath]);
+  }
+
+  @TestMethod
   public stopsOnAHangUpAsOnATerminate(): Promise<void> {
     return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
       const listening = RuntimeEntryTests.waitForListenerAsync(signals, "uncaughtExceptionMonitor");
@@ -315,6 +329,26 @@ export class RuntimeEntryTests {
 
     Assert.areEqual(1, exit.exitCode);
     Assert.isTrue(RuntimeEntryTests.read(error).startsWith("RangeError: The run broke.\n    at "));
+  }
+
+  private static endsWithATimerLeftAsync(program: readonly string[]): Promise<void> {
+    return RuntimeEntryTests.runAsync(async fixture => {
+      const child = spawn(process.execPath, [...program, "--data-dir", fixture.dataDirectory.root, "--idle-grace", "20", "--launch-timeout", "300"], {
+        env: CoverageEnvironmentFixture.forChild(process.env),
+        stdio: ["ignore", "ignore", "pipe"],
+        windowsHide: true
+      });
+      let output = String.empty;
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => output += chunk);
+
+      const [code] = await once(child, "close");
+
+      const [stopped, ended] = output.replaceAll("\r\n", "\n").split("\n");
+      Assert.areEqual("No client reached the runtime within its launch timeout of 300 ms, so it stopped.", stopped);
+      Assert.isTrue(/^The runtime stopped, but its process still ran 3000 ms later, so it was ended\. Still open: .*\bTimeout\b.*\.$/u.test(String(ended)), output);
+      Assert.areEqual(1, code);
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
   }
 
   private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {

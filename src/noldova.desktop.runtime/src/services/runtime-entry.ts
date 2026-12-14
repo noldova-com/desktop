@@ -20,6 +20,7 @@ import { SystemErrorCode } from "../models/system-error-code.js";
 import { Resources } from "../resources.js";
 import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
+import { ExitGuard } from "./lifetime/exit-guard.js";
 import { RuntimeHost } from "./lifetime/runtime-host.js";
 import { PosixResponsibilityApi } from "./process/posix-responsibility-api.js";
 
@@ -102,4 +103,5 @@ export class RuntimeEntry {
 }
 
 if (import.meta.main)
-  void RuntimeEntry.settleAsync(RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process);
+  void RuntimeEntry.settleAsync(RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process)
+    .then(() => ExitGuard.start(process));
