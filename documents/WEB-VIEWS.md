@@ -480,6 +480,7 @@ The file is an object with seven optional fields: `methods`, each `{ "name": "<D
   A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
   Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
   A rejected origin list leaves the view restricted.
+  If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.

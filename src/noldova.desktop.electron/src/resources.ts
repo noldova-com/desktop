@@ -1568,6 +1568,10 @@ export class Resources {
     return `This main process could not be recorded in its installation, so an update may not wait for it: ${message}`;
   }
 
+  public static formatWebViewStopFailed(view: string, reason: string): string {
+    return `Web view ${view} returned to its site list, but its load could not be stopped: ${reason}`;
+  }
+
   public static formatWebViewCommandFailed(module: string, action: string, reason: string): string {
     return `The ${module} module's web view command ${action} failed, so it was answered as unavailable: ${reason}`;
   }

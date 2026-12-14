@@ -1245,6 +1245,32 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async returnsEveryViewToItsListOnDisconnectEvenWhenStoppingOneThrows(): Promise<void> {
+    const first = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(first, new FakeRuntimeConnection());
+    const [electron, process] = await WebViewHostTests.startWithAsync(launcher);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const request = (id: number): Promise<boolean> => session.requestAsync({
+      id, url: "https://example.com/", webContentsId: WebViewHostTests.view(electron, id - 1).contents.id, resourceType: "mainFrame"
+    });
+    for (const id of [1, 2]) {
+      await WebViewHostTests.openAsync(electron);
+      await this.commandAsync(launcher, first, WebViewAction.SetPublicNavigation, String(id), []);
+      Assert.isTrue(await request(id));
+    }
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    contents.loading = true;
+    contents.stop = () => { throw new Error("stop failed"); };
+
+    launcher.listener?.onDisconnected(null);
+
+    Assert.isFalse(await request(1));
+    Assert.isFalse(await request(2));
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Web view 1 returned to its site list").length);
+  }
+
+  @TestMethod
   public async appliesPublicNavigationToOneViewOnlyAndRestrictsItAfterAnInvalidChange(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);

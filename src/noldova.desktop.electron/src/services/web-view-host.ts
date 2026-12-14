@@ -266,6 +266,17 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public revokePublicNavigation(): void {
+    for (const open of this.views.values()) {
+      try {
+        open.revokePublicNavigation();
+      }
+      catch (error) {
+        this.log(Resources.formatWebViewStopFailed(open.info.id, String(error)));
+      }
+    }
+  }
+
   public closeWindow(windowId: number): void {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);

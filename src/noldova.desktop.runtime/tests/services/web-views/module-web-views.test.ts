@@ -74,6 +74,24 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async clearsPermissionsBeforeRejectingAnOriginTheCommandCannotCarry(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const sink = new EventSinkFixture();
+    const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
+    center.check(7);
+    const context = ModuleContextFixture.create(
+      settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center);
+
+    const changing = context.webViews.setAllowedOriginsAsync("1", [" "], true);
+    center.answer(7, new WebViewAnswered(1, []));
+    center.answer(7, new WebViewAnswered(2, null));
+    const error = await Assert.throwsAsync(() => changing, WebViewFailureException);
+
+    Assert.areEqual(WebViewFailureKind.NotAllowed, error.failure.kind);
+    Assert.areEqual(JSON.stringify({ call: 2, module: "notes", action: "SetAllowedOrigins", view: "1", value: [] }), JSON.stringify(sink.sent.at(-1)?.[0].payload));
+  }
+
+  @TestMethod
   public async registersAFilterOnlyForAModuleThatDeclaresOneAndUntilItDeactivates(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(new EventSinkFixture()).declare(ShellEvents.webViewCommand));

@@ -326,12 +326,17 @@ export class OpenWebView {
     this.policy = new WebViewNavigationPolicy(origins, allowPublicNavigation ? previous.permission ?? Symbol() : null);
     const guest = this.guest;
     if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
+      this.loadingPolicy = null;
       if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
         guest.stop();
-      this.loadingPolicy = null;
     }
     else if (allowPublicNavigation && Object.isNull(previous.permission) && (guest?.isLoading() || this.isNavigating))
       this.loadingPolicy ??= previous;
+  }
+
+  public revokePublicNavigation(): void {
+    if (!Object.isNull(this.policy.permission))
+      this.setAllowedOrigins(this.policy.origins);
   }
 
   public setFiltered(isFiltered: boolean): boolean {
@@ -464,7 +469,9 @@ export class OpenWebView {
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
-    const policy = isPage ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? this.policy : this.policy;
+    const policy = isPage && isRedirect
+      ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
+      : isPage ? this.loadingPolicy ?? this.policy : this.policy;
     const isAdmitted = isFrame && !isRedirect && this.takesAdmittedPage(request);
     const allows = isAdmitted
       || (isPage ? this.permits(request.url, policy)
