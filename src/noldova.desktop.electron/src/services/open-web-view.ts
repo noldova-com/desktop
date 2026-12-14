@@ -965,7 +965,7 @@ export class OpenWebView {
   private async scrollBackAsync(guest: IWebViewContents, kept: WebViewHistory, count: number, inputs: number, scroll: readonly [number, number] | null): Promise<void> {
     if (Object.isNull(scroll) || (scroll[0] === 0 && scroll[1] === 0))
       return;
-    const shown = await this.readLayoutScrollAsync(guest);
+    const shown = await this.readSizedScrollAsync(guest);
     if (!Object.isNull(shown) && shown[0] === scroll[0] && shown[1] === scroll[1])
       return;
     const stop = this.findScrollBackStop(guest, kept, count, inputs, shown);
@@ -1000,12 +1000,22 @@ export class OpenWebView {
     return scroll;
   }
 
-  private readLayoutScrollAsync(guest: IWebViewContents): Promise<readonly [number, number] | null> {
-    return guest.debugger.sendCommand(Resources.layoutMetricsMethod, {}).then(t => OpenWebView.readScroll(t), () => null);
+  private async readSizedScrollAsync(guest: IWebViewContents): Promise<readonly [number, number] | null> {
+    const viewport = await this.readLayoutViewportAsync(guest);
+    if (viewport?.[Resources.clientWidthField] !== 0 && viewport?.[Resources.clientHeightField] !== 0)
+      return OpenWebView.readScroll(viewport);
+    return guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.sizeWaitScript }]).then(() => this.readLayoutScrollAsync(guest), () => null);
   }
 
-  private static readScroll(reply: unknown): readonly [number, number] | null {
-    const viewport = OpenWebView.readObject(OpenWebView.readObject(reply)?.[Resources.layoutViewportField]);
+  private readLayoutScrollAsync(guest: IWebViewContents): Promise<readonly [number, number] | null> {
+    return this.readLayoutViewportAsync(guest).then(t => OpenWebView.readScroll(t));
+  }
+
+  private readLayoutViewportAsync(guest: IWebViewContents): Promise<JsonObject | null> {
+    return guest.debugger.sendCommand(Resources.layoutMetricsMethod, {}).then(t => OpenWebView.readObject(OpenWebView.readObject(t)?.[Resources.layoutViewportField]), () => null);
+  }
+
+  private static readScroll(viewport: JsonObject | null): readonly [number, number] | null {
     const [x, y] = [viewport?.[Resources.pageXField], viewport?.[Resources.pageYField]];
     return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? [Number(x), Number(y)] : null;
   }
