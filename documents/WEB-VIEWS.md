@@ -108,6 +108,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The host checks for the person's own press in the view before it lets the page in, by the one activation [New windows](#new-windows) describes: a press within the last 5 seconds that no new window or navigation used first.
   A page that asks without one, from a script or on a press the runtime part relayed, such as an agent's click, is refused with a `RequestRefused` event of `permission`: the host ends its full screen as it starts, without the page's help.
   It does so once the page has entered, or after one second when the page doesn't answer, as a page that hangs: the engine tells a page nothing of a full screen that ended before the page entered, and the page would wait for it without end and never enter full screen again.
+  Two limits remain: a page whose own script runs for longer than that second right after it asks can still be left waiting, and so can a frame of another site that is busy then, since it runs in a process of its own and the host asks only the page's top document ([#839](https://github.com/noldova-com/desktop/issues/839)).
   The window also keeps a page in full screen unseen, with the view's own place empty, until the host says it let the page in, so a refused page never covers the window, not even for a frame.
   The view shows again as soon as the full screen ends, however it ends.
   The page then sees itself enter and leave, and can ask again on the person's next press.

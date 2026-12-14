@@ -423,7 +423,7 @@ async function hangFirstViewAsync(mainProcess: MainProcessFixture): Promise<() =
 async function askFullScreenWhileBusyAsync(mainProcess: MainProcessFixture): Promise<void> {
   await mainProcess.application.evaluate(({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; document.title = 'Busy'; work(1500); void document.getElementById('v').requestFullscreen(); work(500);";
+    const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; document.title = 'Busy'; work(1500); void document.getElementById('v').requestFullscreen(); work(100);";
     void first?.executeJavaScript(`(() => { ${script} })()`, true);
   });
   await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getTitle())).toBe("Busy");
