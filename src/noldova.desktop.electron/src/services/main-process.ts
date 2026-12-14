@@ -784,7 +784,6 @@ export class MainProcess {
   private exitNow(): void {
     this.phase.isExiting = true;
     this.startup.close();
-    this.webViews.downloads.cancelAll();
     this.release();
     this.options.log.flush();
     void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));
@@ -792,6 +791,7 @@ export class MainProcess {
 
   private release(): void {
     this.isReleased = true;
+    this.webViews.downloads.release();
     this.updates.stop();
     this.trays.release();
     this.awake.disconnect();
