@@ -7,9 +7,9 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { cdp } from "vitest/browser";
 
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
+import { MemoryFixture } from "../../fixtures/memory.fixture";
 
 class RegionWalkFixture {
   private readonly regions: RegionFocusService;
@@ -90,7 +90,7 @@ describe("RegionFocusService", () => {
 
   it("doesn't keep a removed element that last had the focus in its region in memory", async () => {
     const removed = fixture.removeFocused("address", "search");
-    await cdp().send("HeapProfiler.collectGarbage");
+    await MemoryFixture.collectTwiceAsync();
 
     expect([removed.deref(), document.activeElement?.id]).toEqual([undefined, "search"]);
   });

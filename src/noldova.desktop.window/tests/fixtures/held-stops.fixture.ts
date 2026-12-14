@@ -7,11 +7,11 @@
  */
 
 import { isSignal } from "@angular/core";
-import { cdp } from "vitest/browser";
 
 import "@noldova/context.core";
 
 import type { WindowPartContext } from "../../src/app/models/window-part-context";
+import { MemoryFixture } from "./memory.fixture";
 import type { WindowPartContextHostFixture } from "./window-part-context-host.fixture";
 
 export class HeldStopsFixture implements ProxyHandler<WindowPartContextHostFixture> {
@@ -23,7 +23,7 @@ export class HeldStopsFixture implements ProxyHandler<WindowPartContextHostFixtu
   }
 
   public async countHeldAsync(): Promise<number> {
-    await cdp().send("HeapProfiler.collectGarbage");
+    await MemoryFixture.collectTwiceAsync();
     return this.followed.filter(t => !Object.isUndefined(t.deref())).length;
   }
 

@@ -10,7 +10,6 @@ import "@noldova/context.core";
 import { FocusTrapFactory } from "@angular/cdk/a11y";
 import { Component, EnvironmentInjector, type Signal, type WritableSignal, afterNextRender, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { cdp } from "vitest/browser";
 
 import { AppearanceService, DefaultTheme, ThemeMode, Typography } from "@noldova/ui.components.angular";
 
@@ -47,6 +46,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { GroundHoleFixture } from "../../../fixtures/ground-hole.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
+import { MemoryFixture } from "../../../fixtures/memory.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
 @Component({
@@ -1127,11 +1127,11 @@ describe("WorkspaceComponent", () => {
     const left = DomFixture.focusNewField(group);
     DomFixture.tabOf(host, files).focus();
     DomFixture.one(group, "input").remove();
-    await cdp().send("HeapProfiler.collectGarbage");
+    await MemoryFixture.collectTwiceAsync();
     const kept = [left.deref()];
     DomFixture.focusNewField(group);
     DomFixture.one(group, "input").remove();
-    await cdp().send("HeapProfiler.collectGarbage");
+    await MemoryFixture.collectTwiceAsync();
     DomFixture.tabOf(host, files).focus();
     layout.toggleDock(DockSide.Left);
     await settleAsync(fixture);
