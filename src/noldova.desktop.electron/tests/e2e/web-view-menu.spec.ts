@@ -201,8 +201,8 @@ test.describe("web view menus", () => {
     expect([plain.readString("selection"), plain.readBoolean("isEditable")]).toEqual([typed, true]);
     expect(secret.toJson()).toMatchObject({ isEditable: true, selection: "", linkText: "", suggestions: [] });
     expect(secret.toJson()).not.toHaveProperty("word");
-    expect(JSON.stringify(secret.toJson())).not.toMatch(/wrold|dummy/u);
-    expect([beside.readString("media"), beside.readString("selection")]).toEqual(["Image", ""]);
+    expect(beside.readString("media")).toBe("Image");
+    expect(JSON.stringify([secret.toJson(), beside.toJson()])).not.toMatch(/wrold|dummy|\u2022/u);
   });
 
   test("a menu ends when its frame loads again, is replaced or navigates within itself, and not when another frame navigates", async ({ mainProcess }) => {
