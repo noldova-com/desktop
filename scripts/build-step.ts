@@ -32,9 +32,16 @@ export class BuildStep {
     if (minutes !== null && this.deadline.isPast())
       return this.outOfTime(minutes);
     const grouped = minutes !== null && !BuildStep.isWindows();
-    const child = spawn(process.execPath, commandArguments, { cwd, stdio: Resources.buildStdio, detached: grouped });
-    const closed = once(child, Resources.closeEvent);
+    let child: ChildProcess;
     const unwatch = grouped ? BuildStep.watchSignals(signal => this.forward(child, signal)) : BuildStep.noTimer;
+    try {
+      child = spawn(process.execPath, commandArguments, { cwd, stdio: Resources.buildStdio, detached: grouped });
+    }
+    catch (error) {
+      unwatch();
+      throw error;
+    }
+    const closed = once(child, Resources.closeEvent);
     let stopped = false;
     const cancel = minutes === null ? BuildStep.noTimer : this.startTimer(() => {
       stopped = true;

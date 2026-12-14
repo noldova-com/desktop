@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -175,6 +176,28 @@ describe("BuildStep", () => {
     assert.ok(Number(result.limits[0]) > 0 && Number(result.limits[0]) <= Resources.millisecondsPerMinute, String(result.limits[0]));
     assert.deepEqual(await StepOutcome.leftAsync(result.pids), []);
   });
+
+  it("watches both signals before creating a grouped child and releases them even when spawn throws",
+    { skip: process.platform === Resources.windowsPlatform ? "only macOS and Linux use a separate process group" : false }, async () => {
+      const before = FORWARDED.map(t => process.listenerCount(t));
+      const observed: number[][] = [];
+      const children = channel("child_process");
+      const record = (): void => {
+        observed.push(FORWARDED.map(t => process.listenerCount(t)));
+      };
+      children.subscribe(record);
+      try {
+        const step = new BuildStep(new BuildDeadline(1), () => undefined);
+        assert.equal(await step.runAsync(["-e", "process.exitCode = 0"], tmpdir()), 0);
+        assert.deepEqual(observed, [before.map(t => t + 1)]);
+        assert.deepEqual(FORWARDED.map(t => process.listenerCount(t)), before);
+        await assert.rejects(step.runAsync(["\0"], tmpdir()), { code: "ERR_INVALID_ARG_VALUE" });
+        assert.deepEqual(FORWARDED.map(t => process.listenerCount(t)), before);
+      }
+      finally {
+        children.unsubscribe(record);
+      }
+    });
 
   for (const signal of FORWARDED)
     it(`passes ${signal} on to a step running in its own group, fails, starts no further step and leaves no process behind`,
