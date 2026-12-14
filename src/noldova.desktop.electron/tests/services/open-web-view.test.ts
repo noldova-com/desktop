@@ -3359,7 +3359,7 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async waitsTheWholeSecondForAFrameThatGaveUpAndWhenItCannotTellWhichFrameAsked(): Promise<void> {
+  public async waitsTheWholeSecondWhenItCannotTellWhichFrameAskedOrThatFrameCannotBeFound(): Promise<void> {
     const other: IWebViewPermissionRequest = { requestingUrl: "https://other.test/", isMainFrame: false };
     const cases: readonly (readonly IWebViewPermissionRequest[])[] = [[OpenWebViewTests.FRAME], [OpenWebViewTests.FRAME, other], [OpenWebViewTests.PAGE, other], []];
     const results: string[] = [];
@@ -3367,7 +3367,7 @@ export class OpenWebViewTests {
       const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
       const contents = harness.contents;
       const escapes = (): number => contents.inputs.filter(t => t.keyCode === "Escape").length;
-      contents.onEntry = () => Promise.resolve(false);
+      contents.onEntry = () => Promise.resolve(null);
 
       for (const request of asked)
         harness.open.askFullScreen(request);

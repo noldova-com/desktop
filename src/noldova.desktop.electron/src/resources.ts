@@ -381,10 +381,8 @@ export class Resources {
   public static readonly scrollBackWorld: number = 1998;
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
-  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { "
-    + "const end = isEntered => { removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); clearTimeout(timer); resolve(isEntered); }; "
-    + "const look = () => { if (document.fullscreenElement !== null) end(true); }; "
-    + `const timer = setTimeout(() => end(false), ${Resources.fullScreenEntryTimeout}); `
+  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
+    + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
     + "addEventListener('fullscreenchange', look, true); addEventListener('resize', look, true); look(); })";
   public static readonly isDownField: string = "isDown";
   public static readonly blurEvent: "blur" = "blur";
