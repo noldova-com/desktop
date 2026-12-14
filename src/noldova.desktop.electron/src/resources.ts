@@ -381,8 +381,12 @@ export class Resources {
   public static readonly scrollBackWorld: number = 1998;
   public static readonly fullScreenWorld: number = 1996;
   public static readonly fullScreenEntryTimeout: number = 1000;
-  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
-    + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
+  public static readonly fullScreenEntryScript: string = "new Promise(resolve => { "
+    + "const isEntered = () => { let element = document.fullscreenElement; while (element?.shadowRoot?.fullscreenElement) element = element.shadowRoot.fullscreenElement; "
+    + "return element !== null && element.localName !== 'iframe'; }; "
+    + "const end = () => { removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); clearTimeout(timer); resolve(true); }; "
+    + "const look = () => { if (isEntered()) end(); }; "
+    + `const timer = setTimeout(end, ${Resources.fullScreenEntryTimeout}); `
     + "addEventListener('fullscreenchange', look, true); addEventListener('resize', look, true); look(); })";
   public static readonly isDownField: string = "isDown";
   public static readonly blurEvent: "blur" = "blur";

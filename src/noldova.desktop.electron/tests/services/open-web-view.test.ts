@@ -3334,6 +3334,27 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async endsARefusedFramesFullScreenOnlyOnceThatFrameEnteredIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const contents = harness.contents;
+    const escapes = (): number => contents.inputs.filter(t => t.keyCode === "Escape").length;
+    const [page, gone, asking] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+    contents.onIsolated = () => page.promise;
+    contents.onSubframes = () => [gone.promise, asking.promise];
+
+    contents.emit("enter-html-full-screen");
+    gone.reject(new Error("The frame went away."));
+    await gone.promise.catch(() => undefined);
+    const before = escapes();
+    const waits = harness.waits.count(1000);
+    asking.resolve(true);
+    await Condition.waitAsync(() => escapes() === 1);
+
+    Assert.areEqual("0 1 0", [before, waits, harness.waits.count(1000)].join(" "));
+    Assert.areEqual(2, contents.subframes.filter(t => t.includes("document.fullscreenElement")).length);
+  }
+
+  @TestMethod
   public async endsAnAdmittedPagesFullScreenAtOnceOnceThePageEnteredIt(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const escapes = (): number => harness.contents.inputs.filter(t => t.keyCode === "Escape").length;

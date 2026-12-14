@@ -885,7 +885,7 @@ export class OpenWebView {
     const abort = new AbortController();
     const late = this.waitAsync(Resources.fullScreenEntryTimeout, abort.signal).catch(() => undefined);
     const entered = guest.executeJavaScriptInIsolatedWorld(Resources.fullScreenWorld, [{ code: Resources.fullScreenEntryScript }]).catch(() => undefined);
-    await Promise.race([entered, late]);
+    await Promise.any([entered, late, ...guest.executeJavaScriptInSubframes(Resources.fullScreenEntryScript)]);
     abort.abort();
     if (this.entering !== entry)
       return;

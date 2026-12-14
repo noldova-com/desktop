@@ -4086,6 +4086,23 @@ export interface IWebViewContents {
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
 
   /**
+   * Runs a script in the main world of each frame inside the page's current main frame, at any depth, which may run in processes
+   * of their own.
+   *
+   * @param code The script to run.
+   * @returns A promise for each frame, which settles with the script's result in that frame, and rejects when the frame can't run it.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function firstFrameTitleAsync(contents: IWebViewContents): Promise<unknown> {
+   *   return Promise.any(contents.executeJavaScriptInSubframes("document.title"));
+   * }
+   * ```
+   */
+  executeJavaScriptInSubframes(code: string): readonly Promise<unknown>[];
+
+  /**
    * Runs a script in the isolated world of the page's current main frame that has the name, through the protocol, at once, even while
    * the page still loads. The world with a name is the frame's same world each time, and the page's own scripts can't reach it.
    *

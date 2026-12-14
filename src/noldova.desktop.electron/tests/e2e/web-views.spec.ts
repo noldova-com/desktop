@@ -2560,7 +2560,17 @@ test.describe("web views", () => {
       await expect.poll(titleAsync).toBe("Windowed 2");
       expect(await readWindowFillAsync(mainProcess)).toEqual(before);
 
-      await clickInFirstViewAsync(mainProcess, 50, 50);
+      const box = await readViewBoxAsync(window);
+      if (Object.isNull(box))
+        throw new Error("The page's view has no box.");
+      await readFirstFrameAsync(mainProcess, "addEventListener('pointermove', () => { globalThis.isPointed = true; })");
+      let moves = 0;
+      await expect(async () => {
+        moves += 1;
+        await window.mouse.move(box.x + 50 + moves % 2, box.y + 50);
+        expect((await readFirstFrameAsync(mainProcess, "globalThis.isPointed === true"))?.value).toBe(true);
+      }).toPass({ timeout: 20000 });
+      await window.mouse.click(box.x + 50, box.y + 50);
       await expect.poll(titleAsync).toBe("Full 3");
       await pressInFirstViewAsync(mainProcess, "Escape");
       await expect.poll(titleAsync).toBe("Windowed 4");

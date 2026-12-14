@@ -158,6 +158,11 @@ export class ElectronWebViewContents implements IWebViewContents {
     return await this.page.mainFrame.executeJavaScript(code);
   }
 
+  public executeJavaScriptInSubframes(code: string): readonly Promise<unknown>[] {
+    const main = this.page.mainFrame;
+    return main.framesInSubtree.filter(t => t.frameTreeNodeId !== main.frameTreeNodeId).map(async t => await t.executeJavaScript(code));
+  }
+
   public async executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown> {
     const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
     const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,

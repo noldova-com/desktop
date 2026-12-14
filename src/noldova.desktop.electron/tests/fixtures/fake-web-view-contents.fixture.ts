@@ -50,10 +50,12 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly styles: string[] = [];
   public stylesFailure: Error | null = null;
   public readonly isolated: string[] = [];
+  public readonly subframes: string[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
   public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
   public onText: (text: string) => Promise<void> = () => Promise.resolve();
   public onIsolated: () => Promise<unknown> = () => Promise.resolve(0);
+  public onSubframes: () => readonly Promise<unknown>[] = () => [];
   public onEditableFocused: () => Promise<boolean> = () => Promise.resolve(false);
   public readonly links: string[] = [];
   public isKeyboardOnHostValue: boolean = false;
@@ -207,6 +209,12 @@ export class FakeWebViewContents implements IWebViewContents {
   public executeJavaScriptInMainFrame(code: string): Promise<unknown> {
     this.isolated.push(`${FakeWebViewContents.MAIN_FRAME} ${code}`);
     return this.onIsolated();
+  }
+
+  public executeJavaScriptInSubframes(code: string): readonly Promise<unknown>[] {
+    const answers = this.onSubframes();
+    this.subframes.push(...answers.map(() => code));
+    return answers;
   }
 
   public on(event: string, listener: (...values: never[]) => void): this {
