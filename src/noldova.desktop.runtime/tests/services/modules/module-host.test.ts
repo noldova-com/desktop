@@ -29,6 +29,7 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { ToolHandlerFixture } from "../../fixtures/tool-handler.fixture.js";
+import { UnreadableErrorFixture } from "../../fixtures/unreadable-error.fixture.js";
 
 @TestClass
 export class ModuleHostTests {
@@ -360,6 +361,33 @@ export class ModuleHostTests {
     Assert.isUndefined(methods.find(new QualifiedName("notes", "list")));
     Assert.isUndefined(methods.find(new QualifiedName("tasks", "list")));
     Assert.isTrue(diagnostics.text.startsWith("The module notes 0.0.1: Its runtime part failed to deactivate.\nError: The notes cannot be saved.\n"));
+  }
+
+  @TestMethod
+  @TestData(false, "unread")
+  @TestData(true, "unread,The diagnostics cannot be written.")
+  public async deactivatesTheOtherModulesWhenAPartsFailureCannotBeDescribedOrWritten(refusesWrites: boolean, kept: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const log: string[] = [];
+    const diagnostics = new TextOutputFixture();
+    const parts = new Map<string, IRuntimePart>([
+      ["tasks-runtime", new RuntimePartFixture("tasks", log)],
+      ["notes-runtime", new RuntimePartFixture("notes", log, undefined, new UnreadableErrorFixture("unread"))]
+    ]);
+    const host = ModuleHostFixture.create([
+      ModuleHostFixture.declare("tasks", [], "tasks-runtime"),
+      ModuleHostFixture.declare("notes", ["tasks"], "notes-runtime")
+    ], parts, new MethodRegistry(), diagnostics);
+    await host.activateAsync(settings.service, settings.processes);
+    if (refusesWrites)
+      diagnostics.write = () => { throw new Error("The diagnostics cannot be written."); };
+
+    const exception = await Assert.throwsAsync(() => host.deactivateAsync(), AggregateError);
+
+    Assert.areEqual("activate tasks,activate notes,deactivate notes,deactivate tasks", log.join(","));
+    Assert.areEqual(kept, exception.errors.map((t: Error) => t.message).join(","));
+    Assert.areEqual(refusesWrites ? String.empty : "The module notes 0.0.1: Its runtime part failed to deactivate.\nan error the runtime cannot describe\n",
+      diagnostics.text);
   }
 
   @TestMethod

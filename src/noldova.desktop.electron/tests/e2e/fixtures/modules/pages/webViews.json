@@ -19,5 +19,6 @@
     { "name": "mark", "keys": ["Shift+F8"] }
   ],
   "watchedKeys": [{ "name": "pan", "keys": ["Space"] }],
-  "newWindows": true
+  "newWindows": true,
+  "filter": { "requests": true, "inject": true }
 }

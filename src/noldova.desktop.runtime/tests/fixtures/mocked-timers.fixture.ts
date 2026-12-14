@@ -13,6 +13,10 @@ export class MockedTimersFixture implements Disposable {
     mock.timers.enable({ apis: ["setTimeout"] });
   }
 
+  public tick(milliseconds: number): void {
+    mock.timers.tick(milliseconds);
+  }
+
   public async tickUntilAsync<T>(waiting: Promise<T>, step: number): Promise<T> {
     let isDone = false;
     void waiting.then(() => {

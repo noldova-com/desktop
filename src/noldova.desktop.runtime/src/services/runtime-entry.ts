@@ -9,7 +9,6 @@
 import type { EventEmitter } from "node:events";
 import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { inspect } from "node:util";
 
 import "@noldova/context.core";
 
@@ -18,8 +17,10 @@ import { UpdateInProgressException } from "../exceptions/update-in-progress.exce
 import { RuntimeOptions } from "../models/runtime-options.js";
 import { SystemErrorCode } from "../models/system-error-code.js";
 import { Resources } from "../resources.js";
+import { ErrorText } from "./diagnostics/error-text.js";
 import { StartupTimeline } from "./diagnostics/startup-timeline.js";
 import { ProcessPresence } from "./installation/process-presence.js";
+import { ExitGuard } from "./lifetime/exit-guard.js";
 import { RuntimeHost } from "./lifetime/runtime-host.js";
 import { PosixResponsibilityApi } from "./process/posix-responsibility-api.js";
 
@@ -57,7 +58,7 @@ export class RuntimeEntry {
     if (!Object.isNull(note))
       host.log.writeLine(note);
     const stop = (): void => host.requestStop(Resources.stoppedBySignal);
-    const report = (failure: unknown): void => host.log.writeLine(inspect(failure));
+    const report = (failure: unknown): void => host.log.writeLine(ErrorText.describe(failure));
     for (const signal of Resources.stopSignals)
       signals.on(signal, stop);
     signals.on(Resources.uncaughtExceptionEvent, report);
@@ -79,8 +80,17 @@ export class RuntimeEntry {
       exit.exitCode = await run;
     }
     catch (failure) {
-      error.write(Resources.formatFailureLine(inspect(failure)));
       exit.exitCode = Resources.failureExitCode;
+      RuntimeEntry.report(error, failure);
+    }
+  }
+
+  private static report(error: Writable, failure: unknown): void {
+    try {
+      error.write(Resources.formatFailureLine(ErrorText.describe(failure)));
+    }
+    catch {
+      return;
     }
   }
 
@@ -96,10 +106,11 @@ export class RuntimeEntry {
       return responsibility?.describe(process.pid) ?? null;
     }
     catch (failure) {
-      return inspect(failure);
+      return ErrorText.describe(failure);
     }
   }
 }
 
 if (import.meta.main)
-  void RuntimeEntry.settleAsync(RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process);
+  void RuntimeEntry.settleAsync(RuntimeEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr), process.stderr, process)
+    .then(() => ExitGuard.start(process));

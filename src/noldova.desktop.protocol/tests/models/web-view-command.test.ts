@@ -29,7 +29,8 @@ export class WebViewCommandTests {
       [WebViewAction.Send, "7", send],
       [WebViewAction.SetControlled, "7", true],
       [WebViewAction.SetControlled, "7", false],
-      [WebViewAction.LeaveFullScreen, "7", null]
+      [WebViewAction.LeaveFullScreen, "7", null],
+      [WebViewAction.SetFiltered, "7", false]
     ];
 
     for (const [action, view, value] of commands) {
@@ -57,7 +58,8 @@ export class WebViewCommandTests {
       [WebViewAction.Send, "Page.enable"],
       [WebViewAction.SetControlled, null],
       [WebViewAction.SetControlled, "true"],
-      [WebViewAction.LeaveFullScreen, true]
+      [WebViewAction.LeaveFullScreen, true],
+      [WebViewAction.SetFiltered, null]
     ];
 
     for (const [action, value] of values)
