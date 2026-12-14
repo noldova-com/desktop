@@ -165,7 +165,7 @@ export class WindowControlsTests {
 
     const profile = electron.app.calls.find(t => t.startsWith("setPath userData "))?.slice("setPath userData ".length) ?? String.empty;
 
-    Assert.areEqual(`url ${pathToFileURL(join(profile, "Dictionaries")).href}/|languages |enabled false|languages |enabled true`, electron.defaultSession.spellCalls.join("|"));
+    Assert.areEqual(`url ${pathToFileURL(join(profile, "Dictionaries")).href}/|languages |languages |enabled false|enabled true`, electron.defaultSession.spellCalls.join("|"));
     Assert.isTrue(electron.defaultSession.spellCalls[0]?.startsWith("url file:///") === true, electron.defaultSession.spellCalls.join("|"));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The spell checker refused the languages : Error: Refused.").length);
     Assert.areEqual("{\"languages\":[],\"fallback\":null}", JSON.stringify(offer));

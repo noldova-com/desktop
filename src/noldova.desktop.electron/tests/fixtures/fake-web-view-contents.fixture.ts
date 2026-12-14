@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import type { WindowOpenHandlerResponse } from "electron";
-import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
+import { type IFindInPageOptions, type IIsolatedScript, type IWebViewContents, type IWebViewFrame, type IWebViewKeyEvent, type IWebViewMenuFrame, type IWebViewMouseEvent, type IWindowOpenDetails, WebViewHistory } from "@noldova/desktop.electron";
 
 import { FakeFrameNavigation } from "./fake-frame-navigation.fixture.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { FakeWebViewDebugger } from "./fake-web-view-debugger.fixture.js";
+import { FakeWebViewMenuFrame } from "./fake-web-view-menu-frame.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
@@ -60,6 +61,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public onEditableFocused: () => Promise<boolean> = () => Promise.resolve(false);
   public readonly links: string[] = [];
   public isKeyboardOnHostValue: boolean = false;
+  public focusedFrame: IWebViewMenuFrame | null = new FakeWebViewMenuFrame();
   public onLink: (code: string) => Promise<unknown> = () => Promise.resolve(false);
 
   public constructor(id: number) {
@@ -179,6 +181,10 @@ export class FakeWebViewContents implements IWebViewContents {
     return this.isKeyboardOnHostValue;
   }
 
+  public readFocusedFrame(): IWebViewMenuFrame | null {
+    return this.focusedFrame;
+  }
+
   public isEditableFocusedAsync(): Promise<boolean> {
     return this.onEditableFocused();
   }
@@ -186,6 +192,50 @@ export class FakeWebViewContents implements IWebViewContents {
   public insertText(text: string): Promise<void> {
     this.texts.push(text);
     return this.onText(text);
+  }
+
+  public undo(): void {
+    this.calls.push("undo");
+  }
+
+  public redo(): void {
+    this.calls.push("redo");
+  }
+
+  public cut(): void {
+    this.calls.push("cut");
+  }
+
+  public copy(): void {
+    this.calls.push("copy");
+  }
+
+  public paste(): void {
+    this.calls.push("paste");
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.calls.push("pasteAndMatchStyle");
+  }
+
+  public delete(): void {
+    this.calls.push("delete");
+  }
+
+  public selectAll(): void {
+    this.calls.push("selectAll");
+  }
+
+  public replaceMisspelling(text: string): void {
+    this.calls.push(`replaceMisspelling ${text}`);
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.calls.push(`copyImageAt ${x} ${y}`);
+  }
+
+  public inspectElement(x: number, y: number): void {
+    this.calls.push(`inspectElement ${x} ${y}`);
   }
 
   public insertUserStylesAsync(styles: string): Promise<void> {

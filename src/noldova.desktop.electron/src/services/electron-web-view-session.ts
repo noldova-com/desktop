@@ -98,6 +98,22 @@ export class ElectronWebViewSession implements IWebViewSession {
     return Buffer.concat(parts);
   }
 
+  public setSpellCheckerEnabled(isEnabled: boolean): void {
+    this.profile.setSpellCheckerEnabled(isEnabled);
+  }
+
+  public setSpellCheckerLanguages(languages: string[]): void {
+    this.profile.setSpellCheckerLanguages(languages);
+  }
+
+  public setSpellCheckerDictionaryDownloadURL(url: string): void {
+    this.profile.setSpellCheckerDictionaryDownloadURL(url);
+  }
+
+  public addWordToSpellCheckerDictionary(word: string): boolean {
+    return this.profile.addWordToSpellCheckerDictionary(word);
+  }
+
   public async clearStorageDataAsync(): Promise<void> {
     try {
       await this.profile.clearStorageData();

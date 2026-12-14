@@ -3487,6 +3487,215 @@ export interface IContextMenuParams {
 }
 
 /**
+ * What the engine can do with the field or selection under a context menu.
+ */
+export interface IWebViewEditFlags {
+  /**
+   * Whether there is an edit to undo.
+   */
+  readonly canUndo: boolean;
+
+  /**
+   * Whether there is an undone edit to redo.
+   */
+  readonly canRedo: boolean;
+
+  /**
+   * Whether the selection can be cut.
+   */
+  readonly canCut: boolean;
+
+  /**
+   * Whether the selection can be copied.
+   */
+  readonly canCopy: boolean;
+
+  /**
+   * Whether the field takes a paste.
+   */
+  readonly canPaste: boolean;
+
+  /**
+   * Whether the selection can be deleted.
+   */
+  readonly canDelete: boolean;
+
+  /**
+   * Whether everything can be selected.
+   */
+  readonly canSelectAll: boolean;
+
+  /**
+   * Whether the field takes styled text.
+   */
+  readonly canEditRichly: boolean;
+}
+
+/**
+ * The state of the video or sound under a context menu.
+ */
+export interface IWebViewMediaFlags {
+  /**
+   * Whether it failed.
+   */
+  readonly inError: boolean;
+
+  /**
+   * Whether it is paused.
+   */
+  readonly isPaused: boolean;
+
+  /**
+   * Whether it is muted.
+   */
+  readonly isMuted: boolean;
+
+  /**
+   * Whether it has sound.
+   */
+  readonly hasAudio: boolean;
+
+  /**
+   * Whether it starts again at its end.
+   */
+  readonly isLooping: boolean;
+
+  /**
+   * Whether it can start again at its end.
+   */
+  readonly canLoop: boolean;
+
+  /**
+   * Whether the engine's controls show.
+   */
+  readonly isControlsVisible: boolean;
+
+  /**
+   * Whether the engine's controls can be shown and hidden.
+   */
+  readonly canToggleControls: boolean;
+}
+
+/**
+ * The frame a menu opened in, as Electron's `WebFrameMain` gives it.
+ * The two ids name the document the frame holds only together, and change when a navigation gives the frame another host.
+ */
+export interface IWebViewMenuFrame {
+  /**
+   * The engine's id of the process that shows the frame.
+   */
+  readonly processId: number;
+
+  /**
+   * The frame's id in that process.
+   */
+  readonly routingId: number;
+
+  /**
+   * Whether the frame has left its page.
+   */
+  readonly detached: boolean;
+
+  /**
+   * The frame around this one, or null for the page's own.
+   */
+  readonly parent: IWebViewMenuFrame | null;
+
+  /**
+   * Tells whether the frame is gone, after which its ids and parent can't be read.
+   *
+   * @returns Whether the frame is gone.
+   * @example
+   * ```ts
+   * import type { IWebViewMenuFrame } from "@noldova/desktop.electron";
+   *
+   * export function isLive(frame: IWebViewMenuFrame): boolean {
+   *   return !frame.isDestroyed() && !frame.detached;
+   * }
+   * ```
+   */
+  isDestroyed(): boolean;
+
+  /**
+   * Runs a script in the frame's page.
+   *
+   * @param code The script.
+   * @returns A promise of the script's value; rejected when the script throws or the frame is gone.
+   */
+  executeJavaScript(code: string): Promise<unknown>;
+}
+
+/**
+ * What Electron reports about a right click or a context menu key in a web view's page.
+ */
+export interface IWebViewMenuParams extends IContextMenuParams {
+  /**
+   * The frame the menu opened in, or null when it has already navigated or gone.
+   */
+  readonly frame: IWebViewMenuFrame | null;
+
+  /**
+   * The page's address.
+   */
+  readonly pageURL: string;
+
+  /**
+   * The address of the frame under the menu, or empty when it is the page itself.
+   */
+  readonly frameURL: string;
+
+  /**
+   * The address of the link under the menu, or empty.
+   */
+  readonly linkURL: string;
+
+  /**
+   * The link's text, or empty.
+   */
+  readonly linkText: string;
+
+  /**
+   * The address of the media under the menu, or empty.
+   */
+  readonly srcURL: string;
+
+  /**
+   * The kind of media under the menu, such as `image`, or `none`.
+   */
+  readonly mediaType: string;
+
+  /**
+   * Whether the menu opened on an image with contents.
+   */
+  readonly hasImageContents: boolean;
+
+  /**
+   * The selected text, or empty.
+   */
+  readonly selectionText: string;
+
+  /**
+   * Whether the menu opened on a field the person can type in.
+   */
+  readonly isEditable: boolean;
+
+  /**
+   * The kind of form control under the menu, such as `input-password`, or `none`.
+   */
+  readonly formControlType: string;
+
+  /**
+   * What can be done with the field or selection.
+   */
+  readonly editFlags: IWebViewEditFlags;
+
+  /**
+   * The state of the video or sound.
+   */
+  readonly mediaFlags: IWebViewMediaFlags;
+}
+
+/**
  * Gives the web views of a window's module panes their profiles and pages, as Electron's sessions and `<webview>` guests provide them.
  */
 export interface IWebViewEngine {
@@ -3679,6 +3888,21 @@ export interface IWebViewInputEvent {
    * A mouse event's distance from the top of the screen, in pixels, the same whichever of the page's frames the pointer is over; other events have none.
    */
   readonly globalY?: number;
+}
+
+/**
+ * A mouse event on its way to a web view's page, as Electron's `before-mouse-event` reports it.
+ */
+export interface IWebViewPointerEvent extends IWebViewInputEvent {
+  /**
+   * The pointer's horizontal position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly x: number;
+
+  /**
+   * The pointer's vertical position in the view, in device-independent pixels whatever the page's zoom.
+   */
+  readonly y: number;
 }
 
 /**
@@ -4044,6 +4268,13 @@ export interface IWebViewContents {
   isKeyboardOnHost(): boolean;
 
   /**
+   * Reads the view's frame the keyboard's focus is in, the only one an edit such as `paste` may reach.
+   *
+   * @returns The frame, the page's own or one inside it; `null` while the focus is outside the view.
+   */
+  readFocusedFrame(): IWebViewMenuFrame | null;
+
+  /**
    * Whether the page's focused frame has a text field in focus: an editable element, a text-like input, a text area or a
    * select, so that a watched `Space` types there rather than starting a gesture.
    *
@@ -4058,6 +4289,69 @@ export interface IWebViewContents {
    * @returns A promise that settles once the page has taken the text.
    */
   insertText(text: string): Promise<void>;
+
+  /**
+   * Undoes the last edit of the focused field.
+   */
+  undo(): void;
+
+  /**
+   * Redoes the last edit undone.
+   */
+  redo(): void;
+
+  /**
+   * Cuts the selection of the focused field to the clipboard.
+   */
+  cut(): void;
+
+  /**
+   * Copies the selection to the clipboard.
+   */
+  copy(): void;
+
+  /**
+   * Pastes the clipboard into the focused field.
+   */
+  paste(): void;
+
+  /**
+   * Pastes the clipboard into the focused field as plain text.
+   */
+  pasteAndMatchStyle(): void;
+
+  /**
+   * Deletes the selection of the focused field.
+   */
+  delete(): void;
+
+  /**
+   * Selects everything in the focused field, or in the page.
+   */
+  selectAll(): void;
+
+  /**
+   * Replaces the misspelled word at the caret.
+   *
+   * @param text The replacement.
+   */
+  replaceMisspelling(text: string): void;
+
+  /**
+   * Copies the image at a point of the page to the clipboard.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  copyImageAt(x: number, y: number): void;
+
+  /**
+   * Opens the developer tools on the element at a point of the page.
+   *
+   * @param x The point's horizontal position, as a context menu's parameters give it.
+   * @param y The point's vertical position.
+   */
+  inspectElement(x: number, y: number): void;
 
   /**
    * Adds styles to the page that it can't override or remove, until it navigates.
@@ -4188,6 +4482,24 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a navigation of the page or one of its frames to another document, once it has happened.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, the response's code and status, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
+   * Listens for a navigation of the page or one of its frames within its document.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, whether the page's own frame navigated, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-navigate-in-page", listener: (event: unknown, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a change of the page's loading, address or title, or for the contents being destroyed.
    *
    * @param event The event's name.
@@ -4195,15 +4507,6 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
-
-  /**
-   * Listens for the page or one of its frames having moved to another document, once the engine knows the document's origin.
-   *
-   * @param event The event's name.
-   * @param listener Receives the address, the response's code and text, whether it was the page's own frame, and the ids of the frame's process and of the frame in it.
-   * @returns Electron's own return value, which the main process does not use.
-   */
-  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for a load that failed.
@@ -4257,7 +4560,7 @@ export interface IWebViewContents {
    * @param listener Receives Electron's event and the mouse event.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
+  on(event: "before-mouse-event", listener: (event: unknown, input: IWebViewPointerEvent) => void): unknown;
 
   /**
    * Listens for a site or a proxy asking for credentials, which the listener answers.
@@ -4285,6 +4588,15 @@ export interface IWebViewContents {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
+
+  /**
+   * Listens for the person asking for a context menu in the page, which the page did not take for a menu of its own.
+   *
+   * @param event The event's name.
+   * @param listener Receives the event and what is under the menu.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;
 
   /**
    * Listens for the page naming its icons, after a navigation or when it changes them.
@@ -4498,7 +4810,7 @@ export interface IWebViewPermissionRequest {
 /**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
-export interface IWebViewSession {
+export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Answers permission requests.
    *
@@ -8666,6 +8978,21 @@ export declare class SpellChecker {
    * ```
    */
   public apply(isChecking: boolean, chosen: readonly string[]): void;
+
+  /**
+   * Keeps another session's spell checking on the same settings: it gets them now, once the window has sent them, and at each later change.
+   *
+   * @param host The session to keep, such as a web view's profile.
+   * @example
+   * ```ts
+   * import type { ISpellCheckHost, SpellChecker } from "@noldova/desktop.electron";
+   *
+   * export function checkToo(checker: SpellChecker, profile: ISpellCheckHost): void {
+   *   checker.follow(profile);
+   * }
+   * ```
+   */
+  public follow(host: ISpellCheckHost): void;
 
   /**
    * Adds a word to the session's dictionary on every platform. On Linux that dictionary is Noldova Desktop Sample's own file in the

@@ -30,6 +30,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewInputEvent } from "../interfaces/i-web-view-input-event.js";
+import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
@@ -53,6 +54,7 @@ import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
 import { WebViewGuestWait } from "./web-view-guest-wait.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
+import { WebViewMenu } from "./web-view-menu.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class OpenWebView {
@@ -86,6 +88,7 @@ export class OpenWebView {
   private readonly loadStop: WebViewGuestWait = new WebViewGuestWait();
   private readonly sizeWait: WebViewGuestWait = new WebViewGuestWait();
   private readonly favicon: WebViewFavicon;
+  private readonly menu: WebViewMenu;
   private windowRequests: readonly number[] = [];
   private downloadRequests: readonly number[] = [];
   private unpressedDownloads: number = 0;
@@ -99,6 +102,7 @@ export class OpenWebView {
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
   private relayedInputs: number = 0;
+  private isLastInputRelayed: boolean = false;
   private relayedPresses: readonly symbol[] = [];
   private relayedReleases: readonly symbol[] = [];
   private heldInputs: readonly WebViewHeldInput[] = [];
@@ -173,7 +177,8 @@ export class OpenWebView {
     refusedPage: WebViewRefusedPage,
     log: (text: string) => void,
     readWindowTop: () => number | undefined,
-    filtering: WebViewFiltering) {
+    filtering: WebViewFiltering,
+    allowsInspect: boolean) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -200,6 +205,7 @@ export class OpenWebView {
     this.pendingUrl = undefined;
     this.committedUrl = undefined;
     this.search = undefined;
+    this.menu = new WebViewMenu(session, allowsInspect, waitAsync);
     this.favicon = new WebViewFavicon(session, check, () => this.allowed, waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
   }
 
@@ -288,6 +294,7 @@ export class OpenWebView {
     this.isReady = false;
     this.isFocusHeld = false;
     this.isCrashed = false;
+    this.menu.clear();
     this.refusedPages = new Map();
     this.admittedPages = new Map();
     this.navigationWaits = new Set();
@@ -505,6 +512,11 @@ export class OpenWebView {
 
   public noteRedirect(redirect: IWebViewRedirect): void {
     this.redirects.add(redirect.id);
+  }
+
+  public async actOnMenuAsync(action: unknown, suggestion: unknown): Promise<boolean> {
+    const guest = this.guest;
+    return !Object.isNull(guest) && !guest.isDestroyed() && await this.menu.actAsync(guest, action, suggestion);
   }
 
   public stepZoom(direction: number): number {
@@ -740,8 +752,10 @@ export class OpenWebView {
       if (!this.isBound(guest))
         return;
       this.notePointer(input);
-      if (Resources.everyFrameMouseTypes.includes(input.type))
+      if (Resources.everyFrameMouseTypes.includes(input.type)) {
+        this.menu.notePress(input);
         this.noteInput(input);
+      }
     });
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
@@ -772,10 +786,14 @@ export class OpenWebView {
     guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
       if (!isMainFrame)
         this.endFrameCommit(guest, processId, routingId);
+      if (this.isBound(guest))
+        this.menu.noteNavigation(processId, routingId);
     });
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame, processId, routingId) => {
       if (!isMainFrame)
         this.endFrameCommit(guest, processId, routingId);
+      if (this.isBound(guest))
+        this.menu.noteNavigation(processId, routingId);
       if (this.isBound(guest) && isMainFrame) {
         this.commit.end();
         this.endNavigation();
@@ -802,6 +820,7 @@ export class OpenWebView {
       this.frameCommits.clear();
       this.filtering.noteNavigation(guest);
       this.endNavigation();
+      this.menu.clear();
       this.noteCommitted(guest);
       this.watchLinks(guest);
       this.endFind();
@@ -822,13 +841,19 @@ export class OpenWebView {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
     });
-    guest.on(Resources.didNavigateInPageEvent, () => {
-      if (this.isBound(guest))
-        this.noteCommitted(guest);
+    guest.on(Resources.didNavigateInPageEvent, (_event, _url, _isMainFrame, processId, routingId) => {
+      if (!this.isBound(guest))
+        return;
+      this.menu.noteNavigation(processId, routingId);
+      this.noteCommitted(guest);
     });
     guest.on(Resources.foundInPageEvent, (_event, result) => {
       if (this.isBound(guest))
         this.noteFound(result);
+    });
+    guest.on(Resources.contextMenuEvent, (_event, params) => {
+      if (this.isBound(guest))
+        this.showMenu(params);
     });
     guest.on(Resources.enterHtmlFullScreenEvent, () => {
       if (!this.isBound(guest))
@@ -857,6 +882,11 @@ export class OpenWebView {
       if (this.isBound(guest))
         this.detach(guest);
     });
+  }
+
+  private showMenu(params: IWebViewMenuParams): void {
+    if (!this.isLastInputRelayed)
+      this.emit(WebViewEventKind.ContextMenu, { [Resources.menuField]: this.menu.show(params).toJson() });
   }
 
   private isBound(guest: IWebViewContents): boolean {
@@ -1430,9 +1460,12 @@ export class OpenWebView {
     const isPress = Resources.personPressTypes.includes(type);
     if (isPress && this.relayedPresses.length > 0) {
       this.relayedPresses = this.relayedPresses.slice(1);
+      this.isLastInputRelayed = true;
       return;
     }
     const isPersonInput = Resources.personInputTypes.includes(type);
+    if (isPersonInput)
+      this.isLastInputRelayed = (isPress ? this.uncountedInputs : this.relayedInputs) > 0;
     if (isPersonInput && this.relayCopies > 0)
       this.relayCopies -= 1;
     else if (this.relayedInputs === 0 && isPersonInput) {
@@ -1482,6 +1515,7 @@ export class OpenWebView {
   private crash(): void {
     this.releaseWatchedKeys();
     this.isCrashed = true;
+    this.menu.clear();
     this.sizeWait.end(null);
     this.setFullScreen(false);
     this.end(WebViewFailureKind.Crashed);
