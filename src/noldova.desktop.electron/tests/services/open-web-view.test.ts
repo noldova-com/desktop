@@ -3294,6 +3294,74 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async endsARefusedPagesFullScreenOnlyOnceThePageEnteredItOrTheHostWaitedLongEnoughAndNeverAfterThePageLeft(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const contents = harness.contents;
+    const escapes = (): number => contents.inputs.filter(t => t.keyCode === "Escape").length;
+    const counts: number[] = [];
+    const enter = (): PromiseWithResolvers<unknown> => {
+      const entered = Promise.withResolvers<unknown>();
+      contents.onIsolated = () => entered.promise;
+      contents.emit("enter-html-full-screen");
+      counts.push(escapes());
+      return entered;
+    };
+    const endedAsync = async (): Promise<void> => {
+      await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      counts.push(escapes());
+      contents.emit("leave-html-full-screen");
+    };
+
+    enter().resolve(true);
+    await endedAsync();
+    enter().reject(new Error("The page went away."));
+    await endedAsync();
+    enter();
+    harness.waits.elapse(1000);
+    await Condition.waitAsync(() => escapes() === 3);
+    await endedAsync();
+    const left = enter();
+    contents.emit("leave-html-full-screen");
+    left.resolve(true);
+    await endedAsync();
+    const gone = enter();
+    contents.destroyed = true;
+    gone.resolve(true);
+    await endedAsync();
+
+    Assert.areEqual("0,1,1,2,2,3,3,3,3,3", counts.join(","));
+    Assert.isTrue(contents.isolated.every(t => t.startsWith("1996 ") && t.includes("document.fullscreenElement")));
+  }
+
+  @TestMethod
+  public async endsAnAdmittedPagesFullScreenAtOnceOnceThePageEnteredIt(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const escapes = (): number => harness.contents.inputs.filter(t => t.keyCode === "Escape").length;
+    const results: string[] = [];
+
+    for (const isEntered of [true, false]) {
+      const entered = Promise.withResolvers<unknown>();
+      harness.contents.onIsolated = () => entered.promise;
+      harness.contents.inputInPage("mouseDown");
+      harness.open.askFullScreen();
+      harness.contents.emit("enter-html-full-screen");
+      const before = escapes();
+      if (isEntered) {
+        entered.resolve(true);
+        await Condition.waitAsync(() => harness.waits.count(1000) === 0);
+      }
+      const kept = escapes();
+      harness.open.leaveFullScreen();
+      results.push([kept - before, escapes() - before, harness.open.isFullScreen].join(" "));
+      entered.resolve(true);
+      await Condition.waitAsync(() => escapes() === before + 1);
+      harness.contents.emit("leave-html-full-screen");
+    }
+
+    Assert.areEqual("0 1 false|0 0 false", results.join("|"));
+  }
+
+  @TestMethod
   public async keepsTellingAWatchedKeyAfterItsReportFailed(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.WATCHED).startAsync();
     harness.onReport = () => {
