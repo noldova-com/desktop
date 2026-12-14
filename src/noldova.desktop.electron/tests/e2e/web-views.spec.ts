@@ -538,6 +538,11 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage);
       return;
     }
+    if (request.url === "/full-embedded") {
+      const script = "addEventListener(\"message\", event => { document.title = event.data; });";
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Embedding</title><body style="margin:0"><iframe allow="fullscreen" src="http://localhost:${request.socket.localPort}/full" style="display:block;border:0;width:400px;height:100vh"></iframe><script>${script}</script></body>`);
+      return;
+    }
     if (request.url?.startsWith("/full-framed?") === true) {
       const frame = `<style>iframe{position:absolute;left:0;top:${Number(request.url.slice("/full-framed?".length))}px;width:600px;height:300px;border:0;visibility:hidden}#v:fullscreen iframe{visibility:visible}</style><iframe src="http://localhost:${request.socket.localPort}/first"></iframe>`;
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage.replace("Play</div>", `Play${frame}</div>`));
@@ -2526,6 +2531,39 @@ test.describe("web views", () => {
       await expect(view(window, 0)).toHaveText("Full 3");
       await pressInFirstViewAsync(mainProcess, "Escape");
       await expect(view(window, 0)).toHaveText("Windowed 4");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a busy frame of another site that is refused full screen while its view changes size sees itself enter and leave, and fills the display on the person's next click", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await openFullScreenPageAsync(window, origin);
+      await requestAsync(window, "pages.allow", [origin, `http://localhost:${portOf(server)}`]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full-embedded` })).toEqual({ kind: "Started", origin: null });
+      const titleAsync = async (): Promise<unknown> => (await readFirstFrameAsync(mainProcess, "document.title"))?.value;
+      await expect.poll(titleAsync).toBe("Windowed 0");
+      const before = await readWindowFillAsync(mainProcess);
+
+      await mainProcess.application.evaluate(({ webContents }) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; parent.postMessage('Busy', '*'); work(1500); void document.getElementById('v').requestFullscreen(); work(300);";
+        void first?.mainFrame.frames[0]?.executeJavaScript(`(() => { ${script} })()`, true);
+      });
+      await expect(view(window, 0)).toHaveText("Busy");
+      await window.locator("webview").first().evaluate((webview: HTMLElement) => webview.style.setProperty("height", "200px"));
+      await expect.poll(titleAsync).toBe("Windowed 2");
+      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+
+      await clickInFirstViewAsync(mainProcess, 50, 50);
+      await expect.poll(titleAsync).toBe("Full 3");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(titleAsync).toBe("Windowed 4");
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
     }
     finally {
