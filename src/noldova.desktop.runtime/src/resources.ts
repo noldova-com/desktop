@@ -2238,7 +2238,7 @@ export class Resources {
   }
 
   public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {
-    return `The runtime could not keep the update's backup ${backup} as ${target} too, so the migration makes its own backup: ${reason}\n`;
+    return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {
