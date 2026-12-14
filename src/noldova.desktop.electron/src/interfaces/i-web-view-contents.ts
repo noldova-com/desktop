@@ -57,7 +57,7 @@ export interface IWebViewContents {
   insertUserStylesAsync(styles: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
-  executeJavaScriptInSubframes(code: string): readonly Promise<unknown>[];
+  executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string): Promise<unknown>;
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;

@@ -4086,21 +4086,21 @@ export interface IWebViewContents {
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;
 
   /**
-   * Runs a script in the main world of each frame inside the page's current main frame, at any depth, which may run in processes
-   * of their own.
+   * Runs a script in the main world of the one frame inside the page's current main frame, at any depth, that has loaded the address.
    *
+   * @param url The address the frame has loaded.
    * @param code The script to run.
-   * @returns A promise for each frame, which settles with the script's result in that frame, and rejects when the frame can't run it.
+   * @returns The script's result in that frame, or `null` when none or more than one of the frames has the address.
    * @example
    * ```ts
    * import type { IWebViewContents } from "@noldova/desktop.electron";
    *
-   * export function firstFrameTitleAsync(contents: IWebViewContents): Promise<unknown> {
-   *   return Promise.any(contents.executeJavaScriptInSubframes("document.title"));
+   * export function frameTitleAsync(contents: IWebViewContents, url: string): Promise<unknown> {
+   *   return contents.executeJavaScriptInFrame(url, "document.title");
    * }
    * ```
    */
-  executeJavaScriptInSubframes(code: string): readonly Promise<unknown>[];
+  executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
 
   /**
    * Runs a script in the isolated world of the page's current main frame that has the name, through the protocol, at once, even while
@@ -4481,13 +4481,28 @@ export interface IWebViewDownloadItem {
 }
 
 /**
+ * Which of a page's frames asks for a permission, as Electron describes it.
+ */
+export interface IWebViewPermissionRequest {
+  /**
+   * The address the frame that asks has loaded.
+   */
+  readonly requestingUrl: string;
+
+  /**
+   * Whether the page's own frame asks, rather than one of its frames.
+   */
+  readonly isMainFrame: boolean;
+}
+
+/**
  * A web view profile's session: the permissions, requests and downloads of its pages, as Electron's `Session` provides them.
  */
 export interface IWebViewSession {
   /**
    * Answers permission requests.
    *
-   * @param handler Receives the page that asks, if any, the permission and the callback that grants or denies it.
+   * @param handler Receives the page that asks, if any, the permission, the callback that grants or denies it, and which of the page's frames asks.
    * @example
    * ```ts
    * import type { IWebViewSession } from "@noldova/desktop.electron";
@@ -4497,7 +4512,8 @@ export interface IWebViewSession {
    * }
    * ```
    */
-  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void;
+  setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void;
 
   /**
    * Answers permission checks.

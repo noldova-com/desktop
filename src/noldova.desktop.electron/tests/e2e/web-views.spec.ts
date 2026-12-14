@@ -7,7 +7,7 @@
  */
 
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { crc32, deflateSync } from "node:zlib";
 
 import "@noldova/context.core";
@@ -46,6 +46,7 @@ const filteredPage = "<!doctype html><title>Filtered</title><style>#ad { display
 const filteredScript = "globalThis.seen === undefined ? null : [String(globalThis.seen), String(globalThis.failed === true), (globalThis.loaded ?? []).join(\" \"), getComputedStyle(document.getElementById(\"ad\")).display, getComputedStyle(document.getElementById(\"text\")).display, String(frames[0].seen)]";
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
+const heldResponses: ServerResponse[] = [];
 const accessPage = "<!doctype html><title>Loading</title><p>Access</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Access\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { if (!event.altKey || event.key === \"Alt\") return; keys.push(event.code); if (event.code === \"KeyE\") event.preventDefault(); document.title = [\"Access\", ...keys].join(\" \"); });</script>";
 const keysPage = "<!doctype html><title>Loading</title><p>Keys</p><script>const keys = []; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); document.title = \"Keys\"; } }).observe({ type: \"paint\", buffered: true }); addEventListener(\"keydown\", event => { keys.push(event.key); document.title = [\"Keys\", ...keys].join(\" \"); });</script>";
 const typePage = "<!doctype html><title>Loading</title><p>Type</p><input><script>const field = document.querySelector(\"input\"); const keys = []; let painted = false; let typed = false; let blurs = 0; const show = () => { if (painted) document.title = [\"Type\", field.value, ...keys, blurs].join(\" \").trim(); }; new PerformanceObserver((list, observer) => { if (list.getEntriesByName(\"first-contentful-paint\").length > 0) { observer.disconnect(); painted = true; show(); } }).observe({ type: \"paint\", buffered: true }); field.addEventListener(\"input\", () => { typed = true; show(); }); field.addEventListener(\"blur\", () => { blurs += typed ? 1 : 0; show(); }); addEventListener(\"keydown\", event => { keys.push(event.key); show(); }); field.focus();</script>";
@@ -420,13 +421,54 @@ async function hangFirstViewAsync(mainProcess: MainProcessFixture): Promise<() =
   return () => hasAnswered;
 }
 
-async function askFullScreenWhileBusyAsync(mainProcess: MainProcessFixture): Promise<void> {
-  await mainProcess.application.evaluate(({ webContents }) => {
+function holdFullScreenDeadlineAsync(mainProcess: MainProcessFixture, isHeld: boolean): Promise<void> {
+  return mainProcess.application.evaluate(({ webContents }, held) => {
+    const timers = process.getBuiltinModule("node:timers/promises");
+    const wait = globalThis.nativeWait ?? timers.setTimeout;
+    globalThis.nativeWait = wait;
+    timers.setTimeout = held
+      ? (milliseconds, value, options) => wait(milliseconds === 1000 ? 600_000 : milliseconds, value, options)
+      : wait;
+    process.getBuiltinModule("node:module").syncBuiltinESMExports();
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; document.title = 'Busy'; work(1500); void document.getElementById('v').requestFullscreen(); work(100);";
-    void first?.executeJavaScript(`(() => { ${script} })()`, true);
+    if (first === undefined)
+      return;
+    Reflect.deleteProperty(first, "sendInputEvent");
+    if (!held)
+      return;
+    const notes: string[] = [];
+    globalThis.entryNotes = notes;
+    const send = first.sendInputEvent.bind(first);
+    first.sendInputEvent = input => {
+      if (input.type === "keyDown" && "keyCode" in input)
+        notes.push(input.keyCode);
+      send(input);
+    };
+    first.once("enter-html-full-screen", () => notes.push("entered"));
+  }, isHeld);
+}
+
+async function resizeWhileItEntersBusyAsync(mainProcess: MainProcessFixture, isFrame: boolean): Promise<void> {
+  const window = mainProcess.window;
+  heldResponses.length = 0;
+  await holdFullScreenDeadlineAsync(mainProcess, true);
+  await mainProcess.application.evaluate(({ webContents }, inFrame) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const script = "void document.getElementById('v').requestFullscreen(); const held = new XMLHttpRequest(); held.open('GET', '/held', false); held.send();";
+    void (inFrame ? first?.mainFrame.frames[0] : first?.mainFrame)?.executeJavaScript(`(() => { ${script} })()`, true);
+  }, isFrame);
+  await expect.poll(() => heldResponses.length).toBe(1);
+  const notesAsync = (): Promise<string | undefined> => mainProcess.application.evaluate(() => globalThis.entryNotes?.join(","));
+  await expect.poll(notesAsync).toBe("entered");
+  const height = await window.locator("webview").first().evaluate(async (webview: HTMLElement) => {
+    webview.style.setProperty("height", "200px");
+    for (let frame = 0; frame < 2; frame += 1)
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    return webview.getBoundingClientRect().height;
   });
-  await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.getTitle())).toBe("Busy");
+  expect([height, heldResponses[0]?.writableEnded, await notesAsync()], "the view resized while its page was busy, with no Escape from the host").toEqual([200, false, "entered"]);
+  heldResponses[0]?.writeHead(200, { "Cache-Control": "no-store" }).end();
+  await expect.poll(notesAsync).toBe("entered,Escape");
 }
 
 function pressInHungViewAsync(mainProcess: MainProcessFixture, keyCode: string): Promise<void> {
@@ -538,9 +580,17 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fullScreenPage);
       return;
     }
+    if (request.url === "/held") {
+      heldResponses.push(response);
+      return;
+    }
+    if (request.url === "/full-closed") {
+      const script = `const root = document.getElementById("h").attachShadow({ mode: "closed" }); root.innerHTML = '<iframe allow="fullscreen" src="http://localhost:${request.socket.localPort}/full" style="display:block;border:0;width:400px;height:100vh"></iframe>';`;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Embedding</title><body style="margin:0"><div id="h"></div><script>${script}</script></body>`);
+      return;
+    }
     if (request.url === "/full-embedded") {
-      const script = "addEventListener(\"message\", event => { document.title = event.data; });";
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Embedding</title><body style="margin:0"><iframe allow="fullscreen" src="http://localhost:${request.socket.localPort}/full" style="display:block;border:0;width:400px;height:100vh"></iframe><script>${script}</script></body>`);
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Embedding</title><body style="margin:0"><iframe allow="fullscreen" src="http://localhost:${request.socket.localPort}/full" style="display:block;border:0;width:400px;height:100vh"></iframe></body>`);
       return;
     }
     if (request.url?.startsWith("/full-framed?") === true) {
@@ -2522,9 +2572,9 @@ test.describe("web views", () => {
       await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
       const before = await readWindowFillAsync(mainProcess);
 
-      await askFullScreenWhileBusyAsync(mainProcess);
-      await window.locator("webview").first().evaluate((webview: HTMLElement) => webview.style.setProperty("height", "200px"));
+      await resizeWhileItEntersBusyAsync(mainProcess, false);
       await expect(view(window, 0)).toHaveText("Windowed 2");
+      await holdFullScreenDeadlineAsync(mainProcess, false);
       expect(await readWindowFillAsync(mainProcess)).toEqual(before);
 
       await fillFromFirstViewAsync(mainProcess);
@@ -2538,48 +2588,44 @@ test.describe("web views", () => {
     }
   });
 
-  test("a busy frame of another site that is refused full screen while its view changes size sees itself enter and leave, and fills the display on the person's next click", async ({ mainProcess }) => {
-    const window = mainProcess.window;
-    const server = await startServerAsync();
-    try {
-      const origin = `http://${host}:${portOf(server)}`;
-      await openFullScreenPageAsync(window, origin);
-      await requestAsync(window, "pages.allow", [origin, `http://localhost:${portOf(server)}`]);
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/full-embedded` })).toEqual({ kind: "Started", origin: null });
-      const titleAsync = async (): Promise<unknown> => (await readFirstFrameAsync(mainProcess, "document.title"))?.value;
-      await expect.poll(titleAsync).toBe("Windowed 0");
-      const before = await readWindowFillAsync(mainProcess);
+  for (const [path, place] of [["/full-embedded", ""], ["/full-closed", " in a closed shadow root"]] as const)
+    test(`a busy frame of another site${place} that is refused full screen while its view changes size sees itself enter and leave, and fills the display on the person's next click`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const origin = `http://${host}:${portOf(server)}`;
+        await openFullScreenPageAsync(window, origin);
+        await requestAsync(window, "pages.allow", [origin, `http://localhost:${portOf(server)}`]);
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}${path}` })).toEqual({ kind: "Started", origin: null });
+        const titleAsync = async (): Promise<unknown> => (await readFirstFrameAsync(mainProcess, "document.title"))?.value;
+        await expect.poll(titleAsync).toBe("Windowed 0");
+        const before = await readWindowFillAsync(mainProcess);
 
-      await mainProcess.application.evaluate(({ webContents }) => {
-        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-        const script = "const work = span => { const end = performance.now() + span; while (performance.now() < end); }; parent.postMessage('Busy', '*'); work(1500); void document.getElementById('v').requestFullscreen(); work(300);";
-        void first?.mainFrame.frames[0]?.executeJavaScript(`(() => { ${script} })()`, true);
-      });
-      await expect(view(window, 0)).toHaveText("Busy");
-      await window.locator("webview").first().evaluate((webview: HTMLElement) => webview.style.setProperty("height", "200px"));
-      await expect.poll(titleAsync).toBe("Windowed 2");
-      expect(await readWindowFillAsync(mainProcess)).toEqual(before);
+        await resizeWhileItEntersBusyAsync(mainProcess, true);
+        await expect.poll(titleAsync).toBe("Windowed 2");
+        await holdFullScreenDeadlineAsync(mainProcess, false);
+        expect(await readWindowFillAsync(mainProcess)).toEqual(before);
 
-      const box = await readViewBoxAsync(window);
-      if (Object.isNull(box))
-        throw new Error("The page's view has no box.");
-      await readFirstFrameAsync(mainProcess, "addEventListener('pointermove', () => { globalThis.isPointed = true; })");
-      let moves = 0;
-      await expect(async () => {
-        moves += 1;
-        await window.mouse.move(box.x + 50 + moves % 2, box.y + 50);
-        expect((await readFirstFrameAsync(mainProcess, "globalThis.isPointed === true"))?.value).toBe(true);
-      }).toPass({ timeout: 20000 });
-      await window.mouse.click(box.x + 50, box.y + 50);
-      await expect.poll(titleAsync).toBe("Full 3");
-      await pressInFirstViewAsync(mainProcess, "Escape");
-      await expect.poll(titleAsync).toBe("Windowed 4");
-      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
-    }
-    finally {
-      await stopServerAsync(server);
-    }
-  });
+        const box = await readViewBoxAsync(window);
+        if (Object.isNull(box))
+          throw new Error("The page's view has no box.");
+        await readFirstFrameAsync(mainProcess, "addEventListener('pointermove', () => { globalThis.isPointed = true; })");
+        let moves = 0;
+        await expect(async () => {
+          moves += 1;
+          await window.mouse.move(box.x + 50 + moves % 2, box.y + 50);
+          expect((await readFirstFrameAsync(mainProcess, "globalThis.isPointed === true"))?.value).toBe(true);
+        }).toPass({ timeout: 20000 });
+        await window.mouse.click(box.x + 50, box.y + 50);
+        await expect.poll(titleAsync).toBe("Full 3");
+        await pressInFirstViewAsync(mainProcess, "Escape");
+        await expect.poll(titleAsync).toBe("Windowed 4");
+        await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 
   test("a module's web view fills the display with its page's full screen on the person's own click, not on a script's or a relayed click's, and Escape, a tab switch, a navigation and closing its tab each put the window back as it was", async ({ mainProcess }) => {
     const window = mainProcess.window;

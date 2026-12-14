@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IWebViewDownloadItem, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
+import type { IWebViewDownloadItem, IWebViewPermissionRequest, IWebViewRedirect, IWebViewRequest, IWebViewSession } from "@noldova/desktop.electron";
 
 import { Resources } from "../../src/resources.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
@@ -14,7 +14,8 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewSession implements IWebViewSession {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
-  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void) | null = null;
+  private permissionHandler: ((contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void) | null = null;
   private displayHandler: ((webContentsId: number | null, refuse: () => void) => void) | null = null;
   private requestListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private headersListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
@@ -47,7 +48,8 @@ export class FakeWebViewSession implements IWebViewSession {
       };
   }
 
-  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void) => void): void {
+  public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
+    request: IWebViewPermissionRequest) => void): void {
     this.permissionHandler = handler;
   }
 
@@ -148,11 +150,11 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener?.(redirect);
   }
 
-  public askPermission(contentsId: number | null, permission: string): boolean {
+  public askPermission(contentsId: number | null, permission: string, request: IWebViewPermissionRequest = { requestingUrl: "https://example.com/", isMainFrame: true }): boolean {
     let isGranted = true;
     this.permissionHandler?.(Object.isNull(contentsId) ? null : { id: contentsId }, permission, t => {
       isGranted = t;
-    });
+    }, request);
     return isGranted;
   }
 
