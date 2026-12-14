@@ -231,31 +231,40 @@ jobs:
           npm_config_ignore_scripts: 'true'
         run: |
           start=$SECONDS
+          logs="$(mktemp -d "${RUNNER_TEMP//\\//}/npm-ci-logs-XXXXXX")"
           for pause in 5 30 60 last; do
-            logs="$(mktemp -d "${RUNNER_TEMP//\\//}/npm-ci-logs-XXXXXX")"
             status=0
-            npm_config_logs_dir="$logs" npm ci --no-audit --no-fund || status=$?
+            npm_config_logs_dir="$logs/$pause" npm ci --no-audit --no-fund || status=$?
             if [ "$status" -eq 0 ]; then
               break
             fi
             if [ "$pause" = last ]; then
               exit "$status"
             fi
-            if ! grep -qsE $'^[0-9]+ error code EIDLETIMEOUT\r?$' "$logs"/*.log; then
-              if ! grep -qsE $'^[0-9]+ error code ENOTFOUND\r?$' "$logs"/*.log \
-                || ! grep -qsE $'^[0-9]+ error syscall getaddrinfo\r?$' "$logs"/*.log; then
-                if ! grep -qsE $'^[0-9]+ error code (ETIMEDOUT|ECONNRESET)\r?$' "$logs"/*.log \
-                  || ! grep -qsE $'^[0-9]+ error (syscall read|network aborted)\r?$' "$logs"/*.log; then
-                  exit "$status"
-                fi
-              fi
+            lines="$(grep -hsE '^[0-9]+ (http fetch |error (code|syscall|network) )' "$logs/$pause"/*.log || true)"
+            errors=';'
+            requests=()
+            while IFS= read -r line; do
+              line="${line%$'\r'}"
+              case "$line" in
+                *' http fetch '*) requests+=("$line") ;;
+                *) errors+="${line#* error };" ;;
+              esac
+            done <<< "$lines"
+            if ! [[ "$errors" == *';code EIDLETIMEOUT;'* \
+              || ( "$errors" == *';code ENOTFOUND;'* && "$errors" == *';syscall getaddrinfo;'* ) \
+              || ( ( "$errors" == *';code ETIMEDOUT;'* || "$errors" == *';code ECONNRESET;'* ) \
+                && ( "$errors" == *';syscall read;'* || "$errors" == *';network aborted;'* ) ) ]]; then
+              exit "$status"
             fi
             if [ $((SECONDS - start + pause)) -gt 600 ]; then
               echo "npm ci stopped on a network failure npm doesn't retry, and another run would start more than 10 minutes after the first, so the install fails."
               exit "$status"
             fi
             echo "npm ci stopped on a read that stalled, a connection that was reset or went idle, or a registry name it couldn't look up, which npm doesn't retry, so it runs again in $pause seconds. Its last requests:"
-            grep -hsE '^[0-9]+ http fetch ' "$logs"/*.log | tail -n 5 || true
+            for ((index = ${#requests[@]} > 5 ? ${#requests[@]} - 5 : 0; index < ${#requests[@]}; index++)); do
+              echo "${requests[index]}"
+            done
             sleep "$pause"
           done
           for script in preinstall install postinstall prepublish preprepare prepare postprepare; do
