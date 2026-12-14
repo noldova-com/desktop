@@ -125,7 +125,7 @@ export class WebViewDownloadRegistry {
 
   private async endAsync(entry: WebViewDownloadEntry): Promise<void> {
     const finished = entry.finish();
-    if (finished.state === WebViewDownloadState.Completed)
+    if (finished.isActive)
       entry.settle(finished, await this.saveAsync(entry.store, finished.path));
     this.report(entry);
     const store = entry.store;

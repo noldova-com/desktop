@@ -18,7 +18,6 @@ import { WebViewDownloadName } from "./web-view-download-name.js";
 
 export class WebViewDownloadEntry {
   private finished: WebViewDownload | null = null;
-  private isSettling: boolean = false;
 
   public readonly id: string;
   public readonly windowId: number;
@@ -40,10 +39,7 @@ export class WebViewDownloadEntry {
   }
 
   public get download(): WebViewDownload {
-    const finished = this.finished;
-    if (Object.isNull(finished))
-      return this.read(false);
-    return this.isSettling ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Progressing, null) : finished;
+    return this.finished ?? this.read(false);
   }
 
   public get isEnded(): boolean {
@@ -53,12 +49,10 @@ export class WebViewDownloadEntry {
   public finish(): WebViewDownload {
     const finished = this.read(true);
     this.finished = finished;
-    this.isSettling = finished.state === WebViewDownloadState.Completed;
     return finished;
   }
 
   public settle(finished: WebViewDownload, path: string | null): void {
-    this.isSettling = false;
     this.finished = Object.isNull(path)
       ? WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Failed, Resources.webViewDownloadNotSaved)
       : WebViewDownloadEntry.change(finished, path, WebViewDownloadState.Completed, null);
@@ -78,7 +72,7 @@ export class WebViewDownloadEntry {
   private readState(isDone: boolean): WebViewDownloadState {
     switch (this.item.getState()) {
       case Resources.downloadCompletedState:
-        return WebViewDownloadState.Completed;
+        return WebViewDownloadState.Progressing;
       case Resources.downloadCancelledState:
         return WebViewDownloadState.Cancelled;
       case Resources.downloadInterruptedState:
