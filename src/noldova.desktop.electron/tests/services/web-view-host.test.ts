@@ -36,6 +36,7 @@ import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item
 import type { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewEngine } from "../fixtures/fake-web-view-engine.fixture.js";
+import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { UnlistableKeysFixture } from "../fixtures/unlistable-keys.fixture.js";
 import { UnreadableSessionEngineFixture } from "../fixtures/unreadable-session-engine.fixture.js";
@@ -150,8 +151,7 @@ export class WebViewHostTests {
   public async refusesAnAttachFromAWindowThatDidntOpenTheView(): Promise<void> {
     const engine = new FakeWebViewEngine();
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null,
-      WebViewHostTests.createDownloads(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
     await host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const inOther = engine.createGuest(2, WebViewHostTests.PARTITION);
     const inOwn = engine.createGuest(1, WebViewHostTests.PARTITION);
@@ -170,8 +170,7 @@ export class WebViewHostTests {
     const declarations = Promise.withResolvers<ReadonlyMap<string, WebViewDeclaration>>();
     const sent: string[] = [];
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => declarations.promise, "linux", (windowId, event) => sent.push(`${windowId}:${event.kind}`),
-      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null,
-      WebViewHostTests.createDownloads(), () => undefined);
+      () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
     const closing = host.openAsync(1, "browser", WebViewHostTests.PANE, "workspace-1");
     const other = host.openAsync(2, "browser", WebViewHostTests.PANE, "workspace-1");
     host.closeWindow(1);
@@ -189,8 +188,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureOtherThanAnInvalidValueWhileReadingAnOpen(): Promise<void> {
     const host = new WebViewHost(new FakeWebViewEngine(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null,
-      WebViewHostTests.createDownloads(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.openAsync(1, "browser", new Proxy({}, new UnlistableKeysFixture()), "workspace-1"), TypeError);
 
@@ -1134,6 +1132,49 @@ export class WebViewHostTests {
     Assert.areEqual("true,true,true,false,false,false,false,false,false,true", passes.join(","));
     Assert.areEqual(JSON.stringify([{ module: "browser", view: "1", kind: "NavigationRefused", details: { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: false } }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NavigationRefused")));
+  }
+
+  @TestMethod
+  public async asksTheModulesFilterOnlyAboutRequestsItsOwnChecksAllowAndOnlyWhileTheViewIsFiltered(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } });
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: declaration });
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [...WebViewHostTests.ALLOWED]);
+    for (const host of ["example.com", "cdn.example.net"])
+      session.addresses.set(host, ["93.184.215.14"]);
+    connection.answers.set("desktop.webViewFilterRequests", Response.success("r", ["Block"]));
+    connection.answers.set("desktop.webViewInjectRequest", Response.success("r", { styles: ".ad {}" }));
+    const requestAsync = (url: string, resourceType: string): Promise<boolean> => session.requestAsync({ id: 1, url, webContentsId: contents.id, resourceType });
+
+    const page = await requestAsync("https://example.com/", "mainFrame") && await session.receiveAsync({ id: 1, url: "https://example.com/", webContentsId: contents.id, resourceType: "mainFrame", statusCode: 200 });
+    contents.show("https://example.com/");
+    const blocked = [await requestAsync("https://cdn.example.net/ad.js", "script"), await requestAsync("https://example.com/frame", "subFrame")];
+    const refused = [await requestAsync("http://192.168.1.1/a.png", "image"), await requestAsync("https://example.net/", "mainFrame")];
+    const asked = connection.calls.filter(t => t === "desktop.webViewFilterRequests" || t === "desktop.webViewInjectRequest");
+    const off = await this.commandAsync(launcher, connection, WebViewAction.SetFiltered, "1", false);
+    const unfiltered = [await requestAsync("https://example.com/", "mainFrame"), await requestAsync("https://cdn.example.net/ad.js", "script")];
+    const after = connection.calls.filter(t => t === "desktop.webViewFilterRequests" || t === "desktop.webViewInjectRequest");
+
+    Assert.isTrue(page);
+    Assert.areEqual("false,false|false,false|true,true", [blocked, refused, unfiltered].map(t => t.join(",")).join("|"));
+    Assert.areEqual("desktop.webViewInjectRequest,desktop.webViewFilterRequests,desktop.webViewFilterRequests", asked.join(","));
+    Assert.areEqual(asked.length, after.length);
+    Assert.areEqual(".ad {}", contents.styles.join("|"));
+    Assert.areEqual(JSON.stringify({ call: this.calls, value: null }), JSON.stringify({ call: this.calls, value: off["value"] ?? null }));
+    Assert.areEqual("https://example.net/", WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NavigationRefused" || t["kind"] === "FrameNavigationRefused").map(t => WebViewHostTests.details(t)["address"]).join(","));
+  }
+
+  @TestMethod
+  public async refusesToFilterAViewOfAModuleThatDeclaresNoFilter(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetFiltered, "1", true);
+
+    Assert.areEqual(JSON.stringify({ kind: "NotAllowed" }), JSON.stringify(answer["failure"]));
   }
 
   @TestMethod
@@ -2159,8 +2200,7 @@ export class WebViewHostTests {
   @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null,
-      WebViewHostTests.createDownloads(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "a")), RangeError);
 
@@ -2172,8 +2212,7 @@ export class WebViewHostTests {
     const engine = new FakeWebViewEngine();
     engine.readSession(WebViewHostTests.PARTITION).clearFailure = new RangeError("The engine stopped.");
     const host = new WebViewHost(engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
-      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null,
-      WebViewHostTests.createDownloads(), () => undefined);
+      () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, WebViewHostTests.createDownloads(), new FakeWebViewFilterCaller(), () => undefined);
 
     const thrown = await Assert.throwsAsync(async () => await host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearProfile, null, "workspace-1")), RangeError);
 

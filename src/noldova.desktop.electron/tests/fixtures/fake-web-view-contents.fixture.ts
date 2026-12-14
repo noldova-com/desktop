@@ -18,6 +18,7 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 
 export class FakeWebViewContents implements IWebViewContents {
   public static readonly MAIN_FRAME: string = "main";
+  public static readonly PROCESS: number = 7;
   private static readonly LINK_WORLD: string = "noldova.linkRecord";
   private static readonly MOUSE_TYPES: readonly string[] = ["mouseDown", "mouseUp", "mouseMove", "mouseEnter", "mouseLeave", "contextMenu"];
   private static readonly KEY_TYPES: readonly string[] = ["rawKeyDown", "keyDown", "keyUp"];
@@ -35,6 +36,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public title: string = String.empty;
   public loading: boolean = false;
   public destroyed: boolean = false;
+  public frames: readonly number[] = [];
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
@@ -46,6 +48,8 @@ export class FakeWebViewContents implements IWebViewContents {
   public readonly inputs: IWebViewKeyEvent[] = [];
   public readonly mouseEvents: IWebViewMouseEvent[] = [];
   public readonly texts: string[] = [];
+  public readonly styles: string[] = [];
+  public stylesFailure: Error | null = null;
   public readonly isolated: string[] = [];
   public onInput: (event: IWebViewKeyEvent) => void = () => undefined;
   public onMouseEvent: (event: IWebViewMouseEvent) => void = () => undefined;
@@ -93,6 +97,14 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public readHistoryEntry(offset: number): string | null {
     return this.history[this.index + offset] ?? null;
+  }
+
+  public readFrameId(processId: number, routingId: number): number | null {
+    return processId === FakeWebViewContents.PROCESS ? routingId : null;
+  }
+
+  public readFrameIds(): readonly number[] {
+    return this.frames;
   }
 
   public readHistory(): WebViewHistory {
@@ -221,6 +233,11 @@ export class FakeWebViewContents implements IWebViewContents {
 
   public inspectElement(x: number, y: number): void {
     this.calls.push(`inspectElement ${x} ${y}`);
+  }
+
+  public insertUserStylesAsync(styles: string): Promise<void> {
+    this.styles.push(styles);
+    return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);
   }
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {

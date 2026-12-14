@@ -29,6 +29,7 @@ import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.ex
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
+import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
@@ -40,6 +41,7 @@ import { Resources } from "../resources.js";
 import { OpenWebView } from "./open-web-view.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
+import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewHost {
@@ -60,6 +62,7 @@ export class WebViewHost {
   private readonly log: (text: string) => void;
   private readonly readAppearance: (windowId: number) => WindowAppearance | null | undefined;
   private readonly downloads: WebViewDownloadRegistry;
+  private readonly filterCaller: IWebViewFilterCaller;
   private readonly followSpelling: (session: ISpellCheckHost) => void;
   private readonly views: Map<string, OpenWebView> = new Map();
   private readonly downloadChoices: Map<OpenWebView, WebViewDownloads> = new Map();
@@ -91,6 +94,7 @@ export class WebViewHost {
     log: (text: string) => void,
     readAppearance: (windowId: number) => WindowAppearance | null | undefined,
     downloads: WebViewDownloadRegistry,
+    filterCaller: IWebViewFilterCaller,
     followSpelling: (session: ISpellCheckHost) => void) {
     this.engine = engine;
     this.check = check;
@@ -104,6 +108,7 @@ export class WebViewHost {
     this.log = log;
     this.readAppearance = readAppearance;
     this.downloads = downloads;
+    this.filterCaller = filterCaller;
     this.followSpelling = followSpelling;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
       (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
@@ -128,7 +133,7 @@ export class WebViewHost {
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
       (t, answer) => this.forwardShortcut(open, t, answer), this.platform, (t, signal) => this.engine.waitAsync(t, signal), () => this.engine.now(), () => this.lose(open),
       t => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t }),
-      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, allowsInspect);
+      new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log), allowsInspect);
     this.views.set(info.id, open);
     this.downloadChoices.set(open, choice);
     this.report(open, WebViewHost.createEvent(open, WebViewEventKind.Opened, { [Resources.paneField]: info.pane.toJson(), [Resources.profileKeyField]: profileKey }));
@@ -283,6 +288,8 @@ export class WebViewHost {
       case WebViewAction.SetControlled:
         open.setControlled(command.value === true);
         return new WebViewAnswered(command.call);
+      case WebViewAction.SetFiltered:
+        return open.setFiltered(command.value === true) ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
       case WebViewAction.Send: {
         const send = JsonReader.fromValue(command.value);
         return open.sendAsync(command.call, send.readString(Resources.methodField), send.readObject(Resources.paramsField).toJson(), send.readInteger(Resources.timeoutField));

@@ -365,7 +365,7 @@ The time is the higher of the latest Linux and macOS runs, the sum of the file's
 | `tests/services/process/posix-process-ender.test.ts` | 23.5 s | 34 tests start and end real programs; one waits out a 1 s grace before the kill. |
 | `tests/services/process/process-supervisor.test.ts` | 20.7 s | 46 tests start and end real programs and real pseudo-terminals. |
 | `tests/services/process/windows-process-ender.test.ts` | 6.4 s | 19 tests start and end real programs. |
-| `tests/services/runtime-entry.test.ts` | 6.1 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery. |
+| `tests/services/runtime-entry.test.ts` | 19.3 s | One test waits out the runtime's 5 s takeover time while another holder owns the data directory without publishing discovery; one lets a module take 4 s to stop, longer than the 3 s after which the runtime's process is ended, and two wait out those 3 s. |
 | `tests/services/discovery/mac-folder-protector.test.ts` | 5.7 s | On macOS, one test creates a real disk image and attaches it with ownership ignored, then detaches it. |
 | `tests/services/environment/login-shell-environment.test.ts` | 4.2 s | Real login shells read profiles under a real file-system watch; one waits out a 1.5 s limit for a shell that never answers. |
 | `tests/services/ownership/ownership-lock.test.ts` | 3.6 s | Real processes load, then race together for the data directory's lock, and one owner is killed so the lock passes on. |
@@ -477,6 +477,13 @@ The typed generic, `querySelector<HTMLElement>(…)`, stays allowed.
 A spec reads such an element through the same fixture instead: `DomFixture.one(root, selector)` and `DomFixture.oneOf(root, selector, HTMLInputElement)` return the first match checked with `instanceof` and throw when nothing matches or the match is of another class, `DomFixture.maybe` returns `null` where nothing matches for a spec that expects the element absent, `DomFixture.all` and `allOf` check every match, `DomFixture.closest` finds an ancestor and checks it, and `DomFixture.present` checks that an element a spec found in a list is there.
 Code that runs in the page, inside a Playwright `evaluate`, can't reach the fixture, so it reads with the typed generic, `document.querySelector<HTMLElement>(…)`, and throws an error that names the selector when the result is `null`.
 It reads one line at a time: it refuses an assertion that a line break splits from its expression, a line that starts with `as HTMLElement` or a code line that ends in `as`, but a read that a line break splits after its `=` passes, as does an untyped `nativeElement` passed to a typed parameter.
+
+### Memory in window specs
+
+A spec that checks that something left memory holds it through a `WeakRef`, calls `MemoryFixture.collectTwiceAsync()`, in `src/noldova.desktop.window/tests/fixtures/memory.fixture.ts`, and expects `deref()` to give `undefined`.
+The fixture always runs two full collections, one straight after the other, because one isn't always enough: on the Linux x64 CI runner a removed element was still there after the first in 10 of 84 tries, though nothing held it, and the second freed it every time.
+The likely reason is a collection the engine had already begun: a forced collection then ends that cycle, which keeps what was in use when it was marked, and only the next full one frees it.
+Two collections don't hide a leak, since what the app holds stays through any number of them, so a spec never repeats its check or waits for the memory to go.
 
 ### Window dates
 

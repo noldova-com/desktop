@@ -175,7 +175,6 @@ export class Resources {
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly recordSeparator: string = " ";
-  public static readonly sourceSuffix: string = "-source";
   public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
@@ -184,8 +183,6 @@ export class Resources {
   public static readonly posixTemporaryFolders: readonly string[] = ["/var/tmp", "/usr/tmp", "/tmp"];
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
-  public static readonly headerCounterOffset: number = 24;
-  public static readonly headerCounterLength: number = 4;
   public static readonly backupPagesPerStep: number = 1024;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
@@ -451,6 +448,12 @@ export class Resources {
   public static readonly macDenyKind: string = "deny";
   public static readonly commandTimeoutMilliseconds: number = 30_000;
   public static readonly webViewListTimeoutMilliseconds: number = 30_000;
+  public static readonly webViewFilterTimeoutMilliseconds: number = 250;
+  public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
+  public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
+  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow or Block.";
+  public static readonly payloadPath: string = "$";
+  public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
@@ -759,6 +762,7 @@ export class Resources {
   public static readonly launchTimeout: number = 20_000;
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
+  public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
@@ -1580,6 +1584,14 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
+  public static formatExitForced(limit: number, resources: readonly string[]): string {
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  }
+
+  public static formatStopStepsFailed(count: number): string {
+    return `${count} steps of the runtime's stop failed.`;
+  }
+
   public static formatFailureLine(failure: string): string {
     return `${failure}${Resources.lineEnd}`;
   }
@@ -1766,15 +1778,15 @@ export class Resources {
   }
 
   public static formatBackupName(owner: string, position: number, timestamp: string): string {
-    return `${Resources.formatBackupSeries(owner)}${position}-${timestamp}${Resources.backupExtension}`;
+    return `${Resources.formatBackupSeries(owner, position)}${timestamp}${Resources.backupExtension}`;
   }
 
   public static formatUpdateBackupName(owner: string, timestamp: string): string {
     return `${Resources.formatUpdateBackupSeries(owner)}${timestamp}${Resources.backupExtension}`;
   }
 
-  public static formatBackupSeries(owner: string): string {
-    return `${owner}${Resources.backupInfix}`;
+  public static formatBackupSeries(owner: string, position: number): string {
+    return `${owner}${Resources.backupInfix}${position}-`;
   }
 
   public static formatUpdateBackupSeries(owner: string): string {
@@ -2045,6 +2057,14 @@ export class Resources {
     return `The module ${moduleId} may only use its own secrets, not ${name}.`;
   }
 
+  public static formatWebViewFilterFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} failed, so its views' requests are allowed until it answers again: ${reason}\n`;
+  }
+
+  public static formatWebViewInjectionFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} gave no injection, so its views' pages load without one until it does: ${reason}\n`;
+  }
+
   public static formatWebViewEventNotHeard(moduleId: string, reason: string): string {
     return `A listener of the module ${moduleId} failed to hear a web view event: ${reason}\n`;
   }
@@ -2240,20 +2260,8 @@ export class Resources {
     return `${megabytes.toLocaleString(Resources.megabytesLocale)} MB`;
   }
 
-  public static formatUpdateBackupReused(file: string, backup: string, linked: string): string {
-    return `The migration of ${file} kept the update's backup ${backup} as its backup ${linked}, since the database had not changed since that backup.\n`;
-  }
-
   public static formatUpdateBackupNotLinked(backup: string, target: string, reason: string): string {
-    return `The runtime could not keep the update's backup ${backup} as ${target} too, so the migration makes its own backup: ${reason}\n`;
-  }
-
-  public static formatUpdateBackupNotChecked(file: string, reason: string): string {
-    return `The runtime could not check whether the update's backup of ${file} still matches it, so the migration makes its own backup: ${reason}\n`;
-  }
-
-  public static formatSourceNotRecorded(file: string, reason: string): string {
-    return `The runtime could not note which database the backup ${file} copied, so a migration makes its own backup: ${reason}\n`;
+    return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
   public static formatStartProgressNotWritten(file: string, reason: string): string {

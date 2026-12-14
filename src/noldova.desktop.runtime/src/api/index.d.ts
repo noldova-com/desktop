@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewNavigation, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewRequest, WebViewVerdict, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -1955,10 +1955,10 @@ export declare class MigratedDatabase implements Disposable {
    * Opens a database file and applies its pending migrations, each with its history row in one transaction. The
    * history must be a prefix of the given migrations. Before changing a database that already has migrations, it
    * publishes a verified backup named `<backupOwner>-before-migration-<position>-<time>.sqlite`, with its record, as
-   * {@link DatabaseBackup.createAsync} does. When the newest `<backupOwner>-before-update-<time>.sqlite` still matches
-   * its record and its `-source` file, which {@link UpdateBackup.createAsync} writes, shows the database hasn't changed
-   * since that backup copied it, that update backup is the migration's backup instead, already verified, and the log
-   * says so; it then copies nothing. It removes no older backups: the runtime does that once it has started.
+   * {@link DatabaseBackup.createAsync} does. The migration reserves the SQLite writer while it copies the
+   * committed data and holds it through the first pending migration. It always makes its own copy, even after an
+   * update. Once the new backup is verified and published, it tries to remove earlier attempts for the same owner
+   * and migration position. Copies from other positions remain until the runtime trims backups after startup.
    * First it removes interrupted backups' leftovers from the backups folder, as
    * {@link DatabaseBackup.removeLeftoversAsync} does.
    *
@@ -2129,10 +2129,7 @@ export declare class UpdateBackup {
    * database and the module's id for a module's; it removes no older backups, which the runtime does once it has
    * started. It first removes the leftovers of interrupted backups, and reads each database through a read-only
    * connection, so it changes no database; a database that doesn't exist, or a folder in `modules` whose name is no
-   * module's id, is skipped. When a database has no write-ahead log with data in it and its file system id, size,
-   * modification time and SQLite change counter are the same after its copy as before, it writes them to the backup's
-   * `<name>-source`, readable and writable only by its owner, so a migration of that unchanged database keeps this
-   * backup instead of copying it again; a `-source` it can't write goes to the diagnostics.
+   * module's id, is skipped. An update backup is kept separately from a migration's own verified copy.
    *
    * @param directory The data directory, whose runtime has stopped.
    * @param moment The time that names the backups; now by default.
@@ -8669,7 +8666,7 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setControlledAsync`, `setFilteredAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -17930,6 +17927,40 @@ export interface IRuntimeWebViews {
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
 
   /**
+   * Registers the module's filter, which judges each request its views' pages make, as its `webViews.json` declares. The host
+   * asks it only after its own origin and address checks let the request through, so a filter blocks more and never allows
+   * more; a view's own page is never asked about. A module has one filter: a second call replaces the first.
+   *
+   * @param filter The filter.
+   * @returns A release, which changes nothing once another filter replaced it.
+   * @throws {WebViewFailureException} Synchronously, as `NotAllowed`, when the module declares no `filter`.
+   * @example
+   * ```ts
+   * import { WebViewVerdict } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function blockAds(context: IRuntimePartContext): () => void {
+   *   return context.webViews.filter({ judge: t => new URL(t.url).hostname === "ads.example" ? WebViewVerdict.Block : WebViewVerdict.Allow });
+   * }
+   * ```
+   */
+  filter(filter: IWebViewFilter): () => void;
+
+  /**
+   * Turns the module's filter on or off for one view, such as for a site the person trusts; it is on when a view opens. What
+   * the page already asked for keeps its answer, so reload the view to load it all.
+   *
+   * @param id The view's id.
+   * @param isFiltered Whether the view is filtered.
+   * @returns A promise that settles once the main process applied it.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses the call, as `NotAllowed` when the module declares no `filter`, or fails it, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls
    * of its views.
    *
@@ -17964,6 +17995,31 @@ export interface IRuntimeWebViews {
    * ```
    */
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;
+}
+
+/**
+ * A module's filter for its own web views, which `IRuntimeWebViews.filter` registers.
+ */
+export interface IWebViewFilter {
+  /**
+   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict, or
+   * takes over 250 ms lets the request through, and the runtime's log says so once until it answers again.
+   *
+   * @param request The request.
+   * @returns The verdict, at once or as a promise; at once costs the page least.
+   */
+  judge(request: WebViewRequest): WebViewVerdict | Promise<WebViewVerdict>;
+
+  /**
+   * Gives the stylesheet and the script for a page a view is about to load, which waits for the answer; the host asks it again
+   * for each load and each redirect, and only for a module whose `webViews.json` declares `inject`. One that throws, answers
+   * anything but an injection or `null`, or takes over a second leaves the page without one, and the runtime's log says so once
+   * until it answers again.
+   *
+   * @param document The page.
+   * @returns A promise of the injection, or of `null` for none.
+   */
+  injectAsync?(document: WebViewDocument): Promise<WebViewInjection | null>;
 }
 
 /**
@@ -18993,6 +19049,35 @@ export declare class WebViewCenter {
    * @returns A release.
    */
   public listen(moduleId: string, listener: (event: WebViewEvent) => void): () => void;
+
+  /**
+   * Sets a module's filter, in place of any it had.
+   *
+   * @param moduleId The module's id; one that isn't attached gets none.
+   * @param filter The filter.
+   * @returns A release.
+   */
+  public filter(moduleId: string, filter: IWebViewFilter): () => void;
+
+  /**
+   * Asks the filter of the module that owns a view about one request.
+   *
+   * @param connection The connection that asks.
+   * @param request The request.
+   * @returns A promise of the verdict: `Allow` for any connection but the main process's, for a view no module has and for a
+   * module without a filter.
+   */
+  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict>;
+
+  /**
+   * Asks the filter of the module that owns a view what to put in a page the view is about to load.
+   *
+   * @param connection The connection that asks.
+   * @param document The page.
+   * @returns A promise of the injection: `null` for any connection but the main process's, for a view no module has and for a
+   * module whose filter gives none.
+   */
+  public injectAsync(connection: number, document: WebViewDocument): Promise<WebViewInjection | null>;
 
   /**
    * Sends one call to the main process.

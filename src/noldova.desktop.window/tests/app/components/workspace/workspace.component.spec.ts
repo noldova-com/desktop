@@ -46,6 +46,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { GroundHoleFixture } from "../../../fixtures/ground-hole.fixture";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
+import { MemoryFixture } from "../../../fixtures/memory.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
 
 @Component({
@@ -1112,6 +1113,30 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect(returned).toBe(field);
+    expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
+  });
+
+  it("doesn't keep a removed field in memory, whether the focus went from it into a dock or was lost with it, and gives the focus to the active document", async () => {
+    const registry = LayoutFixture.createRegistry();
+    const { files, plan } = LayoutFixture;
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan));
+    const host = DomFixture.host(fixture);
+    const layout = TestBed.inject(LayoutService);
+    const group = DomFixture.closest(DomFixture.tabOf(host, plan), "nol-tab-group");
+
+    const left = DomFixture.focusNewField(group);
+    DomFixture.tabOf(host, files).focus();
+    DomFixture.one(group, "input").remove();
+    await MemoryFixture.collectTwiceAsync();
+    const kept = [left.deref()];
+    DomFixture.focusNewField(group);
+    DomFixture.one(group, "input").remove();
+    await MemoryFixture.collectTwiceAsync();
+    DomFixture.tabOf(host, files).focus();
+    layout.toggleDock(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(kept).toEqual([undefined]);
     expect(document.activeElement).toBe(DomFixture.tabOf(host, plan));
   });
 

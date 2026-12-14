@@ -7,10 +7,12 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewInfo, WebViewNavigation } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, type WebViewInfo, WebViewNavigation } from "@noldova/desktop.protocol";
 
 import { ModuleDeactivatedException } from "../../exceptions/module-deactivated.exception.js";
+import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
+import type { IWebViewFilter } from "../../interfaces/i-web-view-filter.js";
 import type { IWebViewRelay } from "../../interfaces/i-web-view-relay.js";
 import { Resources } from "../../resources.js";
 import { ModuleWebViewRelay } from "./module-web-view-relay.js";
@@ -22,13 +24,15 @@ export class ModuleWebViews implements IRuntimeWebViews {
   private readonly moduleId: string;
   private readonly center: WebViewCenter;
   private readonly stopping: AbortSignal;
+  private readonly isFilterDeclared: boolean;
 
   public readonly relay: IWebViewRelay;
 
-  public constructor(moduleId: string, center: WebViewCenter, stopping: AbortSignal) {
+  public constructor(moduleId: string, center: WebViewCenter, stopping: AbortSignal, isFilterDeclared: boolean = false) {
     this.moduleId = moduleId;
     this.center = center;
     this.stopping = stopping;
+    this.isFilterDeclared = isFilterDeclared;
     this.relay = new ModuleWebViewRelay(moduleId, center, stopping);
   }
 
@@ -56,6 +60,17 @@ export class ModuleWebViews implements IRuntimeWebViews {
   public async setControlledAsync(id: string, isControlled: boolean): Promise<void> {
     this.requireActive();
     await this.center.commandAsync(this.moduleId, WebViewAction.SetControlled, id, isControlled);
+  }
+
+  public filter(filter: IWebViewFilter): () => void {
+    if (!this.isFilterDeclared)
+      throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));
+    return this.stopping.aborted ? () => undefined : this.center.filter(this.moduleId, filter);
+  }
+
+  public async setFilteredAsync(id: string, isFiltered: boolean): Promise<void> {
+    this.requireActive();
+    await this.center.commandAsync(this.moduleId, WebViewAction.SetFiltered, id, isFiltered);
   }
 
   public async clearProfileAsync(profileKey: string): Promise<void> {

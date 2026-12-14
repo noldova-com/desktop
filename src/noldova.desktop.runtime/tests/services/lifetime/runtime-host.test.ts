@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -64,15 +67,14 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  public removesTheOlderBackupsOfTheShellAndOfAModuleThatDidNotStartOnceItHasStarted(): Promise<void> {
+  public trimsShellAndUpdateBackupsButKeepsMigrationCopiesOfAnAbsentModule(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const folder = fixture.dataDirectory.backupsFolder;
       await mkdir(folder, { recursive: true });
       const removed = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite",
-        "desktop-before-migration-2-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite",
-        "notes-before-migration-1-20261001T080910Z.sqlite"];
+        "desktop-before-migration-2-20261001T080910Z.sqlite", "notes-before-update-20261001T080910Z.sqlite", "notes-before-update-20261002T080910Z.sqlite"];
       const kept = ["desktop-before-update-20261003T080910Z.sqlite", "desktop-before-migration-3-20261002T080910Z.sqlite",
-        "notes-before-update-20261003T080910Z.sqlite", "notes-before-migration-1-20261002T080910Z.sqlite"];
+        "notes-before-update-20261003T080910Z.sqlite", "notes-before-migration-1-20261001T080910Z.sqlite", "notes-before-migration-1-20261002T080910Z.sqlite"];
       for (const name of [...removed, ...kept]) {
         await writeFile(path.join(folder, name), `SQLite format 3\u0000${name}`);
         await BackupRecord.writeAsync(path.join(folder, name), new TextOutputFixture());
@@ -85,7 +87,7 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  public keepsTheBackupAModuleThatFailedMadeAtThisStartOverOlderOnesDatedAfterIt(): Promise<void> {
+  public keepsBothTheFailedModulesNewCopyAndCopiesAtOtherPositions(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const first = await fixture.startAsync();
       first.requestStop("test");
@@ -109,6 +111,68 @@ export class RuntimeHostTests {
       Assert.areEqual(String.empty, active);
       const made = (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-2-"));
       Assert.areEqual(2, made.length, made.join(","));
+      for (const name of older)
+        Assert.isTrue(existsSync(path.join(folder, name)));
+    });
+  }
+
+  @TestMethod
+  public keepsTheOriginalBackupUntilTheModuleActivatesAfterFourFailedStarts(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const first = await fixture.startAsync();
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      const directory = fixture.dataDirectory;
+      const folder = directory.backupsFolder;
+      const initial = new Migration("create-items", ["CREATE TABLE items (name TEXT) STRICT"]);
+      {
+        using database = await ModuleDatabase.openAsync(directory, "notes", [initial]);
+        database.run("INSERT INTO items VALUES ('original')");
+        database.run("CREATE TABLE blocked (id INTEGER) STRICT");
+      }
+      (await ModuleDatabase.openAsync(directory, "tasks", [initial])).close();
+      await mkdir(folder, { recursive: true });
+      const older = path.join(folder, "tasks-before-migration-1-20260901T080910Z.sqlite");
+      await writeFile(older, "SQLite format 3\u0000older");
+      await BackupRecord.writeAsync(older, new TextOutputFixture());
+      const part = RuntimeHostTests.createRetryingMigrationPart();
+      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", part), new ModuleSourceFixture("tasks", part)]);
+      const original = path.join(folder, "notes-before-migration-2-20261001T080910Z.sqlite");
+      mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-01T08:09:10Z") });
+      try {
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          const host = await fixture.startAsync(30_000, declarations);
+          Assert.isTrue(host.modules.activeModuleIds.has("tasks"));
+          Assert.isFalse(host.modules.activeModuleIds.has("notes"));
+          host.requestStop("test");
+          await host.waitForStopAsync();
+
+          Assert.isFalse(existsSync(older));
+          Assert.isTrue(existsSync(path.join(folder, "tasks-before-migration-2-20261001T080910Z.sqlite")));
+          const backups = (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-") && t.endsWith(".sqlite"));
+          Assert.areEqual(attempt === 1 ? 1 : 2, backups.length, backups.join(","));
+          RuntimeHostTests.checkItems(original, 1, "original");
+          RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 2, "original");
+          mock.timers.tick(1000);
+        }
+
+        const live = new DatabaseSync(directory.locateModuleDatabase("notes"));
+        try {
+          live.exec("DROP TABLE blocked");
+        }
+        finally {
+          live.close();
+        }
+        const recovered = await fixture.startAsync(30_000, declarations);
+        Assert.isTrue(recovered.modules.activeModuleIds.has("notes"));
+        Assert.isFalse(existsSync(original));
+        Assert.isFalse(existsSync(`${original}-record`));
+        Assert.areEqual(1, (await readdir(folder)).filter(t => t.startsWith("notes-before-migration-") && t.endsWith(".sqlite")).length);
+        RuntimeHostTests.checkItems(directory.locateModuleDatabase("notes"), 3, "original,added");
+      }
+      finally {
+        mock.timers.reset();
+      }
     });
   }
 
@@ -357,6 +421,29 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public closesItsDatabaseAndReleasesOwnershipWhenTheSettingsItStartsFromCannotBeStored(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using person = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+      const source = new DataDirectory(person.path);
+      const database = new DatabaseSync(source.shellDatabase);
+      try {
+        database.exec("CREATE TABLE setting_scopes (scope_name, scope_id, parent_name, parent_id)");
+        database.exec("CREATE TABLE setting_values (name, scope_name, scope_id, device, value)");
+        database.exec("INSERT INTO setting_values VALUES ('terminal.fontSize', '', '', '', NULL)");
+      }
+      finally {
+        database.close();
+      }
+
+      const failure = await Assert.throwsAsync(() => fixture.startAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source), Error);
+
+      Assert.areEqual("NOT NULL constraint failed: setting_values.value", failure.message);
+      Assert.areEqual("true,false", [fixture.dataDirectory.shellDatabase, `${fixture.dataDirectory.shellDatabase}-wal`].map(t => existsSync(t)).join(","));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
   public releasesOwnershipWhenItCannotPublish(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const otherPlatform = process.platform === "win32" ? "linux" : "win32";
@@ -381,6 +468,59 @@ export class RuntimeHostTests {
       await Assert.throwsAsync(() => host.waitForStopAsync(), Error);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("EISDIR"), "the stop's failure is in the runtime's log");
+    });
+  }
+
+  @TestMethod
+  public deactivatesItsModulesAndClosesItsDatabaseWhenItsSocketCannotBeRemovedAndReportsEachFailure(): Promise<void> {
+    if (process.platform === "win32")
+      return Promise.resolve();
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostFixture.PART)]));
+      const socket = path.join(fixture.dataDirectory.discoveryFolder, "runtime.sock");
+      const databaseLog = `${fixture.dataDirectory.shellDatabase}-wal`;
+      Assert.isTrue(existsSync(socket) && existsSync(databaseLog), "the socket and the open database's log exist");
+      for (const file of [socket, fixture.dataDirectory.discoveryFile]) {
+        await rm(file);
+        await mkdir(file);
+      }
+
+      host.requestStop("test");
+      const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+
+      Assert.areEqual("2 steps of the runtime's stop failed.", failure.message);
+      Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "modules", "notes", "deactivated")), "the module stopped");
+      Assert.isFalse(existsSync(databaseLog), "the database closed");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      const log = await readFile(fixture.dataDirectory.runtimeLog, "utf8");
+      Assert.isTrue(log.includes(socket) && log.includes("DiscoveryPublisher.withdrawAsync"), log);
+    });
+  }
+
+  @TestMethod
+  public waitsForEveryModulesStopBeforeItReleasesOwnershipWhenOneFailsWithAnErrorItCannotDescribe(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const failing = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "throw { [Symbol.for(\"nodejs.util.inspect.custom\")]() { throw new Error(\"unread\"); } }; } }";
+      const slow = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "const allowed = new Promise(resolve => process.once(\"notes-may-stop\", resolve)); process.emit(\"notes-stopping\"); await allowed; } }";
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([
+        new ModuleSourceFixture("notes", slow), new ModuleSourceFixture("tasks", failing)
+      ]));
+      const signals: EventEmitter = process;
+      const stopping = once(signals, "notes-stopping");
+
+      host.requestStop("test");
+      const stopped = Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+      await Promise.race([stopping, stopped]);
+      const isOwnedMeanwhile = OwnershipLock.isOwned(fixture.dataDirectory);
+      signals.emit("notes-may-stop");
+      const failure = await stopped;
+
+      Assert.areEqual("One or more runtime parts failed to deactivate.", failure.message);
+      Assert.isTrue(isOwnedMeanwhile, "the data folder is owned while the other module stops");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("an error the runtime cannot describe"));
     });
   }
 
@@ -662,6 +802,34 @@ export class RuntimeHostTests {
       String.empty,
       "  async deactivateAsync() {",
       "  }",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static checkItems(file: string, position: number, items: string): void {
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      Assert.areEqual(position, database.prepare("SELECT * FROM migration_history").all().length);
+      Assert.areEqual(items, database.prepare("SELECT name FROM items ORDER BY rowid").all().map(t => t["name"]).join(","));
+    }
+    finally {
+      database.close();
+    }
+  }
+
+  private static createRetryingMigrationPart(): string {
+    const api = pathToFileURL(path.join(path.dirname(RuntimeEntry.entryPath), "..", "api", "index.js")).href;
+    return [
+      `import { Migration } from ${JSON.stringify(api)};`,
+      "export class RuntimePart {",
+      "  migrations = [",
+      "    new Migration(\"create-items\", [\"CREATE TABLE items (name TEXT) STRICT\"]),",
+      "    new Migration(\"create-tags\", [\"CREATE TABLE tags (id INTEGER) STRICT\"]),",
+      "    new Migration(\"add-item\", [\"INSERT INTO items VALUES ('added')\", \"CREATE TABLE blocked (id INTEGER) STRICT\"])",
+      "  ];",
+      "  async activateAsync() {}",
+      "  async deactivateAsync() {}",
       "}",
       String.empty
     ].join("\n");

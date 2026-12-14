@@ -453,6 +453,86 @@ export declare enum WindowAction {
 }
 
 /**
+ * What a module's web view filter answers for one request.
+ */
+export declare enum WebViewVerdict {
+  /**
+   * The request goes on.
+   */
+  Allow = "Allow",
+
+  /**
+   * The request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`.
+   */
+  Block = "Block"
+}
+
+/**
+ * What a web view's page asks a request for, in a `WebViewRequest`.
+ */
+export declare enum WebViewResourceType {
+  /**
+   * A frame's document.
+   */
+  SubFrame = "SubFrame",
+
+  /**
+   * A stylesheet.
+   */
+  Stylesheet = "Stylesheet",
+
+  /**
+   * A script.
+   */
+  Script = "Script",
+
+  /**
+   * An image.
+   */
+  Image = "Image",
+
+  /**
+   * A font.
+   */
+  Font = "Font",
+
+  /**
+   * A plugin's content.
+   */
+  Object = "Object",
+
+  /**
+   * A `fetch` or an `XMLHttpRequest`.
+   */
+  Xhr = "Xhr",
+
+  /**
+   * A beacon or a link's ping.
+   */
+  Ping = "Ping",
+
+  /**
+   * A content security policy report.
+   */
+  CspReport = "CspReport",
+
+  /**
+   * Audio or video.
+   */
+  Media = "Media",
+
+  /**
+   * A web socket.
+   */
+  WebSocket = "WebSocket",
+
+  /**
+   * Anything else.
+   */
+  Other = "Other"
+}
+
+/**
  * What a runtime part asks of its module's web views in a `WebViewCommand`.
  */
 export declare enum WebViewAction {
@@ -504,7 +584,12 @@ export declare enum WebViewAction {
   /**
    * Marks whether an agent controls the view, which keeps it painted while hidden; its value is a boolean.
    */
-  SetControlled = "SetControlled"
+  SetControlled = "SetControlled",
+
+  /**
+   * Turns the module's filter on or off for the view; its value is a boolean.
+   */
+  SetFiltered = "SetFiltered"
 }
 
 /**
@@ -3258,6 +3343,277 @@ export declare class WebViewWatchedKey {
 }
 
 /**
+ * What a module's web view filter does, the `filter` of its `webViews.json`: only a module that declares it registers one.
+ */
+export declare class WebViewFilterDeclaration {
+  /**
+   * Whether the filter judges its views' requests.
+   */
+  public readonly requests: boolean;
+
+  /**
+   * Whether the filter gives its views' pages a stylesheet and a script.
+   */
+  public readonly inject: boolean;
+
+  /**
+   * Creates the declaration.
+   *
+   * @param requests Whether the filter judges requests.
+   * @param inject Whether the filter injects; `false` by default.
+   * @throws ArgumentException synchronously when the filter does neither.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const filter: WebViewFilterDeclaration = new WebViewFilterDeclaration(true);
+   * ```
+   */
+  public constructor(requests: boolean, inject?: boolean);
+
+  /**
+   * Reads the declaration from its wire form; a field left out is `false`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The declaration.
+   * @throws JsonException synchronously when the value is not a valid declaration.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const filter: WebViewFilterDeclaration = WebViewFilterDeclaration.fromJson({ requests: true, inject: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewFilterDeclaration;
+
+  /**
+   * Writes the declaration in its wire form.
+   *
+   * @returns The declaration's JSON object, with the fields that are `true`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewFilterDeclaration(true).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One request of a web view's page, which the module's filter judges, in `desktop.webViewFilterRequests`. It holds no headers,
+ * cookies, body or network address.
+ */
+export declare class WebViewRequest {
+  /**
+   * The view's id.
+   */
+  public readonly viewId: string;
+
+  /**
+   * The request's address.
+   */
+  public readonly url: string;
+
+  /**
+   * What the page asks it for.
+   */
+  public readonly resourceType: WebViewResourceType;
+
+  /**
+   * The origin of the view's page, `"null"` for a page without one and while the engine hasn't shown a new page in time,
+   * never the last page's.
+   */
+  public readonly pageOrigin: string;
+
+  /**
+   * The origin of the document that asks, the page's or a frame's, which for a `SubFrame` is the document that holds the
+   * frame; `null`, unknown, when the engine no longer knows it, and while it hasn't shown a page's or a frame's new document in
+   * time, never the last document's.
+   */
+  public readonly frameOrigin: string | null;
+
+  /**
+   * Creates the request.
+   *
+   * @param viewId The view's id.
+   * @param url The request's address.
+   * @param resourceType What the page asks it for.
+   * @param pageOrigin The origin of the view's page.
+   * @param frameOrigin The origin of the document that asks; `null` by default.
+   * @throws ArgumentException synchronously when a text is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
+   *
+   * export const request: WebViewRequest = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com", "https://example.com");
+   * ```
+   */
+  public constructor(viewId: string, url: string, resourceType: WebViewResourceType, pageOrigin: string, frameOrigin?: string | null);
+
+  /**
+   * Reads a request from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The request.
+   * @throws JsonException synchronously when the value is not a valid request.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest } from "@noldova/desktop.protocol";
+   *
+   * export const request: WebViewRequest = WebViewRequest.fromJson({ viewId: "1", url: "https://ads.example/ad.js", resourceType: "Script", pageOrigin: "https://example.com" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewRequest;
+
+  /**
+   * Writes the request in its wire form.
+   *
+   * @returns The request's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A page a web view is about to load, for which the module's filter may give an injection, in `desktop.webViewInjectRequest`.
+ */
+export declare class WebViewDocument {
+  /**
+   * The view's id.
+   */
+  public readonly viewId: string;
+
+  /**
+   * The page's address.
+   */
+  public readonly url: string;
+
+  /**
+   * Creates the document.
+   *
+   * @param viewId The view's id.
+   * @param url The page's address.
+   * @throws ArgumentException synchronously when a text is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const page: WebViewDocument = new WebViewDocument("1", "https://example.com/");
+   * ```
+   */
+  public constructor(viewId: string, url: string);
+
+  /**
+   * Reads a document from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The document.
+   * @throws JsonException synchronously when the value is not a valid document.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const page: WebViewDocument = WebViewDocument.fromJson({ viewId: "1", url: "https://example.com/" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewDocument;
+
+  /**
+   * Writes the document in its wire form.
+   *
+   * @returns The document's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDocument } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewDocument("1", "https://example.com/").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a module's filter puts in a page of its web view, the answer to `desktop.webViewInjectRequest`.
+ */
+export declare class WebViewInjection {
+  /**
+   * The page's extra styles, which the page can't override or remove, or `null` for none.
+   */
+  public readonly styles: string | null;
+
+  /**
+   * The JavaScript that runs in the page's own world before the page's scripts, in the page and in its frames of the same
+   * origin, or `null` for none.
+   */
+  public readonly script: string | null;
+
+  /**
+   * Creates the injection.
+   *
+   * @param styles The styles, at most 1,048,576 characters, or `null`.
+   * @param script The script, at most 1,048,576 characters; `null` by default.
+   * @throws ArgumentException synchronously when either is longer.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const injection: WebViewInjection = new WebViewInjection(".ad { display: none !important; }");
+   * ```
+   */
+  public constructor(styles: string | null, script?: string | null);
+
+  /**
+   * Reads an injection from its wire form; a field left out is `null`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The injection.
+   * @throws JsonException synchronously when the value is not a valid injection.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const injection: WebViewInjection = WebViewInjection.fromJson({ styles: ".ad { display: none !important; }" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewInjection;
+
+  /**
+   * Writes the injection in its wire form.
+   *
+   * @returns The injection's JSON object, with the fields that aren't `null`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewInjection } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewInjection(null, "globalThis.isFixed = true;").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A module's `webViews.json`: the debugging calls its runtime part may send
  * its web views, the events it reads from them, and the keys its pane takes
  * from them. Only a module that declares it opens web views.
@@ -3299,6 +3655,12 @@ export declare class WebViewDeclaration {
   public readonly watchedKeys: readonly WebViewWatchedKey[];
 
   /**
+   * What the module's filter does to its views' pages, or `null` when it has
+   * none.
+   */
+  public readonly filter: WebViewFilterDeclaration | null;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -3308,6 +3670,7 @@ export declare class WebViewDeclaration {
    * by default.
    * @param loadingKeys The loading keys; none by default.
    * @param watchedKeys The watched keys; none by default.
+   * @param filter What the module's filter does; `null`, for none, by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -3323,7 +3686,7 @@ export declare class WebViewDeclaration {
    * ```
    */
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
-    watchedKeys?: readonly WebViewWatchedKey[]);
+    watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5845,6 +6208,26 @@ export declare class ShellMethods {
    * The runtime takes an answer only from the main process it sent the command to.
    */
   public static readonly webViewAnswered: QualifiedName;
+
+  /**
+   * `desktop.webViewFilterRequests`: the main process asks the filters of the modules that own web views about requests of their
+   * pages; its payload is a list of `WebViewRequest` and its answer a list as long, with each request's own `WebViewVerdict`:
+   * `Allow` for one the runtime can't read or whose view or filter it doesn't know. A number in a verdict's place names one the
+   * filter hasn't given yet, so a slow one holds up no other; `desktop.webViewFilterAnswer` waits for it.
+   */
+  public static readonly webViewFilterRequests: QualifiedName;
+
+  /**
+   * `desktop.webViewFilterAnswer`: the main process waits for a verdict that `desktop.webViewFilterRequests` answered with a
+   * number; its payload is that number and its answer the `WebViewVerdict`, `Allow` for a number the runtime doesn't hold.
+   */
+  public static readonly webViewFilterAnswer: QualifiedName;
+
+  /**
+   * `desktop.webViewInjectRequest`: the main process asks the filter of the module that owns a web view what to put in a page the
+   * view is about to load; its payload is a `WebViewDocument` and its answer a `WebViewInjection`, or `null` for none.
+   */
+  public static readonly webViewInjectRequest: QualifiedName;
 
   /**
    * `desktop.webViewEvents`: the main process passes the runtime its web views' events, in order; its payload is a

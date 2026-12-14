@@ -16,11 +16,13 @@ import {
 import { WebViewRefusedPage } from "../../src/models/web-view-refused-page.js";
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
+import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
-import type { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
+import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
+import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
@@ -60,6 +62,7 @@ class OpenWebViewHarness {
   public readonly view: FakeWebView = new FakeWebView(7, 3, OpenWebViewHarness.PARTITION);
   public readonly session: FakeWebViewSession = new FakeWebViewSession();
   public readonly waits: FakeWaits = new FakeWaits();
+  public readonly filterCaller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly events: WebViewEvent[] = [];
   public readonly presses: string[] = [];
   public readonly shortcuts: string[] = [];
@@ -89,7 +92,7 @@ class OpenWebViewHarness {
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), t => {
         this.inputs.push(t);
         this.onInput();
-      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), false);
+      }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -779,6 +782,141 @@ export class OpenWebViewTests {
       "FrameNavigationRefused {\"address\":\"https://other.example.net/r\",\"origin\":\"https://other.example.net\",\"isRedirect\":true,\"frameId\":9}"
     ].join("|"), harness.describe());
     Assert.areEqual(2, frame.pages.length);
+  }
+
+  @TestMethod
+  public async asksTheFilterAboutANewPagesFirstRequestOnlyOnceThePageIsShownOrWithoutAPageAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    for (const name of ["example.com", "example.org"])
+      harness.session.addresses.set(name, ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    const receiveAsync = (statusCode?: number): Promise<boolean> =>
+      open.allowsResponseAsync({ id: 1, url: "https://example.org/", resourceType: "mainFrame", ...Object.isUndefined(statusCode) ? {} : { statusCode } });
+    const askAsync = (): Promise<boolean> => open.allowsRequestAsync({ id: 2, url: "https://example.org/a.js", resourceType: "script" });
+
+    await receiveAsync(200);
+    await askAsync();
+    contents.loading = true;
+    await receiveAsync(302);
+    await askAsync();
+    await receiveAsync(200);
+    const first = askAsync();
+    await OpenWebViewTests.drainAsync();
+    const held = filterCaller.requests.length;
+    contents.show("https://example.org/");
+    await first;
+    await receiveAsync();
+    const failed = askAsync();
+    await OpenWebViewTests.drainAsync();
+    const heldAgain = filterCaller.requests.length;
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/failed", true);
+    await failed;
+    await receiveAsync(200);
+    const downloaded = askAsync();
+    contents.emit("did-stop-loading");
+    await downloaded;
+    await receiveAsync(200);
+    const late = askAsync();
+    harness.waits.elapse(250);
+    await late;
+    await askAsync();
+    contents.emit("did-stop-loading");
+    await askAsync();
+
+    Assert.areEqual("2,3", [held, heldAgain].join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.org,https://example.org,null,null,https://example.org", filterCaller.requests.map(t => t.pageOrigin).join(","));
+  }
+
+  @TestMethod
+  public async asksTheFilterAboutAMovedFramesRequestOnlyOnceTheEngineSaysItMovedOrWithoutADocumentAtTheLimitAndNeverWithTheLastOne(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    for (const name of ["example.com", "example.org"])
+      harness.session.addresses.set(name, ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    const before = new FakeWebViewFrame(9, "https://example.com");
+    const after = new FakeWebViewFrame(9, "https://example.org");
+    const receiveAsync = (statusCode: number = 200): Promise<boolean> => open.allowsResponseAsync({ id: 1, url: "https://example.org/f", resourceType: "subFrame", frame: before, statusCode });
+    const askAsync = (frame: FakeWebViewFrame): Promise<boolean> => open.allowsRequestAsync({ id: 2, url: "https://example.org/a.png", resourceType: "image", frame });
+    const moved = (routingId: number, isMainFrame: boolean = false, processId: number = FakeWebViewContents.PROCESS): void =>
+      contents.emit("did-frame-navigate", {}, "https://example.org/f", 200, "OK", isMainFrame, processId, routingId);
+    const heldAsync = async (): Promise<number> => {
+      await OpenWebViewTests.drainAsync();
+      return filterCaller.requests.length;
+    };
+    contents.loading = true;
+    contents.frames = [1, 8, 9];
+
+    await receiveAsync(302);
+    await askAsync(before);
+    await receiveAsync();
+    const first = askAsync(after);
+    moved(8);
+    moved(9, true);
+    moved(9, false, FakeWebViewContents.PROCESS + 1);
+    await askAsync(new FakeWebViewFrame(8, "https://example.com"));
+    const held = await heldAsync();
+    moved(9);
+    await first;
+    await receiveAsync();
+    const failed = askAsync(before);
+    const heldAgain = await heldAsync();
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.org/f", false, FakeWebViewContents.PROCESS, 9);
+    await failed;
+    await receiveAsync();
+    const downloaded = askAsync(before);
+    contents.emit("did-stop-loading");
+    await downloaded;
+    await receiveAsync();
+    const late = askAsync(before);
+    harness.waits.elapse(250);
+    await late;
+    await askAsync(before);
+    contents.show("https://example.com/next");
+    await askAsync(before);
+
+    Assert.areEqual("2,3", [held, heldAgain].join(","));
+    Assert.areEqual("https://example.com,https://example.com,https://example.org,https://example.com,https://example.com,null,null,https://example.com", filterCaller.requests.map(t => String(t.frameOrigin)).join(","));
+    Assert.areEqual("https://example.com", [...new Set(filterCaller.requests.map(t => t.pageOrigin))].join(","));
+  }
+
+  @TestMethod
+  public async keepsAFramesRequestWaitingWhileOnlyTheContentsItsViewHadBeforeSaysAFrameMoved(): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } })).startAsync();
+    const { contents, filterCaller, open } = harness;
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    await open.bindAsync(fresh);
+    fresh.show("https://example.com/");
+    fresh.loading = true;
+    const frame = new FakeWebViewFrame(9, "https://example.com");
+    const moved = (guest: FakeWebViewContents): void =>
+      guest.emit("did-frame-navigate", {}, "https://example.com/f", 200, "OK", false, FakeWebViewContents.PROCESS, 9);
+
+    await open.allowsResponseAsync({ id: 1, url: "https://example.com/f", resourceType: "subFrame", frame, statusCode: 200 });
+    const asked = open.allowsRequestAsync({ id: 2, url: "https://example.com/a.png", resourceType: "image", frame });
+    moved(contents);
+    await OpenWebViewTests.drainAsync();
+    const held = filterCaller.requests.length;
+    moved(fresh);
+    await asked;
+
+    Assert.areEqual("0,https://example.com", [held, ...filterCaller.requests.map(t => String(t.frameOrigin))].join(","));
+  }
+
+  @TestMethod
+  public async allowsARequestOfAViewThatHasNoPageYet(): Promise<void> {
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+
+    const allowed = await harness.open.allowsRequestAsync({ id: 1, url: "https://example.com/a.js", resourceType: "script" });
+
+    Assert.isTrue(allowed);
+    Assert.areEqual("null", harness.filterCaller.requests.map(t => t.pageOrigin).join(","));
   }
 
   @TestMethod
