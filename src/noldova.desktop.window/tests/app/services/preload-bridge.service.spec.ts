@@ -811,8 +811,10 @@ describe("PreloadBridgeService", () => {
     const heard: string[] = [];
     const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    const left = Promise.withResolvers<void>();
-    const exits = vi.spyOn(document, "exitFullscreen").mockReturnValue(left.promise);
+    let leave = (): void => undefined;
+    const exits = vi.spyOn(document, "exitFullscreen").mockReturnValue(new Promise(resolve => {
+      leave = resolve;
+    }));
     service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
     service.onCloseRequest(t => heard.push(`close ${t}`));
     service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
@@ -825,7 +827,7 @@ describe("PreloadBridgeService", () => {
 
     publish();
     const waiting = [heard.length, bridge.shortcutAnswers.length];
-    left.resolve();
+    leave();
     await vi.waitFor(() => expect(heard).toHaveLength(4));
     const answers = [...bridge.shortcutAnswers];
     exits.mockRejectedValue(new TypeError("Not in full screen."));
