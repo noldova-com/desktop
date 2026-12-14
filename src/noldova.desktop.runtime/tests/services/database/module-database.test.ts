@@ -104,18 +104,25 @@ export class ModuleDatabaseTests {
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, output);
     const made: string[] = [];
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.MOMENT, output, made)).close();
-    await BackupRetention.trimAsync(directory.backupsFolder, made, ModuleDatabaseTests.MOMENT, output);
+    const activeModules = new Set(["notes"]);
+    const current = path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP);
+    const older = path.join(directory.backupsFolder, "notes-before-migration-1-20260901T080910Z.sqlite");
+    await copyFile(current, older);
+    await BackupRetention.trimAsync(directory.backupsFolder, made, ModuleDatabaseTests.MOMENT, output, activeModules);
+    Assert.isFalse(existsSync(older));
 
     const later = await UpdateBackup.createAsync(directory, ModuleDatabaseTests.LATER, output);
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS], ModuleDatabaseTests.LATER, output)).close();
-    await BackupRetention.trimAsync(directory.backupsFolder, [], ModuleDatabaseTests.LATER, output);
+    await copyFile(current, older);
+    await BackupRetention.trimAsync(directory.backupsFolder, [], ModuleDatabaseTests.LATER, output, activeModules);
+    Assert.isFalse(existsSync(older));
 
     const names = await readdir(directory.backupsFolder);
     Assert.isFalse(names.includes(ModuleDatabaseTests.UPDATE_BACKUP), names.join(","));
     Assert.isTrue(names.includes(path.basename(String(later[0]))), names.join(","));
     Assert.isTrue(names.includes(ModuleDatabaseTests.MIGRATION_BACKUP), names.join(","));
-    Assert.areEqual("Plan", ModuleDatabaseTests.readTitle(path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP)));
-    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(path.join(directory.backupsFolder, ModuleDatabaseTests.MIGRATION_BACKUP)));
+    Assert.areEqual("Plan", ModuleDatabaseTests.readTitle(current));
+    Assert.areEqual("1 create-notes", ModuleDatabaseTests.readHistory(current));
   }
 
   @TestMethod
