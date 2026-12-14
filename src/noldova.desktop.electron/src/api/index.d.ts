@@ -6899,6 +6899,8 @@ export declare class StartupState {
   /**
    * The state while starting or attaching.
    *
+   * @param description The current startup operation, if known.
+   * @param elapsed The time spent on that operation.
    * @returns The state.
    * @example
    * ```ts
@@ -6907,7 +6909,7 @@ export declare class StartupState {
    * export const state: StartupState = StartupState.connecting();
    * ```
    */
-  public static connecting(): StartupState;
+  public static connecting(description?: string, elapsed?: string): StartupState;
 
   /**
    * The state when data from before the shell must be moved aside first.

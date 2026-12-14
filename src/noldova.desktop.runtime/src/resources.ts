@@ -187,8 +187,19 @@ export class Resources {
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
-  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
-  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)$/u;
+  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate)$/u;
+  public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
+  public static readonly backupActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+ (copy|verify) ([0-9a-f-]{36})$/u;
+  public static readonly quitSuffix: string = ".quit";
+  public static readonly startupCancelled: string = "The app quit while it was preparing the backup.";
+  public static readonly copyActivity: string = "copy";
+  public static readonly verifyActivity: string = "verify";
+  public static readonly migrateActivity: string = "migrate";
+  public static readonly copyingDatabase: string = "Copying your data";
+  public static readonly checkingBackup: string = "Checking the copy of your data";
+  public static readonly migratingDatabase: string = "Updating your data";
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -242,6 +253,17 @@ export class Resources {
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
   public static readonly messageEvent: string = "message";
+  public static readonly backupVerificationScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file, { readOnly: true });",
+    "try {",
+    "  const rows = database.prepare(workerData.statement).all();",
+    "  parentPort.postMessage(rows.map(row => row[workerData.column]));",
+    "} finally {",
+    "  database.close();",
+    "}"
+  ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -2175,7 +2197,7 @@ export class Resources {
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {
-    return `A runtime held the data directory but was not reachable within ${milliseconds / 1000} s.`;
+    return `A runtime held the data directory but was not reachable within ${Math.round(milliseconds / Resources.millisecondsPerSecond)} s.`;
   }
 
   public static formatStartLogNameInvalid(name: string): string {
@@ -2264,12 +2286,21 @@ export class Resources {
     return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
+  public static formatBackupNotCancelled(file: string, reason: string): string {
+    return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
+  }
+
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
   }
 
   public static formatStartProgressNotRead(file: string, reason: string): string {
     return `The launcher could not read the runtime's start progress in ${file}, so it waits only its usual limit: ${reason}\n`;
+  }
+
+  public static formatStartDuration(elapsed: number): string {
+    const seconds = Math.max(0, Math.floor(elapsed / Resources.millisecondsPerSecond));
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
   }
 
   public static formatStartProgress(processId: number, count: number): string {

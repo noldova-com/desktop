@@ -44,6 +44,35 @@ export class RuntimeStartupTests {
   private readonly updates: FakeUpdateHost = new FakeUpdateHost();
 
   @TestMethod
+  public async quittingDuringACheckWithdrawsPermissionToMigrateOnce(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    let cancellations = 0;
+    launcher.onListening = listener => {
+      listener.onStartProgress?.("Checking the copy of your data", "1 min", () => {
+        cancellations++;
+      });
+      startup.close();
+      startup.close();
+    };
+    await startup.startAsync();
+    Assert.areEqual(1, cancellations);
+  }
+
+  @TestMethod
+  public async onlyTheAttachingRuntimeCanDescribeStartup(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    launcher.onListening = listener => {
+      listener.onStartProgress?.("Checking the backup…", "1 s");
+      Assert.areEqual("Checking the backup…", startup.current.details[0]);
+    };
+    await startup.startAsync();
+    launcher.listener?.onStartProgress?.("Updating the database…", "2 s");
+    Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
   public async attachesAndReportsTheWindowReady(): Promise<void> {
     const launcher = new FakeRuntimeLauncher();
     const startup = this.create(launcher);
@@ -80,6 +109,33 @@ export class RuntimeStartupTests {
 
     Assert.areEqual(JSON.stringify(["attach main IfIdle", "attach main StopWork"]), JSON.stringify(launcher.calls));
     Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
+  public async quittingAfterWaitingForWorkCancelsTheNewRuntimesCheck(): Promise<void> {
+    const busy = new WorkInProgressException(new RunningWork(["A reply"]));
+    const launcher = new FakeRuntimeLauncher(busy, busy);
+    const startup = this.create(launcher);
+    await startup.startAsync();
+    const waiting = startup.actAsync("wait");
+    await Condition.waitAsync(() => this.clock.pending > 0);
+    let cancellations = 0;
+    launcher.onListening = listener => {
+      listener.onStartProgress?.(String.empty, String.empty);
+      Assert.areEqual("WaitingForWork", startup.current.kind);
+      listener.onStartProgress?.("Copying your data", "1 min");
+      Assert.areEqual("Connecting", startup.current.kind);
+      Assert.areEqual("Copying your data,1 min", startup.current.details.join(","));
+      listener.onStartProgress?.("Checking the copy of your data", "3 min", () => {
+        cancellations++;
+      });
+      Assert.areEqual("Connecting", startup.current.kind);
+      Assert.areEqual("Checking the copy of your data,3 min", startup.current.details.join(","));
+      startup.close();
+    };
+    this.clock.advance(RuntimeStartupTests.WAIT_INTERVAL);
+    Assert.isTrue(await waiting);
+    Assert.areEqual(1, cancellations);
   }
 
   @TestMethod

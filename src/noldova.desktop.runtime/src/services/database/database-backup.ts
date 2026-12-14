@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { link, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
@@ -14,11 +16,14 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 
+import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
+import { SystemErrorCode } from "../../models/system-error-code.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { BackupVerification } from "./backup-verification.js";
 import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
@@ -113,8 +118,53 @@ export class DatabaseBackup {
     catch (error) {
       throw new BackupVerificationException(new ExceptionOptions(error));
     }
-    if (results.length !== 1 || results[0] !== Resources.integrityOk)
-      throw new BackupVerificationException();
+    BackupVerification.requireVerified(results);
+  }
+
+  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress): Promise<void> {
+    if (Object.isNull(progress.file))
+      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null);
+    const id = randomUUID();
+    const permit = `${progress.file}.${id}`;
+    writeFileSync(permit, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
+    try {
+      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit);
+    }
+    finally {
+      progress.report();
+      try {
+        unlinkSync(permit);
+      }
+      catch (error) {
+        if (!SystemErrorCode.is(error, Resources.missingFileCode))
+          throw error;
+        await rm(`${permit}${Resources.quitSuffix}`, { force: true });
+        throw new StartupCancelledException();
+      }
+    }
+  }
+
+  private static async copyAndCheckAsync(source: DatabaseSync, temporary: string, progress: StartProgress, id: string, permit: string | null): Promise<void> {
+    const activity = `${Resources.copyActivity} ${id}`;
+    const report = (): void => {
+      progress.report(activity);
+      if (!Object.isNull(permit) && !existsSync(permit))
+        throw new StartupCancelledException();
+    };
+    report();
+    await DatabaseIo.runAsync(temporary, () => backup(source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
+    DatabaseIo.run(temporary, () => {
+      const copy = new DatabaseSync(temporary);
+      try {
+        copy.exec(Resources.rollbackJournalStatement);
+      }
+      finally {
+        copy.close();
+      }
+    });
+    report();
+    progress.report(`${Resources.verifyActivity} ${id}`);
+    await BackupVerification.verifyAsync(temporary);
   }
 
   private static async removeEachAsync(folder: string, names: readonly string[], diagnostics: Writable): Promise<readonly string[]> {
@@ -134,19 +184,7 @@ export class DatabaseBackup {
     const temporary = `${target}${Resources.temporarySuffix}`;
     await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     try {
-      await DatabaseIo.runAsync(temporary, () => backup(source, temporary, { rate: Resources.backupPagesPerStep, progress: () => progress.report() }));
-      DatabaseIo.run(temporary, () => {
-        const copy = new DatabaseSync(temporary);
-        try {
-          copy.exec(Resources.rollbackJournalStatement);
-        }
-        finally {
-          copy.close();
-        }
-      });
-      progress.reportUnmeasured();
-      DatabaseBackup.verify(temporary);
-      progress.report();
+      await DatabaseBackup.prepareCopyAsync(source, temporary, progress);
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });
