@@ -33,6 +33,12 @@ export class Resources {
   public static readonly runtimeDisableMethod: string = "Runtime.disable";
   public static readonly runtimeMethod: string = "pages.runtime";
   public static readonly protocolMethod: string = "pages.protocol";
+  public static readonly filterMethod: string = "pages.filter";
+  public static readonly filteredMethod: string = "pages.filtered";
+  public static readonly blockedField: string = "blocked";
+  public static readonly stylesField: string = "styles";
+  public static readonly scriptField: string = "script";
+  public static readonly isFilteredField: string = "isFiltered";
   public static readonly isEnabledField: string = "isEnabled";
   public static readonly focusNodeMethod: string = "DOM.focus";
   public static readonly dispatchKeyEventMethod: string = "Input.dispatchKeyEvent";

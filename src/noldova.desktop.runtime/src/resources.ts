@@ -187,8 +187,19 @@ export class Resources {
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
-  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)$/u;
-  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)$/u;
+  public static readonly startProgressWaitPattern: RegExp = /^\d+ \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startProgressAnnouncementPattern: RegExp = /^([1-9]\d{0,8}) \d+ (\d+)(?: migrate)?$/u;
+  public static readonly startActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+(?: \d+)? (migrate)$/u;
+  public static readonly permitSuffixPattern: RegExp = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.quit)?$/u;
+  public static readonly backupActivityPattern: RegExp = /^([1-9]\d{0,8}) \d+ (copy|verify) ([0-9a-f-]{36})$/u;
+  public static readonly quitSuffix: string = ".quit";
+  public static readonly startupCancelled: string = "The app quit while it was preparing the backup.";
+  public static readonly copyActivity: string = "copy";
+  public static readonly verifyActivity: string = "verify";
+  public static readonly migrateActivity: string = "migrate";
+  public static readonly copyingDatabase: string = "Copying your data";
+  public static readonly checkingBackup: string = "Checking the copy of your data";
+  public static readonly migratingDatabase: string = "Updating your data";
   public static readonly historyTableName: string = "migration_history";
   public static readonly createHistoryStatement: string = "CREATE TABLE migration_history (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE) STRICT";
   public static readonly readHistoryStatement: string = "SELECT position, id FROM migration_history ORDER BY position";
@@ -242,6 +253,17 @@ export class Resources {
   public static readonly forgetWindowStateStatement: string = "DELETE FROM window_states WHERE device = ? AND window = ?";
   public static readonly databaseBusyTimeout: number = 30_000;
   public static readonly messageEvent: string = "message";
+  public static readonly backupVerificationScript: string = [
+    "const { DatabaseSync } = require('node:sqlite');",
+    "const { parentPort, workerData } = require('node:worker_threads');",
+    "const database = new DatabaseSync(workerData.file, { readOnly: true });",
+    "try {",
+    "  const rows = database.prepare(workerData.statement).all();",
+    "  parentPort.postMessage(rows.map(row => row[workerData.column]));",
+    "} finally {",
+    "  database.close();",
+    "}"
+  ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
@@ -448,6 +470,12 @@ export class Resources {
   public static readonly macDenyKind: string = "deny";
   public static readonly commandTimeoutMilliseconds: number = 30_000;
   public static readonly webViewListTimeoutMilliseconds: number = 30_000;
+  public static readonly webViewFilterTimeoutMilliseconds: number = 250;
+  public static readonly webViewLateVerdictKeepMilliseconds: number = 2_000;
+  public static readonly webViewInjectTimeoutMilliseconds: number = 1_000;
+  public static readonly webViewVerdictInvalid: string = "A web view filter answers Allow or Block.";
+  public static readonly payloadPath: string = "$";
+  public static readonly webViewRequestsInvalid: string = "The requests a web view filter judges must be a list.";
   public static readonly commandOutputLimit: number = 1024 * 1024;
   public static readonly ownershipReleased: string = "The data directory's ownership has been released.";
   public static readonly systemRootMissing: string = "SystemRoot is not set, so the Windows system tools cannot be found.";
@@ -756,6 +784,7 @@ export class Resources {
   public static readonly launchTimeout: number = 20_000;
   public static readonly launchLimit: number = 60_000;
   public static readonly stopTimeoutMargin: number = 10_000;
+  public static readonly exitLimit: number = 3_000;
   public static readonly launchCheckInterval: number = 100;
   public static readonly productVersionPattern: RegExp = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
   public static readonly positiveIntegerPattern: RegExp = /^[1-9]\d{0,9}$/;
@@ -1577,6 +1606,14 @@ export class Resources {
     return `No client reached the runtime within its launch timeout of ${launchTimeout} ms, so it stopped.${Resources.lineEnd}`;
   }
 
+  public static formatExitForced(limit: number, resources: readonly string[]): string {
+    return `The runtime stopped, but its process still ran ${limit} ms later, so it was ended. Still open: ${resources.join(", ")}.${Resources.lineEnd}`;
+  }
+
+  public static formatStopStepsFailed(count: number): string {
+    return `${count} steps of the runtime's stop failed.`;
+  }
+
   public static formatFailureLine(failure: string): string {
     return `${failure}${Resources.lineEnd}`;
   }
@@ -2042,6 +2079,14 @@ export class Resources {
     return `The module ${moduleId} may only use its own secrets, not ${name}.`;
   }
 
+  public static formatWebViewFilterFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} failed, so its views' requests are allowed until it answers again: ${reason}\n`;
+  }
+
+  public static formatWebViewInjectionFailed(moduleId: string, reason: string): string {
+    return `The web view filter of the module ${moduleId} gave no injection, so its views' pages load without one until it does: ${reason}\n`;
+  }
+
   public static formatWebViewEventNotHeard(moduleId: string, reason: string): string {
     return `A listener of the module ${moduleId} failed to hear a web view event: ${reason}\n`;
   }
@@ -2152,7 +2197,7 @@ export class Resources {
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {
-    return `A runtime held the data directory but was not reachable within ${milliseconds / 1000} s.`;
+    return `A runtime held the data directory but was not reachable within ${Math.round(milliseconds / Resources.millisecondsPerSecond)} s.`;
   }
 
   public static formatStartLogNameInvalid(name: string): string {
@@ -2241,12 +2286,21 @@ export class Resources {
     return `The runtime could not give the backup ${backup} a second name ${target}: ${reason}\n`;
   }
 
+  public static formatBackupNotCancelled(file: string, reason: string): string {
+    return `The launcher could not withdraw permission to migrate using the backup permit in ${file}: ${reason}\n`;
+  }
+
   public static formatStartProgressNotWritten(file: string, reason: string): string {
     return `The runtime could not write its start progress to ${file}, so a launcher waits only its usual limit: ${reason}\n`;
   }
 
   public static formatStartProgressNotRead(file: string, reason: string): string {
     return `The launcher could not read the runtime's start progress in ${file}, so it waits only its usual limit: ${reason}\n`;
+  }
+
+  public static formatStartDuration(elapsed: number): string {
+    const seconds = Math.max(0, Math.floor(elapsed / Resources.millisecondsPerSecond));
+    return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
   }
 
   public static formatStartProgress(processId: number, count: number): string {

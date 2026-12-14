@@ -2468,6 +2468,16 @@ export interface IWebViewFrame {
   readonly frameTreeNodeId: number;
 
   /**
+   * The origin of the document the frame shows, `"null"` for an opaque one; left out when the engine gives none.
+   */
+  readonly origin?: string;
+
+  /**
+   * The frame that holds this one, or `null` for the page itself; left out when the engine gives none.
+   */
+  readonly parent?: IWebViewFrame | null;
+
+  /**
    * Runs code in the frame's page, as the host does to send a frame to its refused page.
    *
    * @param code - The code to run.
@@ -3871,6 +3881,38 @@ export interface IWebViewContents {
   readHistoryEntry(offset: number): string | null;
 
   /**
+   * Reads the id that a frame of the page keeps while it exists, which its requests and navigations carry.
+   *
+   * @param processId The id of the frame's process.
+   * @param routingId The frame's id in that process.
+   * @returns The frame's id, or null when the page has no such frame now.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function isFrameOf(contents: IWebViewContents, processId: number, routingId: number): boolean {
+   *   return contents.readFrameId(processId, routingId) !== null;
+   * }
+   * ```
+   */
+  readFrameId(processId: number, routingId: number): number | null;
+
+  /**
+   * Reads the ids of the frames the page has now, its main frame's among them.
+   *
+   * @returns The ids, each the one `readFrameId` gives for its frame.
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function hasFrame(contents: IWebViewContents, frame: number): boolean {
+   *   return contents.readFrameIds().includes(frame);
+   * }
+   * ```
+   */
+  readFrameIds(): readonly number[];
+
+  /**
    * Reads the page's history with each entry's page state, as Chromium last stored it, for a page that replaces this one to restore.
    *
    * @returns The entries and the current one's index.
@@ -4013,6 +4055,14 @@ export interface IWebViewContents {
   insertText(text: string): Promise<void>;
 
   /**
+   * Adds styles to the page that it can't override or remove, until it navigates.
+   *
+   * @param styles The styles.
+   * @returns A promise that settles once the page has them, and rejects when it can't take them.
+   */
+  insertUserStylesAsync(styles: string): Promise<void>;
+
+  /**
    * Runs scripts in an isolated world of the page's main frame, which the page's own scripts can't reach.
    *
    * @param worldId The isolated world's id.
@@ -4108,13 +4158,22 @@ export interface IWebViewContents {
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;
 
   /**
+   * Listens for the page or one of its frames having moved to another document, once the engine knows the document's origin.
+   *
+   * @param event The event's name.
+   * @param listener Receives the address, the response's code and text, whether it was the page's own frame, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a load that failed.
    *
    * @param event The event's name.
-   * @param listener Receives the engine's code, its description, the address and whether the page's own frame failed.
+   * @param listener Receives the engine's code, its description, the address, whether the page's own frame failed, and the ids of the frame's process and of the frame in it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): unknown;
+  on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for the page's renderer process having gone.
@@ -4601,6 +4660,11 @@ export interface IWebViewRequest {
    * The IP address its response came from, once a response has arrived and the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * The response's status, such as `200`; left out before there is one.
+   */
+  readonly statusCode?: number;
 }
 
 /**
@@ -6835,6 +6899,8 @@ export declare class StartupState {
   /**
    * The state while starting or attaching.
    *
+   * @param description The current startup operation, if known.
+   * @param elapsed The time spent on that operation.
    * @returns The state.
    * @example
    * ```ts
@@ -6843,7 +6909,7 @@ export declare class StartupState {
    * export const state: StartupState = StartupState.connecting();
    * ```
    */
-  public static connecting(): StartupState;
+  public static connecting(description?: string, elapsed?: string): StartupState;
 
   /**
    * The state when data from before the shell must be moved aside first.

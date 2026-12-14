@@ -16,4 +16,5 @@ export interface IWebViewRequest {
   readonly frame?: IWebViewFrame | null;
   readonly requestHeaders?: Readonly<Record<string, string>>;
   readonly ip?: string;
+  readonly statusCode?: number;
 }

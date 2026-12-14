@@ -1386,6 +1386,8 @@ export class Resources {
     return `Only an available or failed update says ${productName} must move to Applications, and an available one always does.`;
   }
 
+  public static readonly startupDuration: string = "This can take several minutes.";
+
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
   }

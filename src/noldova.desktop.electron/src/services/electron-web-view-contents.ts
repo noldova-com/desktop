@@ -73,6 +73,14 @@ export class ElectronWebViewContents implements IWebViewContents {
     return new WebViewHistory(this.history.getAllEntries(), this.history.getActiveIndex());
   }
 
+  public readFrameId(processId: number, routingId: number): number | null {
+    return this.page.mainFrame.framesInSubtree.find(t => t.processId === processId && t.routingId === routingId)?.frameTreeNodeId ?? null;
+  }
+
+  public readFrameIds(): readonly number[] {
+    return this.page.mainFrame.framesInSubtree.map(t => t.frameTreeNodeId);
+  }
+
   public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
     return this.history.restore({ entries: [...history.entries], index: history.index });
   }
@@ -136,6 +144,10 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public insertText(text: string): Promise<void> {
     return this.page.insertText(text);
+  }
+
+  public async insertUserStylesAsync(styles: string): Promise<void> {
+    await this.page.insertCSS(styles, { cssOrigin: Resources.userCssOrigin });
   }
 
   public executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown> {

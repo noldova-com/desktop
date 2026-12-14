@@ -10,6 +10,9 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
+- Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
+- Once the runtime has stopped, with its parts' stops finished and its databases and log closed, its process ends by itself as soon as nothing is open in it.
+  When something a part or a library left, such as a timer, still keeps it running 3 seconds later, the runtime writes the kinds of what is open, as Node's `process.getActiveResourcesInfo()` names them, to its standard error and ends its process with the exit code the stop decided, so a leftover never holds up an update, which waits for the process to end.
 - Ownership is an exclusive transaction that the runtime's process holds in an ownership database of its own; nobody deletes that file to break a live lock.
 - A starting runtime that finds the directory owned leaves it to an owner that has published its endpoint, and waits up to five seconds for one that hasn't, which is starting or stopping.
 - A runtime started with `--settings-from <data directory>` that finds its own data directory empty copies every setting value and scope parent from that directory's shell database into its new database, and nothing else: no layout, window states, keys, permissions, secrets or module databases.
@@ -144,11 +147,25 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   Once its first client has connected, it stops when it has had no connection and no work for its idle grace, 30 seconds unless its launcher gives another.
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
-  While the runtime backs up and migrates databases before it publishes its discovery file, it writes its process id and a count of its steps to `logs/start-progress.txt`, at most once a second: after each 1,024 pages a backup copies and after each migration it applies; it removes the file once it has published its discovery file or stopped.
-  Before a step that reports nothing until it ends, a backup's integrity check and each migration, it writes at once, with 900,000 after the count: the milliseconds, 15 minutes, the launcher then waits for the next change instead of 60 seconds, so a slow check or one large migration isn't taken for a hung start, while one that hangs is still ended within that bound.
+  During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
+  The launcher checks at least once a second.
+  A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
+  A separate worker runs the full SQLite integrity check on the read-only temporary copy.
+  The launcher waits without a deadline while the runtime owns the directory, its process is alive and the check has its own permission file beside the progress file.
+  The worker must return a single `ok` and exit successfully.
+  An error, a bad result or an exit without a result leaves the copy unpublished.
+  A second launcher waits for the same runtime.
+  A single permission file covers the copy and its verification, so quitting can withdraw permission even when the operation changes.
+  Quitting renames that file.
+  The runtime checks for cancellation between copy steps and before verification.
+  A check already running can finish.
+  The runtime discards a cancelled copy and stops before applying the pending migrations.
+  A later start can try again.
+  Before each migration the runtime writes 900,000 after the count, giving that step 15 minutes to finish.
   The step's end is written at once too, so a quick migration doesn't leave the longer wait standing for a stall after it.
   A launcher that comes while such a step runs, such as a second client, waits the rest of its announced wait, counted from when the file was written, as long as the data directory is owned and the process the file names still runs; a file an exited runtime left, or one whose process the launcher may not signal, gets only the 60 seconds.
   A file dated in the future, as after the clock was set back, counts as written now, so that wait never passes the announced one.
+  A runtime removes leftover backup permissions, including cancelled ones, when it takes ownership.
   A runtime removes the file an earlier start left as soon as it owns the directory and has opened its log, and the launcher then goes back to the 60 seconds, so another runtime's step never holds it.
   A progress file the launcher can't read, such as one locked or replaced by a folder, counts as no progress, and the 60 seconds stand; the launcher writes why to its log once per wait.
   A missing file is the usual case and isn't logged.

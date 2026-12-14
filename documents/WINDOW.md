@@ -414,6 +414,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## When the runtime starts again
 
+- While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
+  The time measures the wait, without estimating how much of the check is complete.
+  A screen reader announces the operation without repeating it each time the elapsed time changes.
+  After the person chooses Wait, the first operation replaces the list of work that was keeping the older runtime busy.
+
 - Once the runtime has been ready, the window keeps its workspace while the runtime starts again: the workspace stays, inert under the startup card, only the Edit commands run, and view dialogs close.
   A dialog a window part opened itself stays open, inert under the startup card, which then sits above it over the workspace, so its actions, such as Try again, stay reachable; Escape and a backdrop click don't close it while it is covered, a plain CDK dialog too, whose `disableClose` comes back once the runtime is ready.
   Once the runtime is ready, the dialog is usable again with what was typed and where its focus was.

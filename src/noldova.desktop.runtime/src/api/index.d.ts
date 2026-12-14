@@ -23,7 +23,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewNavigation, WorkReport
+  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewRequest, WebViewVerdict, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -1644,8 +1644,8 @@ export declare class DatabaseBackup {
    * default.
    * @param progress What it reports to after each 1,024 pages it copies, so a
    * launcher waiting for the runtime's start keeps waiting while the copy
-   * moves, and once more with {@link StartProgress.reportUnmeasured} before
-   * the integrity check, which reports nothing until it ends;
+   * moves. The launcher waits for the verification worker's result without
+   * a time limit and can cancel the migration when quitting. Uses
    * {@link StartProgress.none} by default.
    * @returns A promise of the published backup's path.
    * @throws {BackupSpaceException} The promise rejects when the folder's drive
@@ -8666,7 +8666,7 @@ export interface IModuleLog {
  * nothing, a work item is already cancelled and isn't reported, and
  * `tools.openSession`, `startProcessAsync`, `startPseudoTerminalAsync`, the web
  * views' `navigateAsync`, `actAsync`, `setAllowedOriginsAsync`,
- * `setControlledAsync` and `clearProfileAsync`, and their relay's `sendAsync`
+ * `setControlledAsync`, `setFilteredAsync` and `clearProfileAsync`, and their relay's `sendAsync`
  * throw {@link ModuleDeactivatedException} and send nothing. So the part's next
  * activation registers the same names again.
  */
@@ -9268,6 +9268,23 @@ export interface IRuntimePartLoader {
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
+  /**
+   * Reports a change of operation during startup.
+   *
+   * @param description The operation for the startup card, or an empty string when it ends.
+   * @param elapsed The elapsed time to show separately from the operation.
+   * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function clear(listener: IRuntimeClientListener): void {
+   *   listener.onStartProgress?.("", "");
+   * }
+   * ```
+   */
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+
   /**
    * Called for each event the runtime publishes to an authenticated connection of the same build.
    *
@@ -12411,9 +12428,9 @@ export declare class StartProgress {
   public constructor(file: string | null, diagnostics?: Writable, interval?: number);
 
   /**
-   * Removes the file an earlier start left, so a launcher never takes another
-   * runtime's step for one of the runtime that now owns the data directory; a
-   * failure goes to the diagnostics.
+   * Removes the progress file and backup permits an earlier start left.
+   * A launcher can then follow the runtime that now owns the data directory.
+   * Failures go to the diagnostics.
    *
    * @example
    * ```ts
@@ -12430,8 +12447,9 @@ export declare class StartProgress {
    * Counts one step of progress and writes the count when the interval has
    * passed since the last write, or at once when the last write announced a
    * step it couldn't measure, so the longer wait ends with that step; it does
-   * nothing once ended.
+   * nothing once ended. A change of operation is written immediately.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12441,15 +12459,16 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public report(): void;
+  public report(activity?: string): void;
 
   /**
    * Counts one step of progress and writes at once, whatever the interval,
    * the count with 900,000 after it: the milliseconds, 15 minutes, a launcher
    * waits for the next write, since the step that follows, such as a
-   * migration or a backup's integrity check, reports nothing until it ends.
+   * migration, reports nothing until it ends.
    * It does nothing once ended.
    *
+   * @param activity The operation being reported, if any.
    * @example
    * ```ts
    * import type { StartProgress } from "@noldova/desktop.runtime";
@@ -12459,7 +12478,7 @@ export declare class StartProgress {
    * }
    * ```
    */
-  public reportUnmeasured(): void;
+  public reportUnmeasured(activity?: string): void;
 
   /**
    * Ends the progress once the runtime has published its discovery file or
@@ -17927,6 +17946,40 @@ export interface IRuntimeWebViews {
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
 
   /**
+   * Registers the module's filter, which judges each request its views' pages make, as its `webViews.json` declares. The host
+   * asks it only after its own origin and address checks let the request through, so a filter blocks more and never allows
+   * more; a view's own page is never asked about. A module has one filter: a second call replaces the first.
+   *
+   * @param filter The filter.
+   * @returns A release, which changes nothing once another filter replaced it.
+   * @throws {WebViewFailureException} Synchronously, as `NotAllowed`, when the module declares no `filter`.
+   * @example
+   * ```ts
+   * import { WebViewVerdict } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function blockAds(context: IRuntimePartContext): () => void {
+   *   return context.webViews.filter({ judge: t => new URL(t.url).hostname === "ads.example" ? WebViewVerdict.Block : WebViewVerdict.Allow });
+   * }
+   * ```
+   */
+  filter(filter: IWebViewFilter): () => void;
+
+  /**
+   * Turns the module's filter on or off for one view, such as for a site the person trusts; it is on when a view opens. What
+   * the page already asked for keeps its answer, so reload the view to load it all.
+   *
+   * @param id The view's id.
+   * @param isFiltered Whether the view is filtered.
+   * @returns A promise that settles once the main process applied it.
+   * @throws {WebViewFailureException} The promise rejects when the main
+   * process refuses the call, as `NotAllowed` when the module declares no `filter`, or fails it, or can't be reached.
+   * @throws {ModuleDeactivatedException} The promise rejects once the part has
+   * deactivated, and nothing is sent.
+   */
+  setFilteredAsync(id: string, isFiltered: boolean): Promise<void>;
+
+  /**
    * Clears a profile's cookies, storage and cache, and ends the pending calls
    * of its views.
    *
@@ -17961,6 +18014,31 @@ export interface IRuntimeWebViews {
    * ```
    */
   onViewEvent(listener: (event: WebViewEvent) => void): () => void;
+}
+
+/**
+ * A module's filter for its own web views, which `IRuntimeWebViews.filter` registers.
+ */
+export interface IWebViewFilter {
+  /**
+   * Judges one request of a view's page, which waits for the answer. A filter that throws, answers anything but a verdict, or
+   * takes over 250 ms lets the request through, and the runtime's log says so once until it answers again.
+   *
+   * @param request The request.
+   * @returns The verdict, at once or as a promise; at once costs the page least.
+   */
+  judge(request: WebViewRequest): WebViewVerdict | Promise<WebViewVerdict>;
+
+  /**
+   * Gives the stylesheet and the script for a page a view is about to load, which waits for the answer; the host asks it again
+   * for each load and each redirect, and only for a module whose `webViews.json` declares `inject`. One that throws, answers
+   * anything but an injection or `null`, or takes over a second leaves the page without one, and the runtime's log says so once
+   * until it answers again.
+   *
+   * @param document The page.
+   * @returns A promise of the injection, or of `null` for none.
+   */
+  injectAsync?(document: WebViewDocument): Promise<WebViewInjection | null>;
 }
 
 /**
@@ -18990,6 +19068,35 @@ export declare class WebViewCenter {
    * @returns A release.
    */
   public listen(moduleId: string, listener: (event: WebViewEvent) => void): () => void;
+
+  /**
+   * Sets a module's filter, in place of any it had.
+   *
+   * @param moduleId The module's id; one that isn't attached gets none.
+   * @param filter The filter.
+   * @returns A release.
+   */
+  public filter(moduleId: string, filter: IWebViewFilter): () => void;
+
+  /**
+   * Asks the filter of the module that owns a view about one request.
+   *
+   * @param connection The connection that asks.
+   * @param request The request.
+   * @returns A promise of the verdict: `Allow` for any connection but the main process's, for a view no module has and for a
+   * module without a filter.
+   */
+  public judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict>;
+
+  /**
+   * Asks the filter of the module that owns a view what to put in a page the view is about to load.
+   *
+   * @param connection The connection that asks.
+   * @param document The page.
+   * @returns A promise of the injection: `null` for any connection but the main process's, for a view no module has and for a
+   * module whose filter gives none.
+   */
+  public injectAsync(connection: number, document: WebViewDocument): Promise<WebViewInjection | null>;
 
   /**
    * Sends one call to the main process.
