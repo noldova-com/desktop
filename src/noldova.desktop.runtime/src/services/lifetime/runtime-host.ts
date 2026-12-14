@@ -10,7 +10,6 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import {
@@ -114,6 +113,10 @@ import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js"
 import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
+import { WebViewFilterAnswerMethod } from "../web-views/web-view-filter-answer-method.js";
+import { WebViewFilterRequestsMethod } from "../web-views/web-view-filter-requests-method.js";
+import { WebViewInjectRequestMethod } from "../web-views/web-view-inject-request-method.js";
+import { WebViewVerdicts } from "../web-views/web-view-verdicts.js";
 import { WebViewPortsBlockedMethod } from "../web-views/web-view-ports-blocked-method.js";
 import { WindowStateForgetMethod } from "../window-state/window-state-forget-method.js";
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
@@ -123,6 +126,7 @@ import { WindowStateWriter } from "../window-state/window-state-writer.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
+import { CleanupSteps } from "./cleanup-steps.js";
 import { IdleMonitor } from "./idle-monitor.js";
 import { MoveAsideMethod } from "./move-aside-method.js";
 import { QuitAnsweredMethod } from "./quit-answered-method.js";
@@ -255,6 +259,10 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.webViewEvents, new WebViewEventsMethod(this.webViews));
     this.methods.register(ShellMethods.readWebViewBlockedPorts, new ReadWebViewBlockedPortsMethod(this.webViews));
     this.methods.register(ShellMethods.webViewPortsBlocked, new WebViewPortsBlockedMethod(this.webViews));
+    const verdicts = new WebViewVerdicts(this.webViews);
+    this.methods.register(ShellMethods.webViewFilterRequests, new WebViewFilterRequestsMethod(verdicts));
+    this.methods.register(ShellMethods.webViewFilterAnswer, new WebViewFilterAnswerMethod(verdicts));
+    this.methods.register(ShellMethods.webViewInjectRequest, new WebViewInjectRequestMethod(this.webViews));
     this.methods.register(ShellMethods.grantFile, new GrantFileMethod(this.grants));
     this.methods.register(ShellMethods.discardFileGrants, new DiscardFileGrantsMethod(this.grants));
     this.methods.register(ShellMethods.endFileGrants, new EndFileGrantsMethod(this.grants));
@@ -321,9 +329,11 @@ export class RuntimeHost implements IIdleParticipant {
       }
     }
     catch (error) {
-      await progress.endAsync();
-      await RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock));
-      lock.release();
+      const steps = new CleanupSteps(log);
+      await steps.runAsync(() => progress.endAsync());
+      await steps.runAsync(() => database?.close());
+      await steps.runAsync(() => RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock)));
+      await steps.runAsync(() => lock.release());
       throw error;
     }
 
@@ -547,39 +557,27 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
-    await this.progress.endAsync();
+    const steps = new CleanupSteps(this.log);
+    await steps.runAsync(() => this.progress.endAsync());
     this.idle[Symbol.dispose]();
     this.unreached[Symbol.dispose]();
-    await this.errorsCap?.[Symbol.asyncDispose]();
-    this.preparation?.[Symbol.dispose]();
-    this.grants.dispose();
-    this.work.cancelAll();
-    try {
-      await this.quit.endAsync();
-      const endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
-      await this.server.closeAsync();
-      try {
-        await this.modules.deactivateAsync();
-      }
-      finally {
-        await this.processes?.stopAllAsync(endsLasting);
-        if (!Object.isNull(this.discovery))
-          await this.publisher.withdrawAsync(this.discovery);
-      }
-    }
-    catch (error) {
-      this.log.writeLine(inspect(error));
-      throw error;
-    }
-    finally {
-      try {
-        await this.windowStates?.[Symbol.asyncDispose]();
-        this.database?.close();
-        await RuntimeHost.closeAsync(this.log, this.copyRecord);
-      }
-      finally {
-        this.lock.release();
-      }
-    }
+    await steps.runAsync(() => this.errorsCap?.[Symbol.asyncDispose]());
+    await steps.runAsync(() => this.preparation?.[Symbol.dispose]());
+    await steps.runAsync(() => this.grants.dispose());
+    await steps.runAsync(() => this.work.cancelAll());
+    await steps.runAsync(() => this.quit.endAsync());
+    let endsLasting = false;
+    await steps.runAsync(() => {
+      endsLasting = this.preparation?.isUpdating === true || (this.quit.hasQuit && !this.keepsTerminalsOnQuit);
+    });
+    await steps.runAsync(() => this.server.closeAsync());
+    await steps.runAsync(() => this.modules.deactivateAsync());
+    await steps.runAsync(() => this.processes?.stopAllAsync(endsLasting));
+    await steps.runAsync(() => Object.isNull(this.discovery) ? null : this.publisher.withdrawAsync(this.discovery));
+    await steps.runAsync(() => this.windowStates?.[Symbol.asyncDispose]());
+    await steps.runAsync(() => this.database?.close());
+    await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
+    await steps.runAsync(() => this.lock.release());
+    steps.complete();
   }
 }

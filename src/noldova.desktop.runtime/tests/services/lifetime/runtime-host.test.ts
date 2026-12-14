@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type EventEmitter, once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -420,6 +421,29 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public closesItsDatabaseAndReleasesOwnershipWhenTheSettingsItStartsFromCannotBeStored(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using person = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+      const source = new DataDirectory(person.path);
+      const database = new DatabaseSync(source.shellDatabase);
+      try {
+        database.exec("CREATE TABLE setting_scopes (scope_name, scope_id, parent_name, parent_id)");
+        database.exec("CREATE TABLE setting_values (name, scope_name, scope_id, device, value)");
+        database.exec("INSERT INTO setting_values VALUES ('terminal.fontSize', '', '', '', NULL)");
+      }
+      finally {
+        database.close();
+      }
+
+      const failure = await Assert.throwsAsync(() => fixture.startAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source), Error);
+
+      Assert.areEqual("NOT NULL constraint failed: setting_values.value", failure.message);
+      Assert.areEqual("true,false", [fixture.dataDirectory.shellDatabase, `${fixture.dataDirectory.shellDatabase}-wal`].map(t => existsSync(t)).join(","));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
   public releasesOwnershipWhenItCannotPublish(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const otherPlatform = process.platform === "win32" ? "linux" : "win32";
@@ -444,6 +468,59 @@ export class RuntimeHostTests {
       await Assert.throwsAsync(() => host.waitForStopAsync(), Error);
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("EISDIR"), "the stop's failure is in the runtime's log");
+    });
+  }
+
+  @TestMethod
+  public deactivatesItsModulesAndClosesItsDatabaseWhenItsSocketCannotBeRemovedAndReportsEachFailure(): Promise<void> {
+    if (process.platform === "win32")
+      return Promise.resolve();
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostFixture.PART)]));
+      const socket = path.join(fixture.dataDirectory.discoveryFolder, "runtime.sock");
+      const databaseLog = `${fixture.dataDirectory.shellDatabase}-wal`;
+      Assert.isTrue(existsSync(socket) && existsSync(databaseLog), "the socket and the open database's log exist");
+      for (const file of [socket, fixture.dataDirectory.discoveryFile]) {
+        await rm(file);
+        await mkdir(file);
+      }
+
+      host.requestStop("test");
+      const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+
+      Assert.areEqual("2 steps of the runtime's stop failed.", failure.message);
+      Assert.isTrue(existsSync(path.join(fixture.dataDirectory.root, "modules", "notes", "deactivated")), "the module stopped");
+      Assert.isFalse(existsSync(databaseLog), "the database closed");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      const log = await readFile(fixture.dataDirectory.runtimeLog, "utf8");
+      Assert.isTrue(log.includes(socket) && log.includes("DiscoveryPublisher.withdrawAsync"), log);
+    });
+  }
+
+  @TestMethod
+  public waitsForEveryModulesStopBeforeItReleasesOwnershipWhenOneFailsWithAnErrorItCannotDescribe(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const failing = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "throw { [Symbol.for(\"nodejs.util.inspect.custom\")]() { throw new Error(\"unread\"); } }; } }";
+      const slow = "export class RuntimePart { async activateAsync() {} async deactivateAsync() { "
+        + "const allowed = new Promise(resolve => process.once(\"notes-may-stop\", resolve)); process.emit(\"notes-stopping\"); await allowed; } }";
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([
+        new ModuleSourceFixture("notes", slow), new ModuleSourceFixture("tasks", failing)
+      ]));
+      const signals: EventEmitter = process;
+      const stopping = once(signals, "notes-stopping");
+
+      host.requestStop("test");
+      const stopped = Assert.throwsAsync(() => host.waitForStopAsync(), AggregateError);
+      await Promise.race([stopping, stopped]);
+      const isOwnedMeanwhile = OwnershipLock.isOwned(fixture.dataDirectory);
+      signals.emit("notes-may-stop");
+      const failure = await stopped;
+
+      Assert.areEqual("One or more runtime parts failed to deactivate.", failure.message);
+      Assert.isTrue(isOwnedMeanwhile, "the data folder is owned while the other module stops");
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("an error the runtime cannot describe"));
     });
   }
 

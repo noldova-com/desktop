@@ -177,6 +177,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
 | `setAllowedOriginsAsync(id, origins)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
+| `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
+| `setFilteredAsync(id, isFiltered)` | Turns the filter on or off for one view, such as for a site the person trusts; it is on when a view opens. |
 | `clearProfileAsync(profileKey)` | Clears the profile's cookies, storage, cache and [kept sessions](#a-kept-session), and ends the pending calls of its views. |
 | `onViewEvent(listener)` | Reports every event of the module's views but the relay's, with the view's id, and returns a release. |
 
@@ -296,6 +298,44 @@ A view is opened with one of three choices for the files its page downloads, a `
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
 
+## The filter
+
+A module whose `webViews.json` says `"filter": { "requests": true, "inject": true }`, either or both, registers one filter for all its views with `context.webViews.filter`, such as a browser's ad blocker.
+The filter runs in the module's runtime part, so it works on while the window part is gone, and the main process never runs a module's code.
+
+### Requests
+
+- For each request a view's page makes, the main process asks the filter's `judge`, which answers `Allow` or `Block`, at once or as a promise; the request waits for the answer.
+- Requests that arrive in the same turn of the main process's event loop go to the runtime in one message, so a page with hundreds of them costs few.
+  The first of a turn goes at once, and the rest at the turn's end; nothing waits on a timer to fill a message.
+  A message holds at most 64 requests and 256 KB of addresses: the request that would pass either sends what was gathered at once and starts the next message, and a longer address goes in a message of its own.
+  Each request keeps its own answer, time limit and let-through: an unreadable one is allowed alone, and one whose filter answers with a promise that is still open gets its answer later, while the others go on.
+- The host asks only after its own origin and address checks let the request through, so a filter blocks more and never allows more.
+- The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
+  It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
+- A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then, 250 ms at most, they wait, and the filter is told their own page's origin.
+  At the limit it is told none, `"null"` as the page's and `null` as the document's, until the engine shows the page, gives the load up or stops loading, and never the last page's.
+  A load that shows no page, such as a link to a file that downloads or an answer with no content, ends so: the page on screen stays, and once the engine stops loading the filter is told its origin again.
+  A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, 250 ms at most, and at the limit the document's origin is `null`, unknown, until the engine reports it, gives the load up or stops loading, and never the origin of the document the frame showed before; the page's origin is told as always.
+- A view's own page is never asked about, since the person or the module opened it, and neither is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
+- A redirect is asked about again, with its new address.
+- A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.
+
+### Injection
+
+- For each page a view loads, the main process asks the filter's `injectAsync`, which answers the page's extra `styles`, its `script`, both or `null`; it asks while the page's request is on its way, and again for each redirect.
+  It asks before it knows whether the load shows a page, so also for one that ends without a new page, such as a link to a file that downloads, an answer with no content or a load the person stops; the page on screen then stays, and being asked is no sign that the view moved to that address.
+- The styles are the person's own to the engine, not the page's, so an `!important` rule among them wins over every rule of the page, which can't remove them.
+- The script runs in the page's own world, before any script of the page and whatever the page's content security policy says, inside a function of its own.
+  It runs in the page and in its frames of the same origin, and in no other frame; the styles reach the page alone, not its frames.
+
+### The switch and failures
+
+- `setFilteredAsync(id, false)` turns both off for one view until it is turned on again or the view closes; what the page already loaded stays as it is, so the module reloads the view.
+- A filter that fails never holds a page: a request goes on when `judge` throws, answers anything else or takes over 250 ms, and a page loads without its injection when `injectAsync` throws, answers anything else or takes over a second.
+  The runtime's log names the module once for each of the two, and again only after it has answered in between.
+- A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
+
 ## The relay
 
 The runtime part sends its views calls of the window's web engine's debugging protocol, such as taking a screenshot, through `context.webViews.relay`.
@@ -340,7 +380,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with six optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with seven optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -363,7 +403,8 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
     } },
     { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
   ],
-  "events": ["Page.loadEventFired"]
+  "events": ["Page.loadEventFired"],
+  "filter": { "requests": true, "inject": true }
 }
 ```
 
@@ -453,6 +494,10 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, and one save dialog at a time; the host refuses the rest. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
+| A filter's verdict | Within 250 ms, or the request goes on. |
+| A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
+| A new page's first requests | Held until the engine shows the page, at most 250 ms; only for a view whose filter is asked. |
+| A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |
 | A refused page's name | At most 64 characters; the origin it names, at most 256; longer ones are cut. |
@@ -471,6 +516,7 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 - A call on a closed or unknown view, or on another module's, fails without reaching any view.
 - A crash, a cleared profile or a closed view ends every pending call with its kind.
 - A reply or an event that doesn't have the expected shape is a failure, never a guess.
+- The module's [filter](#the-filter) fails open, on purpose: it only adds to the checks above, which run before it and still refuse what they refuse.
 - A method, an event or a parameter outside `webViews.json` is refused, and so is a view for a module without the file.
 
 ## What stays product-neutral

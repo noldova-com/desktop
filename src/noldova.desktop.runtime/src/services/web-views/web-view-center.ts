@@ -11,11 +11,13 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  WebViewAction, type WebViewAnswered, WebViewBlockedPorts, WebViewCommand, WebViewEvent, WebViewEventKind, type WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewInfo, WebViewPane
+  WebViewAction, type WebViewAnswered, WebViewBlockedPorts, WebViewCommand, type WebViewDocument, WebViewEvent, WebViewEventKind, type WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewInfo, type WebViewInjection, WebViewPane,
+  type WebViewRequest, WebViewVerdict
 } from "@noldova/desktop.protocol";
 
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
 import type { IPortBlocker } from "../../interfaces/i-port-blocker.js";
+import type { IWebViewFilter } from "../../interfaces/i-web-view-filter.js";
 import type { EventChannel } from "../../models/event-channel.js";
 import { PortWait } from "../../models/port-wait.js";
 import { Registration } from "../../models/registration.js";
@@ -23,6 +25,7 @@ import { WebViewCall } from "../../models/web-view-call.js";
 import { WebViewModule } from "../../models/web-view-module.js";
 import { WebViewTarget } from "../../models/web-view-target.js";
 import { Resources } from "../../resources.js";
+import { ModuleWebViewFilter } from "./module-web-view-filter.js";
 
 export class WebViewCenter implements IPortBlocker {
   private readonly diagnostics: Writable;
@@ -66,6 +69,26 @@ export class WebViewCenter implements IPortBlocker {
     return () => {
       listeners.delete(listener);
     };
+  }
+
+  public filter(moduleId: string, filter: IWebViewFilter): () => void {
+    const entry = this.modules.get(moduleId);
+    if (Object.isUndefined(entry))
+      return () => undefined;
+    const added = new ModuleWebViewFilter(moduleId, filter, this.diagnostics, Resources.webViewFilterTimeoutMilliseconds, Resources.webViewInjectTimeoutMilliseconds);
+    entry.filter = added;
+    return () => {
+      if (entry.filter === added)
+        entry.filter = null;
+    };
+  }
+
+  public async judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict> {
+    return await this.filterOf(connection, request.viewId)?.judgeAsync(request) ?? WebViewVerdict.Allow;
+  }
+
+  public async injectAsync(connection: number, document: WebViewDocument): Promise<WebViewInjection | null> {
+    return await this.filterOf(connection, document.viewId)?.injectAsync(document) ?? null;
   }
 
   public async commandAsync(moduleId: string, action: WebViewAction, view: string | null = null, value: JsonValue = null): Promise<JsonValue> {
@@ -149,6 +172,11 @@ export class WebViewCenter implements IPortBlocker {
     }
     for (const moduleId of [...this.modules.keys()])
       this.refresh(moduleId);
+  }
+
+  private filterOf(connection: number, view: string): ModuleWebViewFilter | null {
+    const owner = connection === this.target?.connection ? [...this.modules.values()].find(t => t.views.has(view)) : undefined;
+    return owner?.filter ?? null;
   }
 
   private publishPorts(): number {

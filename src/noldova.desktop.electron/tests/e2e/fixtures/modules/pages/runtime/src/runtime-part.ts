@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { WebViewInjection, WebViewVerdict } from "@noldova/desktop.protocol";
 import type { IRuntimePart, IRuntimePartContext, IRuntimeWebViews } from "@noldova/desktop.runtime";
 
 import { Resources } from "./resources.js";
@@ -16,6 +17,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly refusals: string[] = [];
   private readonly windows: string[] = [];
   private readonly protocol: string[] = [];
+  private readonly judged: string[] = [];
   private readonly heard: Set<string> = new Set();
   private release: () => void = () => undefined;
 
@@ -104,10 +106,34 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     RuntimePart.registerFocusMethods(context);
+    this.registerFilterMethods(context);
   }
 
   public async deactivateAsync(): Promise<void> {
     this.release();
+  }
+
+  private registerFilterMethods(context: IRuntimePartContext): void {
+    const views = context.webViews;
+    context.registerMethod(Resources.filterMethod, {
+      handleAsync: async request => {
+        const payload = RuntimePart.field(request.payload, Resources.blockedField);
+        const blocked = Array.isArray(payload) ? payload.filter(Object.isString) : [];
+        const isFiltered = RuntimePart.field(request.payload, Resources.isFilteredField) === true;
+        const styles = RuntimePart.field(request.payload, Resources.stylesField);
+        const script = RuntimePart.field(request.payload, Resources.scriptField);
+        views.filter({
+          judge: t => {
+            this.judged.push(`${t.resourceType} ${t.url} ${t.pageOrigin} ${String(t.frameOrigin)}`);
+            return blocked.some(u => t.url.includes(u)) ? WebViewVerdict.Block : WebViewVerdict.Allow;
+          },
+          injectAsync: async () => new WebViewInjection(Object.isString(styles) ? styles : null, Object.isString(script) ? script : null)
+        });
+        await Promise.all(views.list().map(t => views.setFilteredAsync(t.id, isFiltered)));
+        return null;
+      }
+    });
+    context.registerMethod(Resources.filteredMethod, { handleAsync: async () => this.judged.splice(0) });
   }
 
   private static registerFocusMethods(context: IRuntimePartContext): void {
