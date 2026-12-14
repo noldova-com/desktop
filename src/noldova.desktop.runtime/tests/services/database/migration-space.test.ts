@@ -12,7 +12,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, UpdateBackup } from "@noldova/desktop.runtime";
+import { BackupSpaceException, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { MigrationSpace } from "../../../src/services/database/migration-space.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -54,7 +54,7 @@ export class MigrationSpaceTests {
   }
 
   @TestMethod
-  public async asksForNoCopyWhenTheNextStartReusesTheUpdatesBackup(): Promise<void> {
+  public async countsAFreshCopyOnRetryEvenWithAnUpdateBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
@@ -62,7 +62,8 @@ export class MigrationSpaceTests {
 
     const exception = await MigrationSpaceTests.failAsync(directory, [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL]);
 
-    Assert.areEqual(MigrationSpaceTests.FREE + MigrationSpaceTests.MINIMUM, exception.neededBytes);
+    const used = Math.ceil((await stat(directory.locateModuleDatabase("notes"))).size * 1.1);
+    Assert.areEqual(MigrationSpaceTests.FREE + MigrationSpaceTests.MINIMUM + used, exception.neededBytes);
   }
 
   @TestMethod
@@ -100,7 +101,7 @@ export class MigrationSpaceTests {
   }
 
   @TestMethod
-  public async asksForTheSizeOfALargeDatabaseAndATenth(): Promise<void> {
+  public async checksSpaceBeforeCopyingALargeDatabaseAndCountsTheNextCopyOnMigrationFailure(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     const file = directory.locateModuleDatabase("notes");
@@ -108,13 +109,21 @@ export class MigrationSpaceTests {
       using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
       database.run("INSERT INTO notes (title) VALUES (hex(zeroblob(60000000)))");
     }
-    await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
-    using _drive = new DriveSpaceFixture(folder.path, () => MigrationSpaceTests.FREE);
+    const [update] = await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
+    const migrations = [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL];
+    const used = Math.ceil((await stat(file)).size * 1.1);
+    {
+      using _full = new DriveSpaceFixture(folder.path, () => MigrationSpaceTests.FREE);
+      const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations), BackupSpaceException);
+      Assert.areEqual(used, error.neededBytes);
+      Assert.areEqual(directory.backupsFolder, error.folder);
+      Assert.isTrue((await stat(String(update))).isFile());
+    }
+    using _drive = new DriveSpaceFixture(folder.path, target => target === directory.backupsFolder ? MigrationSpaceTests.ROOMY : MigrationSpaceTests.FREE);
+    const exception = await MigrationSpaceTests.failAsync(directory, migrations);
 
-    const exception = await MigrationSpaceTests.failAsync(directory, [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL]);
-
-    Assert.isTrue(exception.neededBytes > 130_000_000, String(exception.neededBytes));
-    Assert.areEqual(Math.ceil((await stat(file)).size * 1.1), exception.neededBytes);
+    Assert.isTrue(used > 130_000_000, String(used));
+    Assert.areEqual(2 * used, exception.neededBytes);
   }
 
   @TestMethod
