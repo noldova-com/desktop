@@ -30,6 +30,14 @@ export class PagesWindowPart implements IWindowPart {
       context.openView("pages.side", "1", "Side page");
       return null;
     }));
+    context.registerCommand(new CommandContribution("pages.openSaving", "Open the saving page", null, null, async () => {
+      context.openDocument("pages.page", "saving", "Saving page");
+      return null;
+    }));
+    context.registerCommand(new CommandContribution("pages.openAsking", "Open the asking page", null, null, async () => {
+      context.openDocument("pages.page", "asking", "Asking page");
+      return null;
+    }));
     context.registerCommand(new CommandContribution("pages.mark", "Mark the page", null, "Mod+Shift+L", async () => {
       context.updateDocument("pages.page", "1", { title: "Marked page" });
       return null;

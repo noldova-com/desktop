@@ -307,7 +307,7 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual("refused", later);
       Assert.areEqual("taken,taken,taken,taken,taken,refused", pressed.join(","));
       Assert.areEqual("taken", nextSecond);
-      Assert.areEqual("taken,taken,refused,refused", afterInput);
+      Assert.areEqual("refused,refused,refused,refused", afterInput);
       Assert.isTrue(WebViewDownloadRegistryTests.events(electron).some(t => t["kind"] === "RequestRefused"));
     });
   }
@@ -367,6 +367,24 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual("Progressing 0,Completed 0", WebViewDownloadRegistryTests.reports(electron, "2").join(","));
       Assert.areEqual("Progressing 0,Cancelled 0", WebViewDownloadRegistryTests.reports(electron, "3").join(","));
       Assert.isTrue(environment.errors.includes("A web view's download was saved without macOS's quarantine mark: Error: "));
+    }, "darwin");
+  }
+
+  @TestMethod
+  public async putsNoFileInTheDownloadsFolderOnceItsWindowClosedWhileMacsMarkIsWritten(): Promise<void> {
+    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, folder, environment) => {
+      const item = new FakeWebViewDownloadItem();
+      WebViewDownloadRegistryTests.download(electron, item);
+      await writeFile(item.getSavePath(), "saved");
+      item.finish("completed");
+
+      MainProcessStartFixture.firstWindow(electron).destroy();
+      const whileMarking = await readdir(folder);
+      await environment.programs.answerAsync(String.empty);
+      await Condition.waitAsync(async () => (await readdir(folder)).length === 0);
+
+      Assert.areEqual("true", whileMarking.map(t => t.startsWith(".download-")).join(","));
+      Assert.isFalse(environment.errors.includes("could not be saved"));
     }, "darwin");
   }
 

@@ -9,7 +9,10 @@
 import type { ComponentRef, InjectionToken, Signal, Type } from "@angular/core";
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewEvent, WebViewNavigation, WebViewPane } from "@noldova/desktop.protocol";
+import type {
+  AgentControlState, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
+  WebViewNavigation, WebViewPane
+} from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
 /**
@@ -4207,6 +4210,12 @@ export interface IWebViewOpenOptions {
    * the pages say "This view" when left out.
    */
   readonly name?: string;
+
+  /**
+   * What the host does with the files the view's page downloads;
+   * {@link WebViewDownloads.Refuse} when left out.
+   */
+  readonly downloads?: WebViewDownloads;
 }
 
 /**
@@ -4240,6 +4249,132 @@ export interface IWindowWebViews {
    * ```
    */
   openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle>;
+
+  /**
+   * Calls a listener with each change of a download that one of the module's
+   * views in this window started: its start, its progress, at most every
+   * 250 ms, and each change of its state. A download goes on after its view
+   * closes, and so do its calls.
+   *
+   * @param listener Called with the download as it is then.
+   * @returns A function that stops the calls; the part's end stops them too.
+   * @example
+   * ```ts
+   * import { WebViewDownloadState } from "@noldova/desktop.protocol";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function countCompleted(context: IWindowPartContext, count: () => void): () => void {
+   *   return context.webViews.onDownload(download => {
+   *     if (download.state === WebViewDownloadState.Completed)
+   *       count();
+   *   });
+   * }
+   * ```
+   */
+  onDownload(listener: (download: WebViewDownload) => void): () => void;
+
+  /**
+   * Reads every download the module's views in this window started since the
+   * window opened, the ended ones too, in the order they started.
+   *
+   * @returns A promise of the downloads; none once the part has ended.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export async function hasUnfinished(context: IWindowPartContext): Promise<boolean> {
+   *   return (await context.webViews.downloadsAsync()).some(t => t.isActive);
+   * }
+   * ```
+   */
+  downloadsAsync(): Promise<readonly WebViewDownload[]>;
+
+  /**
+   * Pauses a download that is progressing.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether the host paused it, as it didn't when it isn't progressing,
+   * or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function pause(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.pauseDownloadAsync(id);
+   * }
+   * ```
+   */
+  pauseDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Resumes a paused download, from where it stopped when its
+   * {@link WebViewDownload.canResume} says so.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether the host resumed it, as it didn't when it isn't paused or can't resume,
+   * or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function resume(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.resumeDownloadAsync(id);
+   * }
+   * ```
+   */
+  resumeDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Cancels a download that is progressing or paused, and leaves no file of it.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether the host cancelled it, as it didn't when it already ended,
+   * or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function cancel(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.cancelDownloadAsync(id);
+   * }
+   * ```
+   */
+  cancelDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Opens a completed download in the app the system opens its type with. A
+   * program is shown in its folder instead.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether the host opened it, as it didn't when it isn't completed or the file didn't open,
+   * or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function open(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.openDownloadAsync(id);
+   * }
+   * ```
+   */
+  openDownloadAsync(id: string): Promise<boolean>;
+
+  /**
+   * Shows a completed download selected in the system's file manager.
+   *
+   * @param id The download's id.
+   * @returns A promise of whether the host shown it, as it didn't when it isn't completed or the file is gone,
+   * or the id isn't one of the module's downloads in this window.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function show(context: IWindowPartContext, id: string): Promise<boolean> {
+   *   return context.webViews.showDownloadAsync(id);
+   * }
+   * ```
+   */
+  showDownloadAsync(id: string): Promise<boolean>;
 }
 
 /**

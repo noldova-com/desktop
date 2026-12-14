@@ -491,6 +491,7 @@ export class Resources {
   public static readonly downloadRequestLimit: number = 5;
   public static readonly downloadRequestMilliseconds: number = 1000;
   public static readonly unpressedDownloadLimit: number = 3;
+  public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly newWindowRequestMilliseconds: number = 1000;
   public static readonly refusalMilliseconds: number = 1000;

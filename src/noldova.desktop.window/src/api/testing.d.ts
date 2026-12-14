@@ -8,7 +8,7 @@
 
 import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import type { AgentControlState, SettingScope } from "@noldova/desktop.protocol";
+import type { AgentControlState, SettingScope, WebViewDownload } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import type { DockSide, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
@@ -2029,6 +2029,179 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
    * ```
    */
   public readonly openAsync: IWindowWebViews["openAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.onDownload}. Records each listener,
+   * which {@link FakeWindowWebViews.raiseDownload} calls and
+   * {@link Fake.activeCallsOf} lists until the disposer it returns runs; it
+   * takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function activeOnDownload(fake: FakeWindowWebViews): number {
+   *   return fake.activeCallsOf("onDownload").length;
+   * }
+   * ```
+   */
+  public readonly onDownload: IWindowWebViews["onDownload"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.downloadsAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerDownloadsAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["downloadsAsync"]>>): void {
+   *   fake.answer("downloadsAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly downloadsAsync: IWindowWebViews["downloadsAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.pauseDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerPauseDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["pauseDownloadAsync"]>>): void {
+   *   fake.answer("pauseDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly pauseDownloadAsync: IWindowWebViews["pauseDownloadAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.resumeDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerResumeDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["resumeDownloadAsync"]>>): void {
+   *   fake.answer("resumeDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly resumeDownloadAsync: IWindowWebViews["resumeDownloadAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.cancelDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerCancelDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["cancelDownloadAsync"]>>): void {
+   *   fake.answer("cancelDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly cancelDownloadAsync: IWindowWebViews["cancelDownloadAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.openDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerOpenDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["openDownloadAsync"]>>): void {
+   *   fake.answer("openDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly openDownloadAsync: IWindowWebViews["openDownloadAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.showDownloadAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerShowDownloadAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["showDownloadAsync"]>>): void {
+   *   fake.answer("showDownloadAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"];
+
+  /**
+   * Tells each listener of {@link IWindowWebViews.onDownload} that a download
+   * of the module's views changed.
+   *
+   * As Noldova Desktop's own dispatch does, it calls each listener in place when
+   * the call starts: one that an earlier one removes during the call is still
+   * called, and one that throws stops no other: {@link Fake.errors} keeps what
+   * it threw, where Noldova Desktop reports it in a place a test can't read.
+   *
+   * @param download The download as it is now.
+   *
+   * @example
+   * ```ts
+   * import { WebViewDownload, WebViewDownloadState } from "@noldova/desktop.protocol";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function startReport(fake: FakeWindowWebViews): void {
+   *   fake.raiseDownload(new WebViewDownload("1", "view-1", "https://example.com/report.pdf", "report.pdf", "/downloads/report.pdf",
+   *     "application/pdf", 0, 2048, true, WebViewDownloadState.Progressing));
+   * }
+   * ```
+   */
+  public raiseDownload(download: WebViewDownload): void;
 }
 
 /**

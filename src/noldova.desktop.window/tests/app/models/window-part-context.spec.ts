@@ -11,7 +11,10 @@ import { Component, type Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope,
+  WebViewDownloads, WebViewPane
+} from "@noldova/desktop.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
@@ -1146,7 +1149,8 @@ describe("WindowPartContext", () => {
 
   it("opens web views for its own views and documents through the host, refuses another module's or an undeclared pane, and closes the ones it holds when withdrawn", async () => {
     const list = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-1");
-    await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2", { name: "Notes' browser" });
+    await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2",
+      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads });
     list.close();
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-3");
     const foreign = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("tasks.list")), "workspace-1").catch((error: unknown) => error);
@@ -1154,7 +1158,8 @@ describe("WindowPartContext", () => {
     context.withdraw();
 
     expect(host.calls.filter(t => t.startsWith("openWebView"))).toEqual([
-      `openWebView notes ${new ViewTab("notes.list").key} workspace-1`, `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser`,
+      `openWebView notes ${new ViewTab("notes.list").key} workspace-1`,
+      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads`,
       `openWebView notes ${new ViewTab("notes.list").key} workspace-3`
     ]);
     expect([foreign, undeclared].map(t => t instanceof WindowPartAccessException)).toEqual([true, true]);

@@ -6,11 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewPane } from "@noldova/desktop.protocol";
+import type { WebViewDownload, WebViewPane } from "@noldova/desktop.protocol";
 
 import type { IWebViewHandle } from "./i-web-view-handle.js";
 import type { IWebViewOpenOptions } from "./i-web-view-open-options.js";
 
 export interface IWindowWebViews {
   openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle>;
+
+  onDownload(listener: (download: WebViewDownload) => void): () => void;
+
+  downloadsAsync(): Promise<readonly WebViewDownload[]>;
+
+  pauseDownloadAsync(id: string): Promise<boolean>;
+
+  resumeDownloadAsync(id: string): Promise<boolean>;
+
+  cancelDownloadAsync(id: string): Promise<boolean>;
+
+  openDownloadAsync(id: string): Promise<boolean>;
+
+  showDownloadAsync(id: string): Promise<boolean>;
 }

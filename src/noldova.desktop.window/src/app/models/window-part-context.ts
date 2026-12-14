@@ -11,7 +11,10 @@ import { type Signal, type Type, type WritableSignal, signal, untracked } from "
 
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
+import {
+  type AgentControlState, FileGrant, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope, type WebViewDownloads,
+  type WebViewPane
+} from "@noldova/desktop.protocol";
 
 import { AccentEdgeReach } from "../enums/accent-edge-reach.js";
 import { AccentEdgeSide } from "../enums/accent-edge-side.js";
@@ -123,7 +126,8 @@ export class WindowPartContext implements IWindowPartContext {
     this.owners = [source.moduleId, ...source.dependencies, ...source.optionalDependencies];
     this.source = source;
     this.host = host;
-    this.webViews = new WindowWebViews((pane, profileKey, name) => untracked(() => this.openWebViewAsync(pane, profileKey, name)));
+    this.webViews = new WindowWebViews(this.moduleId, this.host,
+      (pane, profileKey, name, downloads) => untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads)));
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
@@ -1086,9 +1090,9 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(command.name.text);
   }
 
-  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null): Promise<IWebViewHandle> {
+  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads): Promise<IWebViewHandle> {
     const tab = this.findOwnTab(pane.name.text, pane.instance ?? undefined);
-    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name);
+    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads);
   }
 
   private markTab(name: string, instance: string | undefined, tabs: Map<string, Set<object>>, show: (tabKey: string, isMarked: boolean) => void): () => void {

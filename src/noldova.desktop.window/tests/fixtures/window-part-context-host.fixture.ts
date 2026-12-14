@@ -11,7 +11,10 @@ import { EnvironmentInjector, type Signal, type Type, type WritableSignal, creat
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope, type WebViewPane } from "@noldova/desktop.protocol";
+import {
+  type AgentControlState, type NotificationPost, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
+  type WebViewDownload, type WebViewDownloadAction, WebViewDownloads, type WebViewPane
+} from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
 import type { AccentEdgeSide } from "../../src/app/enums/accent-edge-side";
@@ -74,6 +77,9 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly menuPlaces: Set<string> = new Set(["notes.recentMenu"]);
   public readonly countProviders: Map<string, (context: JsonObject) => string | null> = new Map();
   public readonly webViews: WebViewHandleFixture[] = [];
+  public readonly downloadListeners: Set<FakeNamedListener<(download: WebViewDownload) => void>> = new Set();
+  public downloads: readonly WebViewDownload[] = [];
+  public isDownloadActed: boolean = true;
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
@@ -263,11 +269,34 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return Promise.resolve();
   }
 
-  public openWebViewAsync(_context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null): Promise<IWebViewHandle> {
-    this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}`);
+  public openWebViewAsync(_context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
+    downloads: WebViewDownloads): Promise<IWebViewHandle> {
+    const choice = downloads === WebViewDownloads.Refuse ? String.empty : ` downloads ${downloads}`;
+    this.calls.push(`openWebView ${moduleId} ${tab.key} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}`);
     const handle = new WebViewHandleFixture(String(this.webViews.length + 1), pane, profileKey);
     this.webViews.push(handle);
     return Promise.resolve(handle);
+  }
+
+  public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
+    const entry = new FakeNamedListener(moduleId, listener);
+    this.downloadListeners.add(entry);
+    return () => this.downloadListeners.delete(entry);
+  }
+
+  public raiseDownload(moduleId: string, download: WebViewDownload): void {
+    for (const entry of [...this.downloadListeners].filter(t => t.name === moduleId))
+      entry.listener(download);
+  }
+
+  public readWebViewDownloadsAsync(moduleId: string): Promise<readonly WebViewDownload[]> {
+    this.calls.push(`listDownloads ${moduleId}`);
+    return Promise.resolve(this.downloads);
+  }
+
+  public actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean> {
+    this.calls.push(`download ${moduleId} ${id} ${action}`);
+    return Promise.resolve(this.isDownloadActed);
   }
 
   public saveFileAsync(name: string, bytes: Uint8Array): Promise<FileSaveOutcome> {
