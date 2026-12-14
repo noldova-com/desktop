@@ -419,6 +419,39 @@ function markCoveredFramesAsync(window: Page): Promise<void> {
   });
 }
 
+function noteWindowEventsAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const first = BrowserWindow.getAllWindows()[0];
+    const notes: string[] = [];
+    Reflect.set(globalThis, "windowNotes", notes);
+    first?.on("will-resize", () => notes.push("will-resize"));
+    first?.on("resized", () => notes.push("resized"));
+    first?.on("maximize", () => notes.push("maximize"));
+  });
+}
+
+function leaveAsItEntersAsync(mainProcess: MainProcessFixture, isMaximizedNext: boolean): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow, webContents }, isMaximized) => {
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    guest?.once("enter-html-full-screen", () => {
+      const notes: unknown = Reflect.get(globalThis, "windowNotes");
+      if (Array.isArray(notes))
+        notes.length = 0;
+      guest.emit("leave-html-full-screen");
+      if (isMaximized)
+        BrowserWindow.getAllWindows()[0]?.maximize();
+      guest.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    });
+  }, isMaximizedNext);
+}
+
+function readWindowEventsAsync(mainProcess: MainProcessFixture): Promise<string> {
+  return mainProcess.application.evaluate(() => {
+    const notes: unknown = Reflect.get(globalThis, "windowNotes");
+    return Array.isArray(notes) ? notes.join(",") : "";
+  });
+}
+
 function holdHostsEscapeAsync(mainProcess: MainProcessFixture, isHeld: boolean): Promise<void> {
   return mainProcess.application.evaluate(({ webContents }, held) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -2644,6 +2677,32 @@ test.describe("web views", () => {
       await pressInFirstViewAsync(mainProcess, "Escape");
 
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(maximized);
+      await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.unmaximize());
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a window that macOS maximizes as it goes back returns to its place, and one the person maximizes then stays so", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Only macOS maximizes a window that leaves full screen right after it entered.");
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(window, `http://${host}:${portOf(server)}`);
+      await noteWindowEventsAsync(mainProcess);
+      const before = await readWindowFillAsync(mainProcess);
+
+      await leaveAsItEntersAsync(mainProcess, false);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toContain("will-resize,resized");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+
+      await leaveAsItEntersAsync(mainProcess, true);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toContain("maximize");
+      expect((await readWindowFillAsync(mainProcess))?.isMaximized).toBe(true);
       await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.unmaximize());
     }
     finally {

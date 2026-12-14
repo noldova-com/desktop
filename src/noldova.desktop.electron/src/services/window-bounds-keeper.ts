@@ -104,7 +104,10 @@ export class WindowBoundsKeeper {
   }
 
   public release(): void {
+    const wasKept = !Object.isNull(this.kept);
     this.kept = null;
+    if (wasKept && !Object.isUndefined(this.store) && !this.window.isDestroyed())
+      this.scheduleSave();
   }
 
   public async saveAsync(): Promise<void> {

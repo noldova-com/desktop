@@ -114,17 +114,17 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The view raises a `FullScreen` event with `isFullScreen` and the page's `origin` as the page enters and leaves, to the window part and the runtime part, so a module can hide and show its own controls.
 - The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
-  On macOS a window that filled its display less than 100 ms ago goes back once that time has passed.
-  This works around macOS, which can maximize a window that goes back at once and reports no end of its own when it has finished filling the display.
-  Measured on a Mac that wasn't busy, macOS maximized a plain window 12 of 12 times when it went back within 1 ms, and 0 of 54 times after a timer of 1 to 50 ms; in a newly started app whose page left right after it entered, 0 of 40 times with the wait of 100 ms, and 2 of 40 times with a wait of 1 ms, when the window went back after 44 and 81 ms.
-  The wait can lose: if the system takes longer, such as on a busy Mac, the window still ends up maximized, and the app then saves that state, so it opens maximized the next time.
-  [#802](https://github.com/noldova-com/desktop/issues/802) tracks putting the window back without the wait.
+  On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
+  The two can be told apart by the window's events: the system's own raises `will-resize` and then `resized`, with no `moved` between them and no `maximize`, while the person's, from the title bar or a command, raises `maximize` and no `will-resize`, and the Window menu's Fill raises `moved` right after `will-resize`.
+  So what the person does with the window right after leaving stays, with one exception: a maximize during the third of a second in which the system is maximizing the window raises nothing of its own, and the window goes back.
+  The host looks for the system's maximize for 2 seconds, or until the person maximizes, moves or resizes the window. In the measurements it began within 35 ms after the window went back, and one that began within the 2 seconds is undone however long it takes.
 - While macOS moves a window into full screen of its own, the window counts as hidden, and the engine would pass an Escape the page can't take back to Desktop's own content without end, which freezes the app; so there the host takes a key's press or release that comes to its window again within the same turn, with no release or press of the key between the two.
   Stopping only releases isn't enough, since macOS sends back presses too.
   A held key's repeats pass, except Escape's.
   During that move the engine also goes on telling the pages that they are in full screen, so a page that leaves then would stay over the window; once the move ends, in either direction, the host has the engine send the state again, with a change of the window's zoom that it undoes at once.
 - The window then goes back as it was, with its size, its place and whether it was maximized; a window that was in full screen before stays there.
   Meanwhile the app saves the window's earlier size and place, so an app that ends during it opens as it was.
+  On macOS it does so until the window has settled, so a maximize by the system is never saved.
 
 ### Zoom and find
 

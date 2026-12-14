@@ -460,8 +460,17 @@ export class WindowBoundsKeeperTests {
     keeper.release();
     await keeper.saveAsync();
 
+    keeper.keep();
+    keeper.release();
+    await Condition.waitAsync(() => store.writes.length === 4);
+    keeper.keep();
+    window.destroy();
+    keeper.release();
+    keeper.release();
+
     const kept = { x: 10, y: 20, width: 800, height: 600, maximized: true };
-    Assert.areEqual(JSON.stringify([kept, kept, { x: 0, y: 0, width: 1920, height: 1080, maximized: false }]), JSON.stringify(store.writes));
+    const filled = { x: 0, y: 0, width: 1920, height: 1080, maximized: false };
+    Assert.areEqual(JSON.stringify([kept, kept, filled, filled]), JSON.stringify(store.writes));
   }
 
   @TestMethod

@@ -489,7 +489,7 @@ export class Resources {
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
-  public static readonly fullScreenSettleMilliseconds: number = 100;
+  public static readonly windowReturnMilliseconds: number = 2000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly fromLinkField: string = "fromLink";
@@ -979,7 +979,9 @@ export class Resources {
   public static readonly willQuitEvent: "will-quit" = "will-quit";
   public static readonly beforeQuitEvent: "before-quit" = "before-quit";
   public static readonly resizeEvent: "resize" = "resize";
+  public static readonly resizedEvent: "resized" = "resized";
   public static readonly moveEvent: "move" = "move";
+  public static readonly movedEvent: "moved" = "moved";
   public static readonly willMoveEvent: "will-move" = "will-move";
   public static readonly willResizeEvent: "will-resize" = "will-resize";
   public static readonly maximizeEvent: "maximize" = "maximize";

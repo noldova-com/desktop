@@ -42,6 +42,7 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public mediaSourceId: string;
   public mediaSourceReads: number = 0;
   public title: string = "Electron";
+  public onFilling: () => void = () => undefined;
 
   public constructor(options: BrowserWindowConstructorOptions, contentsId: number, session: FakeWindowSession = new FakeWindowSession(), id: number = contentsId) {
     this.id = id;
@@ -132,6 +133,8 @@ export class FakeMainProcessWindow implements IMainProcessWindow {
   public setSimpleFullScreen(isFullScreen: boolean): void {
     this.calls.push(`setSimpleFullScreen ${isFullScreen}`);
     this.isMaximizedNow = isFullScreen;
+    if (isFullScreen)
+      this.onFilling();
   }
 
   public maximize(): void {

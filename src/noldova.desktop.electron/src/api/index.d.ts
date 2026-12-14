@@ -6093,6 +6093,15 @@ export interface IMainProcessWindow {
   on(event: "resize", listener: () => void): unknown;
 
   /**
+   * Listens for the end of a resize, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been resized.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "resized", listener: () => void): unknown;
+
+  /**
    * Listens for the window having been moved.
    *
    * @param event The event's name.
@@ -6100,6 +6109,15 @@ export interface IMainProcessWindow {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "move", listener: () => void): unknown;
+
+  /**
+   * Listens for the end of a move, which Electron reports on macOS and Windows.
+   *
+   * @param event The event's name.
+   * @param listener Called once the window has been moved.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "moved", listener: () => void): unknown;
 
   /**
    * Listens for the window being about to move.
@@ -7669,14 +7687,10 @@ export declare class PageFullScreen {
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
-   * didn't fill the display. On macOS a window that filled its display less than 100 ms ago goes back once that time has
-   * passed. This works around macOS, which can maximize a window that goes back at once and reports no end of its own when it
-   * has finished filling the display. Measured on a Mac that wasn't busy, macOS maximized a plain window 12 of 12 times
-   * when it went back within 1 ms, and 0 of 54 times after a timer of 1 to 50 ms; in a newly started app whose page left
-   * right after it entered, 0 of 40 times with the wait of 100 ms, and 2 of 40 times with a wait of 1 ms, when the window
-   * went back after 44 and 81 ms. The wait can lose: if the system takes longer, such as on a busy Mac, the window still
-   * ends up maximized, and the app then saves that state, so it opens maximized the next time.
-   * https://github.com/noldova-com/desktop/issues/802 tracks putting the window back without the wait.
+   * didn't fill the display. On macOS the system can then maximize the window by itself, when it goes back soon after it filled
+   * the display. That raises "will-resize" and "resized" but no "maximize", unlike the person's own; so the window is put
+   * back once more when it ends up maximized that way. The earlier bounds are saved until the window has settled: when
+   * that has happened, when the person maximizes, moves or resizes the window, or after 2 seconds without any of these.
    *
    * @example
    * ```ts
@@ -12844,7 +12858,8 @@ export declare class WindowBoundsKeeper {
   public keep(): void;
 
   /**
-   * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}.
+   * Saves the window's own size, place and maximized state again after {@link WindowBoundsKeeper.keep}. It also saves them
+   * after the usual pause, since a change may have come meanwhile.
    *
    * @example
    * ```ts
