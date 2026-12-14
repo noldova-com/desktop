@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import "@noldova/context.core";
 import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
+  BuildIdentity, Event, FailureCode, NotificationBroadcast, NotificationState, NotificationsQuery, QualifiedName, Request, Response, SettingKey, SettingValue, ShellMethods, StopPolicy, StopRequest,
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
@@ -31,6 +31,8 @@ import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
+import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
+import { RawServerFixture } from "../../fixtures/raw-server.fixture.js";
 import { RenameRetryFixture } from "../../fixtures/rename-retry.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
@@ -253,6 +255,33 @@ export class RuntimeHostTests {
 
       Assert.areEqual("[]", JSON.stringify(WebViewBlockedPorts.fromJson(answer.payload).ports));
     });
+  }
+
+  @TestMethod
+  public answersTheMainProcessAfterAskingForAModulesWebViews(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await fixture.startAsync(30_000, await fixture.writeModulesAsync([new ModuleSourceFixture("pages", RuntimeHostFixture.PART)], ["pages"]));
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+      const answer = await RuntimeHostFixture.callAsync(mainProcess, "main:1", ShellMethods.readWebViewBlockedPorts, null);
+      const asked = await mainProcess.readEventAsync();
+
+      Assert.areEqual("main:1", answer.id);
+      Assert.areEqual("desktop.webViewCommand {\"call\":1,\"module\":\"pages\",\"action\":\"List\"}", `${asked.name.toString()} ${JSON.stringify(asked.payload)}`);
+    });
+  }
+
+  @TestMethod
+  public async readsTheAnswerToItsOwnRequestPastWhatComesFirst(): Promise<void> {
+    const event = new Event(QualifiedName.parse("notes.changed"), null);
+    await using server = await RawServerFixture.startAsync(frame => [event.toText(), Response.success("main:0", "another").toText(), Response.success(RawServerFixture.readId(frame), "own").toText()]);
+    using connection = await RawConnectionFixture.connectAsync(server.endpoint);
+
+    const answer = await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.readWebViewBlockedPorts, null);
+    const left = await EventAndResponseFixture.readAsync(connection);
+
+    Assert.areEqual("own", answer.payload);
+    Assert.areEqual("notes.changed another", `${left.event.name.toString()} ${String(left.response.payload)}`);
   }
 
   @PlatformFixture.posixOnly()
