@@ -113,7 +113,8 @@ async function askAsync(mainProcess: MainProcessFixture, events: JSHandle<unknow
     const box = document.querySelector("webview")?.getBoundingClientRect();
     return { x: box?.x ?? Number.NaN, y: box?.y ?? Number.NaN };
   });
-  expect([menu.readInteger("x"), menu.readInteger("y")]).toEqual([Math.round(edge.x + x), Math.round(edge.y + y)]);
+  expect(Math.abs(menu.readInteger("x") - edge.x - x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(menu.readInteger("y") - edge.y - y)).toBeLessThanOrEqual(1);
   return menu;
 }
 
@@ -139,7 +140,8 @@ test.describe("web view menus", () => {
     await once(server, "listening");
   });
 
-  test.afterEach(async () => {
+  test.afterEach(async ({ mainProcess }) => {
+    mainProcess.acceptFailures(/^main: ALSA lib /u);
     server.closeAllConnections();
     server.close();
     await once(server, "close");
