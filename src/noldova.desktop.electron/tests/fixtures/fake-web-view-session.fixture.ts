@@ -37,6 +37,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
   public readonly spellCalls: string[] = [];
+  public isSpellChecking: boolean = true;
   public takesWords: boolean = true;
   public clearFailure: Error | null = null;
   public readonly readPinnedIconAsync?: (url: string, address: string, signal: AbortSignal) => Promise<Uint8Array | null>;
@@ -83,10 +84,12 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {
     this.spellCalls.push(`enabled ${isEnabled}`);
+    this.isSpellChecking = isEnabled;
   }
 
   public setSpellCheckerLanguages(languages: string[]): void {
     this.spellCalls.push(`languages ${languages.join(",")}`);
+    this.isSpellChecking = languages.length > 0;
   }
 
   public setSpellCheckerDictionaryDownloadURL(url: string): void {

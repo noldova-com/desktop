@@ -36,7 +36,7 @@ export class SpellChecker {
     if (this.isSystemChecker)
       return;
     this.host().setSpellCheckerDictionaryDownloadURL(this.address);
-    this.choose(this.host(), this.chosen);
+    this.applyTo(this.host());
   }
 
   public apply(isChecking: boolean, chosen: readonly string[]): void {
@@ -64,10 +64,10 @@ export class SpellChecker {
   }
 
   private applyTo(host: ISpellCheckHost): void {
-    if (!Object.isNull(this.isChecking))
-      host.setSpellCheckerEnabled(this.isChecking);
     if (!this.isSystemChecker)
       this.choose(host, this.chosen);
+    if (!Object.isNull(this.isChecking))
+      host.setSpellCheckerEnabled(this.isChecking);
   }
 
   private choose(host: ISpellCheckHost, chosen: readonly string[]): void {

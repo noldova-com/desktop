@@ -45,7 +45,7 @@ export class SpellCheckerTests {
     checker.apply(false, ["de-DE", "xx-XX", "en-US"]);
     checker.apply(true, ["xx-XX"]);
 
-    Assert.areEqual("enabled false|languages en-US,de-DE|enabled true|languages en-US", session.spellCalls.join("|"));
+    Assert.areEqual("languages en-US,de-DE|enabled false|languages en-US|enabled true", session.spellCalls.join("|"));
   }
 
   @TestMethod
@@ -114,6 +114,26 @@ export class SpellCheckerTests {
   }
 
   @TestMethod
+  public staysOffOnceTurnedOffInTheWindowInOpenProfilesInLaterOnesAndAfterAStart(): void {
+    const states = ["win32", "linux", "darwin"].map(platform => {
+      const [own, open, later] = [new FakeSession(), new FakeSession(), new FakeSession()];
+      const checker = new SpellChecker(() => own, ["en-US", "de-DE"], SpellCheckerTests.ADDRESS, platform, () => ["en-US"], () => undefined);
+
+      checker.start();
+      checker.follow(open);
+      checker.apply(false, ["de-DE"]);
+      checker.follow(later);
+      checker.start();
+      const off = [own, open, later].map(t => t.isSpellChecking).join(",");
+      checker.apply(true, ["de-DE"]);
+
+      return `${platform} ${off} ${[own, open, later].map(t => t.isSpellChecking).join(",")}`;
+    });
+
+    Assert.areEqual("win32 false,false,false true,true,true;linux false,false,false true,true,true;darwin false,false,false true,true,true", states.join(";"));
+  }
+
+  @TestMethod
   public keepsAFollowingSessionOnTheWindowsSettingsFromTheStartAndAtEachChange(): void {
     const followed = ["linux", "darwin"].map(platform => {
       const early = new FakeSession();
@@ -128,8 +148,8 @@ export class SpellCheckerTests {
       return `${platform} ${early.spellCalls.join("|")};${late.spellCalls.join("|")}`;
     });
 
-    Assert.areEqual("linux languages en-US|enabled false|languages de-DE|enabled true|languages en-US;"
-      + "enabled false|languages de-DE|enabled true|languages en-US", followed[0]);
+    Assert.areEqual("linux languages en-US|languages de-DE|enabled false|languages en-US|enabled true;"
+      + "languages de-DE|enabled false|languages en-US|enabled true", followed[0]);
     Assert.areEqual("darwin enabled false|enabled true;enabled false|enabled true", followed[1]);
   }
 }
