@@ -1125,6 +1125,39 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async dropsAPreviousIconOnlyWhenTheMainFrameCommitsAnErrorPage(): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron);
+    const contents = WebViewHostTests.view(electron, 0).contents;
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const origin = "https://example.com";
+    const icon = `${origin}/first.png`;
+    const failed = "https://example.org/";
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", [origin]);
+    session.addresses.set("example.com", ["93.184.215.14"]);
+    session.icons.set(icon, new Uint8Array([1]));
+    const held = Promise.withResolvers<void>();
+    session.iconHolds.push(held.promise);
+    contents.show(`${origin}/first`);
+    contents.onIsolated = () => Promise.resolve(WebViewHostTests.PNG);
+    contents.emit("page-favicon-updated", {}, [icon]);
+    await Condition.waitAsync(() => session.iconSignals.length === 1);
+
+    contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", failed, true);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, false);
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
+    Assert.areEqual(false, session.iconSignals[0]?.aborted);
+    contents.url = failed;
+    contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", failed, true);
+    held.resolve();
+    Assert.isTrue(session.iconSignals[0]?.aborted === true);
+    await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => t["kind"] === "Favicon"));
+    const icons = WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Favicon");
+    Assert.areEqual("[null]", JSON.stringify(icons.map(t => WebViewHostTests.details(t)["image"])));
+  }
+
+  @TestMethod
   public async recoversTheCommittedDocumentsIconOnceWhenNavigationCancelsTheReportedIcon(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const window = MainProcessStartFixture.firstWindow(electron);

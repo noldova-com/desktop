@@ -313,6 +313,42 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
+  public async checksTheKnownDefaultIconAgainOnlyOnItsOwnOrigin(): Promise<void> {
+    const harness = new FaviconHarness();
+    await harness.updateAsync(FaviconHarness.ICON);
+    harness.contents.show("https://example.com/next");
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    const pending = harness.favicon.noteStopAsync(harness.contents);
+    harness.decodeTo(FaviconHarness.PNG);
+    await pending;
+    harness.contents.show("https://example.com:8080/");
+    harness.favicon.noteNavigation();
+    harness.decodeTo([]);
+    await harness.favicon.noteStopAsync(harness.contents);
+    harness.contents.show("about:blank");
+    harness.favicon.noteNavigation();
+    await harness.favicon.noteStopAsync(harness.contents);
+
+    Assert.areEqual("png,png,null,null", harness.describe());
+    Assert.areEqual(2, harness.session.iconReads.length);
+  }
+
+  @TestMethod
+  public async reportsNoIconWhenTheDocumentNeverAnswersTheLinkLookup(): Promise<void> {
+    const harness = new FaviconHarness();
+    harness.favicon.noteNavigation();
+    harness.contents.onIsolated = () => new Promise(() => undefined);
+    const pending = harness.favicon.noteStopAsync(harness.contents);
+    Assert.areEqual(1, harness.waits.length);
+    harness.waits[0]?.();
+    await pending;
+
+    Assert.areEqual("null", harness.describe());
+    Assert.areEqual(0, harness.session.iconReads.length);
+  }
+
+  @TestMethod
   public async reportsTheFirstIconOfEveryDocumentEvenWhenItMatchesOrIsAbsent(): Promise<void> {
     const harness = new FaviconHarness();
     harness.favicon.noteNavigation();

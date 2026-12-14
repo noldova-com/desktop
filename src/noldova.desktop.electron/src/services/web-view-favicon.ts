@@ -21,7 +21,9 @@ export class WebViewFavicon {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly report: (image: string | null) => void;
   private fetch: FaviconFetch | null = null;
-  private image: string | null | undefined = null;
+  private image: string | null = null;
+  private needsReport: boolean = false;
+  private defaultIcon: string | null = null;
   private needsLinks: boolean = false;
   private read: AbortController = new AbortController();
 
@@ -42,9 +44,15 @@ export class WebViewFavicon {
   }
 
   public noteNavigation(): void {
-    this.image = undefined;
+    this.needsReport = true;
     this.needsLinks = true;
     this.drop();
+  }
+
+  public noteFailedNavigation(): void {
+    this.close();
+    this.needsReport = true;
+    this.show(null);
   }
 
   public async noteStopAsync(guest: IWebViewContents): Promise<void> {
@@ -52,21 +60,27 @@ export class WebViewFavicon {
       return;
     this.needsLinks = false;
     const signal = this.read.signal;
-    const links: unknown = await guest.executeJavaScriptInIsolatedWorld(Resources.faviconDecodeWorld, [{ code: Resources.faviconLinksScript }]).catch(() => null);
+    const links: unknown = await this.evaluateAsync(guest, Resources.faviconLinksScript);
     if (signal.aborted)
       return;
-    if (!Array.isArray(links) || !links.length || links.length > Resources.faviconCandidateLimit || !links.every(t => Object.isString(t)))
+    if (!Array.isArray(links) || links.length > Resources.faviconCandidateLimit || !links.every(t => Object.isString(t)))
       return this.show(null);
+    const fallback = this.defaultIcon;
+    if (!links.length && !Object.isNull(fallback) && fallback === WebViewFavicon.defaultIconOf(guest))
+      return await this.updateAsync(guest, [fallback]);
     await this.updateAsync(guest, links);
   }
 
   public close(): void {
+    this.defaultIcon = null;
     this.needsLinks = false;
     this.drop();
   }
 
   public async updateAsync(guest: IWebViewContents, candidates: readonly string[]): Promise<void> {
     this.needsLinks = false;
+    const fallback = WebViewFavicon.defaultIconOf(guest);
+    this.defaultIcon = candidates[0] === fallback ? fallback : null;
     const signal = this.drop();
     for (const url of candidates.slice(0, Resources.faviconCandidateLimit)) {
       const image = await this.readAsync(guest, url, signal);
@@ -76,6 +90,11 @@ export class WebViewFavicon {
         return this.show(image);
     }
     this.show(null);
+  }
+
+  private static defaultIconOf(guest: IWebViewContents): string | null {
+    const page = URL.parse(guest.getURL());
+    return Object.isNull(page) || !Resources.webViewSchemes.includes(page.protocol) ? null : page.origin + Resources.faviconDefaultPath;
   }
 
   private static toImage(value: unknown): string | null {
@@ -137,13 +156,17 @@ export class WebViewFavicon {
   }
 
   private async decodeAsync(guest: IWebViewContents, bytes: Uint8Array): Promise<string | null> {
-    const timeout = new AbortController();
     const script = Resources.formatFaviconDecodeScript(Buffer.from(bytes).toString(Resources.base64Encoding));
+    return WebViewFavicon.toImage(await this.evaluateAsync(guest, script));
+  }
+
+  private async evaluateAsync(guest: IWebViewContents, script: string): Promise<unknown> {
+    const timeout = new AbortController();
     const decoded = guest.executeJavaScriptInIsolatedWorld(Resources.faviconDecodeWorld, [{ code: script }]).catch(() => null);
     const expired = this.waitAsync(Resources.faviconDecodeTimeout, timeout.signal).then(() => null, () => null);
     const value = await Promise.race([decoded, expired]);
     timeout.abort();
-    return WebViewFavicon.toImage(value);
+    return value;
   }
 
   private drop(): AbortSignal {
@@ -154,8 +177,9 @@ export class WebViewFavicon {
   }
 
   private show(image: string | null): void {
-    if (image === this.image)
+    if (!this.needsReport && image === this.image)
       return;
+    this.needsReport = false;
     this.image = image;
     this.report(image);
   }
