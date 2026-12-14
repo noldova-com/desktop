@@ -76,7 +76,7 @@ export class ModuleWebViewsTests {
   @TestMethod
   @TestData([" "])
   @TestData(null)
-  public async clearsPermissionsBeforeRejectingOriginsTheCommandCannotCarry(origins: readonly string[]): Promise<void> {
+  public async clearsPermissionsBeforeRejectingInvalidOriginsFromJavaScript(origins: readonly string[] | null): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const sink = new EventSinkFixture();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
@@ -84,10 +84,10 @@ export class ModuleWebViewsTests {
     const context = ModuleContextFixture.create(
       settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center);
 
-    const changing = context.webViews.setAllowedOriginsAsync("1", origins, true);
+    const changing: unknown = Reflect.apply(context.webViews.setAllowedOriginsAsync, context.webViews, ["1", origins, true]);
     center.answer(7, new WebViewAnswered(1, []));
     center.answer(7, new WebViewAnswered(2, null));
-    const error = await Assert.throwsAsync(() => changing, WebViewFailureException);
+    const error = await Assert.throwsAsync(async () => { await changing; }, WebViewFailureException);
 
     Assert.areEqual(WebViewFailureKind.NotAllowed, error.failure.kind);
     Assert.areEqual(JSON.stringify({ call: 2, module: "notes", action: "SetAllowedOrigins", view: "1", value: [] }), JSON.stringify(sink.sent.at(-1)?.[0].payload));
