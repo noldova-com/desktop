@@ -1,0 +1,222 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { createServer, type Server, type ServerResponse } from "node:http";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import "@noldova/context.core";
+import type { Locator, Page } from "@playwright/test";
+
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
+import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
+import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+
+const host = "127.0.0.1";
+const half = 262_144;
+const body = Buffer.from(Array.from({ length: half * 2 }, (_, index) => index % 251));
+const linksPage = "<!doctype html><title>Files</title><a id=\"report\" href=\"/report.txt\" download>Report</a>"
+  + "<a id=\"slow\" href=\"/slow.bin\" download>Slow</a>";
+
+let server: Server;
+let ranges: string[];
+let held: ServerResponse[];
+let folder: string;
+
+function answerSlow(range: string | undefined, response: ServerResponse): void {
+  ranges.push(range ?? "whole");
+  const start = Number(/^bytes=(\d+)-/u.exec(range ?? String.empty)?.[1] ?? 0);
+  const headers = { "Content-Type": "application/octet-stream", "Accept-Ranges": "bytes", ETag: "\"slow-1\"", "Content-Length": body.length - start };
+  if (start > 0) {
+    response.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${body.length - 1}/${body.length}` }).end(body.subarray(start));
+    return;
+  }
+  response.writeHead(200, headers).write(body.subarray(0, half));
+  held.push(response);
+}
+
+function download(window: Page, id: string): Locator {
+  return window.locator(`[data-fixture-content=pages-download-${id}]`);
+}
+
+function press(window: Page, id: string, name: string): Promise<void> {
+  return download(window, id).getByRole("button", { name, exact: true, includeHidden: true }).dispatchEvent("click");
+}
+
+async function openPageAsync(mainProcess: MainProcessFixture, command: string): Promise<void> {
+  const window = mainProcess.window;
+  const address = server.address();
+  if (Object.isNull(address) || Object.isString(address))
+    throw new Error("The test server is not listening on a port.");
+  const origin = `http://${host}:${address.port}`;
+  await mainProcess.application.evaluate(({ app }, downloads) => app.setPath("downloads", downloads), folder);
+  await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+  await CommandSearchFixture.searchAsync(window, command);
+  await window.keyboard.press("Enter");
+  await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+  await PageBridgeFixture.payloadAsync(window, "pages.allow", [origin]);
+  await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/files` });
+  await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Files");
+}
+
+function followAsync(mainProcess: MainProcessFixture, id: string): Promise<void> {
+  return mainProcess.application.evaluate(async ({ webContents }, link) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    if (first === undefined)
+      throw new Error("The window has no web view.");
+    await first.executeJavaScript(`document.getElementById(${JSON.stringify(link)}).click()`);
+  }, id);
+}
+
+async function startSlowAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await followAsync(mainProcess, "slow");
+  await expect(download(mainProcess.window, "1")).toHaveAttribute("data-state", "Progressing");
+  await expect.poll(() => held.length).toBe(1);
+  await expect.poll(async () => (await readdir(folder)).map(t => t.startsWith(".download-"))).toEqual([true]);
+}
+
+test.describe("web view downloads", () => {
+  test.beforeEach(async ({ mainProcess }) => {
+    ranges = [];
+    held = [];
+    folder = path.join(mainProcess.root, "downloads");
+    await mkdir(folder);
+    server = createServer((request, response) => {
+      if (request.url === "/files")
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(linksPage);
+      else if (request.url === "/report.txt")
+        response.writeHead(200, { "Content-Type": "text/plain" }).end("report");
+      else if (request.url === "/slow.bin")
+        answerSlow(request.headers.range, response);
+      else
+        response.writeHead(404).end();
+    });
+    server.listen(0, host);
+    await once(server, "listening");
+  });
+
+  test.afterEach(async () => {
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  });
+
+  test("a page's file links save to the downloads folder under free names, marked as from the web, and the module opens one and shows it in its folder", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the saving page");
+    const asked = await mainProcess.application.evaluateHandle(({ shell }) => {
+      const calls: string[] = [];
+      shell.showItemInFolder = (fullPath: string): void => {
+        calls.push(`show ${fullPath}`);
+      };
+      shell.openPath = (fullPath: string): Promise<string> => {
+        calls.push(`open ${fullPath}`);
+        return Promise.resolve("");
+      };
+      return calls;
+    });
+
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "2")).toHaveAttribute("data-state", "Completed");
+    await press(window, "1", "Open");
+    await expect(download(window, "1")).toHaveAttribute("data-acts", "open true ");
+    await press(window, "2", "Show");
+    await expect(download(window, "1")).toHaveAttribute("data-acts", "open true show true ");
+    await press(window, "2", "Cancel");
+    await expect(download(window, "1")).toHaveAttribute("data-acts", "open true show true cancel false ");
+
+    const first = await download(window, "1").getAttribute("data-path") ?? String.empty;
+    const second = await download(window, "2").getAttribute("data-path") ?? String.empty;
+    expect([first, second]).toEqual([path.join(folder, "report.txt"), path.join(folder, "report (1).txt")]);
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["report (1).txt", "report.txt"]);
+    expect([await readFile(first, "utf8"), await readFile(second, "utf8")]).toEqual(["report", "report"]);
+    const calls = await asked.jsonValue();
+    expect(calls.map(t => [t.slice(0, 5), path.basename(t)])).toEqual([["open ", "report.txt"], ["show ", "report (1).txt"]]);
+    if (process.platform === "darwin")
+      expect((await promisify(execFile)("/usr/bin/xattr", ["-p", "com.apple.quarantine", first])).stdout.trim()).toMatch(/^0081;[0-9a-f]+;[^;]+;$/u);
+    if (process.platform === "win32")
+      expect(await readFile(`${first}:Zone.Identifier`, "utf8")).toContain("ZoneId=3");
+    await mainProcess.checkpointAsync("web-view-downloads");
+  });
+
+  test("an asked download offers the downloads folder with the page's file name, and saves where the person chose", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const chosen = path.join(mainProcess.root, "chosen.txt");
+    await openPageAsync(mainProcess, "Open the asking page");
+    const offered = await mainProcess.application.evaluateHandle(({ webContents }, answer) => {
+      const paths: (string | undefined)[] = [];
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      first?.session.on("will-download", (_event, item) => {
+        paths.push(item.getSaveDialogOptions().defaultPath);
+        item.setSavePath(answer);
+      });
+      return paths;
+    }, chosen);
+
+    await followAsync(mainProcess, "report");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+
+    expect(await offered.jsonValue()).toEqual([path.join(folder, "report.txt")]);
+    await expect(download(window, "1")).toHaveAttribute("data-path", chosen);
+    expect(await readFile(chosen, "utf8")).toBe("report");
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  test("a download is paused and resumed, and one whose connection dropped resumes from where it stopped, to the whole file beside one another program made meanwhile", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the saving page");
+    const readReceivedAsync = async (): Promise<number> => Number(await download(window, "1").getAttribute("data-received"));
+    await startSlowAsync(mainProcess);
+    await expect.poll(readReceivedAsync).toBe(half);
+    await press(window, "1", "Pause");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
+    await press(window, "1", "Resume");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Progressing");
+    held[0]?.write(body.subarray(half, half * 1.5));
+    await expect.poll(readReceivedAsync).toBe(half * 1.5);
+
+    await writeFile(path.join(folder, "slow.bin"), "another program's");
+    held[0]?.socket?.resetAndDestroy();
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Paused");
+    await expect(download(window, "1")).toHaveAttribute("data-resumes", "true");
+    await press(window, "1", "Resume");
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Completed");
+
+    expect([ranges.length, ranges[0], /^bytes=[1-9]\d*-/u.test(ranges[1] ?? String.empty)]).toEqual([2, "whole", true]);
+    await expect(download(window, "1")).toHaveAttribute("data-path", path.join(folder, "slow (1).bin"));
+    await expect.poll(async () => (await readdir(folder)).sort()).toEqual(["slow (1).bin", "slow.bin"]);
+    expect((await readFile(path.join(folder, "slow (1).bin"))).equals(body)).toBe(true);
+    expect(await readFile(path.join(folder, "slow.bin"), "utf8")).toBe("another program's");
+  });
+
+  test("a cancelled download leaves no file", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openPageAsync(mainProcess, "Open the saving page");
+    await startSlowAsync(mainProcess);
+
+    await press(window, "1", "Cancel");
+
+    await expect(download(window, "1")).toHaveAttribute("data-state", "Cancelled");
+    await expect.poll(() => readdir(folder)).toEqual([]);
+  });
+
+  test("quitting the app during a download leaves no file", async ({ mainProcess }) => {
+    await openPageAsync(mainProcess, "Open the saving page");
+    await startSlowAsync(mainProcess);
+
+    expect(await mainProcess.closeAsync(true)).toBe(0);
+
+    expect(await readdir(folder)).toEqual([]);
+  });
+});

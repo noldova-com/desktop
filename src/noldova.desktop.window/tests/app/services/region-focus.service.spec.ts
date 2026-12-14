@@ -9,6 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
+import { MemoryFixture } from "../../fixtures/memory.fixture";
 
 class RegionWalkFixture {
   private readonly regions: RegionFocusService;
@@ -19,6 +20,14 @@ class RegionWalkFixture {
 
   public focusOn(id: string): void {
     document.getElementById(id)?.focus();
+  }
+
+  public removeFocused(id: string, next: string): WeakRef<object> {
+    this.focusOn(id);
+    const removed = new WeakRef(document.activeElement ?? document);
+    this.focusOn(next);
+    document.getElementById(id)?.remove();
+    return removed;
   }
 
   public walk(step: number, count: number): string[] {
@@ -77,6 +86,13 @@ describe("RegionFocusService", () => {
     regions.focusAt(0);
 
     expect([places, atNotes, afterRemoval, around, atNoPlace, document.activeElement?.tagName.toLowerCase()]).toEqual([[3, 1, 1, -1, -1], "notes", "status", "address", "address", "body"]);
+  });
+
+  it("doesn't keep a removed element that last had the focus in its region in memory", async () => {
+    const removed = fixture.removeFocused("address", "search");
+    await MemoryFixture.collectTwiceAsync();
+
+    expect([removed.deref(), document.activeElement?.id]).toEqual([undefined, "search"]);
   });
 
   it("comes back to the element of a region that last had the focus, rather than its first one, as long as it is still there and focusable", () => {

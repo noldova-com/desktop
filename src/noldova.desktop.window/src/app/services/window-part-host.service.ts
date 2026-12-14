@@ -12,7 +12,8 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
-  type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewPane
+  type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
+  type WebViewDownloadAction, type WebViewDownloads, type WebViewPane
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../enums/accent-edge-reach.js";
@@ -306,8 +307,22 @@ export class WindowPartHostService implements IWindowPartHost {
       throw new FileNotOpenedException(ProductName.current, refusal);
   }
 
-  public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null): Promise<IWebViewHandle> {
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active))));
+  public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
+    downloads: WebViewDownloads): Promise<IWebViewHandle> {
+    const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, injector);
+  }
+
+  public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
+    return this.webViews.onDownload(moduleId, listener);
+  }
+
+  public readWebViewDownloadsAsync(moduleId: string): Promise<readonly WebViewDownload[]> {
+    return this.bridge.readWebViewDownloadsAsync(moduleId);
+  }
+
+  public actOnWebViewDownloadAsync(moduleId: string, id: string, action: WebViewDownloadAction): Promise<boolean> {
+    return this.bridge.actOnWebViewDownloadAsync(moduleId, id, action);
   }
 
   public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {

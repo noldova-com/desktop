@@ -11,7 +11,9 @@ import { ApplicationRef, DestroyRef, ErrorHandler, Injectable, Injector, type Si
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane } from "@noldova/desktop.protocol";
+import {
+  WebViewAction, WebViewDownload, type WebViewDownloads, type WebViewEvent, WebViewEventKind, type WebViewNavigation, type WebViewPane
+} from "@noldova/desktop.protocol";
 
 import { WebViewInputKind } from "../enums/web-view-input-kind.js";
 import { WebViewClosedException } from "../exceptions/web-view-closed.exception.js";
@@ -44,6 +46,7 @@ export class WebViewService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly handles: Map<string, WebViewHandle> = new Map();
+  private readonly downloadListeners: Map<string, Set<(download: WebViewDownload) => void>> = new Map();
   private readonly paneKeys: PaneKeysService = inject(PaneKeysService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
@@ -96,10 +99,11 @@ export class WebViewService {
     });
   }
 
-  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, injector: Injector): Promise<WebViewHandle> {
+  public async openAsync(moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null, downloads: WebViewDownloads,
+    injector: Injector): Promise<WebViewHandle> {
     if (!this.layout.layout().isOpen(tab))
       throw new WebViewNotOpenedException();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name);
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id));
@@ -116,6 +120,16 @@ export class WebViewService {
       throw new WebViewNotOpenedException();
     }
     return handle;
+  }
+
+  public onDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {
+    const listeners = this.downloadListeners.get(moduleId) ?? new Set();
+    this.downloadListeners.set(moduleId, listeners);
+    const added = (download: WebViewDownload): void => listener(download);
+    listeners.add(added);
+    return () => {
+      listeners.delete(added);
+    };
   }
 
   public mount(handle: WebViewHandle, host: HTMLElement): void {
@@ -227,6 +241,8 @@ export class WebViewService {
   }
 
   private receive(event: WebViewEvent): void {
+    if (event.kind === WebViewEventKind.Download)
+      this.receiveDownload(event);
     const handle = this.handles.get(event.view);
     if (Object.isUndefined(handle) || handle.moduleId !== event.module)
       return;
@@ -242,6 +258,17 @@ export class WebViewService {
       this.control(handle, event.details[Resources.isControlledField] === true);
     if (event.kind === WebViewEventKind.Closed)
       this.forget(handle);
+  }
+
+  private receiveDownload(event: WebViewEvent): void {
+    const download = WebViewDownload.fromJson(event.details[Resources.webViewDownloadField]);
+    for (const listener of [...this.downloadListeners.get(event.module) ?? []])
+      try {
+        listener(download);
+      }
+      catch (error) {
+        this.errors.handleError(error);
+      }
   }
 
   private receiveInput(input: IWebViewInput): void {

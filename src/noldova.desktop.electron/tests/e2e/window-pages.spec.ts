@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { StoredItem } from "./fixtures/stored-item.ts";
 
@@ -34,6 +37,8 @@ test.describe("window pages", () => {
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     expect(await window.evaluate(() => localStorage.getItem("desktop.fileOriginStorageMoved"))).toBe("true");
+    const profile = await mainProcess.application.evaluate(({ app }) => app.getPath("userData"));
+    await expect.poll(() => existsSync(path.join(profile, mainProcess.instanceFileOf("window-storage.json")))).toBe(true);
 
     await mainProcess.writeFileOriginStorageAsync([new StoredItem("fixture.fromFile", "kept"), new StoredItem("length", "named like a member"), new StoredItem("fixture.both", "old")]);
     await window.evaluate(() => {
