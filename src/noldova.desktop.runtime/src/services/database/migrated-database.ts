@@ -160,7 +160,6 @@ export class MigratedDatabase implements Disposable {
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
       if (applied.length > 0 && pending.length > 0) {
-        // Reserve the writer through the first migration. SQLite's backup reads the committed pages on a separate connection.
         connection.exec(Resources.beginMigrationStatement);
         const backup = Resources.formatBackupName(backupOwner, applied.length + 1, Resources.formatTimestamp(moment));
         const reader = new DatabaseSync(file, { readOnly: true });

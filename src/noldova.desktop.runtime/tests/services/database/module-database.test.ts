@@ -152,7 +152,6 @@ export class ModuleDatabaseTests {
     await utimes(file, ModuleDatabaseTests.UPDATED, ModuleDatabaseTests.UPDATED);
     const before = await lstat(file, { bigint: true });
     await UpdateBackup.createAsync(directory, ModuleDatabaseTests.UPDATED, new TextOutputFixture());
-    // An earlier executable knows nothing about a newer runtime's side files.
     const changed = new DatabaseSync(file);
     try {
       changed.exec("PRAGMA journal_mode = WAL; INSERT INTO notes (title) VALUES ('Later');");
