@@ -469,6 +469,40 @@ export class WebViewDownloadRegistryTests {
     }
   }
 
+  @TestMethod
+  public async saysWhereADownloadIsKeptWhenItsMoveFailsAndKeepsItWhenTheAppQuits(): Promise<void> {
+    const folder = await realpath(await FolderCreation.createTemporaryAsync("desktop-main-process-"));
+    try {
+      const logged: string[] = [];
+      const registry = WebViewDownloadRegistryTests.createRegistry(folder, {
+        link: () => Promise.reject(new Error("ENOTSUP")),
+        open,
+        renameSync: () => {
+          throw new Error("ENOSPC");
+        },
+        rm,
+        rmSync
+      }, logged);
+      const item = new FakeWebViewDownloadItem();
+      registry.start(1, "browser", "1", item, WebViewDownloads.ToDownloads);
+      const path = item.getSavePath();
+      await writeFile(path, "downloaded");
+
+      item.finish("completed");
+      await Condition.waitAsync(async () => logged.length === 2 && (await readdir(folder)).length === 1);
+      const [listed] = registry.list(1, "browser");
+      registry.release();
+
+      Assert.areEqual(`Failed The download couldn't be saved in the downloads folder. It's kept at ${path}`, `${String(listed?.["state"])} ${String(listed?.["reason"])}`);
+      Assert.areEqual(`A web view's download could not be saved in the Downloads folder: Error: ENOSPC|The web view's download is kept at ${path}`, logged.join("|"));
+      Assert.areEqual("downloaded", await readFile(path, "utf8"));
+      Assert.areEqual(basename(dirname(path)), (await readdir(folder)).join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
   private static createRegistry(folder: string, files: IWebViewDownloadFiles, logged: string[]): WebViewDownloadRegistry {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);

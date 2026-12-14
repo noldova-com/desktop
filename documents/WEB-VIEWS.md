@@ -285,13 +285,16 @@ A view is opened with one of three choices for the files its page downloads, a `
 | `ToDownloads` | Saves each file in the person's downloads folder without asking, under a free name, such as `report (1).pdf`, so it never replaces a file. When the system names no downloads folder, or the folder can't take a file, the download is refused. |
 
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
-  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
-  It does so with a hard link; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
-  Before that move the host writes the file through to the disk, then takes the free name with an empty file of its own and moves the download over it, both at once, since a move would replace a file already there.
-  Only a crash or a power cut between those two steps can leave that empty file behind; the whole one is then still in the download's own folder.
-  The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise.
+  It does so with a hard link, which never replaces a file, even one another program creates meanwhile; a folder that takes none, such as on an exFAT drive, gets the file moved instead, never copied, so a file under its final name is always whole.
+  Before that move the host writes the file through to the disk, then takes the free name with an empty file of its own and moves the download over it at once, since a move would replace a file already there.
+  While another program holds either file, the host tries the move again for about 2 seconds, and takes the next number when the file at the name is no longer its empty one.
+  A file another program writes over the empty one just before the move can still be lost, and so can one it writes just before the host removes the empty one.
+  A crash or a power cut before the move can leave that empty file behind; the whole one is then still in the download's own folder.
   Once its window closes or the app quits, no file is put in place any more.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
+  The downloaded file then stays in the download's own folder, and both the download's `reason` and the log say where it is.
+  Otherwise the folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.

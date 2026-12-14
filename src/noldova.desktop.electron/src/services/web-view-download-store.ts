@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -19,24 +19,34 @@ export class WebViewDownloadStore {
   private readonly folder: string;
   private readonly temporary: string;
   private readonly files: IWebViewDownloadFiles;
+  private readonly waitAsync: (milliseconds: number) => Promise<void>;
   private isAbandoned: boolean = false;
+  private reserved: string | null = null;
+  private kept: string | null = null;
 
   public readonly name: WebViewDownloadName;
 
-  private constructor(folder: string, temporary: string, name: WebViewDownloadName, files: IWebViewDownloadFiles) {
+  private constructor(folder: string, temporary: string, name: WebViewDownloadName, files: IWebViewDownloadFiles,
+    waitAsync: (milliseconds: number) => Promise<void>) {
     this.folder = folder;
     this.temporary = temporary;
     this.name = name;
     this.files = files;
+    this.waitAsync = waitAsync;
   }
 
-  public static create(folder: string, name: WebViewDownloadName, files: IWebViewDownloadFiles): WebViewDownloadStore {
+  public static create(folder: string, name: WebViewDownloadName, files: IWebViewDownloadFiles,
+    waitAsync: (milliseconds: number) => Promise<void>): WebViewDownloadStore {
     mkdirSync(folder, { recursive: true });
-    return new WebViewDownloadStore(folder, mkdtempSync(join(folder, Resources.webViewDownloadFolderPrefix)), name, files);
+    return new WebViewDownloadStore(folder, mkdtempSync(join(folder, Resources.webViewDownloadFolderPrefix)), name, files, waitAsync);
   }
 
   public get path(): string {
     return join(this.temporary, this.name.text);
+  }
+
+  public get keptPath(): string | null {
+    return this.kept;
   }
 
   public abandon(): void {
@@ -45,30 +55,45 @@ export class WebViewDownloadStore {
 
   public async publishAsync(markAsync: (path: string) => Promise<void>): Promise<string | null> {
     await markAsync(this.path);
+    try {
+      return await this.placeAsync();
+    }
+    catch (error) {
+      if (!this.isAbandoned && existsSync(this.path))
+        this.kept = this.path;
+      throw error;
+    }
+  }
+
+  public async removeAsync(): Promise<void> {
+    for (const path of this.findLeftovers())
+      await this.files.rm(path, Resources.webViewDownloadFolderRemoval);
+    this.reserved = null;
+  }
+
+  public remove(): void {
+    for (const path of this.findLeftovers())
+      this.files.rmSync(path, Resources.webViewDownloadFolderRemoval);
+    this.reserved = null;
+  }
+
+  private async placeAsync(): Promise<string | null> {
     let path = join(this.folder, this.name.text);
     for (let copy = 1; !this.isAbandoned; copy += 1) {
-      if (await this.tryPublishAsync(path))
+      if (await this.tryPlaceAsync(path))
         return path;
       path = join(this.folder, this.name.copy(copy));
     }
     return null;
   }
 
-  public removeAsync(): Promise<void> {
-    return this.files.rm(this.temporary, Resources.webViewDownloadFolderRemoval);
-  }
-
-  public remove(): void {
-    this.files.rmSync(this.temporary, Resources.webViewDownloadFolderRemoval);
-  }
-
-  private async tryPublishAsync(path: string): Promise<boolean> {
+  private async tryPlaceAsync(path: string): Promise<boolean> {
     try {
       await this.files.link(this.path, path);
       return true;
     }
     catch (error) {
-      return !WebViewDownloadStore.isTaken(error) && !this.isAbandoned && await this.tryMoveAsync(path);
+      return !WebViewDownloadStore.hasCode(error, Resources.existingErrorCode) && !this.isAbandoned && await this.tryMoveAsync(path);
     }
   }
 
@@ -80,21 +105,35 @@ export class WebViewDownloadStore {
     finally {
       await file.close();
     }
-    return !this.isAbandoned && this.tryMove(path);
+    if (this.isAbandoned || !WebViewDownloadStore.tryReserve(path))
+      return false;
+    this.reserved = path;
+    for (let attempt = 1; !this.isAbandoned; attempt += 1) {
+      try {
+        return this.tryReplace(path);
+      }
+      catch (error) {
+        if (attempt >= Resources.webViewDownloadMoveAttempts || !WebViewDownloadStore.hasCode(error, ...Resources.busyFileErrorCodes))
+          throw error;
+      }
+      await this.waitAsync(Resources.webViewDownloadMoveDelay);
+    }
+    return false;
   }
 
-  private tryMove(path: string): boolean {
-    if (!WebViewDownloadStore.tryReserve(path))
-      return false;
-    try {
+  private tryReplace(path: string): boolean {
+    const isOwn = WebViewDownloadStore.isEmpty(path);
+    if (isOwn)
       this.files.renameSync(this.path, path);
-      return true;
-    }
-    catch (error) {
-      if (statSync(path, { throwIfNoEntry: false })?.size === 0)
-        this.files.rmSync(path, Resources.webViewDownloadFolderRemoval);
-      throw error;
-    }
+    this.reserved = null;
+    return isOwn;
+  }
+
+  private findLeftovers(): readonly string[] {
+    return [
+      ...!Object.isNull(this.reserved) && WebViewDownloadStore.isEmpty(this.reserved) ? [this.reserved] : [],
+      ...Object.isNull(this.kept) ? [this.temporary] : []
+    ];
   }
 
   private static tryReserve(path: string): boolean {
@@ -103,13 +142,17 @@ export class WebViewDownloadStore {
       return true;
     }
     catch (error) {
-      if (WebViewDownloadStore.isTaken(error))
+      if (WebViewDownloadStore.hasCode(error, Resources.existingErrorCode))
         return false;
       throw error;
     }
   }
 
-  private static isTaken(error: unknown): boolean {
-    return error instanceof Error && "code" in error && error.code === Resources.existingErrorCode;
+  private static isEmpty(path: string): boolean {
+    return statSync(path, { throwIfNoEntry: false })?.size === 0;
+  }
+
+  private static hasCode(error: unknown, ...codes: string[]): boolean {
+    return error instanceof Error && "code" in error && codes.some(t => t === error.code);
   }
 }

@@ -94,22 +94,125 @@ export class WebViewDownloadStoreTests {
   }
 
   @TestMethod
-  public async leavesNoFileWhenTheDiskIsFullAndNeverDeletesOneAnotherProgramWroteMeanwhile(): Promise<void> {
+  public async keepsTheWholeFileInItsOwnFolderWhenTheMoveFailsAndNeverDeletesOneAnotherProgramWroteMeanwhile(): Promise<void> {
     for (const other of [String.empty, "another program's"])
+      for (const isQuitting of [false, true])
+        await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+          const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+            renameSync: (_from, to) => {
+              writeFileSync(to, other);
+              throw new Error("ENOSPC");
+            }
+          });
+
+          const failure = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch((error: unknown) => String(error));
+          if (isQuitting)
+            store.remove();
+          else
+            await store.removeAsync();
+
+          Assert.areEqual("Error: ENOSPC", failure);
+          Assert.areEqual(store.path, store.keptPath);
+          Assert.areEqual("downloaded", await readFile(store.path, "utf8"));
+          Assert.areEqual(other.length === 0 ? String.empty : "report.pdf", (await readdir(folder)).filter(t => !t.startsWith(".download-")).join(","));
+        });
+  }
+
+  @TestMethod
+  public async triesTheMoveAgainWhileAnotherProgramHoldsTheFile(): Promise<void> {
+    for (const code of ["EBUSY", "EPERM", "EACCES"])
       await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+        const waits: number[] = [];
         const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
-          renameSync: (_from, to) => {
-            writeFileSync(to, other);
-            throw new Error("ENOSPC");
+          renameSync: (from, to) => {
+            if (waits.length < 2)
+              throw Object.assign(new Error(code), { code });
+            renameSync(from, to);
           }
+        }, t => {
+          waits.push(t);
+          return Promise.resolve();
         });
 
-        const failure = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch((error: unknown) => String(error));
+        const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
         await store.removeAsync();
 
-        Assert.areEqual("Error: ENOSPC", failure);
-        Assert.areEqual(other.length === 0 ? String.empty : "report.pdf", (await readdir(folder)).join(","));
+        Assert.areEqual(join(folder, "report.pdf"), path);
+        Assert.areEqual("50,50", waits.join(","));
+        Assert.isNull(store.keptPath);
+        Assert.areEqual("downloaded", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf"));
+        Assert.areEqual(1, (await readdir(folder)).length);
       });
+  }
+
+  @TestMethod
+  public async keepsTheWholeFileWhenAnotherProgramNeverLetsItGo(): Promise<void> {
+    await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+      let tries = 0;
+      const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+        renameSync: () => {
+          tries += 1;
+          throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+        }
+      });
+
+      const failure = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t)).catch((error: unknown) => String(error));
+      await store.removeAsync();
+
+      Assert.areEqual("Error: EBUSY 40", `${failure} ${tries}`);
+      Assert.areEqual(store.path, store.keptPath);
+      Assert.areEqual("downloaded", await readFile(store.path, "utf8"));
+      Assert.areEqual(1, (await readdir(folder)).length);
+    });
+  }
+
+  @TestMethod
+  public async keepsAFileAnotherProgramWritesUnderItsNameWhileItWaitsToMove(): Promise<void> {
+    await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+      let waits = 0;
+      const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+        renameSync: (from, to) => {
+          if (waits === 0)
+            throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+          renameSync(from, to);
+        }
+      }, async () => {
+        waits += 1;
+        await writeFile(join(folder, "report.pdf"), "another program's");
+      });
+
+      const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
+      await store.removeAsync();
+
+      Assert.areEqual(join(folder, "report (1).pdf"), path);
+      Assert.areEqual("another program's|downloaded", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf", "report (1).pdf"));
+      Assert.areEqual(2, (await readdir(folder)).length);
+    });
+  }
+
+  @TestMethod
+  public async leavesNoFileWhenTheAppQuitsWhileItWaitsToMove(): Promise<void> {
+    await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
+      const left: string[] = [];
+      let tries = 0;
+      const store = await WebViewDownloadStoreTests.createAsync(folder, WebViewDownloadStoreTests.refuseLinkAsync, {
+        renameSync: () => {
+          tries += 1;
+          throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+        }
+      }, async () => {
+        store.abandon();
+        store.remove();
+        left.push(...await readdir(folder));
+      });
+
+      const path = await store.publishAsync(t => WebViewDownloadStoreTests.markAsync(marks, t));
+
+      Assert.isNull(path);
+      Assert.isNull(store.keptPath);
+      Assert.areEqual("1 0", `${tries} ${left.length}`);
+      Assert.areEqual(0, (await readdir(folder)).length);
+    });
   }
 
   @TestMethod
@@ -168,8 +271,9 @@ export class WebViewDownloadStoreTests {
     return Promise.reject(new Error("ENOTSUP"));
   }
 
-  private static async createAsync(folder: string, linkAsync: IWebViewDownloadFiles["link"], files: Partial<IWebViewDownloadFiles> = {}): Promise<WebViewDownloadStore> {
-    const store = WebViewDownloadStore.create(folder, new WebViewDownloadName("report.pdf"), { link: linkAsync, open, renameSync, rm, rmSync, ...files });
+  private static async createAsync(folder: string, linkAsync: IWebViewDownloadFiles["link"], files: Partial<IWebViewDownloadFiles> = {},
+    waitAsync: (milliseconds: number) => Promise<void> = () => Promise.resolve()): Promise<WebViewDownloadStore> {
+    const store = WebViewDownloadStore.create(folder, new WebViewDownloadName("report.pdf"), { link: linkAsync, open, renameSync, rm, rmSync, ...files }, waitAsync);
     await writeFile(store.path, "downloaded");
     return store;
   }
