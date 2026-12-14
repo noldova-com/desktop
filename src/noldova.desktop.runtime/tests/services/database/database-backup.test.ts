@@ -58,6 +58,39 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async linksABackupOnlyOnExplicitRequestAndRecordsBothNames(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const output = new TextOutputFixture();
+    const file = await DatabaseBackupTests.backUpAsync(folder.path, "copy.sqlite", "notes-before-update-", output);
+    const target = path.join(folder.path, "second.sqlite");
+    await writeFile(`${target}-wal`, "leftover");
+
+    const linked = await DatabaseBackup.linkAsync(file, "second.sqlite", 1000, output);
+
+    Assert.areEqual(target, String(linked));
+    Assert.areEqual((await stat(file, { bigint: true })).ino, (await stat(target, { bigint: true })).ino);
+    Assert.isFalse(existsSync(`${target}-wal`));
+    Assert.areEqual(await readFile(`${file}-record`, "utf8"), await readFile(`${target}-record`, "utf8"));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async reportsAnOccupiedSecondNameAndPreservesBothFiles(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const output = new TextOutputFixture();
+    const file = await DatabaseBackupTests.backUpAsync(folder.path, "copy.sqlite", "notes-before-update-", output);
+    const target = path.join(folder.path, "second.sqlite");
+    await writeFile(target, "occupied");
+
+    const linked = await DatabaseBackup.linkAsync(file, "second.sqlite", 1000, output);
+
+    Assert.isTrue(Object.isNull(linked));
+    Assert.areEqual("occupied", await readFile(target, "utf8"));
+    DatabaseBackup.verify(file);
+    Assert.isTrue(output.text.startsWith(`The runtime could not give the backup ${file} a second name ${target}: `), output.text);
+  }
+
+  @TestMethod
   public async removesTheFilesAnEarlierBackupOfTheSameNameLeftWhenItPublishes(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const target = path.join(folder.path, "copy.sqlite");

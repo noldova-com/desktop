@@ -295,7 +295,8 @@ SQLite holds every durable record.
 - Leaving a module out of a build keeps its database and files; deleting them needs the person's own request.
 - Migrations are ordered, explicit and transactional.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
-  When the database hasn't changed since the update backup before it, that backup is the migration's backup, as the update backup's `-source` file shows, so a start after an update doesn't copy and check a large database a second time.
+  A migration always makes its own copy, even after an update.
+  It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
   Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
@@ -331,19 +332,24 @@ SQLite holds every durable record.
 - Installing an update first backs up the shell database and each module's database of every data directory the installation has used, verified, to the same `backups` folder, as `<owner>-before-update-<timestamp>.sqlite`, where the owner is `desktop` or the module's id.
   It reads each database read-only once its runtime has exited, so an update that changes no schema still leaves a copy to go back to.
   A module's database is the one its id names, so a folder in `modules` whose name is no module's id, such as `desktop`, is skipped and said so in the log.
-  When a database had no data in its write-ahead log and its file system id, size, modification time and SQLite change counter are the same after its copy as before, the backup gets a `-source` file with them.
-  A migration that opens the same database later keeps the newest update backup of that owner as its own backup, without a copy, while that backup still matches its `-record` and the database still matches the `-source`, with no data in its write-ahead log: it gives that file a second name, a hard link named as its own backup, `<owner>-before-migration-<position>-<timestamp>.sqlite`, records both names anew and says so in the log.
-  The two names share one file and take its space once, and each is kept or removed as a backup of its own kind, so a later update's backup removes the older update backup's name while the migration's backup stays.
-  When the `-source` or `-record` can't be read, or the drive can't give the file a second name, the migration makes its own verified copy as before and the log says why.
-- Each database owner keeps only its last migration backup and its last update backup, by the time in their names; the two kinds are counted apart, so an update never pushes out the backup taken before a migration.
-  The older ones are removed only once the runtime has started: its modules have activated and it has published its discovery.
-  Then, for every owner with a backup in the folder, whether its module started, is off, failed or is no longer installed, it removes each kind's backups dated no later than that moment but the one to keep, while it holds the folder's guard alone.
+  The update backup stays available independently of any later migration backup.
+  If the drive cannot hold the migration copy, the migration stops before changing the schema.
+- The runtime rotates migration and update backups separately for each database owner, so an update never pushes out the backup taken before a migration.
+  Once a migration publishes its new verified copy, it tries to remove only older attempts for that owner at the same migration position.
+  If one migration commits and the next fails, a retry keeps the copy from before the first migration until the runtime trims backups after startup.
+  A failed copy leaves the previous backup in place.
+  The runtime also checks all backups after its modules have activated and it has published its discovery.
+  It trims migration backups across positions only for the shell once it has started and for modules that activated successfully.
+  A failed, disabled or absent module keeps its migration copies until it activates successfully, even when another module starts.
+  The runtime trims update backups for every owner regardless of activation.
+  While it holds the folder's guard alone, it removes eligible backups dated no later than that moment except the one to keep for each owner and kind.
   While a backup still holds the guard, it removes nothing and says so in the log.
-  The one to keep is the backup this start made for that database when its record matches it, even for a module whose migration or activation then failed, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
+  The one to keep is the backup this start made for that database when its record matches it, or else the newest whose record still matches its file, by the time and then the position in its name; without such a backup, nothing of that kind is removed.
   Each verified backup gets a `-record` file beside it with its file's file system id, size and modification and change times, so a backup changed, cut short or put in its place since then never counts as the one to keep.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
-  A start that fails removes nothing, so repeated failing starts keep their copies until a start succeeds; backups dated ahead by a clock set wrong stay.
+  Backups dated ahead by a clock set wrong stay.
+  If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
   That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record` and `-source` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
   A failure, even in releasing the guard, is written to the log and never fails the start.

@@ -24,6 +24,7 @@ import type { TrayHostWatcher } from "../services/tray-host-watcher.js";
 import type { WebViewDownloadRegistry } from "../services/web-view-download-registry.js";
 import type { WebViewHost } from "../services/web-view-host.js";
 import type { WindowControls } from "../services/window-controls.js";
+import type { WindowStorageRecord } from "../services/window-storage-record.js";
 import type { WindowTextLog } from "../services/window-text-log.js";
 
 export interface IIpcOwners {
@@ -40,6 +41,7 @@ export interface IIpcOwners {
   readonly shellOpener: ShellOpener;
   readonly fileDialogs: FileDialogs;
   readonly fileOriginStorage: FileOriginStorage;
+  readonly windowStorage: WindowStorageRecord;
   readonly commandInstaller: CommandInstaller;
   readonly surface: AppSurfaceFeed;
   readonly webViews: WebViewHost;

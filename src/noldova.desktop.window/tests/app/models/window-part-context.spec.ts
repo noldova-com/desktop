@@ -11,7 +11,10 @@ import { Component, type Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope, WebViewPane } from "@noldova/desktop.protocol";
+import {
+  CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, SettingOption, SettingScope,
+  WebViewDownloads, WebViewPane
+} from "@noldova/desktop.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { AccentEdgeReach } from "../../../src/app/enums/accent-edge-reach";
@@ -45,6 +48,7 @@ import { ViewBadge } from "../../../src/app/models/view-badge";
 import { ViewContribution } from "../../../src/app/models/view-contribution";
 import { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
+import { HeldStopsFixture } from "../../fixtures/held-stops.fixture";
 import { RefusedCallFixture } from "../../fixtures/refused-call.fixture";
 import { WindowPartContextHostFixture } from "../../fixtures/window-part-context-host.fixture";
 
@@ -131,7 +135,7 @@ describe("WindowPartContext", () => {
     context.withdraw();
 
     expect([provided, withdrawnByPart]).toEqual([[provider], 1]);
-    expect(host.calls.filter(t => t === "withdrawUndo")).toHaveLength(3);
+    expect(host.calls.filter(t => t === "withdrawUndo")).toHaveLength(2);
   });
 
   it("registers the part's path opener with its module until it withdraws it or is withdrawn", () => {
@@ -145,7 +149,7 @@ describe("WindowPartContext", () => {
     context.withdraw();
 
     expect([registered, withdrawnByPart]).toEqual([[open], 1]);
-    expect(host.calls.filter(t => t === "withdrawPathOpener notes")).toHaveLength(3);
+    expect(host.calls.filter(t => t === "withdrawPathOpener notes")).toHaveLength(2);
   });
 
   it("refuses a notification of another module, an undeclared kind or another module's command", async () => {
@@ -1146,7 +1150,8 @@ describe("WindowPartContext", () => {
 
   it("opens web views for its own views and documents through the host, refuses another module's or an undeclared pane, and closes the ones it holds when withdrawn", async () => {
     const list = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-1");
-    await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2", { name: "Notes' browser" });
+    await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2",
+      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads });
     list.close();
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-3");
     const foreign = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("tasks.list")), "workspace-1").catch((error: unknown) => error);
@@ -1154,7 +1159,8 @@ describe("WindowPartContext", () => {
     context.withdraw();
 
     expect(host.calls.filter(t => t.startsWith("openWebView"))).toEqual([
-      `openWebView notes ${new ViewTab("notes.list").key} workspace-1`, `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser`,
+      `openWebView notes ${new ViewTab("notes.list").key} workspace-1`,
+      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads`,
       `openWebView notes ${new ViewTab("notes.list").key} workspace-3`
     ]);
     expect([foreign, undeclared].map(t => t instanceof WindowPartAccessException)).toEqual([true, true]);
@@ -1528,6 +1534,80 @@ describe("WindowPartContext", () => {
 
     expect(before).toEqual(["working document/notes.note/1 true", "working document/notes.note/1 false", "refresh", "working document/notes.note/1 true"]);
     expect(host.calls.slice(before.length)).toEqual(["working document/notes.note/1 false"]);
+  });
+
+  it.each<[string, (part: WindowPartContext) => () => void]>([
+    ["registerCloseCheck", t => t.registerCloseCheck("notes.note", () => Promise.resolve(true))],
+    ["registerSelectionSource", t => t.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" })],
+    ["provideUndo", t => t.provideUndo({ canUndo: () => true, undoAsync: () => Promise.resolve() })],
+    ["registerPathOpener", t => t.registerPathOpener(() => undefined)],
+    ["provideMenuGroup", t => t.provideMenuGroup("notes.recent", () => [])],
+    ["provideMenuCount", t => t.provideMenuCount("notes.recentMenu", () => null)],
+    ["provideSettingOptions", t => t.provideSettingOptions("notes.model", () => [])],
+    ["provideSettingCheck", t => t.provideSettingCheck("notes.sites", () => null)],
+    ["growViewDock", t => t.growViewDock("notes.list", 20, "1")],
+    ["requestTranslucentWindow", t => t.requestTranslucentWindow()],
+    ["showViewAccentEdge", t => t.showViewAccentEdge("notes.list", [AccentEdgeSide.Top], "1")],
+    ["showDocumentAccentEdge", t => t.showDocumentAccentEdge("notes.note", "1", [AccentEdgeSide.Top])],
+    ["registerInAppBrowser", t => t.registerInAppBrowser({ placeFor: () => LinkPlace.InApp, openAsync: () => Promise.resolve() })],
+    ["onViewClosed", t => t.onViewClosed("notes.list", () => undefined)],
+    ["onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)],
+    ["onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)],
+    ["onTabRenamed", t => t.onTabRenamed("notes.note", () => undefined)],
+    ["onEvent", t => t.onEvent("tasks.changed", () => undefined)],
+    ["onSettingChanged", t => t.onSettingChanged("tasks.size", () => undefined)]
+  ])("lets go of what %s registered once its part ends it, ends it once, and ends at the withdrawal only what is left", async (_, register) => {
+    const stops = new HeldStopsFixture();
+    const part = new WindowPartContext(new WindowPartSource("notes", ["tasks"], ["notes.list"], ["notes.note"], [], [], [], [],
+      () => Promise.reject<IWindowPart>(new Error("unused"))), new Proxy(host, stops));
+    part.registerView(instanceView());
+    part.registerDocument(new DocumentContribution("notes.note", load, undefined, { isRenamable: true }));
+
+    stops.registerAndStopTwice(part, register);
+    const ended = [await stops.countHeldAsync(), stops.stopped];
+    const stop = register(part);
+    const registered = [await stops.countHeldAsync(), stops.stopped];
+    part.withdraw();
+    stop();
+
+    expect([ended, registered, stops.stopped]).toEqual([[0, 1], [1, 1], 2]);
+  });
+
+  it("lets go of a dependency listener once its part stops it, and of the ones left once withdrawn", async () => {
+    const stops = new HeldStopsFixture();
+
+    stops.registerAndStopTwice(context, t => t.onDependencyChanged(stops.follow(() => undefined)));
+    const stopped = await stops.countHeldAsync();
+    context.onDependencyChanged(stops.follow(() => undefined));
+    const registered = await stops.countHeldAsync();
+    context.withdraw();
+
+    expect([stopped, registered, await stops.countHeldAsync()]).toEqual([0, 1, 0]);
+  });
+
+  it("ends each of two registrations of the same listener apart", () => {
+    const heard: JsonValue[] = [];
+    const listener = (payload: JsonValue): void => {
+      heard.push(payload);
+    };
+    const stop = context.onEvent("notes.changed", listener);
+    context.onEvent("notes.changed", listener);
+
+    stop();
+    stop();
+    host.publish("notes.changed", 1);
+
+    expect([heard, host.listeners.size]).toEqual([[1], 1]);
+  });
+
+  it("doesn't end again, when withdrawn, a registration whose end failed", () => {
+    vi.spyOn(host, "registerSelectionSource").mockReturnValue(() => {
+      throw new Error("The selection source is gone.");
+    });
+    const stop = context.registerSelectionSource(document.createElement("div"), { hasSelection: () => true, readSelection: () => "total 8" });
+
+    expect(stop).toThrowError("The selection source is gone.");
+    expect(() => context.withdraw()).not.toThrow();
   });
 
   it.each<[string, (part: WindowPartContext) => unknown, (part: WindowPartContext) => number]>([

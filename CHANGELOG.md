@@ -4,6 +4,37 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.55
+
+An app must act on one point:
+- An app moves `@noldova/ui.components.angular` to 0.0.85 or later, below 0.1.0, with this version: `@noldova/desktop.window` peers on the kit at `>=0.0.85 <0.1.0` (#743, #799).
+
+A module needs no change.
+Code that implements `IWebViewSession` of `@noldova/desktop.electron` itself now gets the download, an `IWebViewDownloadItem`, instead of its address in the `will-download` listener (#766).
+
+- What a window stores in `localStorage` is now always saved (#796).
+  In about 1 of 100 starts on macOS, and sometimes on Linux, nothing stored during that run was kept, and no error said so.
+  When a window's stored data is lost or can't be read, the app's log now says so.
+- A migration always makes its own verified backup of the database, also right after an update (#793).
+  0.0.54 could reuse the update's copy, which could miss data written to the database in between.
+  So the start after an update that migrates a large database takes longer again, for one more copy and check of it.
+  For a 25 GB database that took 43 seconds on a Linux test machine, and 38.5 minutes in a single measurement on one busy Windows test machine; #807 tracks why.
+  The launcher waits as long as the copy moves, and up to 15 minutes for its check; a longer check can show that the app could not start, and trying again later finds the data intact (#807).
+  The migration still stops before any change when the disk has no room.
+- When a module's migration keeps failing, the copy of its database from before the upgrade is now kept until the module starts again (#816).
+  A second failed start could remove that copy, the only one the old version can open, when an earlier migration of the same upgrade had already succeeded.
+  The copies of a module that is off or no longer installed are kept the same way.
+- A module's [web views](documents/WEB-VIEWS.md#downloads) can save the files their pages download (#766, #791).
+  `openAsync` takes `downloads`: `Ask` asks the person where to save each file, and `ToDownloads` saves it in their downloads folder without replacing a file.
+  The module can follow, pause, resume, cancel, open and show each download.
+  Without the option, every download is still refused.
+- A closed view or document no longer stays in memory after its part stopped listening (#789).
+- A web view reports an icon result for every new document, also when it has no icon or the same one (#783).
+  A tab that shows a saved icon can now tell when the new page has none.
+- `webViews.json` can declare `watchedKeys`, which the build refused before (#775).
+- `tar`, which `electron-builder` brings in, moves to 7.5.24 here, which fixes a high-severity security problem (#806).
+  An app holds its own version in its lockfile, so move it there too, for example with `npm update tar`.
+
 ## 0.0.54
 
 Existing apps and modules can upgrade without changing their code.
