@@ -249,9 +249,10 @@ A view is opened with one of three choices for the files its page downloads, a `
 - With `ToDownloads`, the engine writes into a folder of the download's own inside the downloads folder, whose name starts with `.download-`.
   The host puts the finished file under its final name only when that name is free at that moment, and tries the next number otherwise, so it never replaces a file, even one another program creates meanwhile.
   The folder goes once the download ends, and at the latest when the app quits; only a crash, or a file the system won't let go, leaves one behind.
+  Once its window closes or the app quits, no file is put in place any more.
   When the file can't be put in place, the download is `Failed`, and the app's log says why.
-- A page starts up to 5 downloads a second, and up to 3 in a row without a press of the person's in its view, a key, mouse button or touch.
-  Each press lets it start up to 3 more, once, within 5 seconds of the press; a held key counts once, and input sent through the relay doesn't count.
+- A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
+  Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
   With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
   The host refuses the rest with `RequestRefused`.
 - A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
@@ -423,7 +424,7 @@ The file is an object with six optional fields: `methods`, each `{ "name": "<Dom
 | A view's event backlog | At most 256 events; an overflow drops the oldest and marks the drop. |
 | Declared keys | Up to 32 names, each with up to 4 keys on each platform. |
 | New-window requests | Up to 5 a second per view; the host refuses the rest. |
-| Downloads | Up to 5 a second per view, up to 3 in a row for each press of the person's, used within 5 seconds, and one save dialog at a time; the host refuses the rest. |
+| Downloads | Up to 5 a second per view, up to 3 in all without a press of the person's and 3 more within 5 seconds of each press, and one save dialog at a time; the host refuses the rest. |
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
