@@ -9,6 +9,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -352,6 +353,29 @@ export class RuntimeHostTests {
 
       await Assert.throwsAsync(() => fixture.startAsync(), Error);
 
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public closesItsDatabaseAndReleasesOwnershipWhenTheSettingsItStartsFromCannotBeStored(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using person = await TemporaryFolderFixture.createAsync("desktop-runtime-");
+      const source = new DataDirectory(person.path);
+      const database = new DatabaseSync(source.shellDatabase);
+      try {
+        database.exec("CREATE TABLE setting_scopes (scope_name, scope_id, parent_name, parent_id)");
+        database.exec("CREATE TABLE setting_values (name, scope_name, scope_id, device, value)");
+        database.exec("INSERT INTO setting_values VALUES ('terminal.fontSize', '', '', '', NULL)");
+      }
+      finally {
+        database.close();
+      }
+
+      const failure = await Assert.throwsAsync(() => fixture.startAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source), Error);
+
+      Assert.areEqual("NOT NULL constraint failed: setting_values.value", failure.message);
+      Assert.areEqual("true,false", [fixture.dataDirectory.shellDatabase, `${fixture.dataDirectory.shellDatabase}-wal`].map(t => existsSync(t)).join(","));
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }

@@ -6,14 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { inspect } from "node:util";
+
 import { Resources } from "../../resources.js";
+import type { RuntimeLog } from "./runtime-log.js";
 
 export class CleanupSteps {
-  private readonly report: (failure: unknown) => void;
+  private readonly log: RuntimeLog | null;
   private readonly failures: unknown[] = [];
 
-  public constructor(report: (failure: unknown) => void) {
-    this.report = report;
+  public constructor(log: RuntimeLog | null) {
+    this.log = log;
   }
 
   public async runAsync(step: () => unknown): Promise<void> {
@@ -22,7 +25,7 @@ export class CleanupSteps {
     }
     catch (error) {
       this.failures.push(error);
-      this.report(error);
+      this.log?.writeLine(inspect(error));
     }
   }
 

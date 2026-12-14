@@ -10,7 +10,6 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import {
@@ -322,7 +321,7 @@ export class RuntimeHost implements IIdleParticipant {
       }
     }
     catch (error) {
-      const steps = new CleanupSteps(t => log?.writeLine(inspect(t)));
+      const steps = new CleanupSteps(log);
       await steps.runAsync(() => progress.endAsync());
       await steps.runAsync(() => database?.close());
       await steps.runAsync(() => RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock)));
@@ -550,7 +549,7 @@ export class RuntimeHost implements IIdleParticipant {
 
   private async stopAsync(): Promise<void> {
     this.isStopping = true;
-    const steps = new CleanupSteps(t => this.log.writeLine(inspect(t)));
+    const steps = new CleanupSteps(this.log);
     await steps.runAsync(() => this.progress.endAsync());
     this.idle[Symbol.dispose]();
     this.unreached[Symbol.dispose]();

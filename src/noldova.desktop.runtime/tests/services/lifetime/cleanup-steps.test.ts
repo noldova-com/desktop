@@ -1,0 +1,27 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+
+import { CleanupSteps } from "../../../src/services/lifetime/cleanup-steps.js";
+
+@TestClass
+export class CleanupStepsTests {
+  @TestMethod
+  public async runsEachStepWithoutALogAndThrowsTheOneThatFailed(): Promise<void> {
+    const ran: string[] = [];
+    const steps = new CleanupSteps(null);
+
+    await steps.runAsync(() => Promise.reject(new Error("The first step failed.")));
+    await steps.runAsync(() => ran.push("second"));
+
+    const failure = Assert.throws(() => steps.complete(), Error);
+    Assert.areEqual("The first step failed.,second", [failure.message, ...ran].join(","));
+  }
+}

@@ -11,7 +11,6 @@ import { EventEmitter, once } from "node:events";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -390,14 +389,8 @@ export class RuntimeEntryTests {
   }
 
   private static async withinAsync<T>(outcome: Promise<T>, limit: number, failure: string): Promise<T> {
-    const settled = new AbortController();
-    const late = delay(limit, undefined, { signal: settled.signal }).then(() => Promise.reject(new Error(`${failure} within ${limit} ms.`)));
-    try {
-      return await Promise.race([outcome, late]);
-    }
-    finally {
-      settled.abort();
-    }
+    const late = once(AbortSignal.timeout(limit), "abort").then(() => Promise.reject(new Error(`${failure} within ${limit} ms.`)));
+    return await Promise.race([outcome, late]);
   }
 
   private static restore(environment: NodeJS.ProcessEnv, level: string | undefined): void {
