@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type BigIntStats, mkdirSync, mkdtempSync } from "node:fs";
-import { constants, copyFile, lstat } from "node:fs/promises";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { constants, copyFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -21,7 +21,6 @@ export class WebViewDownloadStore {
   private readonly temporary: string;
   private readonly files: IWebViewDownloadFiles;
   private isAbandoned: boolean = false;
-  private copied: BigIntStats | null = null;
 
   public readonly name: WebViewDownloadName;
 
@@ -50,7 +49,7 @@ export class WebViewDownloadStore {
     let path = join(this.folder, this.name.text);
     for (let copy = 1; !this.isAbandoned; copy += 1) {
       if (await this.tryPublishAsync(path, markAsync))
-        return this.isAbandoned ? await this.withdrawAsync(path) : path;
+        return path;
       path = join(this.folder, this.name.copy(copy));
     }
     return null;
@@ -77,7 +76,6 @@ export class WebViewDownloadStore {
   private async tryCopyAsync(path: string, markAsync: (path: string) => Promise<void>): Promise<boolean> {
     try {
       await copyFile(this.path, path, constants.COPYFILE_EXCL);
-      this.copied = await lstat(path, { bigint: true });
       await markAsync(path);
       return true;
     }
@@ -86,14 +84,6 @@ export class WebViewDownloadStore {
         return false;
       throw error;
     }
-  }
-
-  private async withdrawAsync(path: string): Promise<null> {
-    const own = this.copied ?? await lstat(this.path, { bigint: true });
-    const found = await lstat(path, { bigint: true });
-    if (found.ino === own.ino && found.mtimeNs === own.mtimeNs)
-      await this.files.rm(path, { force: true });
-    return null;
   }
 
   private static isTaken(error: unknown): boolean {

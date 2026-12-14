@@ -77,48 +77,62 @@ export class WebViewDownloadStoreTests {
   }
 
   @TestMethod
-  public async removesTheFileTheSystemWasStillPuttingInPlaceWhenItWasAbandoned(): Promise<void> {
+  public async keepsTheFileTheSystemWasAlreadyPuttingInPlaceWhenItWasAbandoned(): Promise<void> {
     for (const takesLinks of [true, false])
-      await WebViewDownloadStoreTests.runAsync(async folder => {
-        const seen: string[] = [];
+      await WebViewDownloadStoreTests.runAsync(async (folder, marks) => {
         const store = await WebViewDownloadStoreTests.createAsync(folder, async (from, to) => {
           if (!takesLinks)
             throw new Error("ENOTSUP");
           store.abandon();
           await link(from, to);
-          seen.push(basename(to));
         });
 
         const path = await store.publishAsync(t => {
-          if (t !== store.path) {
+          if (t !== store.path)
             store.abandon();
-            seen.push(basename(t));
-          }
-          return Promise.resolve();
+          return WebViewDownloadStoreTests.markAsync(marks, t);
         });
         await store.removeAsync();
 
-        Assert.isNull(path);
-        Assert.areEqual("report.pdf", seen.join(","));
-        Assert.areEqual(0, (await readdir(folder)).length);
+        Assert.areEqual(join(folder, "report.pdf"), path);
+        Assert.areEqual((takesLinks ? [store.path] : [store.path, path]).join(","), marks.join(","));
+        Assert.areEqual("downloaded", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf"));
+        Assert.areEqual(1, (await readdir(folder)).length);
       });
   }
 
   @TestMethod
-  public async keepsAnotherProgramsFileThatReplacedItsOwnBeforeItWasAbandoned(): Promise<void> {
+  public async keepsWhatAnotherProgramSavedInPlaceWhileALinkWasDelayedAndItWasAbandoned(): Promise<void> {
     await WebViewDownloadStoreTests.runAsync(async folder => {
-      const other = join(folder, "other.pdf");
-      await writeFile(other, "another program's");
       const store = await WebViewDownloadStoreTests.createAsync(folder, async (from, to) => {
         await link(from, to);
-        await rename(other, to);
+        await writeFile(to, "edited in place", { flag: "r+" });
         store.abandon();
       });
 
-      const path = await store.publishAsync(() => Promise.resolve());
+      await store.publishAsync(() => Promise.resolve());
       await store.removeAsync();
 
-      Assert.isNull(path);
+      Assert.areEqual("edited in place", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf"));
+      Assert.areEqual(1, (await readdir(folder)).length);
+    });
+  }
+
+  @TestMethod
+  public async keepsAnotherProgramsFileThatReplacedItsCopyBeforeItWasAbandoned(): Promise<void> {
+    await WebViewDownloadStoreTests.runAsync(async folder => {
+      const other = join(folder, "other.pdf");
+      await writeFile(other, "another program's");
+      const store = await WebViewDownloadStoreTests.createAsync(folder, () => Promise.reject(new Error("ENOTSUP")));
+
+      await store.publishAsync(async t => {
+        if (t === store.path)
+          return;
+        await rename(other, t);
+        store.abandon();
+      });
+      await store.removeAsync();
+
       Assert.areEqual("another program's", await WebViewDownloadStoreTests.readAsync(folder, "report.pdf"));
       Assert.areEqual(1, (await readdir(folder)).length);
     });
