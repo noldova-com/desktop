@@ -10,7 +10,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailureKind, WebViewRequest, WebViewResourceType, WebViewVerdict
 } from "@noldova/desktop.protocol";
@@ -74,7 +74,9 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
-  public async clearsPermissionsBeforeRejectingAnOriginTheCommandCannotCarry(): Promise<void> {
+  @TestData([" "])
+  @TestData(null)
+  public async clearsPermissionsBeforeRejectingOriginsTheCommandCannotCarry(origins: readonly string[]): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const sink = new EventSinkFixture();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
@@ -82,7 +84,7 @@ export class ModuleWebViewsTests {
     const context = ModuleContextFixture.create(
       settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center);
 
-    const changing = context.webViews.setAllowedOriginsAsync("1", [" "], true);
+    const changing = context.webViews.setAllowedOriginsAsync("1", origins, true);
     center.answer(7, new WebViewAnswered(1, []));
     center.answer(7, new WebViewAnswered(2, null));
     const error = await Assert.throwsAsync(() => changing, WebViewFailureException);

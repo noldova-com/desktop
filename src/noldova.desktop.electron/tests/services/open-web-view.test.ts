@@ -762,6 +762,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheOriginalListForAnAlreadyLoadingPageUntilItStops(sawNavigation: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const first = "https://example.com";
+    const next = "https://example.org";
+    const request = { id: 1, url: next + "/page", resourceType: "mainFrame" };
+    harness.session.addresses.set("example.org", ["93.184.216.34"]);
+    harness.open.setAllowedOrigins([first]);
+    if (sawNavigation) {
+      Assert.isFalse(harness.contents.navigateFrame(first + "/", true));
+      harness.open.setAllowedOrigins([first, next]);
+    }
+    harness.contents.loading = true;
+
+    harness.open.setAllowedOrigins([first], true);
+
+    Assert.isFalse(await harness.open.allowsRequestAsync(request));
+    Assert.isFalse(harness.contents.calls.includes("stop"));
+    harness.contents.loading = false;
+    harness.contents.emit("did-stop-loading");
+    Assert.isTrue(await harness.open.allowsRequestAsync({ ...request, id: 2 }));
+  }
+
+  @TestMethod
   public async keepsTheModeOfANavigationWaitingForItsGuest(): Promise<void> {
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
     harness.session.addresses.set("example.com", ["93.184.216.34"]);
