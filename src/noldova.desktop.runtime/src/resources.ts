@@ -2286,7 +2286,7 @@ export class Resources {
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
-    return `The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
+    return `The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
 
   public static formatLeftoverNotRemoved(file: string, reason: string): string {
