@@ -4,6 +4,27 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.57
+
+This version also replaces 0.0.56, whose `@noldova/desktop.runtime` the registry hadn't made available when this version was prepared.
+An app that skipped 0.0.56 reads its notes below as well.
+
+An app or module that doesn't use the new `script` needs no change.
+
+**Databases**
+
+- On macOS, the first start after an update with a large database no longer waits for the check of its backup (#907).
+  The check runs in the background after the start, and the app tells the person if it finds damage.
+  The last checked backup stays until a newer one has passed its own check.
+
+**Web views**
+
+- A module can give a profile of its [web views](documents/WEB-VIEWS.md) a script that runs before a page's own scripts, in the page, its frames of any site and the workers these start (#869).
+  The module passes it as `script` in `WebViewPrivacy`, and declares it with `"script": true` beside `settings` in its `webViews.json`.
+  It stays off the sites in `exemptSites`.
+  WEB-VIEWS.md lists the few places where the engine starts a page's script first.
+- While a page loads, the page that is still shown keeps its own privacy settings, also when the load ends without a new page (#899).
+
 ## 0.0.56
 
 An app must act on one point:
