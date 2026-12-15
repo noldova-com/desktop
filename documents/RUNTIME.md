@@ -316,6 +316,7 @@ SQLite holds every durable record.
   Node.js's own copy opens the file, so Linux, where a clone needs it open too, keeps the online backup, as Windows does.
   The clone is made in a folder only the owner can open, `<name>.tmp-clone`, gets the owner-only mode there and only then gets its name in the `backups` folder, since a clone starts with the mode of the database, which keeps its own mode.
   The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
+  A name whose date or time doesn't exist, such as February 30, isn't one of them.
   Every other file and folder in `backups` stays, and the removal follows no link.
   Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does; both copies get the same integrity check.
   A clone that fails with an error other than a file system's refusal is also written to the runtime's log.

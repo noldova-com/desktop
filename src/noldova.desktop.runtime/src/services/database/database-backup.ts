@@ -24,6 +24,7 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { BackupFileName } from "./backup-file-name.js";
 import { BackupVerification } from "./backup-verification.js";
 import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
@@ -234,7 +235,7 @@ export class DatabaseBackup {
 
   private static async removeEachAsync(folder: string, names: readonly string[], diagnostics: Writable): Promise<readonly string[]> {
     const removed: string[] = [];
-    for (const name of names.filter(t => Resources.backupLeftoverPattern.test(t)).sort())
+    for (const name of names.filter(t => BackupFileName.isLeftover(t)).sort())
       try {
         if (name.endsWith(Resources.cloneFolderSuffix)) {
           if (!await DatabaseBackup.removeCloneFolderAsync(path.join(folder, name)))
