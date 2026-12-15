@@ -19,6 +19,8 @@ export class WaitingCommandService {
   private readonly commands: CommandService = inject(CommandService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private isStarted: boolean = false;
+  private isRunning: boolean = false;
+  private mayWait: boolean = false;
 
   public constructor() {
     inject(DestroyRef).onDestroy(this.bridge.onCommandWaiting(() => {
@@ -33,7 +35,18 @@ export class WaitingCommandService {
   }
 
   private runWaiting(): void {
-    this.runAllAsync().catch((error: unknown) => this.errors.handleError(error));
+    this.mayWait = true;
+    if (!this.isRunning)
+      void this.runUntilNoneWaitsAsync();
+  }
+
+  private async runUntilNoneWaitsAsync(): Promise<void> {
+    this.isRunning = true;
+    while (this.mayWait) {
+      this.mayWait = false;
+      await this.runAllAsync().catch((error: unknown) => this.errors.handleError(error));
+    }
+    this.isRunning = false;
   }
 
   private async runAllAsync(): Promise<void> {

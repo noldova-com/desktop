@@ -219,7 +219,8 @@ export class OpenWindowTests {
   @TestData(false, true, false, "restore,focus")
   @TestData(false, false, false, "focus")
   public comesForwardOnWaylandByShowingItAgainUnlessFocusedSinceTheCompositorRefusesItWithoutAnActivationToken(isWayland: boolean, isMinimized: boolean, isFocused: boolean, expected: string): void {
-    const { open, window } = OpenWindowTests.openOn(isWayland);
+    const window = new HidingWindow({}, 1);
+    const open = OpenWindowTests.openOn(window, isWayland);
     window.isMinimizedNow = isMinimized;
     window.isFocusedNow = isFocused;
 
@@ -230,7 +231,8 @@ export class OpenWindowTests {
 
   @TestMethod
   public focusesAMinimizedWindowOnWaylandWithoutShowingItAgainForAClickWithAnActivationToken(): void {
-    const { open, window } = OpenWindowTests.openOn(true);
+    const window = new HidingWindow({}, 1);
+    const open = OpenWindowTests.openOn(window, true);
     window.isMinimizedNow = true;
 
     open.focus();
@@ -413,13 +415,12 @@ export class OpenWindowTests {
     return steps;
   }
 
-  private static openOn(isWayland: boolean): { open: OpenWindow; window: HidingWindow } {
-    const window = new HidingWindow({}, 1);
+  private static openOn(window: FakeMainProcessWindow, isWayland: boolean): OpenWindow {
     const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", isWayland);
     open.markPainted();
     open.settle();
     window.calls.splice(0);
-    return { open, window };
+    return open;
   }
 
   private static closeRequests(window: FakeMainProcessWindow): unknown[] {

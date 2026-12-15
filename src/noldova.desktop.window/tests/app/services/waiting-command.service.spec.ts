@@ -84,6 +84,44 @@ describe("WaitingCommandService", () => {
     expect(errors).toEqual([failure]);
   });
 
+  it("runs one command at a time, so a click during a slow one waits for it", async () => {
+    let finish: (value: null) => void = () => undefined;
+    const slow = new Promise<null>(resolve => finish = resolve);
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.open", "Open", "note", null, t => {
+        ran.push(t);
+        return ran.length === 1 ? slow : Promise.resolve(null);
+      })
+    ]);
+    const service = TestBed.inject(WaitingCommandService);
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } }, { name: "notes.open", arguments: { note: "8" } });
+    service.start();
+    await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }]));
+
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "9" } });
+    bridge.publishCommandWaiting();
+    bridge.publishCommandWaiting();
+    const takesWhileSlow = bridge.commandTakes;
+    finish(null);
+
+    await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }, { note: "8" }, { note: "9" }]));
+    expect(takesWhileSlow).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  it("takes again for a click that comes while it finds nothing left", async () => {
+    const service = TestBed.inject(WaitingCommandService);
+
+    service.start();
+    const takes = bridge.commandTakes;
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } });
+    bridge.publishCommandWaiting();
+    const takesAtOnce = bridge.commandTakes;
+
+    await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }]));
+    expect([takes, takesAtOnce]).toEqual([1, 1]);
+  });
+
   it("reports a command it can't read", async () => {
     bridge.waitingCommands.push({ name: 7 });
 
