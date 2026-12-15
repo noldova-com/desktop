@@ -573,7 +573,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
   A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
   A click on an unread notification opens it the same way, in a new window when none is open.
-  A minimized window comes back in front with the keyboard focus; on a Wayland desktop, which lets an app bring back its own minimized window only with an activation token that the tray's click doesn't carry, the main process shows the window again to bring it back.
+  A minimized window comes back in front with the keyboard focus; on a Wayland desktop, which lets an app bring back its own minimized window only with an activation token that the tray's click doesn't carry, the main process shows the window again to bring it back, with its size or maximized as it was, in the place the compositor gives a new window.
   The menu has no check or radio items, so Windows leaves no empty column for a check mark.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
   A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
