@@ -423,7 +423,7 @@ The main process applies them to every page of the profile's views; no setting c
 
 The limits:
 
-- For a WebSocket's cookies the main process takes a host's last two labels as its site, since it has no list of public suffixes, so a socket between two sites under one such suffix, such as `one.co.uk` and `two.co.uk`, keeps them.
+- For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
 - A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
 - Names a module looks up itself aren't part of this, such as for a check of its own.

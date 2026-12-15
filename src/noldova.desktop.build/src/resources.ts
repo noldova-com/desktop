@@ -2205,6 +2205,7 @@ export class Resources {
   public static readonly namedLicenseFile: RegExp = /^SEE LICENSE IN (\S+)$/;
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly reviewedLicenseExtension: string = ".txt";
+  public static readonly addedNoticeExtension: string = ".notice.txt";
   public static readonly windowsPublisherPattern: RegExp = /^CN=[^,=+"\\<>;\n\r]+(?:, [A-Z]+=[^,=+"\\<>;\n\r]+)*$/;
   public static readonly windowsSigningEndpointPattern: RegExp = /^https:\/\/[a-z0-9]+(?:[.-][a-z0-9]+)*\/$/;
   public static readonly windowsSigningNamePattern: RegExp = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;

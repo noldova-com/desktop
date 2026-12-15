@@ -6,9 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { isIP } from "node:net";
-
 import "@noldova/context.core";
+import { parse } from "tldts";
 
 import { Resources } from "../resources.js";
 
@@ -19,12 +18,17 @@ export class WebViewSite {
   }
 
   public static isSame(first: string, second: string): boolean {
-    return WebViewSite.read(first) === WebViewSite.read(second);
+    const host = WebViewSite.hostOf(first);
+    const other = WebViewSite.hostOf(second);
+    if (host.length > 0 && host === other)
+      return true;
+    const site = WebViewSite.read(host);
+    return !Object.isNull(site) && site === WebViewSite.read(other);
   }
 
-  private static read(url: string): string {
-    const host = WebViewSite.hostOf(url);
-    return host.startsWith(Resources.ipv6Opening) || isIP(host) !== 0 ? host : host.split(Resources.hostSeparator).slice(-Resources.siteLabels).join(Resources.hostSeparator);
+  private static read(host: string): string | null {
+    const result = parse(host, { allowPrivateDomains: true, extractHostname: false });
+    return result.isIcann === true || result.isPrivate === true ? result.domain : null;
   }
 
   private static hostOf(url: string): string {

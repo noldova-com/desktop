@@ -434,9 +434,6 @@ export class Resources {
     "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
-  public static readonly ipv6Opening: string = "[";
-  public static readonly hostSeparator: string = ".";
-  public static readonly siteLabels: number = 2;
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
     ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
   public static readonly privacyField: string = "privacy";
