@@ -66,7 +66,8 @@
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "electron-updater": "6.8.9",
-    "node-pty": "1.2.0-beta.15"
+    "node-pty": "1.2.0-beta.15",
+    "tldts": "7.6.8"
   },
   "devDependencies": {
     "@noldova/context.testing": "0.0.20",

@@ -521,6 +521,18 @@ export interface IDocumentOptions {
   readonly marker?: IDocumentMarker;
 
   /**
+   * The tab's tooltip, for a title that doesn't say everything, such as a
+   * short name whose tooltip tells where it belongs. It shows whenever the
+   * pointer or the keyboard focus rests on the tab, and a screen reader reads
+   * it after the tab's name; the tab's row in the list of all tabs does the
+   * same. It stands in place of the title's own tooltip, so let it say the
+   * title too, since a long one is cut. Left out, an open document keeps its
+   * tooltip, and one that isn't open has none: a tab without one shows its
+   * title as the tooltip only while it is cut. It must not be blank.
+   */
+  readonly tooltip?: string;
+
+  /**
    * Ignored: a document tab no longer carries an underline. It goes at the
    * next minor version.
    *
@@ -727,6 +739,12 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly marker?: IDocumentMarker | null;
+
+  /**
+   * The new tooltip, as {@link IDocumentOptions.tooltip} describes it; null
+   * removes it.
+   */
+  readonly tooltip?: string | null;
 
   /**
    * Ignored: a document tab no longer carries an underline. It goes at the
@@ -1172,6 +1190,22 @@ export interface IWebViewFindOptions {
 }
 
 /**
+ * What a navigation of {@link IWebViewHandle.navigateAsync} is.
+ */
+export interface IWebViewNavigateOptions {
+  /**
+   * Whether this is the navigation a module makes by itself to fill a view it
+   * just opened, such as with a browser tab's saved address. It restores the
+   * session kept under the view's {@link IWebViewOpenOptions.sessionKey}
+   * instead of loading the address, which loads when there is nothing to
+   * restore. Once the view restored its session or started any navigation, it
+   * changes nothing and answers `Started`. Leave it out for an address a
+   * person or an agent asks for, which always loads; `false` by default.
+   */
+  readonly isOpening?: boolean;
+}
+
+/**
  * The result of a search in a web view's page.
  */
 export interface IWebViewFound {
@@ -1327,9 +1361,12 @@ export interface IWebViewHandle {
 
   /**
    * Loads an address in the view, after the origin check on the origins its
-   * runtime part allowed.
+   * runtime part allowed. Without options the address always loads, also when
+   * the view restored a kept session before; only an opening navigation
+   * restores a session or is passed over.
    *
    * @param url The address.
+   * @param options What the navigation is; left out, one that always loads.
    * @returns A promise of `Started`, or `Refused` with the origin the check
    * refused; it rejects once the view is closed.
    * @example
@@ -1342,7 +1379,7 @@ export interface IWebViewHandle {
    * }
    * ```
    */
-  navigateAsync(url: string): Promise<WebViewNavigation>;
+  navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation>;
 
   /**
    * Goes back in the view's history.
@@ -4244,6 +4281,20 @@ export interface IWebViewOpenOptions {
    * {@link WebViewDownloads.Refuse} when left out.
    */
   readonly downloads?: WebViewDownloads;
+
+  /**
+   * The key of the session the host keeps for the view across restarts: its
+   * Back and Forward entries, its scroll position and the state of its form
+   * fields. A key is 1 to 64 letters, digits, hyphens and underscores, and
+   * each open view of a pane has its own, such as a browser tab's id. When a
+   * session is kept under the key, {@link IWebViewHandle.navigateAsync} with
+   * {@link IWebViewNavigateOptions.isOpening} restores it instead of loading
+   * the given URL, which loads when the session's page may not open any more.
+   * A navigation without it loads its own URL and leaves the session
+   * unrestored. The host drops the session when the view or its pane closes or the profile is
+   * cleared; nothing is kept when left out.
+   */
+  readonly sessionKey?: string;
 }
 
 /**
@@ -4265,7 +4316,8 @@ export interface IWindowWebViews {
    * @returns A promise of the view's handle, hidden until the part shows it;
    * it rejects when the pane belongs to another module, isn't declared or
    * isn't open, the module declares no `webViews.json`, the pane holds as
-   * many views as it may, or the key isn't valid.
+   * many views as it may or one open under the same session key, or a key
+   * isn't valid.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";

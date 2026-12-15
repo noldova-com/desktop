@@ -28,6 +28,7 @@ export class PageComponent {
   private static readonly CHOICES: ReadonlyMap<string, WebViewDownloads> = new Map([
     ["saving", WebViewDownloads.ToDownloads], ["asking", WebViewDownloads.Ask]
   ]);
+  private static readonly KEEPING: string = "keeping";
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
   public readonly instance: InputSignal<string> = input.required<string>();
@@ -88,7 +89,8 @@ export class PageComponent {
     const pane = new WebViewPane(QualifiedName.parse(this.paneName), this.instance());
     for (let index = 0; index < PageComponent.VIEW_COUNT; index++) {
       const handle = await this.context.webViews.openAsync(pane, PageComponent.PROFILE_KEY, {
-        name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse
+        name: "Pages", downloads: PageComponent.CHOICES.get(this.instance()) ?? WebViewDownloads.Refuse,
+        ...this.instance() === PageComponent.KEEPING ? { sessionKey: `page-${index}` } : {}
       });
       if (this.isClosed) {
         handle.close();

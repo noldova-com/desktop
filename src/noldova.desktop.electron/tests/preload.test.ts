@@ -24,7 +24,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onNotificationOpened", "onQuitQuestion",
       "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "actOnWindow", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "zoomWebView", "findInWebView", "closeWebView", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput",
       "releaseWebViewFocus", "pressWebView", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -180,7 +180,8 @@ export class PreloadTests {
     PreloadTests.invoke(api["keepAppearance"], "preferences");
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
-    PreloadTests.invoke(api["closeWebView"], "browser", "1");
+    PreloadTests.invoke(api["closeWebView"], "browser", "1", true);
+    PreloadTests.invoke(api["keepWebViewPanes"], [{ name: "browser.pane" }]);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
@@ -196,7 +197,8 @@ export class PreloadTests {
       ["desktop:keepAppearance", "preferences"],
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],
-      ["desktop:webViewClose", "browser", "1"],
+      ["desktop:webViewClose", "browser", "1", true],
+      ["desktop:webViewPanes", [{ name: "browser.pane" }]],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
@@ -275,11 +277,11 @@ export class PreloadTests {
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
       PreloadTests.invoke(api["takeOpenPath"], true),
-      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask", true),
+      PreloadTests.invoke(api["openWebView"], "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true),
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
-      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/"),
+      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
@@ -321,11 +323,11 @@ export class PreloadTests {
       ["desktop:readMaximized"],
       ["desktop:windowAction", "Minimize"],
       ["desktop:takeOpenPath", true],
-      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask", true],
+      ["desktop:webViewOpen", "browser", "pane", "workspace-1", "Web browser", "Ask", "tab-1", true],
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],
-      ["desktop:webViewNavigate", "browser", "1", "https://example.com/"],
+      ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", "ReplaceMisspelling", "world"],
       ["desktop:webViewZoom", "browser", "1", "in"],

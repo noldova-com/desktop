@@ -39,7 +39,7 @@ import type { IInAppBrowser } from "../interfaces/i-in-app-browser.js";
 import type { ILinkOpenOptions } from "../interfaces/i-link-open-options.js";
 import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import type { IUndoProvider } from "../interfaces/i-undo-provider.js";
-import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
+import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPart } from "../interfaces/i-window-part.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
@@ -308,9 +308,9 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   public openWebViewAsync(context: IWindowPartContext, moduleId: string, pane: WebViewPane, tab: Tab, profileKey: string, name: string | null,
-    downloads: WebViewDownloads): Promise<IWebViewHandle> {
+    downloads: WebViewDownloads, sessionKey: string | null): Promise<IOwnedWebView> {
     const injector = this.createPartInjector(context, computed(() => tab.equals(this.layout.layout().documents.active)));
-    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, injector);
+    return this.webViews.openAsync(moduleId, pane, tab, profileKey, name, downloads, sessionKey, injector);
   }
 
   public onWebViewDownload(moduleId: string, listener: (download: WebViewDownload) => void): () => void {

@@ -21,7 +21,7 @@ import { KnownIcon } from "./known-icon.js";
 import { Resources } from "../../resources.js";
 
 export class DocumentLook {
-  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null);
+  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null, null);
 
   private static readonly TONES: Readonly<Record<DocumentTone, TabTone>> = {
     [DocumentTone.Neutral]: TabTone.Neutral,
@@ -45,12 +45,14 @@ export class DocumentLook {
   public readonly imageGlyph: IconName | null;
   public readonly status: TabStatus | null;
   public readonly marker: TabMarker | null;
+  public readonly tooltip: string | null;
 
-  private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null) {
+  private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null, tooltip: string | null) {
     this.image = image;
     this.imageGlyph = imageGlyph;
     this.status = status;
     this.marker = marker;
+    this.tooltip = tooltip;
   }
 
   public static validate(change: IDocumentUpdate): void {
@@ -58,7 +60,7 @@ export class DocumentLook {
   }
 
   public static changes(change: IDocumentUpdate): boolean {
-    return [change.image, change.imageGlyph, change.status, change.marker].some(t => !Object.isUndefined(t));
+    return [change.image, change.imageGlyph, change.status, change.marker, change.tooltip].some(t => !Object.isUndefined(t));
   }
 
   public updated(change: IDocumentUpdate): DocumentLook {
@@ -66,7 +68,8 @@ export class DocumentLook {
       Object.isUndefined(change.image) ? this.image : DocumentLook.requireImage(change.image),
       Object.isUndefined(change.imageGlyph) ? this.imageGlyph : KnownIcon.of(DocumentLook.requireText(change.imageGlyph, Resources.imageGlyphParameter)),
       Object.isUndefined(change.status) ? this.status : DocumentLook.toStatus(change.status),
-      Object.isUndefined(change.marker) ? this.marker : DocumentLook.toMarker(change.marker));
+      Object.isUndefined(change.marker) ? this.marker : DocumentLook.toMarker(change.marker),
+      Object.isUndefined(change.tooltip) ? this.tooltip : DocumentLook.requireText(change.tooltip, Resources.tooltipParameter));
   }
 
   private static requireImage(image: string | null): string | null {

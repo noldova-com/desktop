@@ -14,9 +14,12 @@ export enum WebViewAction {
   Reload = "Reload",
   Stop = "Stop",
   SetAllowedOrigins = "SetAllowedOrigins",
+  SetPublicNavigation = "SetPublicNavigation",
   ClearProfile = "ClearProfile",
   Send = "Send",
   SetControlled = "SetControlled",
   LeaveFullScreen = "LeaveFullScreen",
-  SetFiltered = "SetFiltered"
+  SetFiltered = "SetFiltered",
+  SetPrivacy = "SetPrivacy",
+  ClearSiteData = "ClearSiteData"
 }

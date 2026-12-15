@@ -67,7 +67,9 @@ export class ThirdPartyPackage {
       throw new BuildException(Resources.formatNamedLicenseMissing(locked.id, named));
     const texts = [...archive.topLevelFiles].filter(([name]) => Object.isUndefined(named) ? Resources.licenseFilePattern.test(name) : name === named).sort(([left], [right]) => CodePointComparer.compare(left, right))
       .map(([, content]) => content.toString(Resources.textEncoding).trim());
-    const licenseText = texts.length > 0 ? texts.join(Resources.paragraphSeparator) : await ThirdPartyPackage.readReviewedAsync(locked, reviewedLicenses);
+    const own = texts.length > 0 ? texts.join(Resources.paragraphSeparator) : await ThirdPartyPackage.readReviewedAsync(locked, reviewedLicenses);
+    const added = await ThirdPartyPackage.readAddedAsync(locked, reviewedLicenses);
+    const licenseText = Object.isNull(added) ? own : `${own}${Resources.paragraphSeparator}${added}`;
     const skipped = archive.skipped.map(t => Resources.formatSkippedEntry(Resources.tarPackagePath.exec(t.name)?.[1] ?? t.name, TarArchive.describeEntry(t)));
     return new ThirdPartyPackage(locked, file, license, licenseText, skipped);
   }
@@ -94,6 +96,12 @@ export class ThirdPartyPackage {
     if (Object.isUndefined(file))
       throw new BuildException(Resources.formatReviewedLicenseMissing(locked.id, files));
     return (await readFile(file, Resources.textEncoding)).trim();
+  }
+
+  private static async readAddedAsync(locked: LockedPackage, reviewedLicenses: readonly string[]): Promise<string | null> {
+    const name = `${locked.name.split(Resources.pathSegmentSeparator).join(Resources.archiveScopeSeparator)}${Resources.addedNoticeExtension}`;
+    const file = reviewedLicenses.map(t => path.join(t, name)).find(t => existsSync(t));
+    return Object.isUndefined(file) ? null : (await readFile(file, Resources.textEncoding)).trim();
   }
 
   private static async downloadAsync(locked: LockedPackage, output: Writable, limit: number, pause: number, download: typeof fetch): Promise<Buffer> {

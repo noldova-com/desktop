@@ -9,6 +9,7 @@
 export class Resources {
   public static readonly allowMethod: string = "pages.allow";
   public static readonly navigateMethod: string = "pages.navigate";
+  public static readonly clearMethod: string = "pages.clear";
   public static readonly listMethod: string = "pages.list";
   public static readonly captureMethod: string = "pages.capture";
   public static readonly eventsMethod: string = "pages.events";
@@ -35,6 +36,8 @@ export class Resources {
   public static readonly protocolMethod: string = "pages.protocol";
   public static readonly filterMethod: string = "pages.filter";
   public static readonly filteredMethod: string = "pages.filtered";
+  public static readonly privacyMethod: string = "pages.privacy";
+  public static readonly clearSiteMethod: string = "pages.clearSite";
   public static readonly blockedField: string = "blocked";
   public static readonly stylesField: string = "styles";
   public static readonly scriptField: string = "script";
