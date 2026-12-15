@@ -25,10 +25,8 @@ export class UncheckedBackup {
 
   public static parse(marker: string): UncheckedBackup | null {
     const match = Resources.uncheckedBackupPattern.exec(marker);
-    if (Object.isNull(match))
-      return null;
-    const owner = String(match[2]);
-    const file = BackupFileName.parse(String(match[1]), `${owner}${Resources.backupInfix}`);
+    const owner = match?.[2] ?? "";
+    const file = BackupFileName.parse(match?.[1] ?? "", `${owner}${Resources.backupInfix}`);
     return Object.isNull(file) ? null : new UncheckedBackup(owner, Resources.formatBackupSeries(owner, file.position), file);
   }
 

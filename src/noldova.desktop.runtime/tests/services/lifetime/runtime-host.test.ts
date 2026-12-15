@@ -450,6 +450,7 @@ export class RuntimeHostTests {
       await writeFile(path.join(root, "noldova-desktop.db"), "old data");
       const host = await fixture.startAsync();
       const programs = host.programs.length;
+      await host.backupChecks;
 
       const { connection: refused, response: answer } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
       refused.sendMessages(new Request("main:1", ShellMethods.stop, new StopRequest(StopPolicy.StopWork).toJson()));
