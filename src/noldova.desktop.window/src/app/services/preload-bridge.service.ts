@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { Injectable, inject } from "@angular/core";
+import { DestroyRef, Injectable, inject } from "@angular/core";
 
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
@@ -53,7 +53,13 @@ export class PreloadBridgeService extends ClipboardWriter {
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
+  private exitFocus: AbortController | null = null;
   private isCopyingImage: boolean = false;
+
+  public constructor() {
+    super();
+    inject(DestroyRef).onDestroy(() => this.exitFocus?.abort());
+  }
 
   public get platform(): string {
     return this.bridge.platform;
@@ -502,10 +508,31 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   private runOutOfFullScreen(run: () => void): void {
-    if (Object.isNull(this.document.fullscreenElement) || this.document.hidden)
-      run();
-    else
-      void this.document.exitFullscreen().catch(() => undefined).then(run);
+    if (!Object.isNull(this.document.fullscreenElement) && !this.document.hidden) {
+      this.focusAfterExit();
+      void this.document.exitFullscreen().catch(() => undefined);
+    }
+    run();
+  }
+
+  private focusAfterExit(): void {
+    if (!Object.isNull(this.exitFocus))
+      return;
+    const before = new Set(this.document.querySelectorAll(Resources.fullScreenExitFocusSelector));
+    const listening = new AbortController();
+    this.exitFocus = listening;
+    const stop = (): void => {
+      listening.abort();
+      this.exitFocus = null;
+    };
+    this.document.addEventListener(Resources.focusInEvent, stop, { signal: listening.signal });
+    this.document.addEventListener(Resources.fullScreenChangeEvent, () => {
+      if (!Object.isNull(this.document.fullscreenElement))
+        return;
+      stop();
+      const fields = this.document.querySelectorAll<HTMLElement>(Resources.fullScreenExitFocusSelector);
+      [...fields].findLast(t => !before.has(t))?.focus({ preventScroll: true });
+    }, { signal: listening.signal });
   }
 
   private listenToEvents(): void {
