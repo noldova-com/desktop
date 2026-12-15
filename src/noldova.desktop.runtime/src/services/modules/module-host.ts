@@ -161,6 +161,12 @@ export class ModuleHost {
     return new Registration(() => this.switchedListeners.delete(entry));
   }
 
+  public runBetweenSwitchesAsync(action: () => Promise<void>): Promise<void> {
+    const done = this.switchingValue.then(action);
+    this.switchingValue = done.catch(() => undefined);
+    return done;
+  }
+
   public async activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline: StartupTimeline = StartupTimeline.off): Promise<void> {
     const switches = new Map(this.declarations.flatMap(t => Object.isNull(t.switchSetting) || this.unavailable.has(t.id) ? [] : [[t.switchSetting, t] as const]));
     const started = Promise.withResolvers<void>();

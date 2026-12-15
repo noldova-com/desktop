@@ -223,7 +223,7 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
-  public keepsTheModuleRunningAndTellsThePersonWhenTheCheckFindsTheClonedDatabaseDamaged(): Promise<void> {
+  public keepsTheModuleRunningAndTellsOfAClonedDatabaseFoundDamagedAtEachStartUntilThePersonHasSeenIt(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const directory = fixture.dataDirectory;
       const folder = directory.backupsFolder;
@@ -240,7 +240,7 @@ export class RuntimeHostTests {
       await host.backupChecks;
 
       Assert.isTrue(host.modules.activeModuleIds.has("notes"));
-      Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+      Assert.areEqual("older,clone,unreported", await RuntimeHostTests.describeBackupsAsync(folder, older));
       const post = host.notifications.list.notifications[0]?.post;
       Assert.areEqual("desktop.databaseDamaged,notes,notes's database is damaged,Error", [post?.kind.text, post?.key, post?.title, post?.severity.toString()].join());
       Assert.areEqual(`Some of its data may be missing or wrong. The last backup that passed its check is ${older}.`, post?.text);
@@ -251,7 +251,18 @@ export class RuntimeHostTests {
 
       const next = await fixture.startAsync(30_000, declarations);
       await next.backupChecks;
-      Assert.areEqual(0, next.notifications.list.notifications.length);
+      Assert.areEqual(JSON.stringify([post?.toJson()]), JSON.stringify(next.notifications.list.notifications.map(t => t.post.toJson())));
+      next.notifications.dismiss(next.notifications.post(RuntimeHostFixture.createAlarm("Other")));
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      connection.sendMessages(new Request("main:1", ShellMethods.markNotificationsRead, null));
+      Assert.isFalse((await EventAndResponseFixture.readAsync(connection)).response.hasFailed);
+      next.requestStop("test");
+      await next.waitForStopAsync();
+      Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
+
+      const last = await fixture.startAsync(30_000, declarations);
+      await last.backupChecks;
+      Assert.areEqual(0, last.notifications.list.notifications.length);
       Assert.areEqual("older,clone,damaged", await RuntimeHostTests.describeBackupsAsync(folder, older));
     });
   }

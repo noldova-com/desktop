@@ -183,9 +183,10 @@ export class Resources {
   public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
   public static readonly recordSuffix: string = "-record";
   public static readonly uncheckedSuffix: string = "-unchecked";
+  public static readonly unreportedSuffix: string = "-unreported";
   public static readonly damagedSuffix: string = "-damaged";
   public static readonly recordSeparator: string = " ";
-  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-damaged"];
+  public static readonly backupSideSuffixes: readonly string[] = ["-wal", "-shm", "-journal", "-record", "-source", "-unchecked", "-unreported", "-damaged"];
   public static readonly backupSpaceMargin: number = 1.1;
   public static readonly minimumMigrationSpaceBytes: number = 100_000_000;
   public static readonly windowsTemporaryVariables: readonly string[] = ["TMP", "TEMP", "USERPROFILE"];
@@ -408,12 +409,12 @@ export class Resources {
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-damaged|-clone)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-unchecked|-unreported|-damaged|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-(\d{8}T\d{6}Z)\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly timestampPattern: RegExp = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u;
   public static readonly timestampReplacement: string = "$1-$2-$3T$4:$5:$6Z";
-  public static readonly uncheckedBackupPattern: RegExp = /^(([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite)-unchecked$/u;
+  public static readonly uncheckedBackupPattern: RegExp = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-before-migration-\d+-\d{8}T\d{6}Z\.sqlite$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -2401,6 +2402,10 @@ export class Resources {
 
   public static formatCheckedBackup(checkedFile: string | null): string {
     return Object.isNull(checkedFile) ? Resources.noCheckedBackup : `The last backup that passed its check is ${checkedFile}.`;
+  }
+
+  public static formatDamageNotSettled(file: string, reason: string): string {
+    return `The runtime could not note that the damage of the backup ${file} was seen, so the next start reports it again: ${reason}\n`;
   }
 
   public static formatDatabaseDamagedTitle(name: string): string {

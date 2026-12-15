@@ -522,9 +522,14 @@ export class RuntimeHost implements IIdleParticipant {
     this.preparation = preparation;
     this.methods.register(ShellMethods.update, new UpdateMethod(preparation));
     this.methods.register(ShellMethods.updateSaved, new UpdateSavedMethod(preparation));
-    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics, t => this.reportDamage(t), () => this.trimBackupsAsync(database));
+    const checks = new BackupChecks(this.lock.dataDirectory.backupsFolder, processes, diagnostics, t => this.reportDamage(t), () => this.trimBackupsAsync(database),
+      t => this.modules.runBetweenSwitchesAsync(t));
     this.checks = checks;
     this.modules.onSwitched(() => checks.start());
+    this.notifications.onSeen(t => {
+      if (t.post.kind.text === ShellNotifications.databaseDamaged.text)
+        checks.settle(t.post.key);
+    });
     await processes.cleanUpAsync();
     await this.modules.activateAsync(settings, processes, this.timeline);
     await processes.endLastingExceptAsync(this.modules.activeModuleIds);

@@ -23,10 +23,13 @@ export class UncheckedBackup {
     this.file = file;
   }
 
-  public static parse(marker: string): UncheckedBackup | null {
-    const match = Resources.uncheckedBackupPattern.exec(marker);
-    const owner = match?.[2] ?? "";
-    const file = BackupFileName.parse(match?.[1] ?? "", `${owner}${Resources.backupInfix}`);
+  public static list(names: readonly string[], suffix: string): readonly UncheckedBackup[] {
+    return names.filter(t => names.includes(`${t}${suffix}`)).map(t => UncheckedBackup.parse(t)).filter(t => !Object.isNull(t)).sort((a, b) => b.compare(a));
+  }
+
+  public static parse(name: string): UncheckedBackup | null {
+    const owner = Resources.uncheckedBackupPattern.exec(name)?.[1] ?? String.empty;
+    const file = BackupFileName.parse(name, `${owner}${Resources.backupInfix}`);
     return Object.isNull(file) ? null : new UncheckedBackup(owner, Resources.formatBackupSeries(owner, file.position), file);
   }
 

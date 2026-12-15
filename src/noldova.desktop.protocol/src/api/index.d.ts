@@ -6259,7 +6259,8 @@ export declare class ShellNotifications {
   /**
    * `desktop.databaseDamaged`: the check of a cloned backup found its
    * database damaged, keyed by the database's owner; an error that names the
-   * last backup that passed its check.
+   * last backup that passed its check. Each start posts it again until the
+   * person has read, dismissed or cleared it.
    */
   public static readonly databaseDamaged: QualifiedName;
 

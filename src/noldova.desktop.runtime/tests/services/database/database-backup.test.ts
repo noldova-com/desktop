@@ -157,6 +157,50 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async leavesTheCheckOfAClonedMigrationBackupToTheRuntimeAndAnExistingOneAsItIs(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const made = "notes-before-migration-2-20261001T080910Z.sqlite";
+    const damaged = "notes-before-migration-2-20261002T080910Z.sqlite";
+    const backups = path.join(folder.path, "backups");
+    await mkdir(backups);
+    await writeFile(path.join(backups, damaged), "damaged");
+    await writeFile(path.join(backups, `${damaged}-damaged`), String.empty);
+    const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    try {
+      source.exec("CREATE TABLE notes (text TEXT) STRICT");
+      using clone = new FileCloneFixture();
+
+      await DatabaseBackup.createAsync(source, backups, made, 1000, "notes-before-migration-2-", process.stderr, StartProgress.none, true);
+      await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, damaged, 1000, "notes-before-migration-2-", process.stderr, StartProgress.none, true), Error);
+
+      Assert.areEqual(2, clone.clones.length);
+    }
+    finally {
+      source.close();
+    }
+    Assert.areEqual([".backup-guard", made, `${made}-unchecked`, damaged, `${damaged}-damaged`].join(), (await readdir(backups)).sort().join());
+    Assert.areEqual("damaged", await readFile(path.join(backups, damaged), "utf8"));
+  }
+
+  @TestMethod
+  public async refusesADamagedCloneThatNoLaterCheckWouldRead(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    await CorruptDatabaseFixture.writeAsync(file);
+    const source = new DatabaseSync(file);
+    try {
+      using _clone = new FileCloneFixture();
+
+      await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true), BackupVerificationException);
+    }
+    finally {
+      source.close();
+    }
+    Assert.areEqual(".backup-guard", (await readdir(backups)).sort().join());
+  }
+
+  @TestMethod
   public async neverOverwritesAnExistingBackup(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
@@ -506,7 +550,7 @@ export class DatabaseBackupTests {
       source.close();
     }
 
-    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-unchecked", (await readdir(backups)).sort().join(","));
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
     Assert.areEqual("checkpointed", DatabaseBackupTests.readText(copy));
     if (process.platform !== "win32")
       Assert.areEqual("600", ((await stat(copy)).mode & 0o777).toString(8));

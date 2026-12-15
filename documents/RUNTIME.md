@@ -324,8 +324,12 @@ SQLite holds every durable record.
   A clone gets its name in `backups` with an empty `<name>-unchecked` file beside it and no record, so until it passes its check it never counts as the one to keep and every older backup stays.
   Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.
   A clone that passes gets its record, loses the `-unchecked` file and only then lets the older backups go.
-  When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-damaged` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
-  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log; it says so once, not at every start.
+  The record is of exactly the file that was checked: when another file has taken its name meanwhile, neither result counts, the `-unchecked` file and every older backup stay, and the next start checks again.
+  The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
+  Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
+  When the check finds damage, the database itself was damaged before the migration: the clone stays with a `<name>-unreported` file in place of `-unchecked`, the older backups stay too, the module keeps running, and nothing is restored by itself.
+  The runtime then posts `desktop.databaseDamaged`, an error that says which database is damaged and where its last checked backup is, of a migration or an update, and writes the same with SQLite's first findings to its log.
+  Each start posts it again, without a new check, until the person has read, dismissed or cleared it in a window, since a runtime that only the command line uses stops with nobody having seen it; then `<name>-unreported` becomes `<name>-damaged`, and it isn't posted again.
   A later backup that passes its check replaces a damaged clone like any older backup.
   A runtime that stops ends the check at once, and the next start checks the clone from the beginning, as it does when the check couldn't read the clone or the clone changed meanwhile; the log says why.
   A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
@@ -387,7 +391,7 @@ SQLite holds every durable record.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay.
   If an older backup is busy, removal retries up to 40 attempts, 50 ms apart.
-  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked` and `-damaged` files only after it, so a backup in use keeps every file and is tried again at a later start.
+  That removal is best effort: a backup's own file goes first and its `-wal`, `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported` and `-damaged` files only after it, so a backup in use keeps every file and is tried again at a later start.
   Such side files whose backup is gone are removed at a later start, and publishing a backup first removes any its name's earlier backup left.
   A failure, even in releasing the guard, is written to the log and never fails the start.
 - Related writes and their change records commit together in one database.

@@ -16,9 +16,9 @@ import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 
 export class BackupRecord {
-  public static async writeAsync(file: string, diagnostics: Writable): Promise<void> {
+  public static async writeAsync(file: string, diagnostics: Writable, status: BigIntStats | null = null): Promise<void> {
     try {
-      const text = BackupRecord.describe(await lstat(file, { bigint: true }));
+      const text = BackupRecord.describe(status ?? await lstat(file, { bigint: true }));
       await writeFile(`${file}${Resources.recordSuffix}`, text, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     }
     catch (error) {

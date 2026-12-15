@@ -14,29 +14,30 @@ import { UncheckedBackup } from "../../../src/services/database/unchecked-backup
 @TestClass
 export class UncheckedBackupTests {
   @TestMethod
-  public readsTheBackupItsOwnerAndItsSeriesFromTheMarkersName(): void {
-    const backup = UncheckedBackup.parse("git-host-before-migration-12-20261001T080910Z.sqlite-unchecked");
+  public readsTheBackupsOwnerAndSeriesFromItsName(): void {
+    const backup = UncheckedBackup.parse("git-host-before-migration-12-20261001T080910Z.sqlite");
 
     Assert.areEqual("git-host-before-migration-12-20261001T080910Z.sqlite,git-host,git-host-before-migration-12-", [backup?.name, backup?.owner, backup?.series].join());
   }
 
   @TestMethod
-  @TestData("notes-before-migration-2-20261001T080910Z.sqlite")
+  @TestData("notes-before-migration-2-20261001T080910Z.sqlite-unchecked")
   @TestData("notes-before-migration-2-20261001T080910Z.sqlite-record")
   @TestData("notes-before-migration-2-20261001T080910Z.sqlite-damaged")
-  @TestData("notes-before-update-20261001T080910Z.sqlite-unchecked")
-  @TestData("Notes-before-migration-2-20261001T080910Z.sqlite-unchecked")
-  @TestData("my-notes-before-migration-2-20261001T080910Z.sqlite-unchecked.txt")
+  @TestData("notes-before-update-20261001T080910Z.sqlite")
+  @TestData("Notes-before-migration-2-20261001T080910Z.sqlite")
+  @TestData("my-notes-before-migration-2-20261001T080910Z.sqlite.txt")
   public readsNoBackupFromAnotherName(name: string): void {
     Assert.isNull(UncheckedBackup.parse(name));
   }
 
   @TestMethod
-  public ordersBackupsByTimeAndThenByPosition(): void {
+  public listsTheBackupsWithTheMarkerNewestFirstAndThenByPosition(): void {
     const names = ["notes-before-migration-3-20261001T080910Z.sqlite", "notes-before-migration-2-20261002T080910Z.sqlite", "tasks-before-migration-10-20261001T080910Z.sqlite"];
 
-    const sorted = names.map(t => UncheckedBackup.parse(`${t}-unchecked`)).filter(t => !Object.isNull(t)).sort((a, b) => a.compare(b)).map(t => t.name);
+    const listed = UncheckedBackup.list([...names, ...names.map(t => `${t}-unchecked`), "gone-before-migration-2-20261001T080910Z.sqlite-unchecked",
+      "notes-before-migration-4-20261001T080910Z.sqlite", "copy.sqlite", "copy.sqlite-unchecked"], "-unchecked");
 
-    Assert.areEqual([names[0], names[2], names[1]].join(), sorted.join());
+    Assert.areEqual([names[1], names[2], names[0]].join(), listed.map(t => t.name).join());
   }
 }

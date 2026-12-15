@@ -112,6 +112,26 @@ export class NotificationCenterTests {
   }
 
   @TestMethod
+  public tellsOfEachNotificationThePersonReadDismissedOrClearedButOfNoneAModuleRemoved(): void {
+    const { center } = NotificationCenterTests.create();
+    const seen: string[] = [];
+    center.onSeen(t => seen.push(t.post.title));
+    center.post(NotificationCenterTests.post("notes.saved", null, "Read"));
+    center.markAllRead();
+    center.markAllRead();
+    const dismissed = center.post(NotificationCenterTests.post("notes.saved", null, "Dismissed"));
+    center.dismiss(dismissed);
+    center.dismiss(dismissed);
+    center.post(NotificationCenterTests.post("clock.alarm", null, "Removed"));
+    center.dismissOwnedBy("clock");
+    center.post(NotificationCenterTests.post("notes.saved", null, "Cleared"));
+
+    center.clearFinished();
+
+    Assert.areEqual("Read,Dismissed,Cleared,Read", seen.join());
+  }
+
+  @TestMethod
   public keepsAHundredDroppingTheOldestFinishedButNeverWorkInProgress(): void {
     const { center } = NotificationCenterTests.create();
     center.post(NotificationCenterTests.post("clock.sync", "a", "Indeterminate", NotificationPost.indeterminate));

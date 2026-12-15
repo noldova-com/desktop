@@ -32,6 +32,7 @@ import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
 import { DatabaseSnapshot } from "./database-snapshot.js";
+import { UncheckedBackup } from "./unchecked-backup.js";
 
 export class DatabaseBackup {
   public static async createAsync(
@@ -135,14 +136,15 @@ export class DatabaseBackup {
     return ((await FilePresence.unlessMissingAsync(stat(`${file}${Resources.writeAheadLogSuffix}`)))?.size ?? 0) === 0 ? file : null;
   }
 
-  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress, isCloned: boolean, waitMilliseconds: number): Promise<void> {
+  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress, isCloned: boolean, isChecked: boolean,
+    waitMilliseconds: number): Promise<void> {
     if (Object.isNull(progress.file))
-      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null, isCloned, waitMilliseconds);
+      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null, isCloned, isChecked, waitMilliseconds);
     const id = randomUUID();
     const permit = `${progress.file}.${id}`;
     writeFileSync(permit, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     try {
-      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit, isCloned, waitMilliseconds);
+      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit, isCloned, isChecked, waitMilliseconds);
     }
     finally {
       progress.report();
@@ -159,7 +161,7 @@ export class DatabaseBackup {
   }
 
   private static async copyAndCheckAsync(source: DatabaseSync, temporary: string, progress: StartProgress, id: string, permit: string | null,
-    isCloned: boolean, waitMilliseconds: number): Promise<void> {
+    isCloned: boolean, isChecked: boolean, waitMilliseconds: number): Promise<void> {
     const activity = `${Resources.copyActivity} ${id}`;
     const report = (): void => {
       progress.report(activity);
@@ -179,7 +181,7 @@ export class DatabaseBackup {
       }
     });
     report();
-    if (isCloned)
+    if (!isChecked)
       return;
     progress.report(`${Resources.verifyActivity} ${id}`);
     await BackupVerification.verifyAsync(temporary);
@@ -259,20 +261,22 @@ export class DatabaseBackup {
     waitMilliseconds: number): Promise<boolean> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
+    const isChecked = !isCloned || Object.isNull(UncheckedBackup.parse(path.basename(target)));
     if (!isCloned) {
       if (!Object.isNull(clone))
         await BackupSpace.requireAsync(clone, path.dirname(target));
       await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     }
     try {
-      await DatabaseBackup.prepareCopyAsync(source, temporary, progress, isCloned, waitMilliseconds);
-      if (!await FilePresence.existsAsync(target))
+      await DatabaseBackup.prepareCopyAsync(source, temporary, progress, isCloned, isChecked, waitMilliseconds);
+      if (!await FilePresence.existsAsync(target)) {
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });
-      if (isCloned)
-        await writeFile(`${target}${Resources.uncheckedSuffix}`, String.empty, { mode: Resources.privateFileMode });
+        if (!isChecked)
+          await writeFile(`${target}${Resources.uncheckedSuffix}`, String.empty, { mode: Resources.privateFileMode });
+      }
       await link(temporary, target);
-      return !isCloned;
+      return isChecked;
     }
     finally {
       for (const suffix of Resources.databaseFileSuffixes)

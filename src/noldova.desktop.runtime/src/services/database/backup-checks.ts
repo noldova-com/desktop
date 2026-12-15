@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { text } from "node:stream/consumers";
@@ -29,20 +30,25 @@ export class BackupChecks {
   private readonly diagnostics: Writable;
   private readonly report: (damaged: DamagedBackup) => void;
   private readonly trimAsync: () => Promise<void>;
+  private readonly takeTurnAsync: (action: () => Promise<void>) => Promise<void>;
   private readonly ending: AbortController = new AbortController();
+  private readonly reported: Map<string, string> = new Map<string, string>();
   private runningValue: Promise<void> = Promise.resolve();
+  private settlingValue: Promise<void> = Promise.resolve();
 
   public constructor(
     folder: string,
     processes: IBackupCheckStarter,
     diagnostics: Writable,
     report: (damaged: DamagedBackup) => void,
-    trimAsync: () => Promise<void>) {
+    trimAsync: () => Promise<void>,
+    takeTurnAsync: (action: () => Promise<void>) => Promise<void> = t => t()) {
     this.folder = folder;
     this.processes = processes;
     this.diagnostics = diagnostics;
     this.report = report;
     this.trimAsync = trimAsync;
+    this.takeTurnAsync = takeTurnAsync;
   }
 
   public get running(): Promise<void> {
@@ -53,14 +59,27 @@ export class BackupChecks {
     this.runningValue = this.runningValue.then(() => this.runAsync());
   }
 
+  public get settling(): Promise<void> {
+    return this.settlingValue;
+  }
+
+  public settle(owner: string | null): void {
+    const files = [...this.reported].filter(([, t]) => t === owner).map(([t]) => t);
+    this.settlingValue = this.settlingValue.then(() => this.settleAsync(files));
+  }
+
   public async endAsync(): Promise<void> {
     this.ending.abort();
     await this.runningValue;
+    await this.settlingValue;
   }
 
   private async runAsync(): Promise<void> {
     const tried = new Set<string>();
     try {
+      for (const backup of await this.listAsync(Resources.unreportedSuffix))
+        if (!this.reported.has(path.join(this.folder, backup.name)))
+          await this.reportAsync(backup);
       for (let backup = await this.findNextAsync(tried); !Object.isNull(backup); backup = await this.findNextAsync(tried)) {
         tried.add(backup.name);
         await this.checkAsync(backup);
@@ -73,40 +92,86 @@ export class BackupChecks {
   }
 
   private async findNextAsync(tried: ReadonlySet<string>): Promise<UncheckedBackup | null> {
+    return (await this.listAsync(Resources.uncheckedSuffix)).find(t => !tried.has(t.name)) ?? null;
+  }
+
+  private async listAsync(suffix: string): Promise<readonly UncheckedBackup[]> {
     if (this.ending.signal.aborted)
-      return null;
-    const names = await FilePresence.unlessMissingAsync(readdir(this.folder)) ?? [];
-    return names.map(t => UncheckedBackup.parse(t)).filter(t => !Object.isNull(t)).filter(t => names.includes(t.name) && !tried.has(t.name)).sort((a, b) => b.compare(a)).at(0) ?? null;
+      return [];
+    return UncheckedBackup.list(await FilePresence.unlessMissingAsync(readdir(this.folder)) ?? [], suffix);
   }
 
   private async checkAsync(backup: UncheckedBackup): Promise<void> {
     const file = path.join(this.folder, backup.name);
     const status = await lstat(file, { bigint: true });
-    if (!await BackupRecord.matchesAsync(file, status)) {
-      const result = await this.readResultAsync(file);
-      if (Object.isNull(result))
-        return;
-      if (result !== Resources.integrityOk) {
-        await this.reportDamageAsync(backup.owner, file, result);
-        return;
-      }
-      if (!BackupRecord.areSame(status, await lstat(file, { bigint: true }))) {
-        this.diagnostics.write(Resources.formatBackupChangedDuringCheck(file));
-        return;
-      }
-      if (!await this.recordAsync(file))
-        return;
+    const result = await BackupRecord.matchesAsync(file, status) ? Resources.integrityOk : await this.readResultAsync(file);
+    if (!Object.isNull(result))
+      await this.takeTurnAsync(() => this.finishAsync(backup, file, status, result));
+  }
+
+  private async finishAsync(backup: UncheckedBackup, file: string, status: BigIntStats, result: string): Promise<void> {
+    const isSound = result === Resources.integrityOk;
+    if (!await this.concludeAsync(backup.owner, file, status, isSound ? null : result))
+      return;
+    if (!isSound) {
+      await this.reportAsync(backup);
+      return;
     }
-    await rm(`${file}${Resources.uncheckedSuffix}`, { force: true });
     await BackupRetention.trimSeriesAsync(file, backup.series, this.diagnostics);
     await this.trimAsync();
   }
 
-  private async reportDamageAsync(owner: string, file: string, problem: string): Promise<void> {
-    const checkedFile = await BackupRetention.findNewestAsync(this.folder, owner);
-    this.diagnostics.write(Resources.formatBackupDamaged(file, checkedFile, problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator)));
-    this.report(new DamagedBackup(owner, file, checkedFile));
-    await rename(`${file}${Resources.uncheckedSuffix}`, `${file}${Resources.damagedSuffix}`);
+  private async concludeAsync(owner: string, file: string, status: BigIntStats, problem: string | null): Promise<boolean> {
+    const guard = await BackupGuard.holdAsync(this.folder);
+    try {
+      if (!BackupRecord.areSame(status, await lstat(file, { bigint: true }))) {
+        this.diagnostics.write(Resources.formatBackupChangedDuringCheck(file));
+        return false;
+      }
+      if (!Object.isNull(problem)) {
+        this.diagnostics.write(Resources.formatBackupDamaged(file, await BackupRetention.findNewestAsync(this.folder, owner),
+          problem.split(Resources.lineSeparator, Resources.loggedProblemLines).join(Resources.problemSeparator)));
+        await rename(`${file}${Resources.uncheckedSuffix}`, `${file}${Resources.unreportedSuffix}`);
+        return true;
+      }
+      if (!await this.recordAsync(file, status))
+        return false;
+      await rm(`${file}${Resources.uncheckedSuffix}`, { force: true });
+      return true;
+    }
+    finally {
+      guard.release();
+    }
+  }
+
+  private async recordAsync(file: string, status: BigIntStats): Promise<boolean> {
+    if (await BackupRecord.matchesAsync(file, status))
+      return true;
+    await BackupRecord.writeAsync(file, this.diagnostics, status);
+    const current = await lstat(file, { bigint: true });
+    if (await BackupRecord.matchesAsync(file, current))
+      return true;
+    if (!BackupRecord.areSame(status, current))
+      this.diagnostics.write(Resources.formatBackupChangedDuringCheck(file));
+    await rm(`${file}${Resources.recordSuffix}`, { force: true });
+    return false;
+  }
+
+  private async reportAsync(backup: UncheckedBackup): Promise<void> {
+    const file = path.join(this.folder, backup.name);
+    const checkedFile = await BackupRetention.findNewestAsync(this.folder, backup.owner);
+    this.reported.set(file, backup.owner);
+    this.report(new DamagedBackup(backup.owner, file, checkedFile));
+  }
+
+  private async settleAsync(files: readonly string[]): Promise<void> {
+    for (const file of files)
+      try {
+        await FilePresence.unlessMissingAsync(rename(`${file}${Resources.unreportedSuffix}`, `${file}${Resources.damagedSuffix}`));
+      }
+      catch (error) {
+        this.diagnostics.write(Resources.formatDamageNotSettled(file, String(error)));
+      }
   }
 
   private async readResultAsync(file: string): Promise<string | null> {
@@ -119,16 +184,5 @@ export class BackupChecks {
     if (!this.ending.signal.aborted)
       this.diagnostics.write(Resources.formatBackupCheckUnfinished(file, errors.trim()));
     return null;
-  }
-
-  private async recordAsync(file: string): Promise<boolean> {
-    const guard = await BackupGuard.holdAsync(this.folder);
-    try {
-      await BackupRecord.writeAsync(file, this.diagnostics);
-      return await BackupRecord.matchesAsync(file, await lstat(file, { bigint: true }));
-    }
-    finally {
-      guard.release();
-    }
   }
 }

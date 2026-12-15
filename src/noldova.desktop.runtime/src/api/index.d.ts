@@ -1618,9 +1618,10 @@ export declare class DatabaseBackup {
    * A clone starts with the mode of its file, so it is made in
    * `<name>.tmp-clone`, a folder only the owner can open, and gets the
    * owner-only mode there; the database file keeps its own mode.
-   * A clone isn't verified here: it is published with an empty
-   * `<name>-unchecked` beside it and no record, and the runtime checks it
-   * after its start, in a process of its own.
+   * A clone with the name of a migration's backup isn't verified here: it is
+   * published with an empty `<name>-unchecked` beside it and no record, and
+   * the runtime checks it after its start, in a process of its own. A clone
+   * with any other name is verified before it is published, like a copy.
    * Otherwise, or when the clone fails, which it writes to the diagnostics
    * unless the file system only refused it, it copies the
    * database with SQLite's online backup, through a connection of its own that
@@ -1631,8 +1632,8 @@ export declare class DatabaseBackup {
    * space of the folder's drive: when it holds less than the database file
    * and its `-wal` together, plus a tenth, it copies nothing; a clone skips
    * that check. When no file has the given name yet, it first removes any `-wal`,
-   * `-shm`, `-journal`, `-record`, `-source`, `-unchecked` or `-damaged` file
-   * an older backup of that name left.
+   * `-shm`, `-journal`, `-record`, `-source`, `-unchecked`, `-unreported` or
+   * `-damaged` file an older backup of that name left.
    * Then it publishes the copy under that name without overwriting anything
    * and, for a verified copy, records the published file's file system id,
    * size and modification and change times in `<name>-record`; a record it
@@ -14572,6 +14573,25 @@ export declare class ModuleHost {
   public onSwitched(listener: () => void): Registration;
 
   /**
+   * Runs work that no switch of a module may meet, such as the removal of
+   * older backups, which holds the {@link BackupGuard} a module's migration
+   * needs: it waits for every change of a switch setting heard so far, and a
+   * later change waits for it. The work must not wait for a switch itself.
+   *
+   * @param action The work.
+   * @returns Resolves or rejects as the work does; a failure holds up no switch.
+   * @example
+   * ```ts
+   * import type { ModuleHost } from "@noldova/desktop.runtime";
+   *
+   * export function tidyAsync(host: ModuleHost, removeAsync: () => Promise<void>): Promise<void> {
+   *   return host.runBetweenSwitchesAsync(removeAsync);
+   * }
+   * ```
+   */
+  public runBetweenSwitchesAsync(action: () => Promise<void>): Promise<void>;
+
+  /**
    * Activates the modules once, each after the modules it depends on; a
    * dependency the build does not include or a cycle blocks the modules that
    * need it. A part that fails to activate has the programs it started
@@ -14925,6 +14945,22 @@ export declare class NotificationCenter {
    * The sequence of the latest post, or 0 before any. Each post and re-post takes the next number; an update keeps it.
    */
   public get sequence(): number;
+
+  /**
+   * Adds a listener for each notification the person has seen: when they read, dismiss or clear it. One they read and
+   * then clear is told twice; one its module removes, or that a later post replaces or drops, isn't told.
+   *
+   * @param listener Receives the notification.
+   * @example
+   * ```ts
+   * import type { NotificationCenter } from "@noldova/desktop.runtime";
+   *
+   * export function logSeen(notifications: NotificationCenter): void {
+   *   notifications.onSeen(t => console.log(t.post.title));
+   * }
+   * ```
+   */
+  public onSeen(listener: (notification: Notification) => void): void;
 
   /**
    * Finds a notification by its id.

@@ -16,6 +16,7 @@ export class NotificationCenter {
   private readonly publish: (list: NotificationList) => void;
   private readonly now: () => Date;
   private readonly createId: () => string;
+  private readonly seenListeners: ((notification: Notification) => void)[] = [];
   private entries: readonly Notification[] = [];
   private lastSequence: number = 0;
 
@@ -31,6 +32,10 @@ export class NotificationCenter {
 
   public get sequence(): number {
     return this.lastSequence;
+  }
+
+  public onSeen(listener: (notification: Notification) => void): void {
+    this.seenListeners.push(listener);
   }
 
   public find(id: string): Notification | undefined {
@@ -63,30 +68,39 @@ export class NotificationCenter {
   }
 
   public markAllRead(): void {
-    if (this.entries.every(t => t.isRead))
+    const unread = this.entries.filter(t => !t.isRead);
+    if (unread.length === 0)
       return;
     this.entries = this.entries.map(t => t.isRead ? t : new Notification(t.id, t.sequence, t.post, t.postedAt, true));
     this.publish(this.list);
+    this.tellSeen(unread);
   }
 
   public clearFinished(): void {
-    this.remove(t => !NotificationCenter.isInProgress(t));
+    this.tellSeen(this.remove(t => !NotificationCenter.isInProgress(t)));
   }
 
   public dismiss(id: string): void {
-    this.remove(t => t.id === id);
+    this.tellSeen(this.remove(t => t.id === id));
   }
 
   public dismissOwnedBy(moduleId: string): void {
     this.remove(t => t.post.kind.owner === moduleId);
   }
 
-  private remove(isRemoved: (notification: Notification) => boolean): void {
-    const kept = this.entries.filter(t => !isRemoved(t));
-    if (kept.length === this.entries.length)
-      return;
-    this.entries = kept;
+  private remove(isRemoved: (notification: Notification) => boolean): readonly Notification[] {
+    const removed = this.entries.filter(t => isRemoved(t));
+    if (removed.length === 0)
+      return removed;
+    this.entries = this.entries.filter(t => !removed.includes(t));
     this.publish(this.list);
+    return removed;
+  }
+
+  private tellSeen(notifications: readonly Notification[]): void {
+    for (const notification of notifications)
+      for (const listener of this.seenListeners)
+        listener(notification);
   }
 
   private static trim(entries: readonly Notification[]): readonly Notification[] {
