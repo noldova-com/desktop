@@ -8199,8 +8199,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param log Records why a window was shown unpainted and saves that failed.
    * @param guard Decides whether the window may close, or quits Noldova Desktop Sample instead.
    * @param platform The operating system's name, as Node reports it.
-   * @param isPlacedByCompositor Whether the system places each window it shows, as a Wayland compositor does, so the
-   * window's bounds keep the saved position rather than the system's; false when left out.
+   * @param isWayland Whether the app runs on Wayland, whose compositor places each window it shows, so the window's bounds
+   * keep the saved position rather than the system's, and a minimized window is shown again to come back; false when left out.
    * @param key The key the window's bounds and layout are kept under; `main` when left out.
    * @example
    * ```ts
@@ -8211,8 +8211,7 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor?: boolean,
-    key?: string);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
