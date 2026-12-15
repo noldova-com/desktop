@@ -415,7 +415,7 @@ The main process applies them to every page of the profile's views; no setting c
 - A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
 - When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
 - `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
-  The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text.
+  The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text, such as a malformed IPv6 address or another spelling of a host, as `https://127.1` is of `https://127.0.0.1`.
   What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
   The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.
@@ -426,6 +426,7 @@ The limits:
 - For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
 - A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
+  The host then can't tell which of them the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
 ## The relay

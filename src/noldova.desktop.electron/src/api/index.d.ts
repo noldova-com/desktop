@@ -9422,6 +9422,21 @@ export declare class WebViewOriginCheck {
   public static isEntry(text: string): boolean;
 
   /**
+   * Whether a text is a site's origin as the URL standard writes it: an `http:` or `https:` origin, such as `https://example.com`, whose
+   * parsed origin is the same text, so a malformed IPv6 address or another spelling of a host, such as `https://127.1`, is not one.
+   *
+   * @param text The text.
+   * @returns True when it is a site's origin.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isSiteOrigin: boolean = WebViewOriginCheck.isSiteOrigin("https://example.com");
+   * ```
+   */
+  public static isSiteOrigin(text: string): boolean;
+
+  /**
    * The address checks, for any request of the view's profile: a subresource on a public origin, a `data:` or a `blob:` address passes
    * without an allowed origin.
    *

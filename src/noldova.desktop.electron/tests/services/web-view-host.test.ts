@@ -2414,6 +2414,21 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("https://[abc]")
+  @TestData("https://127.1")
+  @TestData("https://0x7f.0.0.1")
+  public async refusesToClearASiteWhoseOriginIsNotTheOneItsUrlGives(origin: string): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ privacy: { settings: true } }) });
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin }, "browser");
+
+    Assert.areEqual(JSON.stringify({ kind: "NotAllowed" }), JSON.stringify(answer["failure"]));
+    Assert.areEqual(0, session.clearedSites.length);
+  }
+
+  @TestMethod
   public async passesOnAFailureToReadTheProfileRatherThanAnsweringUnavailable(): Promise<void> {
     const host = new WebViewHost(new UnreadableSessionEngineFixture(), new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", WebViewHostTests.DECLARATION]])), "linux",
       () => undefined, () => undefined, () => undefined, () => false, () => undefined, () => undefined, () => null, () => undefined, () => undefined, WebViewHostTests.createDownloads(),

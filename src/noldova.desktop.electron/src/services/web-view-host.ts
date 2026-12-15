@@ -363,6 +363,8 @@ export class WebViewHost {
       return new WebViewAnswered(command.call);
     }
     const origin = value.readString(Resources.originField);
+    if (!WebViewOriginCheck.isSiteOrigin(origin))
+      return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
     return await WebViewHost.clearsAsync(() => this.readSession(partition).clearSiteDataAsync(origin))
       ? new WebViewAnswered(command.call)
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);

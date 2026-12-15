@@ -25,6 +25,8 @@ export class WebViewPrivacyGuard {
   private blocksCookies: boolean = false;
   private sendsSignal: boolean = false;
   private applied: Promise<unknown> = Promise.resolve();
+  private unsure: IWebViewContents | null = null;
+  private generation: number = 0;
 
   public constructor(view: string, readPrivacy: () => WebViewPrivacy | null, waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, log: (text: string) => void) {
     this.view = view;
@@ -42,12 +44,15 @@ export class WebViewPrivacyGuard {
     if (this.guest !== guest)
       this.reset();
     this.guest = guest;
+    const generation = this.generation;
+    const isUnsure = this.unsure === guest;
+    this.unsure = null;
     const privacy = this.readPrivacy();
     const isGuarded = !Object.isNull(privacy) && !WebViewSite.isExempt(url, privacy.exemptSites);
     const blocksCookies = isGuarded && privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block;
     const sendsSignal = isGuarded && privacy.globalPrivacyControl;
-    if (blocksCookies !== this.blocksCookies || sendsSignal !== this.sendsSignal)
-      this.applied = this.applyAsync(guest, blocksCookies, sendsSignal, isNetworkEnabled);
+    if (isUnsure || blocksCookies !== this.blocksCookies || sendsSignal !== this.sendsSignal)
+      this.applied = this.applyAsync(guest, blocksCookies, sendsSignal, isNetworkEnabled, isUnsure);
     else if (!this.isActive)
       return;
     else if (this.sendsSignal)
@@ -59,8 +64,12 @@ export class WebViewPrivacyGuard {
     }
     catch (error) {
       this.log(Resources.formatWebViewPrivacyNotApplied(this.view, String(error)));
-      this.script.drop(guest);
-      this.reset();
+      if (generation === this.generation) {
+        this.script.drop(guest);
+        this.reset();
+        this.guest = guest;
+        this.unsure = guest;
+      }
     }
     finally {
       abort.abort();
@@ -68,6 +77,8 @@ export class WebViewPrivacyGuard {
   }
 
   public reset(): void {
+    this.generation += 1;
+    this.unsure = null;
     this.guest = null;
     this.blocksCookies = false;
     this.sendsSignal = false;
@@ -89,17 +100,17 @@ export class WebViewPrivacyGuard {
     return this.isActive && method === Resources.networkDisableMethod;
   }
 
-  private async applyAsync(guest: IWebViewContents, blocksCookies: boolean, sendsSignal: boolean, isNetworkEnabled: boolean): Promise<void> {
+  private async applyAsync(guest: IWebViewContents, blocksCookies: boolean, sendsSignal: boolean, isNetworkEnabled: boolean, isUnsure: boolean): Promise<void> {
     const wasActive = this.isActive;
-    const changesCookies = blocksCookies !== this.blocksCookies;
-    const changesSignal = sendsSignal !== this.sendsSignal;
+    const changesCookies = isUnsure || blocksCookies !== this.blocksCookies;
+    const changesSignal = isUnsure || sendsSignal !== this.sendsSignal;
     this.blocksCookies = blocksCookies;
     this.sendsSignal = sendsSignal;
     const isActive = this.isActive;
     const sent: Promise<unknown>[] = [];
-    if (isActive && !wasActive && !isNetworkEnabled)
+    if (isActive && (isUnsure || !wasActive) && !isNetworkEnabled)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
-    if (isActive !== wasActive)
+    if (isUnsure || isActive !== wasActive)
       sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createFrameAttachment(isActive)));
     if (changesCookies)
       sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(blocksCookies)));
