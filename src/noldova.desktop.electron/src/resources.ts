@@ -52,6 +52,7 @@ export class Resources {
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
   public static readonly requestChannel: string = "desktop:request";
+  public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
   public static readonly runtimeEventChannel: string = "desktop:runtimeEvent";
   public static readonly readBuildChannel: string = "desktop:readBuild";
@@ -961,6 +962,7 @@ export class Resources {
     addToDictionary: Resources.addToDictionaryChannel,
     appShortcuts: Resources.appShortcutsChannel,
     appearance: Resources.appearanceChannel,
+    cancelRequest: Resources.cancelRequestChannel,
     chooseFilePath: Resources.chooseFilePathChannel,
     chooseFiles: Resources.chooseFilesChannel,
     chooseFolder: Resources.chooseFolderChannel,

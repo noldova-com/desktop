@@ -86,6 +86,7 @@ export class Resources {
   public static readonly unloadedFontStatus: FontFaceLoadStatus = "unloaded";
   public static readonly interactionEvents: readonly string[] = ["pointerdown", "keydown", "wheel"];
   public static readonly abortEvent: "abort" = "abort";
+  public static readonly requestCancelled: string = "The request was cancelled.";
   public static readonly coverPositions: ConnectedPosition[] = [{ originX: "start", originY: "top", overlayX: "start", overlayY: "top" }];
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";

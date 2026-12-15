@@ -64,6 +64,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public commandTakes: number = 0;
   public readonly openPathTakes: boolean[] = [];
   public layout: unknown = null;
+  public readonly requestIds: (number | undefined)[] = [];
+  public readonly cancelledIds: number[] = [];
   public readonly requests: [string, JsonValue][] = [];
   public answer: unknown = { payload: null };
   public readonly responses: Map<string, unknown> = new Map<string, unknown>([
@@ -223,9 +225,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve({ payload: null });
   }
 
-  public request(method: string, payload: JsonValue): Promise<unknown> {
+  public request(method: string, payload: JsonValue, id?: number): Promise<unknown> {
     this.requests.push([method, payload]);
+    this.requestIds.push(id);
     return Promise.resolve(this.responses.has(method) ? this.responses.get(method) : this.answer);
+  }
+
+  public cancelRequest(id: number): void {
+    this.cancelledIds.push(id);
   }
 
   public onEvent(listener: (name: string, payload: unknown) => void): () => void {

@@ -76,6 +76,9 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 - Each page a window loads names itself to the main process with an id of its own before any of its requests, and its requests carry that id.
   When the next page names itself, or the page's renderer goes, the main process cancels the old page's requests still running, so their signals abort, including one the old page sent after the load started; a later request from the old page is answered `Cancelled` at once.
   A navigation the window prevents loads no page, so it cancels nothing.
+- Each request also carries a number its page gives it, so a window part cancels one request alone by aborting the signal it gave `requestAsync`.
+  The window rejects that request at once with `Cancelled` and drops a later answer, and the main process aborts the request's signal, so the runtime cancels the handler; a signal that aborted before the call sends nothing.
+  The main process takes a cancel only from the window's current page and for that page's own request, and forgets a request's number once it is answered.
 - The main process also gives each page a serial of its own and sends it with the page's requests as `page`, which a part's handler reads beside the window; the runtime ends a page's file grants by it, as [File grants](#file-grants) says.
 - A module's web view calls go to the main process as `desktop.webViewCommand`, sent only on its connection; the main process answers each with `desktop.webViewAnswered`, sends its views' events with `desktop.webViewEvents`, and the runtime takes both only from that connection, as [WEB-VIEWS.md](WEB-VIEWS.md#the-runtimes-controls) says.
 - A module's secret calls go to the main process as `desktop.secretCommand`, sent only on its connection, and the main process answers each with `desktop.secretAnswered`, which the runtime takes only from that connection, as [Secrets](#secrets) says.

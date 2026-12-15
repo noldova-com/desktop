@@ -873,10 +873,15 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public requestAsync(method: string, parameters: JsonValue): Promise<JsonValue> {
-    return untracked(async () => {
-      this.requireAllowed(method);
-      return this.host.requestAsync(method, parameters);
+  public requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    return untracked(() => {
+      try {
+        this.requireAllowed(method);
+      }
+      catch (error) {
+        return Promise.reject(error);
+      }
+      return this.host.requestAsync(method, parameters, signal);
     });
   }
 
