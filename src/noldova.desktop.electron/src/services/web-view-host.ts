@@ -473,6 +473,7 @@ export class WebViewHost {
         void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
+    session.onRequestEnded?.((contentsId, requestId) => this.findByContents(contentsId)?.endRequest(requestId));
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);

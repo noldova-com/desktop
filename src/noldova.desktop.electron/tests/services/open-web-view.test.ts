@@ -789,6 +789,49 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async keepsTheSecondPublicRequestAndItsRedirectWhenTheFirstPageCommits(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const page = { id: 2, url: "https://example.com/", resourceType: "mainFrame" };
+    const redirectURL = "https://example.org/";
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    harness.session.addresses.set("example.org", ["93.184.216.35"]);
+    harness.open.setAllowedOrigins([], true);
+
+    Assert.isTrue(await harness.open.allowsRequestAsync(page));
+    harness.contents.show("https://example.net/");
+    Assert.isTrue(await harness.open.allowsResponseAsync({ ...page, statusCode: 302 }));
+    harness.open.noteRedirect({ id: page.id, url: page.url, redirectURL });
+    harness.contents.emit("did-navigate");
+    const redirected = { ...page, url: redirectURL };
+
+    Assert.isTrue(await harness.open.allowsRequestAsync(redirected));
+    Assert.isTrue(await harness.open.allowsResponseAsync(redirected));
+  }
+
+  @TestMethod
+  public async keepsTheListedPageButNotANewSiteOrADroppedLocalAddressWhenHandingBackTheView(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const lookup = Promise.withResolvers<readonly string[]>();
+    const url = "https://example.com/page";
+    const redirectURL = "https://example.org/next";
+    const page = { id: 1, url, resourceType: "mainFrame" };
+    harness.session.lookups.set("example.com", lookup.promise);
+    harness.session.addresses.set("example.org", ["93.184.216.35"]);
+    harness.open.setAllowedOrigins(["https://example.com", "http://127.0.0.1"]);
+
+    const loading = harness.open.navigateAsync(url);
+    harness.open.setAllowedOrigins([], true);
+    lookup.resolve(["93.184.216.34"]);
+
+    Assert.areEqual(JSON.stringify({ kind: "Started" }), JSON.stringify(await loading));
+    Assert.isTrue(await harness.open.allowsRequestAsync(page));
+    Assert.isTrue(await harness.open.allowsResponseAsync({ ...page, statusCode: 302, ip: "93.184.216.34" }));
+    harness.open.noteRedirect({ id: page.id, url, redirectURL });
+    Assert.isFalse(await harness.open.allowsRequestAsync({ ...page, url: redirectURL }));
+    Assert.isFalse(await harness.open.allowsRequestAsync({ ...page, id: 2, url: "http://127.0.0.1/" }));
+  }
+
+  @TestMethod
   public async refusesALatePublicResponseEvenAfterHandback(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins([], true);
@@ -3861,6 +3904,41 @@ export class OpenWebViewTests {
     Assert.isTrue(isBound);
     Assert.areEqual("load about:blank", contents.calls.join(","));
     Assert.areEqual("Web view 1 of browser did not restore its kept session, as its page is not one the view may open now.", harness.logs.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsTheOriginalListDuringRestoreAndWhenLoadingItsFallback(saved: boolean): Promise<void> {
+    const harness = saved ? OpenWebViewTests.saved() : await OpenWebViewTests.showAsync();
+    const contents = OpenWebViewTests.rendererless();
+    const restoring = Promise.withResolvers<void>();
+    contents.restoreAnswer = () => restoring.promise;
+    harness.session.addresses.set("example.org", ["93.184.216.35"]);
+    harness.open.setAllowedOrigins(["https://example.com"]);
+    if (!saved) {
+      await harness.open.keepAsync();
+      OpenWebViewTests.destroy(harness);
+    }
+    const binding = harness.open.bindAsync(contents, true);
+    if (saved)
+      await harness.open.navigateAsync("https://example.com/home", true);
+    await binding;
+    const url = saved ? "https://example.com/b" : "https://example.com/a";
+    const redirectURL = "https://example.org/next";
+    const page = { id: 1, url, resourceType: "mainFrame" };
+
+    harness.open.setAllowedOrigins([], true);
+    Assert.isTrue(await harness.open.allowsRequestAsync(page));
+    Assert.isFalse(await harness.open.allowsRequestAsync({ ...page, id: 2, url: redirectURL }));
+    restoring.reject(new Error("The history is unavailable."));
+    await Condition.waitAsync(() => contents.calls.includes("load " + url));
+    const fallback = { ...page, id: 3 };
+    Assert.isTrue(await harness.open.allowsRequestAsync(fallback));
+    Assert.isTrue(await harness.open.allowsResponseAsync({ ...fallback, statusCode: 302 }));
+    harness.open.noteRedirect({ id: fallback.id, url, redirectURL });
+
+    Assert.isFalse(await harness.open.allowsRequestAsync({ ...fallback, url: redirectURL }));
   }
 
   @TestMethod

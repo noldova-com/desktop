@@ -4917,6 +4917,13 @@ export interface IWebViewSession extends ISpellCheckHost {
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
 
   /**
+   * Reports the end of a request after its redirects, including a cancellation or network error.
+   *
+   * @param listener Receives the page's id when known and the request's id.
+   */
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number) => void): void;
+
+  /**
    * Listens for a download, which the listener may cancel.
    *
    * @param event The event's name.

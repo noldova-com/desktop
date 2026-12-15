@@ -17929,7 +17929,11 @@ export interface IRuntimeWebViews {
    * app's settings, never from a tool's arguments alone.
    *
    * @param id The view's id.
-   * @param origins The explicit origins for this view.
+   * @param origins The explicit origins for this view. A malformed list clears
+   * the previous list and turns off public navigation for every caller, even
+   * one that only uses lists. The call rejects with `NotAllowed`. Send a valid
+   * list and wait for success before navigating again. If the main process
+   * cannot be reached, do not assume the list was cleared.
    * @param allowPublicNavigation Whether this view may also navigate to public
    * HTTP(S) pages. Defaults to false. Existing restricted loads stay restricted.
    * Returning to the default revokes outstanding public navigation before the

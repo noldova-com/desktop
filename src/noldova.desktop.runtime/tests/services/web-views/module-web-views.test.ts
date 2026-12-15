@@ -15,7 +15,9 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import {
   ShellEvents, WebViewAction, WebViewAnswered, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewThirdPartyCookies, WebViewVerdict
 } from "@noldova/desktop.protocol";
-import { EventRegistry, MethodRegistry, type ModuleContext, ModuleDeclaration, ServiceRegistry, WebViewCenter, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
+import {
+  EventRegistry, MethodRegistry, type ModuleContext, ModuleDeclaration, PackageRuntimePartLoader, ServiceRegistry, WebViewCenter, WebViewFailureException, type WebViewProtocolEvent
+} from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { ModuleContextFixture } from "../../fixtures/module-context.fixture.js";
@@ -75,9 +77,9 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
-  @TestData([" "])
-  @TestData(null)
-  public async clearsPermissionsBeforeRejectingInvalidOriginsFromJavaScript(origins: readonly string[] | null): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async clearsPermissionsBeforeRejectingABlankEntryOrANullListFromJavaScript(isNullList: boolean): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const sink = new EventSinkFixture();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
@@ -85,10 +87,13 @@ export class ModuleWebViewsTests {
     const context = ModuleContextFixture.create(
       settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center);
 
-    const changing: unknown = Reflect.apply(context.webViews.setAllowedOriginsAsync, context.webViews, ["1", origins, true]);
+    const source = "export class RuntimePart { async activateAsync(context) { await context.webViews.setAllowedOriginsAsync('1', null, true); } async deactivateAsync() {} }";
+    const changing = isNullList
+      ? (await new PackageRuntimePartLoader().loadAsync("data:text/javascript," + encodeURIComponent(source))).activateAsync(context)
+      : context.webViews.setAllowedOriginsAsync("1", [" "]);
     center.answer(7, new WebViewAnswered(1, []));
     center.answer(7, new WebViewAnswered(2, null));
-    const error = await Assert.throwsAsync(async () => { await changing; }, WebViewFailureException);
+    const error = await Assert.throwsAsync(() => changing, WebViewFailureException);
 
     Assert.areEqual(WebViewFailureKind.NotAllowed, error.failure.kind);
     Assert.areEqual(JSON.stringify({ call: 2, module: "notes", action: "SetAllowedOrigins", view: "1", value: [] }), JSON.stringify(sink.sent.at(-1)?.[0].payload));

@@ -64,6 +64,11 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.profile.webRequest.onBeforeRedirect(details => listener(details));
   }
 
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number) => void): void {
+    this.profile.webRequest.onCompleted(details => listener(details.webContentsId, details.id));
+    this.profile.webRequest.onErrorOccurred(details => listener(details.webContentsId, details.id));
+  }
+
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
     return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
   }

@@ -596,7 +596,10 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
   Frames, pop-ups, permissions and downloads keep their own checks.
   A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
   Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
-  A rejected origin list leaves the view restricted.
+  For every module, including one that never allows public navigation, a malformed origin list clears the view's previous list and turns off public navigation.
+  The call rejects with a `WebViewFailureException` of kind `NotAllowed` so the module knows to send a valid list and wait for success before navigating again.
+  Keeping the old list could leave a site accessible after the person revoked it.
+  If the main process cannot be reached, the module cannot assume the list was cleared.
   If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
   The module must wait for the restricted call to succeed before an agent acts.
   If the call fails, block the action.

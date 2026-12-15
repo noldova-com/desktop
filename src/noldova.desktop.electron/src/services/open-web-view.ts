@@ -335,6 +335,7 @@ export class OpenWebView {
     this.navigationWaits = new Set();
     this.mainFrameId = null;
     this.pagePolicies.clear();
+    this.redirects.clear();
     this.loadingPolicy = null;
     this.isNavigating = false;
     this.isRequested = false;
@@ -366,6 +367,7 @@ export class OpenWebView {
     this.policy = new WebViewNavigationPolicy(origins, allowPublicNavigation ? previous.permission ?? Symbol() : null);
     const guest = this.guest;
     if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
+      this.pagePolicies.clear();
       this.loadingPolicy = null;
       if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
         guest.stop();
@@ -527,8 +529,7 @@ export class OpenWebView {
         : isFrame ? this.check.allowsNavigation(request.url, policy.origins, true) : this.check.allowsRequest(request.url, policy.origins))
       && await this.connectsAsync(request.url, policy, isPage) && (!isPage || this.permits(request.url, policy));
     if (!allows) {
-      this.pagePolicies.delete(request.id);
-      this.redirects.delete(request.id);
+      this.endRequest(request.id);
       this.refuseLoad(request, isRedirect);
       return false;
     }
@@ -540,7 +541,10 @@ export class OpenWebView {
         await this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain));
     }
     const passes = isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId));
-    return passes && (!isPage || this.permits(request.url, policy));
+    if (passes && (!isPage || this.permits(request.url, policy)))
+      return true;
+    this.endRequest(request.id);
+    return false;
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -601,6 +605,11 @@ export class OpenWebView {
 
   public noteRedirect(redirect: IWebViewRedirect): void {
     this.redirects.add(redirect.id);
+  }
+
+  public endRequest(requestId: number): void {
+    this.pagePolicies.delete(requestId);
+    this.redirects.delete(requestId);
   }
 
   public async actOnMenuAsync(action: unknown, suggestion: unknown): Promise<boolean> {
@@ -822,7 +831,6 @@ export class OpenWebView {
   }
 
   private endNavigation(): void {
-    this.pagePolicies.clear();
     this.loadingPolicy = null;
     this.isNavigating = false;
     this.isRequested = false;
@@ -1438,7 +1446,7 @@ export class OpenWebView {
     const isPublic = !Object.isNull(policy.permission);
     return (!isPublic || policy.permission === this.policy.permission)
       && this.check.allowsNavigation(url, policy.origins, false, isPublic)
-      && (policy === this.policy || this.check.allowsNavigation(url, this.policy.origins, false, isPublic));
+      && (policy === this.policy || this.check.allowsNavigation(url, this.policy.origins, false, !Object.isNull(this.policy.permission)));
   }
 
   private async allowsAsync(url: string, policy: WebViewNavigationPolicy): Promise<boolean> {
