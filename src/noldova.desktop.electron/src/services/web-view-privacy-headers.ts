@@ -24,17 +24,19 @@ export class WebViewPrivacyHeaders {
       return { cancel: true };
     const blocksCookie = privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block && request.resourceType === Resources.webSocketResource && !WebViewSite.isSame(request.url, page);
     const kept = blocksCookie ? headers.filter(([name]) => name.toLowerCase() !== Resources.cookieHeader) : headers;
-    const referred = privacy.referrer === WebViewReferrer.OriginAcrossOrigins ? kept.flatMap(([name, value]) => WebViewPrivacyHeaders.cutReferrer(name, value, request.url)) : kept;
-    return { cancel: false, requestHeaders: { ...Object.fromEntries(referred), ...privacy.globalPrivacyControl ? { [Resources.globalPrivacyControlHeader]: Resources.globalPrivacyControlOn } : {} } };
+    const referred = privacy.referrer === WebViewReferrer.OriginAcrossOrigins
+      ? kept.reduce<Record<string, string>>((all, [name, value]) => ({ ...all, ...WebViewPrivacyHeaders.cutReferrer(name, value, request.url) }), {})
+      : Object.fromEntries(kept);
+    return { cancel: false, requestHeaders: { ...referred, ...privacy.globalPrivacyControl ? { [Resources.globalPrivacyControlHeader]: Resources.globalPrivacyControlOn } : {} } };
   }
 
-  private static cutReferrer(name: string, value: string, url: string): [string, string][] {
+  private static cutReferrer(name: string, value: string, url: string): Record<string, string> {
     if (name.toLowerCase() !== Resources.refererHeader)
-      return [[name, value]];
+      return { [name]: value };
     const from = URL.parse(value);
     const to = URL.parse(url);
     if (Object.isNull(from) || Object.isNull(to) || from.origin === to.origin)
-      return [[name, value]];
-    return from.protocol === Resources.secureScheme && Resources.plainProtocols.includes(to.protocol) ? [] : [[name, Resources.formatOriginReferrer(from.origin)]];
+      return { [name]: value };
+    return from.protocol === Resources.secureScheme && Resources.plainProtocols.includes(to.protocol) ? {} : { [name]: Resources.formatOriginReferrer(from.origin) };
   }
 }

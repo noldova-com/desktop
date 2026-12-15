@@ -34,7 +34,7 @@ export class WebViewPrivacyGuardTests {
       const sent = guest.debugger.sent.length;
       await guard.prepareAsync(guest, url, isNetworkEnabled);
       await yieldTurn();
-      return guest.debugger.sent.slice(sent).map(([method, params]) => `${method}${method === "Network.setCookieControls" ? ` ${String(Reflect.get(params, "enableThirdPartyCookieRestriction"))}` : String.empty}`).join(",");
+      return guest.debugger.sent.slice(sent).map(({ method, params }) => `${method}${method === "Network.setCookieControls" ? ` ${String(Reflect.get(params, "enableThirdPartyCookieRestriction"))}` : String.empty}`).join(",");
     };
     const settings = this.privacy;
     this.privacy = null;

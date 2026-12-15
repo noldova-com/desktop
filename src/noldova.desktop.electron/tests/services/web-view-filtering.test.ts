@@ -117,7 +117,7 @@ export class WebViewFilteringTests {
     Assert.areEqual(".ad {}", guest.styles.join("|"));
     Assert.areEqual("1 https://example.com/first,1 https://example.com/second,1 https://example.com/third", this.caller.documents.map(t => `${t.viewId} ${t.url}`).join(","));
     Assert.areEqual(JSON.stringify([
-      [WebViewFilteringTests.ADD, { source: "if (self.origin === \"https://example.com\") (() => {\nglobalThis.fixed = 1; // first\n})();" }],
+      { method: WebViewFilteringTests.ADD, params: { source: "if (self.origin === \"https://example.com\") (() => {\nglobalThis.fixed = 1; // first\n})();" } },
       [WebViewFilteringTests.REMOVE, { identifier: "script-1" }]
     ]), JSON.stringify(guest.debugger.sent));
     Assert.areEqual(String.empty, this.logs.join("|"));
@@ -145,7 +145,7 @@ export class WebViewFilteringTests {
     filtering.noteNavigation(guest);
 
     Assert.areEqual(0, before);
-    Assert.areEqual("newest", guest.debugger.sent.map(t => String(Reflect.get(t[1], "source")).split("\n")[1]).join(","));
+    Assert.areEqual("newest", guest.debugger.sent.map(t => String(Reflect.get(t.params, "source")).split("\n")[1]).join(","));
     Assert.areEqual(0, guest.styles.length);
   }
 
@@ -166,7 +166,7 @@ export class WebViewFilteringTests {
     await Condition.waitAsync(() => guest.debugger.sent.length === 2);
 
     Assert.areEqual(WebViewFilteringTests.ADD, before);
-    Assert.areEqual(JSON.stringify([WebViewFilteringTests.REMOVE, { identifier: "late" }]), JSON.stringify(guest.debugger.sent[1]));
+    Assert.areEqual(JSON.stringify({ method: WebViewFilteringTests.REMOVE, params: { identifier: "late" } }), JSON.stringify(guest.debugger.sent[1]));
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
 

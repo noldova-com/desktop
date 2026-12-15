@@ -29,6 +29,7 @@ import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+import { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
 class FakeWaits {
@@ -194,7 +195,7 @@ export class OpenWebViewTests {
     Assert.areEqual(String.empty, harness.contents.calls.join(","));
     Assert.areEqual("disable_non_proxied_udp", harness.contents.rtcPolicy);
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
+    Assert.areEqual(JSON.stringify([{ method: "Page.enable", params: {} }, { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }]),
       JSON.stringify(harness.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
@@ -496,7 +497,7 @@ export class OpenWebViewTests {
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const [method, params] = linux.contents.debugger.sent[2] ?? [String.empty, {}];
+    const { method, params } = linux.contents.debugger.sent[2] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
@@ -534,11 +535,11 @@ export class OpenWebViewTests {
     Assert.areEqual(5, harness.contents.debugger.methods().filter(t => t === "Page.getFrameTree").length);
     const evaluate = { expression: "globalThis.noldovaTakeAccessKey?.() ?? null", awaitPromise: true, returnByValue: true };
     Assert.areEqual(JSON.stringify([
-      ["Page.getFrameTree", {}],
-      ["Page.createIsolatedWorld", { frameId: "main", worldName: "noldova.accessKeys" }],
-      ["Page.createIsolatedWorld", { frameId: "child", worldName: "noldova.accessKeys" }],
-      ["Runtime.evaluate", { contextId: 1, ...evaluate }],
-      ["Runtime.evaluate", { contextId: 2, ...evaluate }]
+      { method: "Page.getFrameTree", params: {} },
+      { method: "Page.createIsolatedWorld", params: { frameId: "main", worldName: "noldova.accessKeys" } },
+      { method: "Page.createIsolatedWorld", params: { frameId: "child", worldName: "noldova.accessKeys" } },
+      { method: "Runtime.evaluate", params: { contextId: 1, ...evaluate } },
+      { method: "Runtime.evaluate", params: { contextId: 2, ...evaluate } }
     ]), JSON.stringify(sent));
   }
 
@@ -2819,7 +2820,7 @@ export class OpenWebViewTests {
     });
     const whileSending = [...harness.inputs];
     await pressed;
-    const order = harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION || t[0] === OpenWebViewTests.MOUSE).map(t => `${t[0]} ${JSON.stringify(t[1])}`);
+    const order = harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION || t.method === OpenWebViewTests.MOUSE).map(t => `${t.method} ${JSON.stringify(t.params)}`);
     reply({});
     await reached;
     const whileRoundTrip = [[...harness.inputs], [...harness.contents.isolated], isAnswered];
@@ -3093,7 +3094,7 @@ export class OpenWebViewTests {
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
     const rule = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
     Assert.areEqual(`${rule}|${rule}`, answers.map(t => t.failure?.message ?? "none").join("|"));
-    Assert.areEqual("[]", JSON.stringify([...harness.contents.debugger.sent, ...undeclared.contents.debugger.sent].filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION)));
+    Assert.areEqual("[]", JSON.stringify([...harness.contents.debugger.sent, ...undeclared.contents.debugger.sent].filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION)));
     Assert.areEqual("[]", JSON.stringify([...harness.inputs, ...undeclared.inputs]));
   }
 
@@ -3101,7 +3102,7 @@ export class OpenWebViewTests {
   public async holdsThePagesFocusOnceForCallsToThePageNotForKeysOrTextReleasesItOnceAndHoldsItAgainAfterAReleaseAndForANewPageWhoseBindEndsTheOldPagesHold(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
-    const emulations = (contents: typeof fresh): string => JSON.stringify(contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION).map(t => t[1]));
+    const emulations = (contents: typeof fresh): string => JSON.stringify(contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => t.params));
     const click = (call: number): Promise<WebViewAnswered> => harness.open.sendAsync(call, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
 
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 0 }, 1000);
@@ -3148,8 +3149,8 @@ export class OpenWebViewTests {
 
     Assert.areEqual("1 {} none|2 {} none|3 {} none|4 null Crashed", [refused, heldNext, heldAfterRelease, afterCrash].map(t => OpenWebViewTests.describe(t)).join("|"));
     Assert.areEqual(JSON.stringify([{ enabled: true }, { enabled: true }, { enabled: false }, { enabled: true }]),
-      JSON.stringify(harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION).map(t => t[1])));
-    Assert.areEqual(3, harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.MOUSE).length);
+      JSON.stringify(harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => t.params)));
+    Assert.areEqual(3, harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.MOUSE).length);
   }
 
   @TestMethod

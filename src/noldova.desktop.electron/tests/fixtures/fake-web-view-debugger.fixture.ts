@@ -10,12 +10,13 @@ import "@noldova/context.core";
 import type { IWebViewDebugger } from "@noldova/desktop.electron";
 
 import { ListenerRegistry } from "./listener-registry.fixture.js";
+import { SentDebuggerCommand } from "./sent-debugger-command.fixture.js";
 
 export class FakeWebViewDebugger implements IWebViewDebugger {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private attached: boolean = false;
   public readonly versions: string[] = [];
-  public readonly sent: [string, object][] = [];
+  public readonly sent: SentDebuggerCommand[] = [];
   public readonly framed: string[] = [];
   public readonly replies: Map<string, (params: object) => Promise<unknown>> = new Map();
   public isRefusingAttach: boolean = false;
@@ -40,7 +41,7 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
   public sendCommand(method: string, params: object, sessionId: string = String.empty): Promise<unknown> {
     if (sessionId.length > 0)
       this.framed.push(`${sessionId} ${method}`);
-    this.sent.push([method, params]);
+    this.sent.push(new SentDebuggerCommand(method, params));
     return this.replies.get(method)?.(params) ?? Promise.resolve({});
   }
 
@@ -59,6 +60,6 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
   }
 
   public methods(): string[] {
-    return this.sent.map(t => t[0]);
+    return this.sent.map(t => t.method);
   }
 }
