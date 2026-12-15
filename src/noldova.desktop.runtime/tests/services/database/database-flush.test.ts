@@ -6,14 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DatabaseBusyException } from "@noldova/desktop.runtime";
 
+import { CheckpointFixture } from "../../fixtures/checkpoint.fixture.js";
+import { Resources } from "../../../src/resources.js";
 import { DatabaseFlush } from "../../../src/services/database/database-flush.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 
@@ -72,6 +77,45 @@ export class DatabaseFlushTests {
   }
 
   @TestMethod
+  public async asksForAFullFlushOfTheDriveOnlyWhileItFlushes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using database = DatabaseFlushTests.create(file);
+    using flushes = new CheckpointFixture(() => DatabaseFlushTests.readFullFlush(database));
+
+    flushes.failOnce("EIO");
+    Assert.throws(() => new DatabaseFlush().run(database, file), Error);
+    const failed = DatabaseFlushTests.readFullFlush(database);
+    new DatabaseFlush().run(database, file);
+
+    Assert.areEqual("1,1", flushes.flushes.join(","));
+    Assert.areEqual("0,0", [failed, DatabaseFlushTests.readFullFlush(database)].join(","));
+  }
+
+  @TestMethod
+  public async asksForAFullFlushOfTheDriveInItsThread(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using _database = DatabaseFlushTests.create(file);
+    const worker = new Worker(Resources.databaseFlushScript, {
+      eval: true,
+      workerData: {
+        location: pathToFileURL(file).href,
+        timeout: 0,
+        synchronous: Resources.openSynchronousStatement,
+        fullFlush: Resources.fullFlushStatement,
+        statement: "PRAGMA checkpoint_fullfsync",
+        column: "checkpoint_fullfsync"
+      }
+    });
+
+    const [answer] = await once(worker, "message");
+    await once(worker, "exit");
+
+    Assert.areEqual("1", String(answer));
+  }
+
+  @TestMethod
   public async flushesOnItsOwnConnectionWhileAThreadFlushesToo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, DatabaseFlushTests.NAME);
@@ -85,6 +129,10 @@ export class DatabaseFlushTests {
 
     Assert.isTrue(flushed > created);
     Assert.isTrue(Object.isNull(failure) || failure instanceof DatabaseBusyException, String(failure));
+  }
+
+  private static readFullFlush(database: DatabaseSync): string {
+    return String(database.prepare("PRAGMA checkpoint_fullfsync").get()?.["checkpoint_fullfsync"]);
   }
 
   private static create(file: string): DatabaseSync {

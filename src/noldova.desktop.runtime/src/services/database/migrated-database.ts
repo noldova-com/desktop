@@ -157,6 +157,8 @@ export class MigratedDatabase implements Disposable {
       if (isNew)
         connection.exec(Resources.incrementalAutoVacuumStatement);
       connection.exec(Resources.writeAheadLogStatement);
+      if (isNew)
+        connection.exec(Resources.keepLogStatement);
       const applied = MigratedDatabase.prepareHistory(connection, name, migrations);
       const pending = migrations.slice(applied.length);
       appliedCount = applied.length;
@@ -186,6 +188,7 @@ export class MigratedDatabase implements Disposable {
       MigratedDatabase.useIncrementalVacuum(connection, file, diagnostics);
       connection.exec(Resources.openSynchronousStatement);
       if (isNew) {
+        connection.exec(Resources.emptyLogAtTimesStatement);
         const flush = new NewFileFlush(file);
         MigratedDatabase.flushes.set(connection, flush);
         setImmediate(() => void MigratedDatabase.flushAsync(connection, flush, diagnostics));

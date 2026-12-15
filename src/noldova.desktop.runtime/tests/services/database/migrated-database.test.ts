@@ -230,6 +230,24 @@ export class MigratedDatabaseTests {
   }
 
   @TestMethod
+  public async keepsTheWholeLogOfALargeNewDatabaseForItsFlush(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const large = new Migration("create-large", ["CREATE TABLE large (content BLOB NOT NULL) STRICT", "INSERT INTO large VALUES (zeroblob(8000000))"]);
+    using _held = new HeldFlushFixture(file);
+    using flushes = new CheckpointFixture(() => String(statSync(file).size));
+
+    using database = await ModuleDatabase.openAsync(directory, "notes", [large, ModuleDatabaseFixture.NOTES]);
+    const limit = database.read("PRAGMA wal_autocheckpoint")?.["wal_autocheckpoint"];
+
+    Assert.areEqual(1, flushes.flushes.length);
+    Assert.isTrue(Number(flushes.flushes[0]) < 1_000_000, flushes.flushes.join(","));
+    Assert.isTrue(statSync(file).size > 8_000_000, String(statSync(file).size));
+    Assert.areEqual("1000", String(limit));
+  }
+
+  @TestMethod
   public async refusesAFirstWriteWhoseFlushFailsAndFlushesAgainOnTheNext(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);

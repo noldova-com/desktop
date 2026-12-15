@@ -167,6 +167,10 @@ export class Resources {
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
   public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
+  public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
+  public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
+  public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
+  public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
@@ -276,6 +280,7 @@ export class Resources {
     "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
     "try {",
     "  database.exec(workerData.synchronous);",
+    "  database.exec(workerData.fullFlush);",
     "  parentPort.postMessage(database.prepare(workerData.statement).get()[workerData.column]);",
     "} finally {",
     "  database.close();",
