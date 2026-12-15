@@ -2405,16 +2405,22 @@ test.describe("web views", () => {
         expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
         await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
         await expect(view(window, 0)).toHaveText("Framed");
+        const box = await readViewBoxAsync(window);
+        if (Object.isNull(box))
+          throw new Error("The page's view has no box.");
         let moves = 0;
         await expect(async () => {
           moves += 1;
-          await requestAsync(window, "pages.move", { view: 0, x: 30 + moves % 2, y: 70 });
+          if (targetsTop)
+            await window.mouse.move(box.x + 30 + moves % 2, box.y + 70);
+          else
+            await requestAsync(window, "pages.move", { view: 0, x: 30 + moves % 2, y: 70 });
           expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
         }).toPass({ timeout: 20000 });
 
         if (targetsTop) {
           expect((await readFirstFrameAsync(mainProcess, 'document.querySelector("a").target = "_top"'))?.value).toBe("_top");
-          expect(await clickInFirstViewAsync(mainProcess, 30, 70)).toBe(true);
+          await window.mouse.click(box.x + 30, box.y + 70);
           await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${frameOrigin}/first`, isLoading: false });
         }
         else {
@@ -2427,7 +2433,7 @@ test.describe("web views", () => {
           const id = await view(window, 0).getAttribute("data-view");
           await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
           await expect(view(window, 0)).toHaveText("Links");
-          expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+          await window.mouse.click(box.x + 20, box.y + 25);
           await expect(view(window, 0)).toHaveText("First page");
           await expect.poll(links).toEqual([`${id} LinkPressed ${origin}/first`]);
         }
