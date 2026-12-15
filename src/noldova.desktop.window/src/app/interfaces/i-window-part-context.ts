@@ -84,6 +84,7 @@ export interface IWindowPartContext {
   setViewBadge(view: string, badge: ViewBadge | null): void;
   markWorking(name: string, instance?: string): () => void;
   markWaiting(name: string, instance?: string): () => void;
+  markNote(name: string, note: string, instance?: string): () => void;
   isAllowed(name: string): boolean;
   runCommandAsync(name: string, commandArguments?: JsonValue): Promise<JsonValue>;
   findWindowCommand(event: KeyboardEvent): string | null;

@@ -50,6 +50,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   setViewBadge: FakeMember.told(t => t.setViewBadge("notes.list", null)),
   markWorking: FakeMember.tracked(t => t.markWorking("notes.sync")),
   markWaiting: FakeMember.tracked(t => t.markWaiting("notes.sync")),
+  markNote: FakeMember.tracked(t => t.markNote("notes.sync", "for you, no rush")),
   isAllowed: FakeMember.answered(t => t.isAllowed("notes.read")),
   runCommandAsync: FakeMember.answered(t => t.runCommandAsync("notes.newNote")),
   findWindowCommand: FakeMember.answered(t => t.findWindowCommand(new KeyboardEvent("keydown", { key: "n" }))),

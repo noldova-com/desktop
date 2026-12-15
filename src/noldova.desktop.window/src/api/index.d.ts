@@ -2735,6 +2735,43 @@ export interface IWindowPartContext {
   markWaiting(name: string, instance?: string): () => void;
 
   /**
+   * Marks the tab of one of the module's views or documents as having
+   * something for the person that can wait, such as a question that blocks
+   * nothing. The tab shows a dot in the accent color, still, or pulsing while
+   * the tab is also marked working: a document's before its title, in place of
+   * its image, status or glyph, with
+   * {@link IDocumentContributionOptions.showsWorkDot} or without, and a view's
+   * in place of its close glyph, which shows again when hovered or focused.
+   * The tab's accessible name ends with the note, and the tab's row in the
+   * list of all tabs shows the dot, still, and says the note too. While the
+   * tab is also marked waiting, the waiting look and text stand instead.
+   *
+   * The note lasts until every note on the tab is cleared or the part is
+   * withdrawn, also while the person moves the tab to another group; of
+   * several, the latest one still set is said. Desktop doesn't keep it: the
+   * part sets it again when it activates, and each window's part sets its own.
+   *
+   * @param name The view's or document's name, which the module declares in
+   * `contributes.views` or `contributes.documents`.
+   * @param note What the tab has for the person, short and in lower case
+   * unless the app says otherwise, such as "for you, no rush".
+   * @param instance The tab's instance, if it has one.
+   * @returns A function that clears this note; calling it again does nothing.
+   * @throws Error synchronously when the name belongs to another module, the
+   * module declares no such view or document, the instance is not valid, or
+   * the note is blank.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function showQuestion(context: IWindowPartContext, chat: string): () => void {
+   *   return context.markNote("chats.chat", "for you, no rush", chat);
+   * }
+   * ```
+   */
+  markNote(name: string, note: string, instance?: string): () => void;
+
+  /**
    * Tells whether a name belongs to the module or one of its dependencies,
    * which is what the part may reach.
    *

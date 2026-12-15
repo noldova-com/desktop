@@ -67,6 +67,18 @@ describe("TabLabelService", () => {
       .toEqual([[true, false, true, false], false, true, false]);
   });
 
+  it("keeps each tab's note by its key until it is cleared, for views and documents alike", () => {
+    const labels = TestBed.inject(TabLabelService);
+
+    labels.setNote(LayoutFixture.terminal.key, "for you");
+    labels.setNote(LayoutFixture.plan.key, "for you");
+    labels.setNote(LayoutFixture.plan.key, "for you, no rush");
+    const noted = [LayoutFixture.terminal, LayoutFixture.secondTerminal, LayoutFixture.plan].map(t => labels.noteOf(t));
+    labels.setNote(LayoutFixture.plan.key, null);
+
+    expect([noted, labels.noteOf(LayoutFixture.plan), labels.noteOf(LayoutFixture.terminal)]).toEqual([["for you", null, "for you, no rush"], null, "for you"]);
+  });
+
   it("names a tab by its own title before its registered label", () => {
     const labels = TestBed.inject(TabLabelService);
     labels.register("notes.note", new TabLabel("Note", "sticky_note_2"));

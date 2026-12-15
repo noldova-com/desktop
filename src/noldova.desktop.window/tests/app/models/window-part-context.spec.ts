@@ -1530,6 +1530,30 @@ describe("WindowPartContext", () => {
     ]);
   });
 
+  it("notes its own declared views' and documents' tabs with the latest note still set, and clears them when withdrawn", () => {
+    const first = context.markNote("notes.note", "for you, no rush", "1");
+    const second = context.markNote("notes.note", "two for you", "1");
+    const third = context.markNote("notes.note", "three for you", "1");
+    second();
+    third();
+    third();
+    first();
+    const before = [...host.calls];
+    const late = context.markNote("notes.list", "for you, no rush");
+    context.withdraw();
+    late();
+
+    expect(() => context.markNote("tasks.list", "for you")).toThrowError(WindowPartAccessException);
+    expect(() => context.markNote("notes.outline", "for you")).toThrowError("The module notes does not declare the view or document notes.outline.");
+    expect(() => context.markNote("notes.note", "for you", String.empty)).toThrowError(ArgumentException);
+    expect(() => context.markNote("notes.note", " ", "1")).toThrowError(ArgumentException);
+    expect(before).toEqual([
+      "note document/notes.note/1 for you, no rush", "note document/notes.note/1 two for you", "note document/notes.note/1 three for you",
+      "note document/notes.note/1 three for you", "note document/notes.note/1 for you, no rush", "note document/notes.note/1 none"
+    ]);
+    expect(host.calls.slice(before.length)).toEqual(["note view/notes.list for you, no rush", "note view/notes.list none", "refresh"]);
+  });
+
   it("keeps one instance's waiting mark when another instance of the same document clears its own", () => {
     const first = context.markWaiting("notes.note", "1");
     const second = context.markWaiting("notes.note", "2");
@@ -1651,6 +1675,7 @@ describe("WindowPartContext", () => {
     ["setViewBadge", t => t.setViewBadge("notes.list", new ViewBadge(3, "3 unread")), () => 0],
     ["markWorking", t => t.markWorking("notes.note", "1"), () => 0],
     ["markWaiting", t => t.markWaiting("notes.note", "1"), () => 0],
+    ["markNote", t => t.markNote("notes.note", "for you, no rush", "1"), () => 0],
     ["onViewClosed", t => t.onViewClosed("notes.list", () => undefined), () => host.viewListeners.size],
     ["onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined), () => host.placeListeners.size],
     ["onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined), () => host.documentListeners.size],

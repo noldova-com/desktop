@@ -228,6 +228,27 @@
   max-height: min(60vh, calc(20 * (var(--nol-menu-item-height) + var(--nol-row-gap)) + 2 * (var(--nol-menu-padding) + var(--nol-border-width))));
 }
 
+.nol-tab-group-overflow-note {
+  display: inline-grid;
+  place-items: center;
+  width: var(--nol-icon);
+  height: var(--nol-icon);
+  color: var(--nol-accent);
+
+  @media (forced-colors: active) {
+    color: inherit;
+  }
+}
+
+.nol-tab-group-overflow-note::before {
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 0.25rem solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
 .nol-tab-group-in-window-row {
   flex: 1;
   align-self: stretch;

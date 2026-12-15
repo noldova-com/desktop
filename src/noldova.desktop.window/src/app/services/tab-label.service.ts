@@ -29,6 +29,7 @@ export class TabLabelService {
   private readonly badges: WritableSignal<ReadonlyMap<string, ViewBadge>> = signal(new Map());
   private readonly working: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly waiting: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly notes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly looks: WritableSignal<ReadonlyMap<string, readonly [Tab, DocumentLook]>> = signal(new Map());
 
   public register(name: string, label: TabLabel): void {
@@ -57,6 +58,14 @@ export class TabLabelService {
 
   public isWaiting(tab: Tab): boolean {
     return this.waiting().has(tab.key);
+  }
+
+  public setNote(tabKey: string, note: string | null): void {
+    this.notes.update(t => new Map([...t].filter(([key]) => key !== tabKey).concat(Object.isNull(note) ? [] : [[tabKey, note]])));
+  }
+
+  public noteOf(tab: Tab): string | null {
+    return this.notes().get(tab.key) ?? null;
   }
 
   public setLook(tab: Tab, look: DocumentLook): void {

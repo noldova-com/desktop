@@ -30,7 +30,7 @@ LICENSE file in the root directory of this source tree.
             @let badge = labels.badgeOf(tab);
             @let look = labels.lookOf(tab);
             <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index"
-              [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())"
+              [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
               [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging())"
               [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="below" [nolTooltipTruncated]="look.tooltip === null"
               [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
@@ -70,9 +70,15 @@ LICENSE file in the root directory of this source tree.
                 @for (tab of group().tabs; track tab.key) {
                   @let label = labels.of(tab);
                   @let tooltip = labels.lookOf(tab).tooltip;
+                  @let note = labels.isWaiting(tab) ? null : labels.noteOf(tab);
                   <button nol-menu-item class="nol-tab-group-overflow-tab" [attr.data-tab]="tab.key" [attr.aria-current]="tab.equals(group().active) ? 'true' : null"
-                    [icon]="label.icon" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
-                    (triggered)="choose(tab)"></button>
+                    [attr.aria-label]="note === null ? null : resources.formatNotedTab(label.title, note)"
+                    [icon]="note === null ? label.icon : null" [label]="label.title" [nolTooltip]="tooltip ?? label.title" [nolTooltipSide]="besides" [nolTooltipTruncated]="tooltip === null"
+                    (triggered)="choose(tab)">
+                    @if (note !== null) {
+                      <span nolMenuItemLead class="nol-tab-group-overflow-note" aria-hidden="true"></span>
+                    }
+                  </button>
                 }
               </nol-menu>
             </ng-template>

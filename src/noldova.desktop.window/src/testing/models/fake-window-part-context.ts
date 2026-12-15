@@ -56,6 +56,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly setViewBadge: IWindowPartContext["setViewBadge"] = (...args) => this.tell("setViewBadge", args, this.answers.setViewBadge);
   public readonly markWorking: IWindowPartContext["markWorking"] = (...args) => this.track("markWorking", args);
   public readonly markWaiting: IWindowPartContext["markWaiting"] = (...args) => this.track("markWaiting", args);
+  public readonly markNote: IWindowPartContext["markNote"] = (...args) => this.track("markNote", args);
   public readonly isAllowed: IWindowPartContext["isAllowed"] = (...args) => this.ask("isAllowed", args, this.answers.isAllowed);
   public readonly runCommandAsync: IWindowPartContext["runCommandAsync"] = (...args) => this.respondAsync("runCommandAsync", args, this.answers.runCommandAsync);
   public readonly findWindowCommand: IWindowPartContext["findWindowCommand"] = (...args) => this.ask("findWindowCommand", args, this.answers.findWindowCommand);
