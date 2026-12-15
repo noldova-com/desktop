@@ -1615,9 +1615,9 @@ export declare class DatabaseBackup {
    * until either file changes; that needs macOS and a file system that clones
    * files, such as APFS, with the folder on the same volume. Nothing opens the
    * database file outside SQLite, since closing it would drop SQLite's locks.
-   * A clone starts with the mode of its file, so the database file is readable
-   * and writable only by its owner during that call and then gets its mode
-   * back.
+   * A clone starts with the mode of its file, so it is made in
+   * `<name>.tmp-clone`, a folder only the owner can open, and gets the
+   * owner-only mode there; the database file keeps its own mode.
    * Otherwise, or when the clone fails, which it writes to the diagnostics
    * unless the file system only refused it, it copies the
    * database with SQLite's online backup, through a connection of its own that
@@ -1726,8 +1726,11 @@ export declare class DatabaseBackup {
    * Removes the leftovers of interrupted backups from a backups folder: each
    * file named exactly `<owner>-before-migration-<position>-<time>.sqlite.tmp`
    * or `<owner>-before-update-<time>.sqlite.tmp`, as the runtime names its own
-   * backups, and its `-journal`, `-wal` and `-shm`. Every other file, and every
-   * folder with what it holds, stays, whatever its name. It holds the
+   * backups, and its `-journal`, `-wal` and `-shm`. In the folder a clone was
+   * made in, named like that file with `-clone` after it, it removes only the
+   * one file of that name, and then the folder when nothing else is in it.
+   * Every other file and folder stays, whatever its name, and it follows no
+   * link. It holds the
    * folder's {@link BackupGuard} alone while it lists and removes them, and
    * removes nothing while a backup in this or another process holds the guard;
    * a later call removes them then. It is best effort and never throws: when

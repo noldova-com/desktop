@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync, writeFileSync } from "node:fs";
-import { link, open, readdir, rm, stat } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, open, readdir, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
@@ -186,21 +186,57 @@ export class DatabaseBackup {
     await DatabaseIo.runAsync(temporary, () => backup(snapshot?.connection ?? source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
   }
 
-  private static tryClone(file: string, target: string, diagnostics: Writable): boolean {
+  private static async cloneAsync(file: string, temporary: string, diagnostics: Writable): Promise<boolean> {
+    const clone = FileClone.create();
+    if (!clone.isSupported)
+      return false;
+    const folder = `${temporary}${Resources.cloneFolderSuffix}`;
     try {
-      return FileClone.create().clone(file, target);
+      await mkdir(folder, { mode: Resources.privateFolderMode });
     }
     catch (error) {
       diagnostics.write(Resources.formatDatabaseNotCloned(file, String(error)));
       return false;
     }
+    try {
+      const staged = path.join(folder, path.basename(temporary));
+      if (!clone.clone(file, staged))
+        return false;
+      await chmod(staged, Resources.privateFileMode);
+      await link(staged, temporary);
+      return true;
+    }
+    catch (error) {
+      diagnostics.write(Resources.formatDatabaseNotCloned(file, String(error)));
+      return false;
+    }
+    finally {
+      await DatabaseBackup.removeCloneFolderAsync(folder).catch((error: unknown) => {
+        diagnostics.write(Resources.formatCloneFolderNotRemoved(folder, String(error)));
+      });
+    }
+  }
+
+  private static async removeCloneFolderAsync(folder: string): Promise<boolean> {
+    if (!(await lstat(folder)).isDirectory())
+      return false;
+    await rm(path.join(folder, path.basename(folder, Resources.cloneFolderSuffix)), { force: true });
+    if ((await readdir(folder)).length > 0)
+      return false;
+    await rmdir(folder);
+    return true;
   }
 
   private static async removeEachAsync(folder: string, names: readonly string[], diagnostics: Writable): Promise<readonly string[]> {
     const removed: string[] = [];
     for (const name of names.filter(t => Resources.backupLeftoverPattern.test(t)).sort())
       try {
-        await rm(path.join(folder, name), { force: true });
+        if (name.endsWith(Resources.cloneFolderSuffix)) {
+          if (!await DatabaseBackup.removeCloneFolderAsync(path.join(folder, name)))
+            continue;
+        }
+        else
+          await rm(path.join(folder, name), { force: true });
         removed.push(name);
       }
       catch (error) {
@@ -212,7 +248,7 @@ export class DatabaseBackup {
   private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
     waitMilliseconds: number): Promise<string> {
     const temporary = `${target}${Resources.temporarySuffix}`;
-    const isCloned = !Object.isNull(clone) && DatabaseBackup.tryClone(clone, temporary, diagnostics);
+    const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     if (!isCloned) {
       if (!Object.isNull(clone))
         await BackupSpace.requireAsync(clone, path.dirname(target));
