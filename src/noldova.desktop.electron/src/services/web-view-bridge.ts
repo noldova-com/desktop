@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { link, rm } from "node:fs/promises";
+import { renameSync, rmSync, rmdirSync } from "node:fs";
+import { link, open, rm, rmdir } from "node:fs/promises";
 import { inspect } from "node:util";
 
 import { JsonException, type JsonValue } from "@noldova/context.json";
@@ -31,6 +31,7 @@ import { Resources } from "../resources.js";
 import type { MainProcessLog } from "./main-process-log.js";
 import type { RuntimeCaller } from "./runtime-caller.js";
 import type { ShellOpener } from "./shell-opener.js";
+import { SynchronousWait } from "./synchronous-wait.js";
 import { WebViewDownloadMark } from "./web-view-download-mark.js";
 import { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewFilterCaller } from "./web-view-filter-caller.js";
@@ -58,7 +59,7 @@ export class WebViewBridge {
     const log = (text: string): void => options.log.write(text);
     const { app, webViews } = options.electron;
     this.downloads = new WebViewDownloadRegistry(opener, new WebViewDownloadMark(options.process, options.process.programs, log),
-      { link, rm, rmSync }, t => windows.find(t),
+      { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: SynchronousWait.wait }, t => windows.find(t),
       () => app.getPath(Resources.downloadsPath), () => webViews.now(),
       t => webViews.waitAsync(t, new AbortController().signal),
       (windowId, event) => this.sendEvent(windowId, event), log);

@@ -54,7 +54,7 @@ export class WebViewDownloadEntry {
 
   public settle(finished: WebViewDownload, path: string | null): void {
     this.finished = Object.isNull(path)
-      ? WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Failed, Resources.webViewDownloadNotSaved)
+      ? WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Failed, this.readFailure())
       : WebViewDownloadEntry.change(finished, path, WebViewDownloadState.Completed, null);
   }
 
@@ -67,6 +67,11 @@ export class WebViewDownloadEntry {
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
     return new WebViewDownload(this.id, this.view, item.getURL(), name.text, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
       item.getTotalBytes(), item.canResume(), state, reason);
+  }
+
+  private readFailure(): string {
+    const kept = this.store?.keptPath ?? null;
+    return Object.isNull(kept) ? Resources.webViewDownloadNotSaved : Resources.formatWebViewDownloadNotSavedButKept(kept);
   }
 
   private readState(isDone: boolean): WebViewDownloadState {
