@@ -874,8 +874,13 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   public requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
-    return untracked(async () => {
-      this.requireAllowed(method);
+    return untracked(() => {
+      try {
+        this.requireAllowed(method);
+      }
+      catch (error) {
+        return Promise.reject(error);
+      }
       return this.host.requestAsync(method, parameters, signal);
     });
   }

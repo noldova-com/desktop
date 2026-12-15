@@ -141,21 +141,24 @@ export class PreloadBridgeService extends ClipboardWriter {
     PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
   }
 
-  public async requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     if (signal?.aborted === true)
-      throw new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled);
+      return Promise.reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
     const id = this.nextRequest++;
-    const answered = new AbortController();
-    const cancelled = new Promise<never>((_resolve, reject) => signal?.addEventListener(Resources.abortEvent, () => {
-      this.bridge.cancelRequest(id);
-      reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
-    }, { signal: answered.signal }));
-    try {
-      return PreloadBridgeService.readAnswer(await Promise.race([this.bridge.request(method, payload, id), cancelled]));
-    }
-    finally {
-      answered.abort();
-    }
+    const settled = new AbortController();
+    return new Promise<JsonValue>((resolve, reject) => {
+      signal?.addEventListener(Resources.abortEvent, () => {
+        this.bridge.cancelRequest(id);
+        reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+      }, { signal: settled.signal });
+      this.readRequestAsync(method, payload, id).then(answer => {
+        settled.abort();
+        resolve(answer);
+      }, (error: unknown) => {
+        settled.abort();
+        reject(error);
+      });
+    });
   }
 
   public onEvent(listener: (name: string, payload: JsonValue) => void): () => void {
@@ -588,6 +591,10 @@ export class PreloadBridgeService extends ClipboardWriter {
       ...Object.isUndefined(options.lifetime) ? {} : { [Resources.lifetimeField]: options.lifetime },
       ...Object.isUndefined(multiple) ? {} : { [Resources.multipleField]: multiple }
     };
+  }
+
+  private async readRequestAsync(method: string, payload: JsonValue, id: number): Promise<JsonValue> {
+    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload, id));
   }
 
   private static readAnswer(value: unknown): JsonValue {

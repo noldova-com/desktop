@@ -3999,13 +3999,14 @@ export interface IWindowPartContext {
    * When `signal` aborts while the request waits, the promise rejects at once
    * and the signal of the method's handler aborts, so a handler that follows it
    * stops its work; a result it still returns is dropped. A signal that aborted
-   * before the call sends nothing, and one that aborts after the answer does
-   * nothing.
+   * before the call sends nothing, and one that aborts after the promise has
+   * settled does nothing.
    *
    * @param method The method's name.
    * @param parameters The parameters.
-   * @param signal Cancels the request when it aborts; leave it out for a
-   * request that is never cancelled.
+   * @param signal Cancels the request when it aborts. Without one, the part
+   * can't cancel the request, but it's still cancelled when the window's page
+   * is replaced or the window closes.
    * @returns A promise of the method's result; it rejects when the method
    * belongs to neither the module nor a dependency, and with a
    * {@link RuntimeRequestException}, whose `code` and `details` say why, when

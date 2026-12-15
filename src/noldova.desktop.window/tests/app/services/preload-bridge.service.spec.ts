@@ -371,6 +371,32 @@ describe("PreloadBridgeService", () => {
     expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
   });
 
+  it("rejects a request as cancelled when its signal aborts after the answer arrived and before the part has it", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    let answer: (value: unknown) => void = () => undefined;
+    bridge.responses.set("notes.read", new Promise<unknown>(resolve => {
+      answer = resolve;
+    }));
+
+    const read = service.requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    answer({ payload: 1 });
+    cancellation.abort();
+
+    expect(FailureFixture.of(await read, RuntimeRequestException).code).toBe("Cancelled");
+  });
+
+  it("cancels nothing when the part aborts the signal as it gets the answer", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.answer = { payload: 1 };
+
+    const answer = await TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null, cancellation.signal).finally(() => cancellation.abort());
+
+    expect([answer, bridge.cancelledIds]).toEqual([1, []]);
+  });
+
   it("stops listening to a request's signal once the request is answered or fails", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
