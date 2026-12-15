@@ -48,7 +48,7 @@ export class MigratedDatabaseTests {
   private static readonly HOLDER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(workerData);",
+    "const database = new DatabaseSync(workerData, { timeout: 30000 });",
     "database.exec('BEGIN IMMEDIATE');",
     "database.exec('INSERT INTO levels (level) VALUES (7)');",
     "parentPort.postMessage('held');",
@@ -70,7 +70,7 @@ export class MigratedDatabaseTests {
   private static readonly WRITER: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(workerData.file);",
+    "const database = new DatabaseSync(workerData.file, { timeout: 30000 });",
     "database.exec('BEGIN IMMEDIATE');",
     "parentPort.postMessage('writing');",
     "Atomics.wait(new Int32Array(workerData.release), 0, 0);",
