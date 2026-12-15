@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
@@ -41,6 +42,7 @@ export class IpcRouter {
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
@@ -131,6 +133,12 @@ export class IpcRouter {
     if (action !== WindowAction.NewWindow)
       return this.owners.controls.actOnWindow(open, action);
     return !Object.isNull(open) && this.owners.openWindowFrom(open);
+  }
+
+  private takeCommand(event: IIpcEvent): JsonObject | null {
+    const open = this.findTrusted(event);
+    const command = Object.isNull(open) ? null : open.takeCommand();
+    return Object.isNull(command) ? null : command.toJson();
   }
 
   private takeOpenPath(event: IIpcEvent, hasOpener: unknown): string | null {

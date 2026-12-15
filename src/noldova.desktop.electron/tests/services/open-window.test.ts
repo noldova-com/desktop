@@ -36,6 +36,13 @@ class RefusingStore implements IWindowStateStore {
   }
 }
 
+class HidingWindow extends FakeMainProcessWindow {
+  public override hide(): void {
+    this.calls.push("hide");
+    super.hide();
+  }
+}
+
 @TestClass
 export class OpenWindowTests {
   @TestMethod
@@ -203,6 +210,22 @@ export class OpenWindowTests {
     Assert.isFalse(isGoneAfterSaving);
     Assert.isTrue(window.isGone);
     Assert.areEqual(0, guard.prompts.length);
+  }
+
+  @TestMethod
+  @TestData(true, "minimize,restore,hide,show,focus")
+  @TestData(false, "minimize,restore,focus")
+  public bringsAMinimizedWindowBackOnWaylandByShowingItAgainSinceTheCompositorRefusesToRestoreItWithoutAnActivationToken(isWayland: boolean, expected: string): void {
+    const window = new HidingWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", isWayland);
+    open.markPainted();
+    open.settle();
+    window.minimize();
+    window.calls.splice(0, window.calls.length - 1);
+
+    open.focus();
+
+    Assert.areEqual(expected, window.calls.join(","));
   }
 
   @TestMethod

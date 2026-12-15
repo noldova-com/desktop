@@ -20,7 +20,7 @@ import { type CancellationToken, type Logger, type ProgressInfo, Provider, type 
 
 import { type ArgumentException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonException, JsonObject, JsonValue } from "@noldova/context.json";
-import type { Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
+import type { CommandRun, Event, Failure, FileGrant, NotificationBroadcast, QualifiedName, QuitAnswer, Response, RuntimeHandover, StopPolicy, UpdateProcess, WebViewDeclaration, WindowStateKey, WorkReport } from "@noldova/desktop.protocol";
 import {
   type AttachOptions, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter, type IRuntimeClientListener, type IWindowsProcessApi,
   LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
@@ -6433,6 +6433,20 @@ export interface IMainProcessWindow {
   show(): void;
 
   /**
+   * Hides the window.
+   *
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function conceal(window: IMainProcessWindow): void {
+   *   window.hide();
+   * }
+   * ```
+   */
+  hide(): void;
+
+  /**
    * Restores a minimized window.
    *
    * @example
@@ -8304,6 +8318,41 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public takeOpenPath(): string | null;
+
+  /**
+   * Keeps a command for the page to run, such as one the person chose in the tray menu, and tells the page so.
+   * A page that still loads takes it once its modules are ready. A second command replaces one not taken yet.
+   *
+   * @param command The command.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function give(open: OpenWindow, command: CommandRun): void {
+   *   open.giveCommand(command);
+   * }
+   * ```
+   */
+  public giveCommand(command: CommandRun): void;
+
+  /**
+   * Gives the page the command it is to run, once.
+   *
+   * @returns The command, or `null` when the window has none or gave it already.
+   *
+   * @example
+   * ```ts
+   * import type { CommandRun } from "@noldova/desktop.protocol";
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function take(open: OpenWindow): CommandRun | null {
+   *   return open.takeCommand();
+   * }
+   * ```
+   */
+  public takeCommand(): CommandRun | null;
 
   /**
    * Asks the page's documents that have a close check whether they may close, as a quit does before any window saves;

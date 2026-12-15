@@ -22,8 +22,8 @@ import { type ArgumentException, type ArgumentOutOfRangeException, Exception, ty
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
-  RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WebViewAction,
-  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewRequest, WebViewVerdict, WorkReport
+  RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
+  WebViewAnswered, WebViewBlockedPorts, WebViewDeclaration, WebViewDocument, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
 
 /**
@@ -5179,6 +5179,38 @@ export declare class NotificationCommandNotAllowedException extends Registration
 }
 
 /**
+ * The exception thrown when a module reports something waiting with a command that is neither its own nor a dependency's.
+ */
+export declare class WaitingCommandNotAllowedException extends RegistrationException {
+  /**
+   * The reporting module.
+   */
+  public readonly moduleId: string;
+
+  /**
+   * The qualified name of the offered command.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param moduleId The reporting module.
+   * @param command The qualified name of the offered command.
+   * @param options The failure that caused it, if any.
+   * @example
+   * ```ts
+   * import { WaitingCommandNotAllowedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new WaitingCommandNotAllowedException("notes", "tasks.open");
+   * }
+   * ```
+   */
+  public constructor(moduleId: string, command: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a module registers a second answerer for permission requests.
  */
 export declare class AnswererRegisteredException extends RegistrationException {
@@ -8778,6 +8810,9 @@ export interface IRuntimePartContext {
    * quitting while it runs.
    *
    * @param description What the work is, as the person reads it.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item: its signal aborts when the person stops the
    * work, and disposing it ends the work. Work still open ends when the part
    * deactivates.
@@ -8792,7 +8827,30 @@ export interface IRuntimePartContext {
    * }
    * ```
    */
-  beginWork(description: string): WorkItem;
+  beginWork(description: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * Reports something that waits for the person's answer. The app's tray menu
+   * lists it at its top, the oldest first, until the handle is disposed, and a
+   * click runs the item's command in a window, opening one when none is open.
+   *
+   * @param item What waits, and the command that shows it.
+   * @returns The handle; disposing it once the person has answered takes the
+   * row away. What still waits when the part deactivates goes too.
+   * @throws {WaitingCommandNotAllowedException} When the command is neither the
+   * module's own nor a dependency's.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   * import type { IRuntimePartContext, WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function askForName(context: IRuntimePartContext, note: string): WaitingHandle {
+   *   return context.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note })));
+   * }
+   * ```
+   */
+  reportWaiting(item: WaitingItem): WaitingHandle;
 
   /**
    * Keeps the computer from sleeping while idle until the returned item is
@@ -10789,6 +10847,35 @@ export declare class WorkItem implements Disposable {
 
   /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Something a module reported as waiting for the person's answer. Disposing it
+ * takes it away.
+ */
+export declare class WaitingHandle implements Disposable {
+  /**
+   * Creates the handle; {@link WorkTracker.wait} creates them.
+   *
+   * @param finish Takes the item away.
+   *
+   * @example
+   * ```ts
+   * import { WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function createHandle(waiting: Set<WaitingHandle>): WaitingHandle {
+   *   const handle = new WaitingHandle(t => waiting.delete(t));
+   *   waiting.add(handle);
+   *   return handle;
+   * }
+   * ```
+   */
+  public constructor(finish: (handle: WaitingHandle) => void);
+
+  /**
+   * Takes the item away, once the person has answered.
    */
   public [Symbol.dispose](): void;
 }
@@ -13431,6 +13518,9 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.beginWork}.
    *
    * @param description What the work is, as the person reads it.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item.
    * @throws {ArgumentException} When the description is empty or whitespace.
    * @example
@@ -13442,7 +13532,27 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * }
    * ```
    */
-  public beginWork(description: string): WorkItem;
+  public beginWork(description: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * See {@link IRuntimePartContext.reportWaiting}.
+   *
+   * @param item What waits, and the command that shows it.
+   * @returns The handle.
+   * @throws {WaitingCommandNotAllowedException} When the command is neither the
+   * module's own nor a dependency's.
+   *
+   * @example
+   * ```ts
+   * import { CommandRun, QualifiedName, WaitingItem } from "@noldova/desktop.protocol";
+   * import type { ModuleContext, WaitingHandle } from "@noldova/desktop.runtime";
+   *
+   * export function askForName(context: ModuleContext, note: string): WaitingHandle {
+   *   return context.reportWaiting(new WaitingItem("A note needs a name", new CommandRun(QualifiedName.parse("notes.open"), { note })));
+   * }
+   * ```
+   */
+  public reportWaiting(item: WaitingItem): WaitingHandle;
 
   /**
    * See {@link IRuntimePartContext.keepAwake}.
@@ -15263,7 +15373,8 @@ export declare class WorkTracker {
   /**
    * Creates the tracker.
    *
-   * @param changed Called whenever work begins or ends.
+   * @param changed Called whenever work begins or ends, or something starts or
+   * stops waiting for the person.
    * @example
    * ```ts
    * import { type IdleMonitor, WorkTracker } from "@noldova/desktop.runtime";
@@ -15286,8 +15397,9 @@ export declare class WorkTracker {
   public get descriptions(): readonly string[];
 
   /**
-   * The work in progress as `desktop.work` reports it, with its sequence: how
-   * many times work has begun or ended.
+   * The work in progress as `desktop.work` reports it, with how many pieces of
+   * each kind run once a module names a kind, what waits for the person, and
+   * its sequence: how many times one of them has changed.
    */
   public get report(): WorkReport;
 
@@ -15296,6 +15408,9 @@ export declare class WorkTracker {
    *
    * @param description What the work is, as shown to the person.
    * @param owner The module whose work it is, or empty for the shell's own.
+   * @param kind What the app's tray menu counts the work as, "task" by
+   * default, or `null` to leave it out of the count, such as a wait for work
+   * that is counted already.
    * @returns The work item; disposing it ends the work.
    * @throws {ArgumentException} When the description is empty or whitespace.
    * @example
@@ -15313,7 +15428,26 @@ export declare class WorkTracker {
    * }
    * ```
    */
-  public begin(description: string, owner?: string): WorkItem;
+  public begin(description: string, owner?: string, kind?: WorkKind | null): WorkItem;
+
+  /**
+   * Adds something that waits for the person's answer to the report.
+   *
+   * @param item What waits, and the command that shows it.
+   * @param owner The module that asks, or empty for the shell's own.
+   * @returns The handle; disposing it takes the item out of the report.
+   *
+   * @example
+   * ```ts
+   * import type { WaitingItem } from "@noldova/desktop.protocol";
+   * import type { WaitingHandle, WorkTracker } from "@noldova/desktop.runtime";
+   *
+   * export function ask(work: WorkTracker, item: WaitingItem): WaitingHandle {
+   *   return work.wait(item, "notes");
+   * }
+   * ```
+   */
+  public wait(item: WaitingItem, owner?: string): WaitingHandle;
 
   /**
    * Asks all work in progress to stop by aborting each item's signal.
@@ -15329,8 +15463,8 @@ export declare class WorkTracker {
   public cancelAll(): void;
 
   /**
-   * Aborts and ends every item a module owns, as its runtime part
-   * deactivates.
+   * Aborts and ends every item a module owns, and takes away what it has
+   * waiting for the person, as its runtime part deactivates.
    *
    * @param owner The module's id.
    * @example

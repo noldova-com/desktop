@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { MenuItemConstructorOptions } from "electron";
 
-import { type Notification, QualifiedName } from "@noldova/desktop.protocol";
+import { type Notification, QualifiedName, type WaitingItem, type WorkCount } from "@noldova/desktop.protocol";
 import type { ProductTrayItem } from "@noldova/desktop.runtime";
 
 import type { ITrayActions } from "../interfaces/i-tray-actions.js";
@@ -33,16 +33,16 @@ export class TrayMenuTemplate {
     return this.items.some(t => t.item === Resources.trayAgentsItem);
   }
 
-  public build(work: readonly string[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null, refusedKey: string | null, readyVersion: string | null,
+  public build(work: readonly WorkCount[], waiting: readonly WaitingItem[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null, refusedKey: string | null, readyVersion: string | null,
     isDark: boolean): MenuItemConstructorOptions[] {
     const update: MenuItemConstructorOptions[] = Object.isNull(readyVersion)
       ? []
       : [{ label: TrayMenuTemplate.labelOf(Resources.formatRestartToUpdateLabel(readyVersion)), click: () => this.actions.restartToUpdate() }, TrayMenuTemplate.SEPARATOR];
     const rows = this.items.flatMap(t => this.rowsOf(t, work, unread, isDoNotDisturb, isStopped, refusedKey).map(u => this.withIcon(u, t, isDark)));
-    return TrayMenuTemplate.collapse([...update, ...rows]);
+    return TrayMenuTemplate.collapse([...this.waitingRows(waiting), TrayMenuTemplate.SEPARATOR, ...update, ...rows]);
   }
 
-  private rowsOf(entry: ProductTrayItem, work: readonly string[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null,
+  private rowsOf(entry: ProductTrayItem, work: readonly WorkCount[], unread: readonly Notification[], isDoNotDisturb: boolean, isStopped: boolean | null,
     refusedKey: string | null): MenuItemConstructorOptions[] {
     if (entry.isSeparator)
       return [TrayMenuTemplate.SEPARATOR];
@@ -53,7 +53,7 @@ export class TrayMenuTemplate {
       case Resources.trayWorkItem:
         return TrayMenuTemplate.workRows(work, entry.text);
       case Resources.trayNotificationsItem:
-        return unread.slice(0, Resources.trayNotificationRows).map(t => ({ label: TrayMenuTemplate.labelOf(t.post.title), click: () => this.actions.openNotification(t.id) }));
+        return unread.slice(0, Resources.trayNotificationRows).map(t => ({ label: TrayMenuTemplate.labelOf(t.post.title), click: () => this.actions.openNotification(t) }));
       case Resources.trayAgentsItem:
         return [isStopped === true
           ? { label: TrayMenuTemplate.labelOf(entry.toggledText ?? Resources.resumeAgentsLabel), click: () => this.actions.resumeAgents() }
@@ -81,11 +81,18 @@ export class TrayMenuTemplate {
     return { ...row, icon: this.host.createMenuIcon(icon, Object.isNull(dark) && entry.isTemplate) };
   }
 
-  private static workRows(work: readonly string[], text: string | null): MenuItemConstructorOptions[] {
-    if (work.length === 0)
-      return [{ label: TrayMenuTemplate.labelOf(text ?? Resources.noWorkLabel), enabled: false }];
-    const rows: MenuItemConstructorOptions[] = work.slice(0, Resources.trayWorkRows).map(t => ({ label: TrayMenuTemplate.labelOf(t), enabled: false }));
-    return work.length > Resources.trayWorkRows ? [...rows, { label: Resources.formatMoreWork(work.length - Resources.trayWorkRows), enabled: false }] : rows;
+  private static workRows(work: readonly WorkCount[], text: string | null): MenuItemConstructorOptions[] {
+    if (work.length > 0)
+      return [{ label: TrayMenuTemplate.labelOf(Resources.formatRunningWork(work)), enabled: false }];
+    return Object.isNull(text) ? [] : [{ label: TrayMenuTemplate.labelOf(text), enabled: false }];
+  }
+
+  private waitingRows(waiting: readonly WaitingItem[]): MenuItemConstructorOptions[] {
+    const rows: MenuItemConstructorOptions[] = waiting.slice(0, Resources.trayWaitingRows)
+      .map(t => ({ label: TrayMenuTemplate.labelOf(t.title), click: () => this.actions.openWaiting(t.open) }));
+    return waiting.length > Resources.trayWaitingRows
+      ? [...rows, { label: Resources.formatMoreWaiting(waiting.length - Resources.trayWaitingRows), click: () => this.actions.open() }]
+      : rows;
   }
 
   private static collapse(rows: readonly MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {

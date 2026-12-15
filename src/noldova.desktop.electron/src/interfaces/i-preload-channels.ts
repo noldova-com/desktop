@@ -16,6 +16,7 @@ export interface IPreloadChannels {
   readonly closeAnswer: string;
   readonly closeHold: string;
   readonly closeRequest: string;
+  readonly commandWaiting: string;
   readonly copyDetails: string;
   readonly copyImage: string;
   readonly copyText: string;
@@ -57,6 +58,7 @@ export interface IPreloadChannels {
   readonly startupAction: string;
   readonly startupPhase: string;
   readonly startupState: string;
+  readonly takeCommand: string;
   readonly takeOpenPath: string;
   readonly trayAvailable: string;
   readonly updateAction: string;

@@ -10,7 +10,7 @@ import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
-import { type NotificationPost, QualifiedName } from "@noldova/desktop.protocol";
+import { type NotificationPost, QualifiedName, type WaitingItem, WorkKind } from "@noldova/desktop.protocol";
 
 import { EventWithdrawnException } from "../../exceptions/event-withdrawn.exception.js";
 import { ModuleDatabaseException } from "../../exceptions/module-database.exception.js";
@@ -21,6 +21,7 @@ import { ServiceMissingException } from "../../exceptions/service-missing.except
 import { ServiceNotAllowedException } from "../../exceptions/service-not-allowed.exception.js";
 import { ServiceNotOwnedException } from "../../exceptions/service-not-owned.exception.js";
 import { ServiceTypeMismatchException } from "../../exceptions/service-type-mismatch.exception.js";
+import { WaitingCommandNotAllowedException } from "../../exceptions/waiting-command-not-allowed.exception.js";
 import type { IMethodHandler } from "../../interfaces/i-method-handler.js";
 import type { IModuleDatabase } from "../../interfaces/i-module-database.js";
 import type { IModuleLog } from "../../interfaces/i-module-log.js";
@@ -47,6 +48,7 @@ import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-te
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
 import type { RuntimeCommand } from "../../models/runtime-command.js";
+import { WaitingHandle } from "../../models/waiting-handle.js";
 import { WorkItem } from "../../models/work-item.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
@@ -178,10 +180,19 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     return this.workFolder;
   }
 
-  public beginWork(description: string): WorkItem {
+  public beginWork(description: string, kind: WorkKind | null = WorkKind.task): WorkItem {
     if (this.stopping.signal.aborted)
       return ModuleContext.ended(description);
-    return this.work.begin(description, this.declaration.id);
+    return this.work.begin(description, this.declaration.id, kind);
+  }
+
+  public reportWaiting(item: WaitingItem): WaitingHandle {
+    const command = item.open.name;
+    if (command.owner !== this.declaration.id && !this.declaration.dependencies.includes(command.owner))
+      throw new WaitingCommandNotAllowedException(this.declaration.id, command.text);
+    if (this.stopping.signal.aborted)
+      return new WaitingHandle(() => undefined);
+    return this.work.wait(item, this.declaration.id);
   }
 
   public keepAwake(reason: string): WorkItem {

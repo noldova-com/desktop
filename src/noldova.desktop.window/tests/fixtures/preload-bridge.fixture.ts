@@ -19,6 +19,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly eventListeners: Set<(name: string, payload: unknown) => void> = new Set();
   private readonly menuListeners: Set<(id: string) => void> = new Set();
   private readonly openedListeners: Set<(id: string) => void> = new Set();
+  private readonly commandListeners: Set<() => void> = new Set<() => void>();
   private readonly quitListeners: Set<(question: unknown) => void> = new Set();
   private readonly updateListeners: Set<(state: unknown) => void> = new Set();
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
@@ -58,6 +59,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public maximized: Promise<unknown> = Promise.resolve(false);
   public windowAnswer: unknown = true;
   public openPath: unknown = null;
+  public command: unknown = null;
+  public commandTakes: number = 0;
   public readonly openPathTakes: boolean[] = [];
   public layout: unknown = null;
   public readonly requests: [string, JsonValue][] = [];
@@ -384,6 +387,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.openedListeners.delete(listener);
   }
 
+  public onCommandWaiting(listener: () => void): () => void {
+    this.commandListeners.add(listener);
+    return () => this.commandListeners.delete(listener);
+  }
+
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
     this.quitListeners.add(listener);
     return () => this.quitListeners.delete(listener);
@@ -439,6 +447,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public actOnWindow(action: string): Promise<unknown> {
     this.windowActions.push(action);
     return Promise.resolve(this.windowAnswer);
+  }
+
+  public takeCommand(): Promise<unknown> {
+    this.commandTakes++;
+    const command = this.command;
+    this.command = null;
+    return Promise.resolve(command);
   }
 
   public takeOpenPath(hasOpener: boolean): Promise<unknown> {
@@ -571,6 +586,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public askToQuit(question: unknown): void {
     for (const listener of this.quitListeners)
       listener(question);
+  }
+
+  public publishCommandWaiting(): void {
+    for (const listener of this.commandListeners)
+      listener();
   }
 
   public publishNotificationOpened(id: string): void {

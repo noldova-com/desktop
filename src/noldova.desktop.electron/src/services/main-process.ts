@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Event, FailureCode, FileGrantsEnded, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
+import { type CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, type RuntimeHandover, ShellMethods, WindowClosed, WindowKeyList } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   DataDirectory,
@@ -192,7 +192,8 @@ export class MainProcess {
       notifier: this.notifier,
       open: () => this.reopen(),
       openNewWindow: () => this.openPath(null),
-      openNotification: t => this.openNotification(t),
+      openNotification: t => this.openFromTray(t),
+      openWaiting: t => this.openWaiting(t),
       stopAgents: () => void this.agents.runCommandAsync(ShellCommands.stopAgentControl),
       resumeAgents: () => void this.agents.runCommandAsync(ShellCommands.resumeAgentControl),
       restartToUpdate: () => void this.updates.bridge.act(Resources.updateRestartAction),
@@ -782,6 +783,21 @@ export class MainProcess {
 
   private openNotification(id: string): void {
     this.focus()?.window.webContents.send(Resources.notificationOpenedChannel, id);
+  }
+
+  private openFromTray(notification: Notification): void {
+    const command = notification.post.open;
+    if (!Object.isNull(this.windows.last))
+      this.openNotification(notification.id);
+    else if (Object.isNull(command))
+      this.reopen();
+    else
+      this.openWaiting(command);
+  }
+
+  private openWaiting(command: CommandRun): void {
+    this.reopen();
+    this.windows.last?.giveCommand(command);
   }
 
   private exitNow(): void {

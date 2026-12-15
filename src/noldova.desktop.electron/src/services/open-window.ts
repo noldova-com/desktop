@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { CommandRun } from "@noldova/desktop.protocol";
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
 import { WindowStateUnavailableException } from "../exceptions/window-state-unavailable.exception.js";
@@ -41,6 +42,8 @@ export class OpenWindow implements IQuitPrompt {
   private settleTimer: NodeJS.Timeout | undefined;
   private paintTimer: NodeJS.Timeout | undefined;
   private openPath: string | null = null;
+  private readonly isWayland: boolean;
+  private command: CommandRun | null = null;
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -51,15 +54,16 @@ export class OpenWindow implements IQuitPrompt {
   public readonly errors: WindowErrorLimit = new WindowErrorLimit(Resources.windowErrorBurst, Resources.windowErrorPeriod);
   public appearance: WindowAppearance | null = null;
 
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isPlacedByCompositor: boolean = false,
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland: boolean = false,
     key: string = Resources.mainWindow) {
     this.window = window;
     this.key = key;
+    this.isWayland = isWayland;
     this.log = log;
     this.guard = guard;
     this.coordinator = new CloseCoordinator((t, u) => this.sendRequest(Resources.closeRequestChannel, t, u), Resources.closeAnswerTimeout);
     this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
-    this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isPlacedByCompositor);
+    this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
     this.pageFullScreen = new PageFullScreen(window, this.bounds, platform);
     this.closing = undefined;
     this.settleTimer = undefined;
@@ -128,6 +132,17 @@ export class OpenWindow implements IQuitPrompt {
     return path;
   }
 
+  public giveCommand(command: CommandRun): void {
+    this.command = command;
+    this.window.webContents.send(Resources.commandWaitingChannel);
+  }
+
+  public takeCommand(): CommandRun | null {
+    const command = this.command;
+    this.command = null;
+    return command;
+  }
+
   public whenPagePaintedAsync(): Promise<boolean> {
     return this.pagePainted.promise;
   }
@@ -156,8 +171,13 @@ export class OpenWindow implements IQuitPrompt {
   public focus(): void {
     if (!this.isReady)
       return;
-    if (this.window.isMinimized())
+    if (this.window.isMinimized()) {
       this.window.restore();
+      if (this.isWayland) {
+        this.window.hide();
+        this.window.show();
+      }
+    }
     this.window.focus();
   }
 

@@ -462,6 +462,9 @@ A module keeps its tokens, keys and passwords in this machine's secret store, as
 
 - A runtime part reports the work it has in progress through its context, and ends it when the work is done; stopping the work aborts it.
 - The runtime lists the work with `desktop.work` and announces each change with an event of the same name.
+  Once a module names the kind of its work, the answer also holds `counts`, how many pieces of each kind run, and once something waits for the person, `waiting`, its titles and commands; a reader of neither works as before.
+- A runtime part reports what waits for the person through its context's `reportWaiting` and takes it back by disposing the handle; what still waits goes when the part deactivates.
+  Its command is the module's own or a dependency's, and what waits doesn't keep the runtime from stopping while idle.
 - A runtime part asks to keep the computer awake through its context's `keepAwake`, with a reason, and ends the ask by disposing it; asks still open end when the part deactivates.
   The runtime lists the open asks' reasons with `desktop.awake` and announces each change with an event of the same name; an ask is not work, so it never holds a quit or a stop.
   The main process holds Electron's `powerSaveBlocker` with `prevent-app-suspension` while any ask is open, reading the asks when it connects to a runtime and following each change, and stops it the moment the last ask ends, the runtime disconnects or the app quits.

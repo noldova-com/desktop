@@ -11,7 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   AnswererRegisteredException, CommandRegisteredException, EventDeclaredException, EventWithdrawnException, MethodRegisteredException, NotContributedException, NotificationCommandNotAllowedException,
   NotificationKindChangedException, RegistrationException, RuntimeException, SecretNotOwnedException, ServiceNotOwnedException, ServicePublishedException, SettingNotReadableException, SettingNotWritableException,
-  SettingScopeNotOwnedException, ToolRegisteredException
+  SettingScopeNotOwnedException, ToolRegisteredException, WaitingCommandNotAllowedException
 } from "@noldova/desktop.runtime";
 
 @TestClass
@@ -29,6 +29,7 @@ export class RegistrationExceptionTests {
       new ToolRegisteredException("notes.search"),
       new NotificationKindChangedException("n-1", "notes.saved"),
       new NotificationCommandNotAllowedException("notes", "tasks.open"),
+      new WaitingCommandNotAllowedException("notes", "tasks.open"),
       new AnswererRegisteredException("notes"),
       new SecretNotOwnedException("notes", "tasks.token"),
       new SettingNotReadableException("notes", "tasks.speed"),

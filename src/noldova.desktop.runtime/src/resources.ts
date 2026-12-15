@@ -1855,6 +1855,10 @@ export class Resources {
     return `The notification kind ${kind} belongs to ${moduleId}, which is not an active module.`;
   }
 
+  public static formatWaitingCommandNotAllowed(moduleId: string, command: string): string {
+    return `The module ${moduleId} may not offer the command ${command} for what waits for the person; it must be its own or a dependency's.`;
+  }
+
   public static formatNotificationCommandNotAllowed(moduleId: string, command: string): string {
     return `The module ${moduleId} may not offer the command ${command} in a notification; it must be its own or a dependency's.`;
   }

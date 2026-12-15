@@ -79,7 +79,7 @@ export class TrayControllerTests {
     Assert.areEqual(1, fixture.electron.tray.trays.length);
     Assert.areEqual(MainProcessStartFixture.icon("tray/tray-idle.ico"), fixture.tray.images.at(-1));
     Assert.areEqual("Noldova Desktop Sample", fixture.tray.toolTips.at(-1));
-    Assert.areEqual(JSON.stringify(["No work running (disabled)", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"]), JSON.stringify(fixture.rows));
+    Assert.areEqual(JSON.stringify(["Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"]), JSON.stringify(fixture.rows));
     const reads = fixture.connection.calls.map((t, index) => `${t} ${JSON.stringify(fixture.connection.payloads[index])}`)
       .filter(t => t.startsWith("desktop.readSetting") || t.startsWith("desktop.notifications"));
     Assert.areEqual(
@@ -110,10 +110,105 @@ export class TrayControllerTests {
     Assert.areEqual("Noldova Desktop Sample: 7 running, 3 unread", fixture.tray.toolTips.at(-1));
     Assert.areEqual(
       JSON.stringify([
-        "Reply to author (disabled)", "Run the tests (disabled)", "Build (disabled)", "Lint (disabled)", "Format (disabled)", "and 2 more (disabled)",
-        "Fourth", "Third", "First", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"
+        "7 tasks running (disabled)", "Fourth", "Third", "First", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"
       ]),
       JSON.stringify(fixture.rows));
+  }
+
+  @TestMethod
+  public async showsWhatWaitsForThePersonAtTheTopAndOneCountOfTheRunningWorkBelow(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const commands = { kind: { one: "command", many: "commands" }, count: 35 };
+    const replies = { kind: { one: "reply", many: "replies" }, count: 2 };
+    const agents = { kind: { one: "sub-agent", many: "sub-agents" }, count: 1 };
+    const descriptions = ["Build"];
+
+    fixture.send("work", { descriptions, sequence: 1, counts: [commands], waiting: [TrayFixture.waiting("Allow R&D?")] });
+    const one = fixture.rows.slice(0, 3);
+    fixture.send("work", { descriptions, sequence: 2, counts: [commands, replies, agents], waiting: ["1", "2", "3", "4", "5", "6", "7", "8"].map(t => TrayFixture.waiting(t)) });
+    const many = fixture.rows.slice(0, 8);
+    const toolTip = fixture.tray.toolTips.at(-1);
+    fixture.send("work", { descriptions, sequence: 3, counts: [agents, replies], waiting: [] });
+    const answered = fixture.rows.slice(0, 2);
+    fixture.send("work", { descriptions, sequence: 4, counts: [] });
+
+    Assert.areEqual(JSON.stringify(["Allow R&&D?", "-", "35 commands running (disabled)"]), JSON.stringify(one));
+    Assert.areEqual(JSON.stringify(["1", "2", "3", "4", "5", "and 3 more waiting", "-", "35 commands, 2 replies and 1 sub-agent running (disabled)"]), JSON.stringify(many));
+    Assert.areEqual("Noldova Desktop Sample: 38 running", toolTip);
+    Assert.areEqual(JSON.stringify(["1 sub-agent and 2 replies running (disabled)", "-"]), JSON.stringify(answered));
+    Assert.areEqual("Stop agents", fixture.rows[0]);
+    Assert.areEqual(MainProcessStartFixture.icon("tray/tray-idle.ico"), fixture.tray.images.at(-1));
+  }
+
+  @TestMethod
+  @TestData("darwin")
+  @TestData("win32")
+  @TestData("linux")
+  public async givesTheTrayTheSameRowsInTheSameOrderOnEverySystemAndOpensAWaitingRowWithoutAWindow(platform: string): Promise<void> {
+    const fixture = new TrayFixture(platform);
+    await fixture.startAsync();
+    if (platform === "linux")
+      await fixture.process.programs.answerAsync("(<true>,)\n");
+    fixture.send("settingsChanged", { name: "desktop.trayIcon", device: FakeDeviceIdentity.ID, value: true, isSet: true });
+    await Condition.waitAsync(() => !Object.isUndefined(fixture.electron.tray.shown));
+    const counts = [{ kind: { one: "command", many: "commands" }, count: 24 }];
+
+    fixture.send("work", { descriptions: ["Build"], sequence: 1, counts, waiting: ["1", "2", "3", "4", "5", "6"].map(t => TrayFixture.waiting(t)) });
+    const full = fixture.rows;
+    fixture.send("work", { descriptions: ["Build"], sequence: 2, counts, waiting: ["1", "2"].map(t => TrayFixture.waiting(t)) });
+    const two = fixture.rows;
+    MainProcessStartFixture.firstWindow(fixture.electron).destroy();
+    fixture.click("2");
+
+    const rest = ["24 commands running (disabled)", "-", "Stop agents", "Open Noldova Desktop Sample", "Turn on Do not disturb", "-", "Quit Noldova Desktop Sample"];
+    Assert.areEqual(JSON.stringify(["1", "2", "3", "4", "5", "and 1 more waiting", "-", ...rest]), JSON.stringify(full));
+    Assert.areEqual(JSON.stringify(["1", "2", "-", ...rest]), JSON.stringify(two));
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "2" } }), JSON.stringify(await fixture.electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent(platform, 2))));
+  }
+
+  @TestMethod
+  public async opensWhatWaitsInTheWindowUsedLastAndTheRestInTheApp(): Promise<void> {
+    const fixture = new TrayFixture("win32");
+    await fixture.startAsync();
+    const window = MainProcessStartFixture.firstWindow(fixture.electron);
+    await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
+
+    fixture.send("work", { descriptions: [], sequence: 1, waiting: ["1", "2", "3", "4", "5", "6"].map(t => TrayFixture.waiting(t)) });
+    fixture.click("1");
+    fixture.click("2");
+    const taken = [await TrayControllerTests.takeAsync(fixture.electron, 1), await TrayControllerTests.takeAsync(fixture.electron, 1)];
+    fixture.click("and 1 more waiting");
+    const untrusted = await fixture.electron.ipcMain.invoke("desktop:takeCommand", { sender: { id: 1 }, senderFrame: null });
+
+    Assert.areEqual(JSON.stringify([{ name: "clock.open", arguments: { alarm: "2" } }, null]), JSON.stringify(taken));
+    Assert.areEqual(2, window.webContents.sent.filter(t => t[0] === "desktop:commandWaiting").length);
+    Assert.areEqual(3, window.calls.filter(t => t === "focus").length);
+    Assert.isNull(untrusted);
+  }
+
+  @TestMethod
+  public async opensAWindowForWhatWaitsOrANotificationWhenNoneIsOpen(): Promise<void> {
+    const waiting = new TrayFixture("win32");
+    await waiting.startAsync();
+    const notified = new TrayFixture("win32");
+    await notified.startAsync();
+    MainProcessStartFixture.firstWindow(waiting.electron).destroy();
+    MainProcessStartFixture.firstWindow(notified.electron).destroy();
+    const plain = TrayFixture.notification(1, "Plain");
+    const alarm = { ...TrayFixture.notification(2, "Alarm"), post: { kind: "clock.alarm", title: "Alarm", severity: "Info", actions: [], open: { name: "clock.open", arguments: null } } };
+
+    waiting.send("work", { descriptions: [], sequence: 1, waiting: [TrayFixture.waiting("1")] });
+    waiting.click("1");
+    notified.send("notifications", { notifications: [plain, alarm], quietDevices: [], mutedModules: [], sequence: 2 });
+    notified.click("Plain");
+    const afterPlain = notified.electron.windows.length;
+    notified.electron.windows[1]?.destroy();
+    notified.click("Alarm");
+
+    Assert.areEqual("2 2 3", [waiting.electron.windows.length, afterPlain, notified.electron.windows.length].join(" "));
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: { alarm: "1" } }), JSON.stringify(await TrayControllerTests.takeAsync(waiting.electron, 2)));
+    Assert.areEqual(JSON.stringify({ name: "clock.open", arguments: null }), JSON.stringify(await TrayControllerTests.takeAsync(notified.electron, 3)));
   }
 
   @TestMethod
@@ -441,10 +536,10 @@ export class TrayControllerTests {
       const toolTip = electron.tray.shown?.toolTips.at(-1);
       tray.receiveUpdate(new UpdateStatus(UpdateStateKind.Downloading, "1.4.0", 0.5, null, null, false));
 
-      Assert.areEqual(JSON.stringify(["Restart to update to 1.3.0", "-", "No work running (disabled)"]), JSON.stringify(ready.slice(0, 3)));
+      Assert.areEqual(JSON.stringify(["Restart to update to 1.3.0", "-", "Stop agents (disabled)"]), JSON.stringify(ready.slice(0, 3)));
       Assert.areEqual(JSON.stringify(["restart"]), JSON.stringify(restarts));
       Assert.areEqual("Noldova Desktop Sample: update ready", toolTip);
-      Assert.areEqual("No work running (disabled)", TrayControllerTests.rows(electron)[0]);
+      Assert.areEqual("Stop agents (disabled)", TrayControllerTests.rows(electron)[0]);
       Assert.areEqual(JSON.stringify([idle, unread, idle].map(t => join(icons, "tray", t))), JSON.stringify(electron.tray.shown?.images));
     });
   }
@@ -489,11 +584,15 @@ export class TrayControllerTests {
 
   private static async createAsync(electron: FakeElectron, icons: string, platform: string, restart: () => void): Promise<TrayController> {
     const tray = new TrayController(electron.tray, electron.menu, await AppIcons.locateAsync(icons, platform, electron.theme), platform,
-      { open: () => undefined, openNewWindow: () => undefined, openNotification: () => undefined, setDoNotDisturb: () => undefined, stopAgents: () => undefined, resumeAgents: () => undefined, restartToUpdate: restart,
+      { open: () => undefined, openNewWindow: () => undefined, openNotification: () => undefined, openWaiting: () => undefined, setDoNotDisturb: () => undefined, stopAgents: () => undefined, resumeAgents: () => undefined, restartToUpdate: restart,
         quit: () => undefined, runCommand: () => undefined }, Resources.defaultTrayItems, () => undefined, () => undefined);
     tray.setEnabled(true);
     tray.setHostAvailable(true);
     return tray;
+  }
+
+  private static async takeAsync(electron: FakeElectron, window: number): Promise<unknown> {
+    return await electron.ipcMain.invoke("desktop:takeCommand", MainProcessStartFixture.trustedEvent("win32", window));
   }
 
   private static menu(electron: FakeElectron): MenuItemConstructorOptions[] {
