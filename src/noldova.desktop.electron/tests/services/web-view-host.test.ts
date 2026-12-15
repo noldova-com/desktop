@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from "node:fs";
-import { link, readdir, rm } from "node:fs/promises";
+import { renameSync, rmSync, rmdirSync } from "node:fs";
+import { link, open, readdir, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -3193,7 +3193,7 @@ export class WebViewHostTests {
     const environment = new FakeMainProcessEnvironment("linux");
     const opener = new ShellOpener(new FakeShellHost(), "linux", environment.files, "logs", "licenses", () => undefined);
     const mark = new WebViewDownloadMark(environment, environment.programs, () => undefined);
-    return new WebViewDownloadRegistry(opener, mark, { link, rm, rmSync }, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined,
+    return new WebViewDownloadRegistry(opener, mark, { link, open, renameSync, rm, rmSync, rmdir, rmdirSync, waitSync: () => undefined }, () => null, () => "Downloads", () => 0, () => Promise.resolve(), () => undefined,
       () => undefined);
   }
 
