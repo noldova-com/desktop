@@ -402,25 +402,28 @@ export class OpenWebView {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public async navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
+  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy): Promise<JsonObject | null> {
+    this.askedCount += 1;
+    return this.loadAskedAsync(url, isOpening, policy, this.askedCount);
+  }
+
+  private async loadAskedAsync(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number): Promise<JsonObject | null> {
     if (this.isClosed)
       return null;
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     if (Object.isNull(this.guest) || this.isSavedPending) {
-      const request = new WebViewNavigationRequest(url, isOpening, policy);
+      const request = new WebViewNavigationRequest(url, isOpening, policy, ask);
       this.waiting.push(request);
       this.asked.resolve(policy);
       return request.answered;
     }
     this.lookupCount += 1;
-    this.askedCount += 1;
-    const ask = this.askedCount;
     const allows = await this.allowsAsync(url, policy) && this.permits(url, policy);
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
-      return allows ? this.navigateAsync(url, isOpening, policy) : OpenWebView.refused(url);
+      return allows ? this.loadAskedAsync(url, isOpening, policy, ask) : OpenWebView.refused(url);
     }
     if (isOpening && this.isStarted || ask < this.loadedAsk) {
       this.endLookup();
@@ -1260,7 +1263,7 @@ export class OpenWebView {
   }
 
   private static latestAddress(requests: readonly WebViewNavigationRequest[]): WebViewNavigationRequest | undefined {
-    return requests.findLast(t => !t.isOpening && t.isWaiting);
+    return requests.filter(t => !t.isOpening && t.isWaiting).sort((a, b) => a.ask - b.ask).at(-1);
   }
 
   private async findAllowedAsync(requests: readonly WebViewNavigationRequest[]): Promise<WebViewNavigationRequest | undefined> {
@@ -1274,7 +1277,7 @@ export class OpenWebView {
 
   private goToRequestAsync(address: WebViewNavigationRequest | undefined, requests: readonly WebViewNavigationRequest[]): Promise<JsonObject | null> {
     const target = address ?? requests.find(t => t.isOpening);
-    return Object.isUndefined(target) ? Promise.resolve(null) : this.navigateAsync(target.url, target.isOpening, target.policy);
+    return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask);
   }
 
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {

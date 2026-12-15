@@ -2898,6 +2898,51 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("93.184.216.34", "Started", "load https://example.org/b")
+  @TestData("10.0.0.1", "Refused", "load https://example.com/a")
+  public async keepsTheAddressAskedForLastWhenTheEarlierOneWaitedForThePageAndItsLookupEndsAfterItUnlessTheLastIsRefused(address: string, answer: string, calls: string): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("example.com", lookup.promise);
+    harness.session.addresses.set("example.org", [address]);
+
+    const earlier = harness.open.navigateAsync("https://example.com/a");
+    const binding = harness.open.bindAsync(harness.contents);
+    await OpenWebViewTests.drainAsync();
+    const last = await harness.open.navigateAsync("https://example.org/b");
+    lookup.resolve(["93.184.216.34"]);
+    const answered = await earlier;
+
+    Assert.isTrue(await binding);
+    Assert.areEqual(answer, last?.["kind"]);
+    Assert.areEqual("Started", answered?.["kind"]);
+    Assert.areEqual(calls, harness.contents.calls.filter(t => t.startsWith("load ")).join(","));
+  }
+
+  @TestMethod
+  public async loadsTheAddressAskedForLastInTheNextPageWhenThePageWentAndAnEarlierOnesLookupEndedLast(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    const [first, second] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    harness.session.lookups.set("example.com", first.promise);
+    harness.session.lookups.set("example.org", second.promise);
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+
+    const earlier = harness.open.navigateAsync("https://example.com/earlier");
+    const last = harness.open.navigateAsync("https://example.org/last");
+    OpenWebViewTests.destroy(harness);
+    second.resolve(["93.184.216.34"]);
+    await OpenWebViewTests.drainAsync();
+    first.resolve(["93.184.216.34"]);
+    await OpenWebViewTests.drainAsync();
+    await harness.open.bindAsync(fresh);
+
+    Assert.areEqual("Started,Started", [await earlier, await last].map(t => t?.["kind"]).join(","));
+    Assert.areEqual("load https://example.org/last", fresh.calls.filter(t => t.startsWith("load ")).join(","));
+  }
+
+  @TestMethod
   public async loadsItsAddressWhenItsRestoreFailsBeforeThePageCommittedAnythingButNotOnceItHas(): Promise<void> {
     const calls: string[] = [];
     for (const committed of [String.empty, "https://example.com/a"]) {
