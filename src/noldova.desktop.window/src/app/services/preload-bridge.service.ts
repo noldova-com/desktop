@@ -489,10 +489,9 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   private runOutOfFullScreen(run: () => void): void {
-    if (Object.isNull(this.document.fullscreenElement) || this.document.hidden)
-      run();
-    else
-      void this.document.exitFullscreen().catch(() => undefined).then(run);
+    if (!Object.isNull(this.document.fullscreenElement) && !this.document.hidden)
+      void this.document.exitFullscreen().catch(() => undefined);
+    run();
   }
 
   private listenToEvents(): void {

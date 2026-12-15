@@ -807,16 +807,13 @@ describe("PreloadBridgeService", () => {
     expect(bridge.shortcutAnswers).toEqual([[1, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
   });
 
-  it("passes on a web view's shortcut, a close request and the question about work in progress once the window's page has left full screen, so what they open can take the focus, and at once in a hidden window", async () => {
+  it("delivers shortcuts, close requests and quit questions immediately even if leaving full screen never finishes", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
     const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    let leave = (): void => undefined;
-    const exits = vi.spyOn(document, "exitFullscreen").mockReturnValue(new Promise(resolve => {
-      leave = resolve;
-    }));
+    const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
     service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
     service.onCloseRequest(t => heard.push(`close ${t}`));
     service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
@@ -828,13 +825,11 @@ describe("PreloadBridgeService", () => {
     };
 
     publish();
-    const waiting = [heard.length, bridge.shortcutAnswers.length];
-    leave();
-    await vi.waitFor(() => expect(heard).toHaveLength(4));
-    const answers = [...bridge.shortcutAnswers];
+    expect(heard).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true]]);
     exits.mockRejectedValue(new TypeError("Not in full screen."));
     publish();
-    await vi.waitFor(() => expect(heard).toHaveLength(8));
+    expect(heard).toHaveLength(8);
     hidden.mockReturnValue(true);
     publish();
     const inHidden = heard.length;
@@ -842,8 +837,7 @@ describe("PreloadBridgeService", () => {
     element.mockReturnValue(null);
     publish();
 
-    expect([waiting, answers, inHidden, heard.length, exits.mock.calls.length]).toEqual([[0, 0], [[1, true]], 12, 16, 8]);
-    expect(heard.slice(0, 4)).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
+    expect([inHidden, heard.length, exits.mock.calls.length]).toEqual([12, 16, 8]);
   });
 
   it("answers a web view's shortcut as declined when the window doesn't run it, or when running it throws", () => {
