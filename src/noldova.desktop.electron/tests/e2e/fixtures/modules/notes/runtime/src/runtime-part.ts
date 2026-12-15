@@ -18,6 +18,8 @@ import { Resources } from "./resources.js";
 
 export class RuntimePart implements IRuntimePart {
   private readonly held: (() => void)[] = [];
+  private readonly cancelStarted: PromiseWithResolvers<void> = Promise.withResolvers();
+  private readonly cancelled: PromiseWithResolvers<void> = Promise.withResolvers();
   private isHolding: boolean = false;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -29,6 +31,7 @@ export class RuntimePart implements IRuntimePart {
     const hasBoard = existsSync(path.join(context.moduleFolder, Resources.boardMarker));
     const hasWide = existsSync(path.join(context.moduleFolder, Resources.wideMarker));
     const hasUndo = existsSync(path.join(context.moduleFolder, Resources.undoMarker));
+    const hasCancel = existsSync(path.join(context.moduleFolder, Resources.cancelMarker));
     this.isHolding = existsSync(path.join(context.moduleFolder, Resources.holdFirstOptionsMarker));
     const runtime = randomUUID();
     const inbox = new SettingScope(QualifiedName.parse(Resources.folderScope), Resources.inbox);
@@ -40,7 +43,7 @@ export class RuntimePart implements IRuntimePart {
           this.isHolding = false;
           await new Promise<void>(resolve => this.held.push(resolve));
         }
-        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, runtime };
+        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasWide, hasUndo, hasCancel, runtime };
       }
     });
     context.registerMethod(Resources.holdOptionsMethod, {
@@ -64,6 +67,25 @@ export class RuntimePart implements IRuntimePart {
         await mkdir(context.moduleFolder, { recursive: true });
         await writeFile(text, Array.from({ length: Resources.textLines }, (_, i) => `${Resources.textLine}${i}`).join("\n"));
         return await context.files.shareAsync(text, request, { mediaType: Resources.textMediaType });
+      }
+    });
+    context.registerMethod(Resources.waitForCancelMethod, {
+      handleAsync: request => {
+        request.signal.addEventListener(Resources.abortEvent, () => this.cancelled.resolve(), { once: true });
+        this.cancelStarted.resolve();
+        return new Promise(() => undefined);
+      }
+    });
+    context.registerMethod(Resources.cancelStartedMethod, {
+      handleAsync: async () => {
+        await this.cancelStarted.promise;
+        return null;
+      }
+    });
+    context.registerMethod(Resources.cancelledMethod, {
+      handleAsync: async () => {
+        await this.cancelled.promise;
+        return null;
       }
     });
     context.registerMethod(Resources.releaseOptionsMethod, {

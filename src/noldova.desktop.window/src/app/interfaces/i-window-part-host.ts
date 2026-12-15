@@ -48,7 +48,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly isElevated: boolean;
   readonly isWindowTranslucent: Signal<boolean>;
 
-  requestAsync(method: string, payload: JsonValue): Promise<JsonValue>;
+  requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 
   onEvent(name: string, listener: (payload: JsonValue) => void): () => void;
 

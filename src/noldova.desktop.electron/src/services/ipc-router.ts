@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
@@ -41,6 +42,7 @@ export class IpcRouter {
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.windowActionChannel, (event, action) => this.actOnWindow(event, action));
+    ipc.handle(Resources.takeCommandChannel, event => this.takeCommand(event));
     ipc.handle(Resources.takeOpenPathChannel, (event, hasOpener) => this.takeOpenPath(event, hasOpener));
     ipc.on(Resources.spellingChannel, (event, isChecking, languages) => owners.controls.keepSpelling(this.findTrusted(event), isChecking, languages));
     ipc.handle(Resources.replaceMisspellingChannel, (event, text) => owners.controls.replaceMisspelling(this.findTrusted(event), text));
@@ -60,7 +62,8 @@ export class IpcRouter {
     ipc.on(Resources.fileOriginStorageChannel, event => void this.answerFileOriginStorageAsync(event, owners.fileOriginStorage));
     ipc.on(Resources.windowStorageKeptChannel, event => this.keepWindowStorage(event));
     ipc.on(Resources.pageChannel, (event, page) => this.answerPage(event, page));
-    ipc.handle(Resources.requestChannel, (event, method, payload, page) => owners.requests.requestAsync(event, method, payload, page));
+    ipc.handle(Resources.requestChannel, (event, method, payload, page, id) => owners.requests.requestAsync(event, method, payload, page, id));
+    ipc.on(Resources.cancelRequestChannel, (event, page, id) => owners.requests.cancel(event, page, id));
     ipc.handle(Resources.writeLayoutChannel, (event, layout) => owners.layout.writeAsync(event, layout));
     ipc.handle(Resources.readBuildChannel, event => Object.isNull(this.findTrusted(event)) ? null : RuntimeBuild.identity.toJson());
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));
@@ -132,6 +135,12 @@ export class IpcRouter {
     if (action !== WindowAction.NewWindow)
       return this.owners.controls.actOnWindow(open, action);
     return !Object.isNull(open) && this.owners.openWindowFrom(open);
+  }
+
+  private takeCommand(event: IIpcEvent): JsonObject | null {
+    const open = this.findTrusted(event);
+    const command = Object.isNull(open) ? null : open.takeCommand();
+    return Object.isNull(command) ? null : command.toJson();
   }
 
   private takeOpenPath(event: IIpcEvent, hasOpener: unknown): string | null {

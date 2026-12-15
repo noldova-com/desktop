@@ -57,6 +57,7 @@ describe("PreloadBridgeService", () => {
     readLayout: (): Promise<unknown> => Promise.resolve(null),
     writeLayout: (): Promise<unknown> => Promise.resolve({ payload: null }),
     request: (): Promise<unknown> => Promise.resolve(null),
+    cancelRequest: (): void => undefined,
     onEvent: (): (() => void) => () => undefined,
     readBuild: (): Promise<unknown> => Promise.resolve(null),
     copyText: (): Promise<boolean> => Promise.resolve(true),
@@ -83,6 +84,8 @@ describe("PreloadBridgeService", () => {
     replaceMisspelling: (): Promise<boolean> => Promise.resolve(true),
     addToDictionary: (): Promise<boolean> => Promise.resolve(true),
     onNotificationOpened: (): (() => void) => () => undefined,
+    onCommandWaiting: (): (() => void) => () => undefined,
+    onFileDialogOpened: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
@@ -92,6 +95,7 @@ describe("PreloadBridgeService", () => {
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
     onMaximized: (): (() => void) => () => undefined,
     actOnWindow: (): Promise<unknown> => Promise.resolve(true),
+    takeCommand: (): Promise<unknown> => Promise.resolve(null),
     takeOpenPath: (): Promise<unknown> => Promise.resolve(null),
     openWebView: (): Promise<unknown> => Promise.resolve(null),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -138,6 +142,7 @@ describe("PreloadBridgeService", () => {
     ["no readLayout", { ...complete, readLayout: null }],
     ["no writeLayout", { ...complete, writeLayout: null }],
     ["no request", { ...complete, request: null }],
+    ["no cancelRequest", { ...complete, cancelRequest: null }],
     ["no onEvent", { ...complete, onEvent: null }],
     ["no readBuild", { ...complete, readBuild: null }],
     ["no copyText", { ...complete, copyText: null }],
@@ -164,6 +169,8 @@ describe("PreloadBridgeService", () => {
     ["no replaceMisspelling", { ...complete, replaceMisspelling: null }],
     ["no addToDictionary", { ...complete, addToDictionary: null }],
     ["no onNotificationOpened", { ...complete, onNotificationOpened: null }],
+    ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
+    ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
@@ -173,6 +180,7 @@ describe("PreloadBridgeService", () => {
     ["no readMaximized", { ...complete, readMaximized: null }],
     ["no onMaximized", { ...complete, onMaximized: null }],
     ["no actOnWindow", { ...complete, actOnWindow: null }],
+    ["no takeCommand", { ...complete, takeCommand: null }],
     ["no takeOpenPath", { ...complete, takeOpenPath: null }],
     ["no openWebView", { ...complete, openWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
@@ -337,6 +345,93 @@ describe("PreloadBridgeService", () => {
     expect(disconnected).toBeInstanceOf(RuntimeDisconnectedException);
   });
 
+  it("sends nothing for a request whose signal aborted before it", async () => {
+    const bridge = PreloadBridgeFixture.install();
+
+    const failure = await TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null, AbortSignal.abort()).catch((error: unknown) => error);
+    const cancelled = FailureFixture.of(failure, RuntimeRequestException);
+
+    expect([cancelled.code, cancelled.message]).toEqual(["Cancelled", "The request was cancelled."]);
+    expect([bridge.requests, bridge.cancelledIds]).toEqual([[], []]);
+  });
+
+  it("cancels a request by its number and rejects it at once when its signal aborts, dropping the late answer, and leaves the others", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    let failLate: (error: Error) => void = () => undefined;
+    bridge.responses.set("notes.read", new Promise<unknown>((_resolve, reject) => {
+      failLate = reject;
+    }));
+    bridge.answer = { payload: 1 };
+
+    const read = service.requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    const other = service.requestAsync("notes.open", null, new AbortController().signal);
+    cancellation.abort();
+    const failure = await read;
+    failLate(new Error("The answer came too late."));
+
+    expect(FailureFixture.of(failure, RuntimeRequestException).code).toBe("Cancelled");
+    expect(await other).toBe(1);
+    expect(new Set(bridge.requestIds).size).toBe(2);
+    expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
+  });
+
+  it("rejects a request as cancelled when its signal aborts after the answer arrived and before the part has it", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    let answer: (value: unknown) => void = () => undefined;
+    bridge.responses.set("notes.read", new Promise<unknown>(resolve => {
+      answer = resolve;
+    }));
+
+    const read = service.requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    answer({ payload: 1 });
+    cancellation.abort();
+
+    expect(FailureFixture.of(await read, RuntimeRequestException).code).toBe("Cancelled");
+  });
+
+  it("cancels nothing when the part aborts the signal as it gets the answer", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.answer = { payload: 1 };
+
+    const answer = await TestBed.inject(PreloadBridgeService).requestAsync("notes.open", null, cancellation.signal).finally(() => cancellation.abort());
+
+    expect([answer, bridge.cancelledIds]).toEqual([1, []]);
+  });
+
+  it("stops listening to a request's signal once the request is answered or fails", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const cancellation = new AbortController();
+    bridge.answer = { payload: 1 };
+
+    const answered = await service.requestAsync("notes.open", null, cancellation.signal);
+    bridge.answer = { failure: { code: "NotFound", message: "There is no such note." } };
+    const failure = await service.requestAsync("notes.open", null, cancellation.signal).catch((error: unknown) => error);
+    cancellation.abort();
+
+    expect([answered, FailureFixture.of(failure, RuntimeRequestException).code]).toEqual([1, "NotFound"]);
+    expect(bridge.cancelledIds).toEqual([]);
+  });
+
+  it("stops listening to a request's signal once it aborts, while the answer is still to come", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.responses.set("notes.read", new Promise<unknown>(() => undefined));
+
+    const read = TestBed.inject(PreloadBridgeService).requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    cancellation.abort();
+    const failure = await read;
+    cancellation.signal.dispatchEvent(new Event("abort"));
+
+    expect(FailureFixture.of(failure, RuntimeRequestException).code).toBe("Cancelled");
+    expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
+  });
+
   it("refuses an answer that is not a JSON object, or has no payload", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
@@ -483,6 +578,21 @@ describe("PreloadBridgeService", () => {
     const isRefused = await service.copyDetailsAsync("Platform: linux x64");
 
     expect([isCopied, isRefused, bridge.copiedDetails, bridge.copied]).toEqual([true, false, ["Platform: win32 x64"], []]);
+  });
+
+  it("says when the main process opens one of the system's file dialogs, and not when it only asks for one, until nobody listens", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    let opened = 0;
+    const stop = service.onFileDialogOpened(() => opened++);
+
+    await service.chooseFolderAsync({});
+    const asked = opened;
+    bridge.publishFileDialogOpened();
+    stop();
+    bridge.publishFileDialogOpened();
+
+    expect([asked, opened]).toEqual([0, 1]);
   });
 
   it("asks the main process for a folder, and answers null for a cancel or a reply that is not a path", async () => {
@@ -807,16 +917,13 @@ describe("PreloadBridgeService", () => {
     expect(bridge.shortcutAnswers).toEqual([[1, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
   });
 
-  it("passes on a web view's shortcut, a close request and the question about work in progress once the window's page has left full screen, so what they open can take the focus, and at once in a hidden window", async () => {
+  it("delivers shortcuts, close requests and quit questions immediately even if leaving full screen never finishes", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
     const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    let leave = (): void => undefined;
-    const exits = vi.spyOn(document, "exitFullscreen").mockReturnValue(new Promise(resolve => {
-      leave = resolve;
-    }));
+    const exits = vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
     service.onWebViewShortcut(t => heard.push(`shortcut ${t.key}`) > 0);
     service.onCloseRequest(t => heard.push(`close ${t}`));
     service.onQuitQuestion(t => heard.push(`quit ${t?.descriptions.join() ?? "ended"}`));
@@ -828,13 +935,11 @@ describe("PreloadBridgeService", () => {
     };
 
     publish();
-    const waiting = [heard.length, bridge.shortcutAnswers.length];
-    leave();
-    await vi.waitFor(() => expect(heard).toHaveLength(4));
-    const answers = [...bridge.shortcutAnswers];
+    expect(heard).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
+    expect(bridge.shortcutAnswers).toEqual([[1, true]]);
     exits.mockRejectedValue(new TypeError("Not in full screen."));
     publish();
-    await vi.waitFor(() => expect(heard).toHaveLength(8));
+    expect(heard).toHaveLength(8);
     hidden.mockReturnValue(true);
     publish();
     const inHidden = heard.length;
@@ -842,8 +947,90 @@ describe("PreloadBridgeService", () => {
     element.mockReturnValue(null);
     publish();
 
-    expect([waiting, answers, inHidden, heard.length, exits.mock.calls.length]).toEqual([[0, 0], [[1, true]], 12, 16, 8]);
-    expect(heard.slice(0, 4)).toEqual(["shortcut k", "close 1", "quit Indexing", "quit ended"]);
+    expect([inHidden, heard.length, exits.mock.calls.length]).toEqual([12, 16, 8]);
+  });
+
+  it.each(["Search", "close", "quit"])("focuses the new %s control when the document leaves full screen after dispatch", kind => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
+    const pane = document.createElement("div");
+    const field = document.createElement(kind === "Search" ? "input" : "button");
+    const show = (): void => {
+      pane.append(field);
+      document.body.append(pane);
+    };
+    try {
+      if (kind === "Search") {
+        pane.className = "nol-search-pane";
+        field.setAttribute("role", "combobox");
+        service.onWebViewShortcut(() => {
+          show();
+          return true;
+        });
+        bridge.publishWebViewShortcut({ key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1 });
+      }
+      else if (kind === "close") {
+        field.setAttribute("data-nol-close-notice", "KeepOpen");
+        service.onCloseRequest(show);
+        bridge.requestClose("1");
+      }
+      else {
+        field.setAttribute("data-nol-quit", "Wait");
+        service.onQuitQuestion(show);
+        bridge.askToQuit({ descriptions: ["Indexing"], isWaiting: false, isUpdate: false });
+      }
+      expect(field.isConnected).toBe(true);
+      document.dispatchEvent(new Event("fullscreenchange"));
+      expect(document.activeElement).not.toBe(field);
+
+      element.mockReturnValue(null);
+      document.dispatchEvent(new Event("fullscreenchange"));
+
+      expect(document.activeElement).toBe(field);
+    }
+    finally {
+      pane.remove();
+    }
+  });
+
+  it("leaves an earlier question alone and respects a later choice of focus during exit", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const element = vi.spyOn(document, "fullscreenElement", "get").mockReturnValue(document.body);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    vi.spyOn(document, "exitFullscreen").mockImplementation(() => new Promise<void>(() => undefined));
+    const earlier = document.createElement("button");
+    earlier.setAttribute("data-nol-quit", "Wait");
+    const later = document.createElement("button");
+    later.setAttribute("data-nol-close-notice", "KeepOpen");
+    const choice = document.createElement("button");
+    document.body.append(earlier, choice);
+    try {
+      service.onCloseRequest(id => {
+        if (id === "2")
+          document.body.append(later);
+      });
+      bridge.requestClose("1");
+      element.mockReturnValue(null);
+      document.dispatchEvent(new Event("fullscreenchange"));
+      expect(document.activeElement).not.toBe(earlier);
+
+      element.mockReturnValue(document.body);
+      bridge.requestClose("2");
+      choice.focus();
+      element.mockReturnValue(null);
+      document.dispatchEvent(new Event("fullscreenchange"));
+
+      expect(document.activeElement).toBe(choice);
+    }
+    finally {
+      earlier.remove();
+      later.remove();
+      choice.remove();
+    }
   });
 
   it("answers a web view's shortcut as declined when the window doesn't run it, or when running it throws", () => {

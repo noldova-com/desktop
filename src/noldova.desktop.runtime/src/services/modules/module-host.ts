@@ -23,6 +23,7 @@ import { UnknownSchemaException } from "../../exceptions/unknown-schema.exceptio
 import type { EventChannel } from "../../models/event-channel.js";
 import { ModuleActivation } from "../../models/module-activation.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import { Registration } from "../../models/registration.js";
 import { Resources } from "../../resources.js";
 import { AppSurface } from "../app-surface/app-surface.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
@@ -78,6 +79,7 @@ export class ModuleHost {
   private readonly progress: StartProgress;
   private readonly dependencyStates: DependencyStates = new DependencyStates(t => this.statuses.get(t));
   private readonly modulesChanged: EventChannel;
+  private readonly switchedListeners: Set<() => void> = new Set();
   private switchListener: Disposable | null = null;
   private switchingValue: Promise<void> = Promise.resolve();
 
@@ -151,6 +153,18 @@ export class ModuleHost {
 
   public get switching(): Promise<void> {
     return this.switchingValue;
+  }
+
+  public onSwitched(listener: () => void): Registration {
+    const entry = (): void => listener();
+    this.switchedListeners.add(entry);
+    return new Registration(() => this.switchedListeners.delete(entry));
+  }
+
+  public runBetweenSwitchesAsync(action: () => Promise<void>): Promise<void> {
+    const done = this.switchingValue.then(action);
+    this.switchingValue = done.catch(() => undefined);
+    return done;
   }
 
   public async activateAsync(settings: SettingsService, processes: ProcessSupervisor, timeline: StartupTimeline = StartupTimeline.off): Promise<void> {
@@ -232,6 +246,8 @@ export class ModuleHost {
       this.writeDiagnostic(declaration, Resources.moduleSwitchFailed, error);
     }
     this.modulesChanged.publish(this.report.toJson());
+    for (const listener of this.switchedListeners)
+      listener();
   }
 
   private async turnOffAsync(declaration: ModuleDeclaration): Promise<void> {

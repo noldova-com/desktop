@@ -7,13 +7,13 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { Injectable, inject } from "@angular/core";
+import { DestroyRef, Injectable, inject } from "@angular/core";
 
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { nameof } from "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
-  AppShortcut, AppShortcutList, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
+  AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeyChord, ShellMethods, type WebViewAction,
   WebViewDownload, type WebViewDownloadAction, type WebViewDownloads, WebViewEvent, WebViewInfo, WebViewNavigation, type WebViewPane,
   type WindowAction
 } from "@noldova/desktop.protocol";
@@ -53,7 +53,14 @@ export class PreloadBridgeService extends ClipboardWriter {
   private readonly eventListeners: Set<(name: string, payload: JsonValue) => void> = new Set();
   private readonly namedEventListeners: Map<string, Set<(payload: JsonValue) => void>> = new Map();
   private stopEvents: (() => void) | null = null;
+  private nextRequest: number = 1;
+  private exitFocus: AbortController | null = null;
   private isCopyingImage: boolean = false;
+
+  public constructor() {
+    super();
+    inject(DestroyRef).onDestroy(() => this.exitFocus?.abort());
+  }
 
   public get platform(): string {
     return this.bridge.platform;
@@ -140,8 +147,24 @@ export class PreloadBridgeService extends ClipboardWriter {
     PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
   }
 
-  public async requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload));
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    if (signal?.aborted === true)
+      return Promise.reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+    const id = this.nextRequest++;
+    const settled = new AbortController();
+    return new Promise<JsonValue>((resolve, reject) => {
+      signal?.addEventListener(Resources.abortEvent, () => {
+        this.bridge.cancelRequest(id);
+        reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
+      }, { once: true, signal: settled.signal });
+      this.readRequestAsync(method, payload, id).then(answer => {
+        settled.abort();
+        resolve(answer);
+      }, (error: unknown) => {
+        settled.abort();
+        reject(error);
+      });
+    });
   }
 
   public onEvent(listener: (name: string, payload: JsonValue) => void): () => void {
@@ -301,6 +324,14 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public onCommandWaiting(listener: () => void): () => void {
+    return this.bridge.onCommandWaiting(listener);
+  }
+
+  public onFileDialogOpened(listener: () => void): () => void {
+    return this.bridge.onFileDialogOpened(listener);
+  }
+
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
     return this.bridge.onQuitQuestion(t => this.runOutOfFullScreen(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
@@ -344,6 +375,11 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public async actOnWindowAsync(action: WindowAction): Promise<boolean> {
     return await this.bridge.actOnWindow(action) === true;
+  }
+
+  public async takeCommandAsync(): Promise<CommandRun | null> {
+    const command = await this.bridge.takeCommand();
+    return Object.isNull(command) ? null : CommandRun.fromJson(command);
   }
 
   public async takeOpenPathAsync(hasOpener: boolean): Promise<string | null> {
@@ -489,10 +525,31 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   private runOutOfFullScreen(run: () => void): void {
-    if (Object.isNull(this.document.fullscreenElement) || this.document.hidden)
-      run();
-    else
-      void this.document.exitFullscreen().catch(() => undefined).then(run);
+    if (!Object.isNull(this.document.fullscreenElement) && !this.document.hidden) {
+      this.focusAfterExit();
+      void this.document.exitFullscreen().catch(() => undefined);
+    }
+    run();
+  }
+
+  private focusAfterExit(): void {
+    if (!Object.isNull(this.exitFocus))
+      return;
+    const before = new Set(this.document.querySelectorAll(Resources.fullScreenExitFocusSelector));
+    const listening = new AbortController();
+    this.exitFocus = listening;
+    const stop = (): void => {
+      listening.abort();
+      this.exitFocus = null;
+    };
+    this.document.addEventListener(Resources.focusInEvent, stop, { signal: listening.signal });
+    this.document.addEventListener(Resources.fullScreenChangeEvent, () => {
+      if (!Object.isNull(this.document.fullscreenElement))
+        return;
+      stop();
+      const fields = this.document.querySelectorAll<HTMLElement>(Resources.fullScreenExitFocusSelector);
+      [...fields].findLast(t => !before.has(t))?.focus({ preventScroll: true });
+    }, { signal: listening.signal });
   }
 
   private listenToEvents(): void {
@@ -576,6 +633,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     };
   }
 
+  private async readRequestAsync(method: string, payload: JsonValue, id: number): Promise<JsonValue> {
+    return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload, id));
+  }
+
   private static readAnswer(value: unknown): JsonValue {
     if (JsonValueCheck.isJsonObject(value) && !Object.hasOwn(value, Resources.failureField)) {
       const payload = value[Resources.payloadField];
@@ -628,6 +689,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeLayout))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.request))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.cancelRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onEvent))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readBuild))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.copyText))) &&
@@ -654,6 +716,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.replaceMisspelling))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.addToDictionary))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerQuit))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readTrayAvailable))) &&
@@ -663,6 +727,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWindow))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeCommand))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&

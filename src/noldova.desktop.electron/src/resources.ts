@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ShellClients, ShellMethods, WebViewResourceType } from "@noldova/desktop.protocol";
+import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
 
@@ -52,6 +52,7 @@ export class Resources {
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
   public static readonly requestChannel: string = "desktop:request";
+  public static readonly cancelRequestChannel: string = "desktop:cancelRequest";
   public static readonly pageChannel: string = "desktop:page";
   public static readonly runtimeEventChannel: string = "desktop:runtimeEvent";
   public static readonly readBuildChannel: string = "desktop:readBuild";
@@ -236,6 +237,8 @@ export class Resources {
   public static readonly readUpdateChannel: string = "desktop:readUpdate";
   public static readonly updateActionChannel: string = "desktop:updateAction";
   public static readonly notificationOpenedChannel: string = "desktop:notificationOpened";
+  public static readonly commandWaitingChannel: string = "desktop:commandWaiting";
+  public static readonly fileDialogOpenedChannel: string = "desktop:fileDialogOpened";
   public static readonly quitQuestionChannel: string = "desktop:quitQuestion";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
@@ -244,6 +247,7 @@ export class Resources {
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
   public static readonly maximizedChannel: string = "desktop:maximized";
   public static readonly windowActionChannel: string = "desktop:windowAction";
+  public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
@@ -301,6 +305,9 @@ export class Resources {
   public static readonly executionContextIdField: string = "executionContextId";
   public static readonly contextIdField: string = "contextId";
   public static readonly expressionField: string = "expression";
+  public static readonly silentField: string = "silent";
+  public static readonly targetInfoField: string = "targetInfo";
+  public static readonly waitingForDebuggerField: string = "waitingForDebugger";
   public static readonly awaitPromiseField: string = "awaitPromise";
   public static readonly returnByValueField: string = "returnByValue";
   public static readonly resultField: string = "result";
@@ -452,6 +459,8 @@ export class Resources {
   public static readonly globalPrivacyControlOn: string = "1";
   public static readonly globalPrivacyControlScript: string =
     "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
+  public static readonly frameTarget: string = "iframe";
+  public static readonly workerTarget: string = "worker";
   public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
   public static readonly secureScheme: string = "https:";
   public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
@@ -469,7 +478,7 @@ export class Resources {
   public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
-  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available"];
+  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available", "Inspected target navigated or closed"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
@@ -512,6 +521,9 @@ export class Resources {
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly userCssOrigin: "user" = "user";
   public static readonly removeScriptMethod: string = "Page.removeScriptToEvaluateOnNewDocument";
+  public static readonly exceptionDetailsField: string = "exceptionDetails";
+  public static readonly workerScriptFailed: string = "the profile's script failed in a worker";
+  public static readonly scriptNotFound: string = "Script not found";
   public static readonly scriptUnidentified: string = "the engine gave it no identifier";
   public static readonly identifierField: string = "identifier";
   public static readonly webViewResourceTypes: ReadonlyMap<string, WebViewResourceType> = new Map([
@@ -922,7 +934,7 @@ export class Resources {
   public static readonly trayWindowsExtension: string = ".ico";
   public static readonly trayMacSuffix: string = "Template.png";
   public static readonly trayLinuxExtension: string = ".png";
-  public static readonly trayWorkRows: number = 5;
+  public static readonly trayWaitingRows: number = 5;
   public static readonly trayNotificationRows: number = 3;
   public static readonly trayWorkItem: string = "work";
   public static readonly trayNotificationsItem: string = "notifications";
@@ -938,7 +950,6 @@ export class Resources {
   ].map(t => ProductTrayItem.fromJson(t));
   public static readonly trayLabelLimit: number = 60;
   public static readonly trayEllipsis: string = "…";
-  public static readonly noWorkLabel: string = "No work running";
   public static readonly turnOnDoNotDisturbLabel: string = "Turn on Do not disturb";
   public static readonly turnOffDoNotDisturbLabel: string = "Turn off Do not disturb";
   public static readonly stopAgentsLabel: string = "Stop agents";
@@ -951,17 +962,20 @@ export class Resources {
     addToDictionary: Resources.addToDictionaryChannel,
     appShortcuts: Resources.appShortcutsChannel,
     appearance: Resources.appearanceChannel,
+    cancelRequest: Resources.cancelRequestChannel,
     chooseFilePath: Resources.chooseFilePathChannel,
     chooseFiles: Resources.chooseFilesChannel,
     chooseFolder: Resources.chooseFolderChannel,
     closeAnswer: Resources.closeAnswerChannel,
     closeHold: Resources.closeHoldChannel,
     closeRequest: Resources.closeRequestChannel,
+    commandWaiting: Resources.commandWaitingChannel,
     copyDetails: Resources.copyDetailsChannel,
     copyImage: Resources.copyImageChannel,
     copyText: Resources.copyTextChannel,
     edit: Resources.editChannel,
     fieldMenu: Resources.fieldMenuChannel,
+    fileDialogOpened: Resources.fileDialogOpenedChannel,
     fileOriginStorage: Resources.fileOriginStorageChannel,
     windowStorageKept: Resources.windowStorageKeptChannel,
     fullScreen: Resources.fullScreenChannel,
@@ -998,6 +1012,7 @@ export class Resources {
     startupAction: Resources.startupActionChannel,
     startupPhase: Resources.startupPhaseChannel,
     startupState: Resources.startupStateChannel,
+    takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
     updateAction: Resources.updateActionChannel,
@@ -1729,6 +1744,10 @@ export class Resources {
     return `Web view ${view} loads a page without its module's script: ${reason}`;
   }
 
+  public static formatWebViewScriptNotRemoved(view: string, reason: string): string {
+    return `Web view ${view} keeps a script its next page has no use for, and tries to remove it again then: ${reason}`;
+  }
+
   public static formatWebViewInjectionNotRead(view: string, reason: string): string {
     return `Web view ${view} loads a page without its module's injection: ${reason}`;
   }
@@ -2136,8 +2155,14 @@ export class Resources {
     return `Quit ${Resources.applicationName}`;
   }
 
-  public static formatMoreWork(count: number): string {
-    return `and ${count} more`;
+  public static formatMoreWaiting(count: number): string {
+    return `and ${count} more waiting`;
+  }
+
+  public static formatRunningWork(work: readonly WorkCount[]): string {
+    const parts = work.map(t => `${t.count} ${t.count === 1 ? t.kind.one : t.kind.many}`);
+    const last = parts.slice(-1).join(String.empty);
+    return `${parts.length === 1 ? last : `${parts.slice(0, -1).join(", ")} and ${last}`} running`;
   }
 
   public static formatRestartToUpdateLabel(version: string): string {
@@ -2523,8 +2548,24 @@ export class Resources {
     return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
   }
 
-  public static createFrameAttachment(isOn: boolean): JsonObject {
-    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [{ type: "iframe" }] } : {} };
+  public static createAttachment(isOn: boolean, reachesWorkers: boolean): JsonObject {
+    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [Resources.frameTarget, ...reachesWorkers ? [Resources.workerTarget] : []].map(type => ({ type })) } : {} };
+  }
+
+  public static formatPrivacyScript(script: string, page: string): string {
+    return `((pageOrigin) => {\n${script}\n})(${JSON.stringify(page)});`;
+  }
+
+  public static formatPagePrivacyCheck(page: string): string {
+    return `if ([${JSON.stringify(page)}, "null"].includes([self.location.origin, ...self.location.ancestorOrigins].at(-1))) `;
+  }
+
+  public static formatPagePrivacyScript(script: string, page: string): string {
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.formatPrivacyScript(script, page)}`;
+  }
+
+  public static formatPageSignalScript(page: string): string {
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.globalPrivacyControlScript}`;
   }
 
   public static formatOriginReferrer(origin: string): string {
@@ -2533,6 +2574,10 @@ export class Resources {
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewSessionRenewed(view: string): string {
+    return `Web view ${view} starts its debugger session again, since the engine may still run a script its next page has no use for.`;
   }
 
   public static formatPartitionUnread(reason: string): string {

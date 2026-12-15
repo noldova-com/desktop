@@ -49,7 +49,7 @@ export class DiagnosticRedactor {
     const parts = value.split(Resources.opaqueValueSeparator);
     const start = parts.findIndex((t, i) => Resources.tokenPartPattern.test(t) || (Resources.mixedPartPattern.test(t) && DiagnosticRedactor.isToken(parts.slice(i))));
     return start < 0
-      ? parts.map(t => t.length < Resources.opaqueValueLength || Resources.identifierPattern.test(t) ? t : Resources.redactedValue).join(Resources.opaqueValueSeparator)
+      ? parts.map(t => t.length < Resources.opaqueValueLength || Resources.identifierPattern.test(t) || Resources.backupValuePattern.test(t) ? t : Resources.redactedValue).join(Resources.opaqueValueSeparator)
       : [...parts.slice(0, start), Resources.redactedValue].join(Resources.opaqueValueSeparator);
   }
 

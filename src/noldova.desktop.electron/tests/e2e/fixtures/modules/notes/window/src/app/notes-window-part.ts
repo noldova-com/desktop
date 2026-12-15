@@ -11,7 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import {
   CommandContribution, ContentPadding, DockSide, DocumentContribution, type IViewDialogOptions, type IWindowPart, type IWindowPartContext, MenuRowContribution, type StatusBarItem, StatusBarItemContribution, StatusBarItemState, StatusBarSide,
-  PlaceholderContribution, TopBarActionContribution, TopBarActionState, TopBarSide, ViewContribution
+  PlaceholderContribution, RuntimeRequestException, TopBarActionContribution, TopBarActionState, TopBarSide, ViewContribution
 } from "@noldova/desktop.window";
 
 import { NotesState } from "./notes-state";
@@ -146,6 +146,8 @@ export class NotesWindowPart implements IWindowPart {
           counter.update(new StatusBarItemState(`Undone ${NotesState.undone()}`));
         }
       });
+    if (options.readBoolean("hasCancel"))
+      counter.update(new StatusBarItemState(`Stopped: ${await NotesWindowPart.cancelRequestAsync(context)}`));
     this.continueAsync = async () => {
       await NotesWindowPart.readOptionsAsync(context, counter);
       NotesState.continued.update(t => t + 1);
@@ -177,6 +179,17 @@ export class NotesWindowPart implements IWindowPart {
       default:
         return Promise.resolve();
     }
+  }
+
+  private static async cancelRequestAsync(context: IWindowPartContext): Promise<string> {
+    const cancellation = new AbortController();
+    const outcome = context.requestAsync("notes.waitForCancel", null, cancellation.signal)
+      .then(() => "answered", (error: unknown) => error instanceof RuntimeRequestException ? error.code : String(error));
+    await context.requestAsync("notes.cancelStarted", null);
+    cancellation.abort();
+    const code = await outcome;
+    await context.requestAsync("notes.cancelled", null);
+    return code;
   }
 
   private static async readOptionsAsync(context: IWindowPartContext, counter: StatusBarItem): Promise<JsonReader> {

@@ -32,6 +32,17 @@ export class BackupRetention {
       await BackupRetention.removeOlderAsync(path.dirname(file), () => [series], [file], name.stamp, diagnostics);
   }
 
+  public static async findNewestAsync(folder: string, owner: string): Promise<string | null> {
+    const found: BackupFileName[] = [];
+    for (const name of await readdir(folder)) {
+      const parsed = BackupFileName.parse(name, `${owner}${Resources.backupInfix}`) ?? BackupFileName.parse(name, Resources.formatUpdateBackupSeries(owner));
+      if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
+        found.push(parsed);
+    }
+    const newest = found.sort((a, b) => b.compare(a)).at(0);
+    return Object.isUndefined(newest) ? null : path.join(folder, newest.name);
+  }
+
   private static async removeOlderAsync(
     folder: string,
     listSeries: (names: readonly string[]) => readonly string[],
@@ -85,7 +96,7 @@ export class BackupRetention {
     const verified: BackupFileName[] = [];
     for (const name of names) {
       const parsed = BackupFileName.parse(name, series);
-      if (Object.isNull(parsed) || parsed.stamp > through)
+      if (Object.isNull(parsed) || parsed.stamp > through || names.includes(`${name}${Resources.unreportedSuffix}`))
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
@@ -104,6 +115,11 @@ export class BackupRetention {
       t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
     for (const orphan of orphans)
       await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static async isVerifiedAsync(file: string): Promise<boolean> {
+    const status = await lstat(file, { bigint: true });
+    return status.isFile() && await BackupRecord.matchesAsync(file, status);
   }
 
   private static async removeAsync(file: string, suffixes: readonly string[], diagnostics: Writable): Promise<void> {

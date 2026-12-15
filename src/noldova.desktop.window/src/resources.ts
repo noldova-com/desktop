@@ -86,6 +86,7 @@ export class Resources {
   public static readonly unloadedFontStatus: FontFaceLoadStatus = "unloaded";
   public static readonly interactionEvents: readonly string[] = ["pointerdown", "keydown", "wheel"];
   public static readonly abortEvent: "abort" = "abort";
+  public static readonly requestCancelled: string = "The request was cancelled.";
   public static readonly coverPositions: ConnectedPosition[] = [{ originX: "start", originY: "top", overlayX: "start", overlayY: "top" }];
   public static readonly clickEvent: "click" = "click";
   public static readonly auxClickEvent: "auxclick" = "auxclick";
@@ -1165,6 +1166,7 @@ export class Resources {
   public static readonly keepOpenChoice: string = "KeepOpen";
   public static readonly closeAnywayChoice: string = "CloseAnyway";
   public static readonly keepOpenFocusSelector: string = "[data-nol-close-notice=KeepOpen]";
+  public static readonly fullScreenExitFocusSelector: string = `.${Resources.searchPaneClass} [role=combobox], ${Resources.keepOpenFocusSelector}, ${Resources.waitFocusSelector}`;
   public static readonly cancelReference: string = "cancel";
   public static readonly notificationsGlyph: IconName = "notifications";
   public static readonly updateFailedItem: string = "Update failed";

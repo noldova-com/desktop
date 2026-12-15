@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { QualifiedName } from "@noldova/desktop.protocol";
+import type { CommandRun, Notification, QualifiedName } from "@noldova/desktop.protocol";
 
 export interface ITrayActions {
   open(): void;
   openNewWindow(): void;
-  openNotification(id: string): void;
+  openNotification(notification: Notification): void;
+  openWaiting(command: CommandRun): void;
   setDoNotDisturb(isOn: boolean): void;
   stopAgents(): void;
   resumeAgents(): void;

@@ -94,6 +94,10 @@ export class WebViewFiltering {
       this.script.add(guest, Resources.formatInjectedScript(load.origin, script));
   }
 
+  public forgetScripts(): void {
+    this.script.forget();
+  }
+
   public noteNavigation(guest: IWebViewContents): void {
     const styles = this.styles;
     this.styles = null;

@@ -14,32 +14,38 @@ import { WebViewPrivacyControls } from "../../src/models/web-view-privacy-contro
 @TestClass
 export class WebViewPrivacyControlsTests {
   @TestMethod
-  @TestData(false, false, false)
-  @TestData(true, false, true)
-  @TestData(false, true, true)
-  @TestData(true, true, true)
-  public isActiveWithEitherSetting(blocksCookies: boolean, sendsSignal: boolean, isActive: boolean): void {
-    Assert.areEqual(isActive, new WebViewPrivacyControls(blocksCookies, sendsSignal).isActive);
+  @TestData(false, null, null, false)
+  @TestData(true, null, null, true)
+  @TestData(false, "signal;", null, true)
+  @TestData(false, null, "void 0;", true)
+  @TestData(true, "signal;", "void 0;", true)
+  public isActiveWithAnySettingAndReachesWorkersWithAScript(blocksCookies: boolean, signal: string | null, script: string | null, isActive: boolean): void {
+    const controls = new WebViewPrivacyControls(blocksCookies, signal, script, script);
+
+    Assert.areEqual(isActive, controls.isActive);
+    Assert.areEqual(!Object.isNull(script), controls.reachesWorkers);
+    Assert.areEqual(!Object.isNull(signal), controls.sendsSignal);
   }
 
   @TestMethod
-  @TestData(false, false)
-  @TestData(true, false)
-  @TestData(false, true)
-  @TestData(true, true)
-  public equalsOnlyControlsWithBothSettingsTheSameAndNeverNull(blocksCookies: boolean, sendsSignal: boolean): void {
-    const controls = new WebViewPrivacyControls(blocksCookies, sendsSignal);
+  @TestData(false, null)
+  @TestData(true, null)
+  @TestData(false, "signal;")
+  @TestData(true, "signal;")
+  public equalsOnlyControlsWithAllSettingsTheSameAndNeverNull(blocksCookies: boolean, signal: string | null): void {
+    const controls = new WebViewPrivacyControls(blocksCookies, signal, null, null);
 
-    Assert.isTrue(controls.equals(new WebViewPrivacyControls(blocksCookies, sendsSignal)));
-    Assert.isFalse(controls.equals(new WebViewPrivacyControls(!blocksCookies, sendsSignal)));
-    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, !sendsSignal)));
+    Assert.isTrue(controls.equals(new WebViewPrivacyControls(blocksCookies, signal, null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(!blocksCookies, signal, null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, "other;", null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, signal, "void 0;", "void 0;")));
     Assert.isFalse(controls.equals(null));
   }
 
   @TestMethod
-  public noneHasNeitherSettingAndIsNotNull(): void {
+  public noneHasNoSettingAndIsNotNull(): void {
     Assert.isFalse(WebViewPrivacyControls.none.isActive);
-    Assert.isTrue(WebViewPrivacyControls.none.equals(new WebViewPrivacyControls(false, false)));
+    Assert.isTrue(WebViewPrivacyControls.none.equals(new WebViewPrivacyControls(false, null, null, null)));
     Assert.isFalse(WebViewPrivacyControls.none.equals(null));
   }
 }

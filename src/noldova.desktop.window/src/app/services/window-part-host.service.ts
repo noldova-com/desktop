@@ -106,6 +106,7 @@ import { UndoService } from "./undo.service.js";
 import { ViewDialogService } from "./view-dialog.service.js";
 import { UnknownIconsService } from "./unknown-icons.service.js";
 import { ViewInstancesService } from "./view-instances.service.js";
+import { WaitingCommandService } from "./waiting-command.service.js";
 import { WebViewService } from "./web-view.service.js";
 import { WindowRowOverlayService } from "./window-row-overlay.service.js";
 import { WindowTranslucencyService } from "./window-translucency.service.js";
@@ -123,6 +124,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly edits: EditTargetService = inject(EditTargetService);
   private readonly undo: UndoService = inject(UndoService);
   private readonly openPaths: OpenPathService = inject(OpenPathService);
+  private readonly waitingCommands: WaitingCommandService = inject(WaitingCommandService);
   private readonly labels: TabLabelService = inject(TabLabelService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly commands: CommandService = inject(CommandService);
@@ -227,8 +229,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return Object.isUndefined(owner) ? 0 : revisions.get(owner) ?? 0;
   }
 
-  public requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
-    return this.bridge.requestAsync(method, payload);
+  public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    return this.bridge.requestAsync(method, payload, signal);
   }
 
   public onEvent(name: string, listener: (payload: JsonValue) => void): () => void {
@@ -691,6 +693,7 @@ export class WindowPartHostService implements IWindowPartHost {
     }
     this.replayPending(openAtStart);
     await this.openPaths.takeAsync();
+    this.waitingCommands.start();
     this.markStartup(Resources.startupLayoutRestored);
     this.isTimingStartup = false;
   }

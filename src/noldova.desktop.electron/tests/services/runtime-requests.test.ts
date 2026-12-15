@@ -13,8 +13,10 @@ import type { IIpcEvent } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
+import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
+import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 
@@ -203,7 +205,72 @@ export class RuntimeRequestsTests {
     Assert.isFalse(recorded.hasFailed);
   }
 
-  private static async requestAsync(electron: FakeElectron, event: IIpcEvent, method: unknown, payload: unknown, page?: string): Promise<Response> {
-    return Response.fromJson(await electron.ipcMain.invoke("desktop:request", event, method, payload, page));
+  @TestMethod
+  public async cancelsOnlyTheRequestItsOwnCurrentPageNames(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("notes.open", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const untrusted: IIpcEvent = { sender: { id: 1 }, senderFrame: null };
+    electron.ipcMain.send("desktop:page", event, "first");
+    void RuntimeRequestsTests.requestAsync(electron, event, "notes.open", null, "first", 1);
+    void RuntimeRequestsTests.requestAsync(electron, event, "notes.open", null, "first", 2);
+
+    electron.ipcMain.send("desktop:cancelRequest", untrusted, "first", 1);
+    electron.ipcMain.send("desktop:cancelRequest", event, "another", 1);
+    electron.ipcMain.send("desktop:cancelRequest", event, "first", 3);
+    const before = RuntimeRequestsTests.abortedOf(connection, "notes.open");
+    electron.ipcMain.send("desktop:cancelRequest", event, "first", 1);
+
+    Assert.areEqual("false,false", before);
+    Assert.areEqual("true,false", RuntimeRequestsTests.abortedOf(connection, "notes.open"));
+  }
+
+  @TestMethod
+  public async neverCancelsAnotherWindowsRequestOfTheSameNumber(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.deferred.set("notes.open", () => new Promise<Response>(() => undefined));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(),
+      new FakeMainProcessEnvironment("linux"), new FakeDeviceFiles(), undefined, null, true);
+    const first = MainProcessStartFixture.trustedEvent("linux", 1);
+    electron.ipcMain.invoke("desktop:windowAction", first, "NewWindow");
+    await Condition.waitAsync(() => electron.windows.length === 2);
+    const second = MainProcessStartFixture.trustedEvent("linux", electron.windows[1]?.webContents.id);
+    electron.ipcMain.send("desktop:page", first, "first");
+    void RuntimeRequestsTests.requestAsync(electron, first, "notes.open", null, "first", 1);
+
+    electron.ipcMain.send("desktop:cancelRequest", second, "first", 1);
+    electron.ipcMain.send("desktop:page", second, "second");
+    void RuntimeRequestsTests.requestAsync(electron, second, "notes.open", null, "second", 1);
+    electron.ipcMain.send("desktop:cancelRequest", second, "first", 1);
+    electron.ipcMain.send("desktop:cancelRequest", second, "second", 1);
+
+    Assert.areEqual("false,true", RuntimeRequestsTests.abortedOf(connection, "notes.open"));
+  }
+
+  @TestMethod
+  public async forgetsARequestOnceItIsAnsweredOrFails(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("notes.open", Response.success("r", 1));
+    connection.deferred.set("notes.fail", () => Promise.reject(new TypeError("A defect.")));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(connection));
+    const event = MainProcessStartFixture.trustedEvent("linux");
+
+    electron.ipcMain.send("desktop:page", event, "first");
+    await RuntimeRequestsTests.requestAsync(electron, event, "notes.open", null, "first", 1);
+    await Assert.throwsAsync(() => RuntimeRequestsTests.requestAsync(electron, event, "notes.fail", null, "first", 2), TypeError);
+    electron.ipcMain.send("desktop:cancelRequest", event, "first", 1);
+    electron.ipcMain.send("desktop:cancelRequest", event, "first", 2);
+
+    Assert.areEqual("false", RuntimeRequestsTests.abortedOf(connection, "notes.open"));
+    Assert.areEqual("false", RuntimeRequestsTests.abortedOf(connection, "notes.fail"));
+  }
+
+  private static abortedOf(connection: FakeRuntimeConnection, method: string): string {
+    return connection.signals.filter((_, index) => connection.calls[index] === method).map(t => String(t?.aborted)).join(",");
+  }
+
+  private static async requestAsync(electron: FakeElectron, event: IIpcEvent, method: unknown, payload: unknown, page?: string, id?: number): Promise<Response> {
+    return Response.fromJson(await electron.ipcMain.invoke("desktop:request", event, method, payload, page, id));
   }
 }

@@ -267,6 +267,8 @@ export class RuntimeApiTests {
       "UpdateBarrierStatus",
       "UpdateInProgressException",
       "WebViewCenter",
+      "WaitingCommandNotAllowedException",
+      "WaitingHandle",
       "WebViewFailureException",
       "WebViewProtocolEvent",
       "ClientClosure",

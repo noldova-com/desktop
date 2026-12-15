@@ -30,7 +30,8 @@ export interface IPreloadBridge {
   actOnStartup(action: string): Promise<boolean>;
   readLayout(): Promise<unknown>;
   writeLayout(layout: JsonObject): Promise<unknown>;
-  request(method: string, payload: JsonValue): Promise<unknown>;
+  request(method: string, payload: JsonValue, id: number): Promise<unknown>;
+  cancelRequest(id: number): void;
   onEvent(listener: (name: string, payload: unknown) => void): () => void;
   readBuild(): Promise<unknown>;
   copyText(text: string): Promise<boolean>;
@@ -60,6 +61,8 @@ export interface IPreloadBridge {
   setMenuBar(menuBar: JsonObject): void;
   onMenuCommand(listener: (id: string) => void): () => void;
   onNotificationOpened(listener: (id: string) => void): () => void;
+  onCommandWaiting(listener: () => void): () => void;
+  onFileDialogOpened(listener: () => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   answerQuit(choice: string): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
@@ -69,6 +72,7 @@ export interface IPreloadBridge {
   readMaximized(): Promise<unknown>;
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: string, sessionKey: string | null): Promise<unknown>;
   listWebViewDownloads(moduleId: string): Promise<unknown>;

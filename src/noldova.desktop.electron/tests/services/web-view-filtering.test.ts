@@ -231,7 +231,7 @@ export class WebViewFilteringTests {
     const guest = this.createGuest();
     const added = Promise.withResolvers<unknown>();
     guest.debugger.replies.set(WebViewFilteringTests.ADD, () => added.promise);
-    guest.debugger.replies.set(WebViewFilteringTests.REMOVE, () => Promise.reject(new Error("No script.")));
+    guest.debugger.replies.set(WebViewFilteringTests.REMOVE, () => Promise.reject(new Error("Script not found")));
     const injections = [new WebViewInjection(null, "void 0;"), null];
     this.caller.injection = () => Promise.resolve(injections.shift() ?? null);
 
