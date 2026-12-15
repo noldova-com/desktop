@@ -62,16 +62,23 @@ export class MacFolderProtectorTests {
   }
 
   private static async stepAsync<T>(steps: string[], step: string, limit: number, action: () => Promise<T>, details: readonly string[] = [],
-    readStall: () => Promise<string> = () => Promise.resolve(String.empty)): Promise<T> {
+    readStall: (signal: AbortSignal) => Promise<string> = () => Promise.resolve(String.empty)): Promise<T> {
     const started = performance.now();
     const timer = new AbortController();
-    const finished = await Promise.race([action(), setTimeout(limit, MacFolderProtectorTests.EXPIRED, { signal: timer.signal })]).finally(() => timer.abort());
-    steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
-    if (finished === MacFolderProtectorTests.EXPIRED) {
-      const stall = await readStall();
+    const reading = AbortSignal.any([timer.signal, AbortSignal.timeout(limit + MacFolderProtectorTests.STALL_LIMIT_MILLISECONDS)]);
+    const stalled = setTimeout(limit / 2, undefined, { signal: timer.signal }).then(() => readStall(reading)).catch((error: unknown) => `\n${String(error)}`);
+    try {
+      const finished = await Promise.race([action(), setTimeout(limit, MacFolderProtectorTests.EXPIRED, { signal: timer.signal })]);
+      steps.push(`${step} ${Math.round(performance.now() - started)} ms`);
+      if (finished !== MacFolderProtectorTests.EXPIRED)
+        return finished;
+      const stall = await stalled;
       throw new Error(`The volume test was still ${step} after ${limit} ms; ${steps.length === 1 ? "no step finished before it" : `the steps before it took ${steps.slice(0, -1).join(", ")}`}.${details.map(t => `\n${t}`).join("")}${stall}`);
     }
-    return finished;
+    finally {
+      timer.abort();
+      await stalled;
+    }
   }
 
   private static async createAsync(image: string, limit: number): Promise<void> {
@@ -177,25 +184,27 @@ export class MacFolderProtectorTests {
     ].join("\n");
   }
 
-  private static async readImageStallAsync(): Promise<string> {
-    const limit = MacFolderProtectorTests.STALL_LIMIT_MILLISECONDS;
+  private static async readImageStallAsync(signal: AbortSignal): Promise<string> {
+    const limit = MacFolderProtectorTests.COMMAND_LIMIT_MILLISECONDS;
     const sampleAsync = async (name: string): Promise<string> => {
+      const started = performance.now();
       const folder = await mkdtemp(path.join(tmpdir(), MacFolderProtectorTests.SAMPLE_FOLDER_PREFIX));
       try {
         const file = path.join(folder, MacFolderProtectorTests.SAMPLE_FILE);
         const sampling = ["/usr/bin/sample", name, MacFolderProtectorTests.SAMPLE_SECONDS, "-mayDie", "-file", file];
-        const asRoot = await MacFolderProtectorTests.runAsync("/usr/bin/sudo", ["-n", ...sampling], limit);
-        const sampled = asRoot.text.includes("sudo:") ? await MacFolderProtectorTests.runAsync("/usr/bin/sample", sampling.slice(1), limit) : asRoot;
-        return sampled.status === 0 ? `sample ${name}:\n${MacFolderProtectorTests.callGraph(await readFile(file, "utf8").catch((error: unknown) => String(error)))}` : `sample ${name}: ${sampled.text}`;
+        const asRoot = await MacFolderProtectorTests.runAsync("/usr/bin/sudo", ["-n", ...sampling], limit, signal);
+        const sampled = asRoot.text.includes("sudo:") ? await MacFolderProtectorTests.runAsync("/usr/bin/sample", sampling.slice(1), limit, signal) : asRoot;
+        const title = `sample ${name}, ${Math.round(performance.now() - started)} ms`;
+        return sampled.status === 0 ? `${title}:\n${MacFolderProtectorTests.callGraph(await readFile(file, "utf8").catch((error: unknown) => String(error)))}` : `${title}: ${sampled.text}`;
       }
       finally {
-        await rm(folder, { recursive: true, force: true });
+        await rm(folder, { recursive: true, force: true, maxRetries: 5 });
       }
     };
-    const processes = await MacFolderProtectorTests.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"], limit);
+    const processes = await MacFolderProtectorTests.runAsync("/bin/ps", ["-axww", "-o", "pid,ppid,etime,stat,%cpu,command"], limit, signal);
     const helpers = processes.status === 0 ? MacFolderProtectorTests.selectChildren(processes.output, MacFolderProtectorTests.IMAGE_TOOL) : [];
     const samples = await Promise.all([...MacFolderProtectorTests.SAMPLED_PROCESSES, ...helpers].map(t => sampleAsync(t)));
-    return ["\nThe disk image processes at the limit:", processes.status === 0 ? MacFolderProtectorTests.selectHolders(processes.output) : `ps: ${processes.text}`, ...samples].join("\n");
+    return ["\nThe disk image processes halfway to the limit:", processes.status === 0 ? MacFolderProtectorTests.selectHolders(processes.output) : `ps: ${processes.text}`, ...samples].join("\n");
   }
 
   private static callGraph(report: string): string {
@@ -219,9 +228,10 @@ export class MacFolderProtectorTests {
     return rows.filter(t => matched.includes(t) || parents.has(fields(t)[0])).join("\n");
   }
 
-  private static runAsync(file: string, commandArguments: readonly string[], limit: number = MacFolderProtectorTests.COMMAND_LIMIT_MILLISECONDS): Promise<CommandOutcomeFixture> {
+  private static runAsync(file: string, commandArguments: readonly string[], limit: number = MacFolderProtectorTests.COMMAND_LIMIT_MILLISECONDS,
+    signal: AbortSignal = new AbortController().signal): Promise<CommandOutcomeFixture> {
     return new Promise(resolve => {
-      execFile(file, commandArguments, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL" }, (error, stdout, stderr) => {
+      execFile(file, commandArguments, { encoding: "utf8", timeout: limit, killSignal: "SIGKILL", signal }, (error, stdout, stderr) => {
         const status = Object.isNull(error) ? 0 : Object.isNumber(error.code) ? error.code : null;
         const ending = Object.isNull(error) || Object.isNumber(error.code)
           ? `exit ${String(status)}, signal ${String(error?.signal ?? null)}`
@@ -375,11 +385,11 @@ export class MacFolderProtectorTests {
       const imageShare = [`Creating and attaching the image share ${imageLimit} ms.`];
       const imageEnds = performance.now() + imageLimit;
       await MacFolderProtectorTests.stepAsync(steps, "creating the image", imageLimit, () => MacFolderProtectorTests.createAsync(image, imageLimit), imageShare,
-        () => MacFolderProtectorTests.readImageStallAsync());
+        t => MacFolderProtectorTests.readImageStallAsync(t));
       const attachLimit = Math.max(1, Math.round(imageEnds - performance.now()));
       attaching = MacFolderProtectorTests.attachAsync(image, mountPoint, attachLimit);
       const pending = attaching;
-      await MacFolderProtectorTests.stepAsync(steps, "attaching the image", attachLimit, () => pending, imageShare, () => MacFolderProtectorTests.readImageStallAsync());
+      await MacFolderProtectorTests.stepAsync(steps, "attaching the image", attachLimit, () => pending, imageShare, t => MacFolderProtectorTests.readImageStallAsync(t));
       const discovery = path.join(mountPoint, "discovery");
       await MacFolderProtectorTests.stepAsync(steps, "making a folder on the volume", MacFolderProtectorTests.MOUNT_LIMIT_MILLISECONDS, () => mkdir(discovery));
 

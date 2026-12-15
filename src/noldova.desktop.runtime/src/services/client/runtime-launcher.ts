@@ -187,6 +187,7 @@ export class RuntimeLauncher {
           if (!joining) {
             await this.requireNoUpdateAsync();
             started = await this.startAsync();
+            continue;
           }
         }
         else if (!started.isRunning && !OwnershipLock.isOwned(this.settings.dataDirectory))
