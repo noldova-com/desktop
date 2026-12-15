@@ -10,7 +10,8 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane
+  WebViewAction, type WebViewAnswered, WebViewDeclaration, type WebViewEvent, WebViewEventKind, WebViewInfo, WebViewPane, WebViewPrivacy,
+  WebViewThirdPartyCookies
 } from "@noldova/desktop.protocol";
 
 import { ScrollPosition } from "../../src/models/scroll-position.js";
@@ -21,6 +22,7 @@ import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { WebViewPrivacyGuard } from "../../src/services/web-view-privacy-guard.js";
 import { WebViewSessionKeeper } from "../../src/services/web-view-session-keeper.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import type { IWebViewMouseEvent } from "../../src/interfaces/i-web-view-mouse-event.js";
@@ -31,6 +33,7 @@ import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller
 import { FakeWebViewFrame } from "../fixtures/fake-web-view-frame.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
 import { FakeWebViewSession } from "../fixtures/fake-web-view-session.fixture.js";
+import { SentDebuggerCommand } from "../fixtures/sent-debugger-command.fixture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 import { WebViewSessionRecordFixture } from "../fixtures/web-view-session-record.fixture.js";
 
@@ -80,6 +83,7 @@ class OpenWebViewHarness {
   public readonly open: OpenWebView;
   public time: number = 0;
   public windowTop: number | undefined = undefined;
+  public privacy: WebViewPrivacy | null = null;
   public isLost: boolean = false;
   public isAnswerHeld: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
@@ -102,7 +106,8 @@ class OpenWebViewHarness {
         this.onInput();
       }, new WebViewRefusedPage("Browser", () => this.appearance), t => this.logs.push(t), () => this.windowTop,
       new WebViewFiltering("1", declaration.filter, this.filterCaller, t => this.logs.push(t)), false,
-      new WebViewSessionKeeper(this.record, saved, (t, signal) => this.waits.waitAsync(t, signal)));
+      new WebViewSessionKeeper(this.record, saved, (t, signal) => this.waits.waitAsync(t, signal)),
+      new WebViewPrivacyGuard("1", () => this.privacy, (t, signal) => this.waits.waitAsync(t, signal), t => this.logs.push(t)));
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -197,11 +202,88 @@ export class OpenWebViewTests {
     Assert.areEqual(String.empty, harness.contents.calls.join(","));
     Assert.areEqual("disable_non_proxied_udp", harness.contents.rtcPolicy);
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
-    Assert.areEqual(JSON.stringify([["Page.enable", {}], ["Page.setInterceptFileChooserDialog", { enabled: true }]]),
+    Assert.areEqual(JSON.stringify([{ method: "Page.enable", params: {} }, { method: "Page.setInterceptFileChooserDialog", params: { enabled: true } }]),
       JSON.stringify(harness.contents.debugger.sent.slice(0, 2)));
     Assert.areEqual(7, harness.open.contents?.id);
     Assert.areEqual(OpenWebViewHarness.PARTITION, harness.open.partition);
     Assert.areEqual(1, harness.open.zoom);
+  }
+
+  @TestMethod
+  public async keepsTheNetworkDomainItsPrivacyGuardUsesFromTheModuleUntilTheModuleEnablesIt(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ methods: [{ name: "Network.enable" }, { name: "Network.disable" }], events: ["Network.requestWillBeSent"] });
+    const harness = await new OpenWebViewHarness(declaration).startAsync();
+    const { contents, open } = harness;
+    const hear = (id: string): void => contents.debugger.receive("Network.requestWillBeSent", { id });
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+
+    const allows = await open.allowsRequestAsync({ id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    hear("guard");
+    const disabled = await open.sendAsync(1, "Network.disable", {}, 1000);
+    const sentAfterDisable = contents.debugger.methods().filter(t => t === "Network.disable").length;
+    await open.sendAsync(2, "Network.enable", {}, 1000);
+    hear("module");
+    await open.sendAsync(3, "Network.disable", {}, 1000);
+    hear("guard again");
+    contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1" });
+    await Condition.waitAsync(() => contents.debugger.framed.includes("frame-1 Runtime.runIfWaitingForDebugger"));
+    contents.debugger.lose();
+    harness.privacy = null;
+    await open.allowsRequestAsync({ id: 2, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    await open.sendAsync(4, "Network.disable", {}, 1000);
+
+    Assert.isTrue(allows);
+    Assert.isNull(disabled.failure);
+    Assert.areEqual(0, sentAfterDisable);
+    Assert.areEqual("module", harness.events.filter(t => t.kind === WebViewEventKind.Protocol).map(t => JsonReader.fromValue(t.details).readObject("params").readString("id")).join(","));
+    Assert.areEqual(1, contents.debugger.methods().filter(t => t === "Network.disable").length);
+  }
+
+  @TestMethod
+  public async appliesThePrivacySettingsAgainToTheOpenPageWhenTheProtocolAttachesAgain(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const cookieControls = (): string => contents.debugger.sent.filter(t => t.method === "Network.setCookieControls")
+      .map(t => String(Reflect.get(t.params, "enableThirdPartyCookieRestriction"))).join(",");
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+    await open.allowsRequestAsync({ id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    contents.url = "https://example.com/";
+    const before = cookieControls();
+
+    contents.debugger.lose();
+    await Condition.waitAsync(() => cookieControls() === "true,true");
+
+    Assert.areEqual("true", before);
+    Assert.areEqual("1.3,1.3", contents.debugger.versions.join(","));
+    Assert.areEqual(2, contents.debugger.methods().filter(t => t === "Target.setAutoAttach").length);
+    Assert.areEqual(String.empty, harness.logs.join("|"));
+  }
+
+  @TestMethod
+  public async appliesNoPrivacySettingsWhenItsViewClosesBeforeTheProtocolHasAttachedAgain(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const enabled = Promise.withResolvers<unknown>();
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+    await open.allowsRequestAsync({ id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    contents.url = "https://example.com/";
+    contents.debugger.replies.set("Page.enable", () => enabled.promise);
+
+    contents.debugger.lose();
+    open.close();
+    enabled.resolve({});
+    await Condition.waitAsync(() => contents.debugger.methods().filter(t => t === "Page.setInterceptFileChooserDialog").length === 2);
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    Assert.areEqual(1, contents.debugger.methods().filter(t => t === "Network.setCookieControls").length);
+    Assert.isFalse(harness.isLost);
+    Assert.isNull(open.contents);
   }
 
   @TestMethod
@@ -467,7 +549,7 @@ export class OpenWebViewTests {
   public async listensForAccessKeysInAnIsolatedWorldOnWindowsAndLinuxButNotOnMacOS(): Promise<void> {
     const linux = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const mac = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "darwin").startAsync();
-    const [method, params] = linux.contents.debugger.sent[2] ?? [String.empty, {}];
+    const { method, params } = linux.contents.debugger.sent[2] ?? new SentDebuggerCommand(String.empty, {});
 
     Assert.areEqual("Page.addScriptToEvaluateOnNewDocument", method);
     Assert.areEqual("noldova.accessKeys true", `${Reflect.get(params, "worldName")} ${Reflect.get(params, "runImmediately")}`);
@@ -505,11 +587,11 @@ export class OpenWebViewTests {
     Assert.areEqual(5, harness.contents.debugger.methods().filter(t => t === "Page.getFrameTree").length);
     const evaluate = { expression: "globalThis.noldovaTakeAccessKey?.() ?? null", awaitPromise: true, returnByValue: true };
     Assert.areEqual(JSON.stringify([
-      ["Page.getFrameTree", {}],
-      ["Page.createIsolatedWorld", { frameId: "main", worldName: "noldova.accessKeys" }],
-      ["Page.createIsolatedWorld", { frameId: "child", worldName: "noldova.accessKeys" }],
-      ["Runtime.evaluate", { contextId: 1, ...evaluate }],
-      ["Runtime.evaluate", { contextId: 2, ...evaluate }]
+      { method: "Page.getFrameTree", params: {} },
+      { method: "Page.createIsolatedWorld", params: { frameId: "main", worldName: "noldova.accessKeys" } },
+      { method: "Page.createIsolatedWorld", params: { frameId: "child", worldName: "noldova.accessKeys" } },
+      { method: "Runtime.evaluate", params: { contextId: 1, ...evaluate } },
+      { method: "Runtime.evaluate", params: { contextId: 2, ...evaluate } }
     ]), JSON.stringify(sent));
   }
 
@@ -2790,7 +2872,7 @@ export class OpenWebViewTests {
     });
     const whileSending = [...harness.inputs];
     await pressed;
-    const order = harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION || t[0] === OpenWebViewTests.MOUSE).map(t => `${t[0]} ${JSON.stringify(t[1])}`);
+    const order = harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION || t.method === OpenWebViewTests.MOUSE).map(t => `${t.method} ${JSON.stringify(t.params)}`);
     reply({});
     await reached;
     const whileRoundTrip = [[...harness.inputs], [...harness.contents.isolated], isAnswered];
@@ -3064,7 +3146,7 @@ export class OpenWebViewTests {
     Assert.areEqual("1 null NotAllowed|2 null NotAllowed", answers.map(t => OpenWebViewTests.describe(t)).join("|"));
     const rule = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
     Assert.areEqual(`${rule}|${rule}`, answers.map(t => t.failure?.message ?? "none").join("|"));
-    Assert.areEqual("[]", JSON.stringify([...harness.contents.debugger.sent, ...undeclared.contents.debugger.sent].filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION)));
+    Assert.areEqual("[]", JSON.stringify([...harness.contents.debugger.sent, ...undeclared.contents.debugger.sent].filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION)));
     Assert.areEqual("[]", JSON.stringify([...harness.inputs, ...undeclared.inputs]));
   }
 
@@ -3072,7 +3154,7 @@ export class OpenWebViewTests {
   public async holdsThePagesFocusOnceForCallsToThePageNotForKeysOrTextReleasesItOnceAndHoldsItAgainAfterAReleaseAndForANewPageWhoseBindEndsTheOldPagesHold(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.PAGE_CALLS).startAsync();
     const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
-    const emulations = (contents: typeof fresh): string => JSON.stringify(contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION).map(t => t[1]));
+    const emulations = (contents: typeof fresh): string => JSON.stringify(contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => t.params));
     const click = (call: number): Promise<WebViewAnswered> => harness.open.sendAsync(call, OpenWebViewTests.MOUSE, { type: "mousePressed", x: 1, y: 1 }, 1000);
 
     await harness.open.sendAsync(1, "Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 0 }, 1000);
@@ -3119,8 +3201,8 @@ export class OpenWebViewTests {
 
     Assert.areEqual("1 {} none|2 {} none|3 {} none|4 null Crashed", [refused, heldNext, heldAfterRelease, afterCrash].map(t => OpenWebViewTests.describe(t)).join("|"));
     Assert.areEqual(JSON.stringify([{ enabled: true }, { enabled: true }, { enabled: false }, { enabled: true }]),
-      JSON.stringify(harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.FOCUS_EMULATION).map(t => t[1])));
-    Assert.areEqual(3, harness.contents.debugger.sent.filter(t => t[0] === OpenWebViewTests.MOUSE).length);
+      JSON.stringify(harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.FOCUS_EMULATION).map(t => t.params)));
+    Assert.areEqual(3, harness.contents.debugger.sent.filter(t => t.method === OpenWebViewTests.MOUSE).length);
   }
 
   @TestMethod

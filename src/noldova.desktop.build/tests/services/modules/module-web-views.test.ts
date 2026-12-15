@@ -200,8 +200,27 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async keepsThePrivacyTheModuleDeclares(): Promise<void> {
+    const privacy = { settings: true, partitionConnections: true };
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ privacy }) });
+
+    const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
+
+    Assert.areEqual(JSON.stringify({ methods: [], events: [], privacy }), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("{}")
+  @TestData("{\"settings\":\"yes\"}")
+  @TestData("{\"settings\":true,\"cookies\":false}")
+  public refusesPrivacyThatAsksForNothingOrIsNotTrueOrFalse(privacy: string): Promise<void> {
+    return ModuleWebViewsTests.assertOutputAsync({ privacy: JSON.parse(privacy) },
+      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections or both as true or false, at least one of them true.\n`);
+  }
+
+  @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys and filter.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter and privacy.\n`);
   }
 
   @TestMethod

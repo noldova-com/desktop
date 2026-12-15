@@ -9,6 +9,7 @@
 import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { ShellClients, ShellMethods, WebViewResourceType, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent } from "electron";
@@ -445,6 +446,32 @@ export class Resources {
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
   public static readonly nullOrigin: string = "null";
+  public static readonly webSocketResource: string = "webSocket";
+  public static readonly pingToHeader: string = "ping-to";
+  public static readonly cookieHeader: string = "cookie";
+  public static readonly refererHeader: string = "referer";
+  public static readonly globalPrivacyControlHeader: string = "Sec-GPC";
+  public static readonly globalPrivacyControlOn: string = "1";
+  public static readonly globalPrivacyControlScript: string =
+    "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true, enumerable: true })";
+  public static readonly plainProtocols: readonly string[] = ["http:", "ws:"];
+  public static readonly secureScheme: string = "https:";
+  public static readonly siteDataTypes: readonly ("cookies" | "localStorage" | "indexedDB" | "cache" | "serviceWorkers" | "fileSystems" | "webSQL")[] =
+    ["cookies", "localStorage", "indexedDB", "cache", "serviceWorkers", "fileSystems", "webSQL"];
+  public static readonly privacyField: string = "privacy";
+  public static readonly webViewPrivacyTimeout: number = 2_000;
+  public static readonly webViewPrivacyLate: string = "the engine did not answer in time";
+  public static readonly networkDomain: string = "Network";
+  public static readonly networkDomainPrefix: string = "Network.";
+  public static readonly networkEnableMethod: string = "Network.enable";
+  public static readonly networkDisableMethod: string = "Network.disable";
+  public static readonly quietNetworkBuffers: JsonObject = { maxTotalBufferSize: 0, maxResourceBufferSize: 0, maxPostDataSize: 0 };
+  public static readonly setCookieControlsMethod: string = "Network.setCookieControls";
+  public static readonly setAutoAttachMethod: string = "Target.setAutoAttach";
+  public static readonly attachedToTargetEvent: string = "Target.attachedToTarget";
+  public static readonly sessionIdField: string = "sessionId";
+  public static readonly runIfWaitingMethod: string = "Runtime.runIfWaitingForDebugger";
+  public static readonly goneFrameErrors: readonly string[] = ["Session with given id not found", "target closed", "No target available"];
   public static readonly willFrameNavigateEvent: "will-frame-navigate" = "will-frame-navigate";
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
@@ -879,6 +906,7 @@ export class Resources {
   public static readonly ozonePlatformSwitch: string = "ozone-platform";
   public static readonly waylandPlatform: string = "wayland";
   public static readonly globalShortcutsPortalFeature: string = "GlobalShortcutsPortalPreferredTrigger";
+  public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly webBluetoothFeature: string = "WebBluetooth";
   public static readonly windowsIcon: string = "icon-dark.ico";
@@ -2490,6 +2518,26 @@ export class Resources {
 
   public static formatLogLine(time: string, text: string): string {
     return `${time} ${text}${Resources.logLineSeparator}`;
+  }
+
+  public static createCookieControls(isBlocking: boolean): JsonObject {
+    return { enableThirdPartyCookieRestriction: isBlocking, disableThirdPartyCookieMetadata: isBlocking, disableThirdPartyCookieHeuristics: isBlocking };
+  }
+
+  public static createFrameAttachment(isOn: boolean): JsonObject {
+    return { autoAttach: isOn, waitForDebuggerOnStart: isOn, flatten: true, ...isOn ? { filter: [{ type: "iframe" }] } : {} };
+  }
+
+  public static formatOriginReferrer(origin: string): string {
+    return `${origin}/`;
+  }
+
+  public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
+    return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatPartitionUnread(reason: string): string {
+    return `The module declarations could not be read before the engine started, so it runs without partitioned connections: ${reason}`;
   }
 
   public static formatFeatureList(features: string, feature: string): string {

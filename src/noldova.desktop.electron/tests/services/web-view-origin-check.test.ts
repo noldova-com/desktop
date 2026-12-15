@@ -66,6 +66,22 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
+  @TestData("https://example.com", true)
+  @TestData("http://localhost:4200", true)
+  @TestData("https://[::1]:8443", true)
+  @TestData("https://127.0.0.1", true)
+  @TestData("https://[abc]", false)
+  @TestData("https://127.1", false)
+  @TestData("https://0x7f.0.0.1", false)
+  @TestData("https://[0:0::1]", false)
+  @TestData("https://example.com:443", false)
+  @TestData("ws://example.com", false)
+  @TestData("example.com", false)
+  public readsOnlyAnOriginAsItsUrlWritesItAsASitesOrigin(text: string, isSiteOrigin: boolean): void {
+    Assert.areEqual(isSiteOrigin, WebViewOriginCheck.isSiteOrigin(text));
+  }
+
+  @TestMethod
   @TestData("https://example.com/a.png", true)
   @TestData("https://cdn.example.net/a.js", true)
   @TestData("data:image/png;base64,AA==", true)
@@ -109,6 +125,8 @@ export class WebViewOriginCheckTests {
     Assert.isFalse(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 19)}`, allowed));
     Assert.isTrue(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}com`));
     Assert.isFalse(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}coms`));
+    Assert.isTrue(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}com`));
+    Assert.isFalse(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}coms`));
   }
 
   @TestMethod

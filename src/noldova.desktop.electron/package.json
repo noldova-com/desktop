@@ -34,7 +34,8 @@
   "dependencies": {
     "@noldova/desktop.protocol": "__VERSION__",
     "@noldova/desktop.runtime": "__VERSION__",
-    "electron-updater": "6.8.9"
+    "electron-updater": "6.8.9",
+    "tldts": "7.6.8"
   },
   "peerDependencies": {
     "@noldova/context.core": ">=0.0.20 <0.1.0",

@@ -359,6 +359,14 @@ export class Resources {
   public static readonly filterField: string = "filter";
   public static readonly requestsField: string = "requests";
   public static readonly injectField: string = "inject";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly webViewSettingsField: string = "settings";
+  public static readonly partitionConnectionsField: string = "partitionConnections";
+  public static readonly thirdPartyCookiesField: string = "thirdPartyCookies";
+  public static readonly referrerField: string = "referrer";
+  public static readonly hyperlinkAuditingField: string = "hyperlinkAuditing";
+  public static readonly globalPrivacyControlField: string = "globalPrivacyControl";
+  public static readonly exemptSitesField: string = "exemptSites";
   public static readonly viewIdField: string = "viewId";
   public static readonly urlField: string = "url";
   public static readonly resourceTypeField: string = "resourceType";
@@ -445,6 +453,11 @@ export class Resources {
   public static readonly isActingField: string = "isActing";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewAddressLimit: number = 32768;
+  public static readonly webViewExemptSitesLimit: number = 1000;
+  public static readonly webViewSitePattern: RegExp = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
+  public static readonly webViewOriginPattern: RegExp = /^https?:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$/;
+  public static readonly webViewPortLimit: number = 65535;
+  public static readonly webViewDefaultPortPattern: RegExp = /^(?:http:.*:80|https:.*:443)$/;
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
@@ -521,6 +534,8 @@ export class Resources {
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
   public static readonly webViewFilterEmpty: string = "A web view's filter takes requests, injects, or both.";
+  public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network, or both.";
+  public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
   public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";
   public static readonly webViewInstanceInvalid: string = "A pane's instance, when given, must not be blank.";
   public static readonly webViewIdInvalid: string = "A web view's id must not be blank, and only the calls on one view name it.";
@@ -586,7 +601,7 @@ export class Resources {
   }
 
   public static formatWebViewValueInvalid(action: string): string {
-    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, and none otherwise.`;
+    return `A web view command's value doesn't fit its action ${action}: an address for navigate, origins for setAllowedOrigins, a profile key for clearProfile, a method with its params and timeoutMilliseconds for send, a boolean for setControlled and setFiltered, a profile key with its privacy for setPrivacy or with an origin for clearSiteData, and none otherwise.`;
   }
 
   public static formatFieldPath(path: string, field: string): string {
