@@ -438,7 +438,7 @@ export class ModuleDatabaseTests {
     (await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES])).close();
     const staging = path.join(directory.backupsFolder, "notes-before-migration-2-20261002T080910Z.sqlite.tmp-clone");
     const foreign = [path.join(staging, "recovered.sqlite"), path.join(staging, "inner", "notes.txt"), path.join(directory.backupsFolder, "recovered.sqlite.tmp"),
-      path.join(directory.backupsFolder, "notes-before-migration-2-20261003T080910Z.sqlite.tmp", "inside")];
+      path.join(directory.backupsFolder, "notes-before-migration-2-20261003T080910Z.sqlite.tmp", "inside"), path.join(directory.backupsFolder, "notes--before-update-20261003T080910Z.sqlite.tmp")];
     for (const file of foreign) {
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, "foreign");

@@ -353,7 +353,6 @@ export class Resources {
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
-  public static readonly accessModeBits: number = 0o7777;
   public static readonly folderMode: number = 0o777;
   public static readonly temporaryNameLength: number = 6;
   public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -362,15 +361,16 @@ export class Resources {
   public static readonly temporaryFolderRemoveDelay: number = 25;
   public static readonly exclusiveWriteFlag: string = "wx";
   public static readonly temporarySuffix: string = ".tmp";
+  public static readonly cloneFolderSuffix: string = "-clone";
   public static readonly removalIntentSuffix: string = ".removing";
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9-]*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite\.tmp(?:-journal|-wal|-shm)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -2312,6 +2312,10 @@ export class Resources {
 
   public static formatUnmeasuredStartProgress(processId: number, count: number, wait: number): string {
     return `${processId} ${count} ${wait}`;
+  }
+
+  public static formatCloneFolderNotRemoved(folder: string, reason: string): string {
+    return `The runtime could not remove ${folder}, where it cloned a database for its backup, so it is left: ${reason}\n`;
   }
 
   public static formatDatabaseNotCloned(file: string, reason: string): string {
