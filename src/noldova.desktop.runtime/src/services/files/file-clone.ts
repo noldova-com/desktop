@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { chmodSync, statSync } from "node:fs";
+
 import "@noldova/context.core";
 
 import { AddonIncompleteException } from "../../exceptions/addon-incomplete.exception.js";
@@ -32,6 +34,13 @@ export class FileClone {
     const addon = this.addon.load();
     if (Object.isUndefined(addon.cloneFile))
       throw new AddonIncompleteException(this.addon.name);
-    return this.addon.expect(addon.cloneFile(file, target), Object.isBoolean);
+    const mode = statSync(file).mode & Resources.accessModeBits;
+    chmodSync(file, Resources.privateFileMode);
+    try {
+      return this.addon.expect(addon.cloneFile(file, target), Object.isBoolean);
+    }
+    finally {
+      chmodSync(file, mode);
+    }
   }
 }

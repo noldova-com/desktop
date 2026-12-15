@@ -7,8 +7,6 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { statSync } from "node:fs";
-import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
@@ -16,21 +14,19 @@ import "@noldova/context.core";
 import { FileClone } from "../../src/services/files/file-clone.js";
 
 export class FileCloneFixture implements Disposable {
-  private static readonly COPY: string = "require('node:fs').copyFileSync(process.argv[1], process.argv[2])";
+  private static readonly COPY: string = "const fs = require('node:fs'); fs.copyFileSync(process.argv[1], process.argv[2], fs.constants.COPYFILE_EXCL); fs.chmodSync(process.argv[2], 0o600)";
 
   private readonly restore: () => void;
 
   public readonly clones: string[] = [];
-  public readonly folderModes: string[] = [];
 
   public constructor(isSupported: boolean = true, failure: Error | null = null) {
     const cloning = mock.method(FileClone.prototype, "clone", (file: string, target: string): boolean => {
       this.clones.push(`${file} > ${target}`);
-      this.folderModes.push((statSync(path.dirname(target)).mode & 0o777).toString(8));
-      if (isSupported)
-        execFileSync(process.execPath, ["-e", FileCloneFixture.COPY, file, target]);
       if (!Object.isNull(failure))
         throw failure;
+      if (isSupported)
+        execFileSync(process.execPath, ["-e", FileCloneFixture.COPY, file, target]);
       return isSupported;
     });
     this.restore = () => cloning.mock.restore();

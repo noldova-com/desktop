@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -44,9 +44,38 @@ export class FileCloneTests {
   @TestData("true")
   @TestData("false")
   public async answersWhatTheAddonDoesOnMacOs(answer: string): Promise<void> {
-    await using module = await AddonModuleFixture.createAsync(`{ cloneFile(file, target) { return file === "a" && target === "b" && ${answer}; } }`);
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source");
+    await writeFile(file, "held");
+    await using module = await AddonModuleFixture.createAsync(`{ cloneFile(file, target) { return file === ${JSON.stringify(file)} && target === "b" && ${answer}; } }`);
 
-    Assert.areEqual(answer, String(new FileClone(new NativeAddon<IPosixProcessAddon>(module.file, ["cloneFile"])).clone("a", "b")));
+    Assert.areEqual(answer, String(new FileClone(new NativeAddon<IPosixProcessAddon>(module.file, ["cloneFile"])).clone(file, "b")));
+  }
+
+  @TestMethod
+  @TestData("return true;")
+  @TestData("throw new Error('refused');")
+  @PlatformFixture.posixOnly()
+  public async keepsTheFileToItsOwnerDuringTheCloneAndThenGivesItsModeBack(end: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source");
+    const seen = path.join(folder.path, "seen");
+    await writeFile(file, "held");
+    await chmod(file, 0o640);
+    await using module = await AddonModuleFixture.createAsync(`{ cloneFile(file, target) {
+      const fs = require("node:fs");
+      fs.writeFileSync(target, (fs.statSync(file).mode & 0o777).toString(8));
+      ${end}
+    } }`);
+    const clone = new FileClone(new NativeAddon<IPosixProcessAddon>(module.file, ["cloneFile"]));
+
+    if (end.startsWith("throw"))
+      Assert.throws(() => clone.clone(file, seen), Error);
+    else
+      Assert.isTrue(clone.clone(file, seen));
+
+    Assert.areEqual("600", await readFile(seen, "utf8"));
+    Assert.areEqual("640", ((await stat(file)).mode & 0o777).toString(8));
   }
 
   @TestMethod
@@ -55,7 +84,7 @@ export class FileCloneTests {
     await using other = await AddonModuleFixture.createAsync("{ cloneFile() { return 0; } }");
 
     Assert.throws(() => new FileClone(new NativeAddon<IPosixProcessAddon>(without.file, [])).clone("a", "b"), AddonIncompleteException);
-    Assert.throws(() => new FileClone(new NativeAddon<IPosixProcessAddon>(other.file, ["cloneFile"])).clone("a", "b"), AddonUnexpectedValueException);
+    Assert.throws(() => new FileClone(new NativeAddon<IPosixProcessAddon>(other.file, ["cloneFile"])).clone(other.file, "b"), AddonUnexpectedValueException);
   }
 
   @TestMethod
