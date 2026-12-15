@@ -711,7 +711,7 @@ export class Resources {
   public static readonly panelSizeTitle: string = "Interface text size";
   public static readonly panelSizeDescription: string = "The size of interface text, in pixels; spacing and controls scale with it.";
   public static readonly messageSizeTitle: string = "Message text size";
-  public static readonly messageSizeDescription: string = "The size of prose you read and write, in pixels.";
+  public static readonly messageSizeDescription: string = "The size of messages and other text you read and write, in pixels.";
   public static readonly codeSizeTitle: string = "Code text size";
   public static readonly codeSizeDescription: string = "The size of code, in pixels.";
   public static readonly minimumTextSize: number = 12;
