@@ -184,6 +184,7 @@ export class Resources {
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly backupPagesPerStep: number = 1024;
+  public static readonly snapshotRetryPause: number = 50;
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
@@ -1766,7 +1767,7 @@ export class Resources {
   }
 
   public static formatDatabaseBusy(file: string): string {
-    return `The database ${file} was busy with another connection until its wait ran out, so the space its deletes freed wasn't all given back; try again once that connection ends.`;
+    return `The database ${file} was busy with another connection until its wait ran out; try again once that connection ends.`;
   }
 
   public static formatNoModuleDatabase(moduleId: string): string {

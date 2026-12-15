@@ -16,7 +16,7 @@ import { Worker } from "node:worker_threads";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
+import { BackupGuard, BackupSpaceException, BackupVerificationException, DatabaseBackup, DatabaseBusyException, DatabaseIoException, StartProgress } from "@noldova/desktop.runtime";
 
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { BackupVerification } from "../../../src/services/database/backup-verification.js";
@@ -33,6 +33,8 @@ import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 @TestClass
 export class DatabaseBackupTests {
   private static readonly REFUSAL_WAIT: number = 5;
+  private static readonly RELEASE_WAIT: number = 10_000;
+  private static readonly SAVES: number = 100;
 
   @TestMethod
   public async copiesCommittedWriteAheadLogDataIntoAVerifiedOwnerOnlyBackup(): Promise<void> {
@@ -656,6 +658,58 @@ export class DatabaseBackupTests {
     Assert.isTrue(Number(count) >= 4, String(count));
     Assert.areEqual(0, wait.length);
     Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
+  public async copiesTheDatabaseAsItWasWhileAnotherConnectionKeepsSaving(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const progress = new StartProgress(null);
+    using source = new DatabaseSync(file);
+    using writer = new DatabaseSync(file);
+    source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES (hex(zeroblob(8000000)))");
+    let saves = 0;
+    const report = mock.method(progress, "report", () => {
+      saves++;
+      if (saves > DatabaseBackupTests.SAVES)
+        throw new Error("The copy started over with every save.");
+      writer.exec("INSERT INTO notes VALUES ('Meanwhile')");
+    });
+
+    const copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, progress);
+    report.mock.restore();
+
+    using copied = new DatabaseSync(copy, { readOnly: true });
+    Assert.isTrue(saves > 2, String(saves));
+    Assert.areEqual(saves + 1, Number(source.prepare("SELECT count(*) AS count FROM notes").get()?.["count"]));
+    Assert.areEqual(2, Number(copied.prepare("SELECT count(*) AS count FROM notes").get()?.["count"]));
+  }
+
+  @TestMethod
+  public async refusesADatabaseThatStaysLockedAndCopiesItOnceItIsReleased(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    using source = new DatabaseSync(file);
+    using holder = new DatabaseSync(file);
+    source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('Kept')");
+    holder.exec("BEGIN EXCLUSIVE");
+
+    const refused = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 0), DatabaseBusyException);
+    const left = (await readdir(backups)).join(",");
+    const progress = new StartProgress(null);
+    const reports: string[] = [];
+    const report = mock.method(progress, "report", (activity: string) => {
+      reports.push(activity);
+      if (reports.length === 2)
+        holder.exec("COMMIT");
+    });
+    const copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", DatabaseBackupTests.RELEASE_WAIT, null, process.stderr, progress);
+    report.mock.restore();
+
+    Assert.areEqual(path.basename(file), path.basename(refused.file));
+    Assert.areEqual(".backup-guard", left);
+    Assert.areEqual("Kept", DatabaseBackupTests.readText(copy));
   }
 
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {
