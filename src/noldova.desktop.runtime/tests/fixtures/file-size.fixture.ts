@@ -18,9 +18,10 @@ export class FileSizeFixture implements Disposable {
 
   public constructor(file: string, size: number) {
     const stat = fs.promises.stat;
+    const names = [file, fs.realpathSync(file)];
     const measuring = mock.method(fs.promises, "stat", async (target: PathLike, options?: StatOptions): Promise<unknown> => {
       const status = await stat(target, options);
-      return String(target) !== file || Object.isUndefined(status) ? status : Object.assign(status, { size });
+      return !names.includes(String(target)) || Object.isUndefined(status) ? status : Object.assign(status, { size });
     });
     syncBuiltinESMExports();
     this.restore = () => measuring.mock.restore();
