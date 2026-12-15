@@ -447,6 +447,7 @@ export class Resources {
   public static readonly webViewKeyUnreadable: string = "The key event names no key, or a type the page's input doesn't take.";
   public static readonly mainFrameResource: string = "mainFrame";
   public static readonly subFrameResource: string = "subFrame";
+  public static readonly xhrResource: string = "xhr";
   public static readonly serviceWorkerHeader: string = "Service-Worker";
   public static readonly serviceWorkerScript: string = "script";
   public static readonly nullOrigin: string = "null";
@@ -512,7 +513,10 @@ export class Resources {
   public static readonly focusEmulationRefused: string = "The host owns focus emulation, so a module may not send Emulation.setFocusEmulationEnabled.";
   public static readonly webViewLost: string = "A web view lost its defaults, so it was closed.";
   public static readonly webViewBatchLimit: number = 64;
-  public static readonly webViewCommitTimeout: number = 250;
+  public static readonly webViewBlockingRequestTimeout: number = 1_000;
+  public static readonly webViewCommitTimeout: number = 10_000;
+  public static readonly statusesWithoutPage: readonly number[] = [204, 205];
+  public static readonly abortedRequestError: string = "net::ERR_ABORTED";
   public static readonly webViewFilterTimeout: number = 500;
   public static readonly maximumFilterBatch: number = 64;
   public static readonly maximumFilterBatchLength: number = 262_144;

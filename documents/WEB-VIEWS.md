@@ -433,10 +433,15 @@ The filter runs in the module's runtime part, so it works on while the window pa
 - The host asks only after its own origin and address checks let the request through, so a filter blocks or cuts more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
-- A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then, 250 ms at most, they wait, and the filter is told their own page's origin.
-  At the limit it is told none, `"null"` as the page's and `null` as the document's, until the engine shows the page, gives the load up or stops loading, and never the last page's.
-  A load that shows no page, such as a link to a file that downloads or an answer with no content, ends so: the page on screen stays, and once the engine stops loading the filter is told its origin again.
-  A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, 250 ms at most, and at the limit the document's origin is `null`, unknown, until the engine reports it, gives the load up or stops loading, and never the origin of the document the frame showed before; the page's origin is told as always.
+- A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then they wait, however long the engine takes, and the filter is told their own page's origin.
+  A load that shows no page, such as a link to a file that downloads, an answer with no content or a load that is given up, ends the wait too: the page on screen stays, and the filter is told its origin.
+  So does the end of the view, of its page's process or of its module.
+- Only a request of the type `Xhr` waits a second at most, since a page's script can make it block the page until it is answered.
+  When the page on screen sends such a request just before a new page of its site shows, both wait for each other: the new page can't show until that script goes on.
+  At the limit the filter is told no page for that one request, `"null"` as the page's origin and `null` as the document's, and never the last page's.
+- The engine reports nothing when it refuses a download of a sandboxed page or frame that is still loading.
+  So once a page's answer has arrived in full and the engine reports nothing for 10 seconds, the filter is told no page in the same way, until the engine shows a page, gives the load up or stops loading.
+- A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, with the same limits, and at a limit only the document's origin is `null`, while the page's is told as always.
 - A view's own page is asked about only for [a cut address](#a-cut-address), since the person or the module opened it, and never is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
 - A redirect is asked about again, with its new address.
 - A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.
@@ -510,7 +515,7 @@ The limits:
   The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
 - The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
   When the engine refuses to add or remove that script, the page loads as it is, the main process logs it, and the view's next page asks for it again.
-- The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once loading stops.
+- The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once the load has ended.
   Until then it has the cookie setting and the signal of the page that loads, and its new frames of the same site can go without its script, but never run another page's.
 - The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.

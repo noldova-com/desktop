@@ -735,9 +735,11 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       return;
     }
     if (request.url?.startsWith("/filtered?") === true) {
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "max-age=600", "Content-Security-Policy": "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'" }).end(filteredPage);
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "max-age=600", "Content-Security-Policy": "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'" }).end(request.url === "/filtered?loading" ? `${filteredPage}<img src="/unanswered">` : filteredPage);
       return;
     }
+    if (request.url === "/unanswered")
+      return;
     if (request.url === "/moved-filtered") {
       response.writeHead(302, { Location: "/filtered?moved" }).end();
       return;
@@ -3546,6 +3548,12 @@ test.describe("web views", () => {
           expect(judged).toEqual(expect.arrayContaining([`Script ${origin}/ads/unwanted.js ${origin} ${origin}`, `Script ${origin}/wanted.js ${origin} ${origin}`, `SubFrame ${origin}/filtered-frame ${origin} ${origin}`]));
           expect(judged).toHaveLength(3);
         }
+
+      const [first = String.empty] = origins;
+      await readFirstViewAsync(mainProcess, "history.back(); null");
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${first}/filtered?9`, isLoading: false });
+      const restored = await requestAsync(window, "pages.filtered", null);
+      expect(restored).toEqual(expect.arrayContaining([`Script ${first}/ads/unwanted.js ${first} ${first}`, `Script ${first}/wanted.js ${first} ${first}`]));
     }
     finally {
       await stopServerAsync(server);
@@ -3586,37 +3594,41 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module's filter is still told the page and the document of their next requests after a link of the page or of its frame downloads a file or answers with no content", async ({ mainProcess }) => {
-    const window = mainProcess.window;
-    const server = await startServerAsync();
-    try {
-      const origin = `http://${host}:${portOf(server)}`;
-      const address = `${origin}/filtered?kept`;
-      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-      await CommandSearchFixture.searchAsync(window, "Open the page");
-      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-      await window.keyboard.press("Enter");
-      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
-      await requestAsync(window, "pages.allow", [origin]);
-      await requestAsync(window, "pages.filter", { blocked: [], isFiltered: true });
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: address })).toEqual({ kind: "Started", origin: null });
-      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading: false });
+  for (const isLoading of [false, true])
+    test(`a module's filter is still told the page and the document of their next requests after a link of the page or of its frame downloads a file or answers with no content, with the page ${isLoading ? "still loading" : "loaded"}`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const origin = `http://${host}:${portOf(server)}`;
+        const address = `${origin}/filtered?${isLoading ? "loading" : "kept"}`;
+        await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+        await CommandSearchFixture.searchAsync(window, "Open the page");
+        await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+        await window.keyboard.press("Enter");
+        await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+        await requestAsync(window, "pages.allow", [origin]);
+        await requestAsync(window, "pages.filter", { blocked: [], isFiltered: true });
+        filterRequests.length = 0;
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: address })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading });
+        await expect.poll(() => [...filterRequests].sort()).toEqual(["/ads/unwanted.js", "/wanted.js"]);
+        await expect.poll(() => readLoadingViewAsync(mainProcess, "frames[0]?.location.pathname")).toBe("/filtered-frame");
 
-      for (const [index, source] of ["globalThis", "frames[0]"].entries())
-        for (const path of ["sent-file", "no-content"]) {
-          const load = `/${path}?${index}`;
-          filterRequests.length = 0;
-          await readFirstViewAsync(mainProcess, `${source}.location.href = ${JSON.stringify(load)}; null`);
-          await expect.poll(() => filterRequests).toEqual([load]);
-          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading: false });
-          await requestAsync(window, "pages.filtered", null);
-          const next = `${origin}/first?${path}-${index}`;
-          await readFirstViewAsync(mainProcess, `${source}.fetch(${JSON.stringify(next)}).then(() => null)`);
-          expect(await requestAsync(window, "pages.filtered", null)).toEqual([`Xhr ${next} ${origin} ${origin}`]);
-        }
-    }
-    finally {
-      await stopServerAsync(server);
-    }
-  });
+        for (const [index, source] of ["globalThis", "frames[0]"].entries())
+          for (const path of ["sent-file", "no-content"]) {
+            const load = `/${path}?${index}`;
+            filterRequests.length = 0;
+            await readLoadingViewAsync(mainProcess, `${source}.location.href = ${JSON.stringify(load)}; null`);
+            await expect.poll(() => filterRequests).toEqual([load]);
+            await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address, isLoading });
+            await requestAsync(window, "pages.filtered", null);
+            const next = `${origin}/first?${path}-${index}`;
+            await readLoadingViewAsync(mainProcess, `${source}.fetch(${JSON.stringify(next)}).then(() => null)`);
+            expect(await requestAsync(window, "pages.filtered", null)).toEqual([`Xhr ${next} ${origin} ${origin}`]);
+          }
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 });

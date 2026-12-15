@@ -22,7 +22,7 @@ export class FakeWebViewSession implements IWebViewSession {
   private headersListener: ((request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void) | null = null;
   private responseListener: ((request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void) | null = null;
   private redirectListener: ((redirect: IWebViewRedirect) => void) | null = null;
-  private endedListener: ((webContentsId: number | undefined, requestId: number) => void) | null = null;
+  private endedListener: ((webContentsId: number | undefined, requestId: number, isAborted: boolean) => void) | null = null;
   public checkHandler: (() => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -88,12 +88,12 @@ export class FakeWebViewSession implements IWebViewSession {
     this.redirectListener = listener;
   }
 
-  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number) => void): void {
+  public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean) => void): void {
     this.endedListener = listener;
   }
 
-  public endRequest(webContentsId: number, requestId: number): void {
-    this.endedListener?.(webContentsId, requestId);
+  public endRequest(webContentsId: number, requestId: number, isAborted: boolean = false): void {
+    this.endedListener?.(webContentsId, requestId, isAborted);
   }
 
   public setSpellCheckerEnabled(isEnabled: boolean): void {

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import { WebViewCommit } from "./web-view-commit.js";
 
 export class WebViewFrameCommits {
@@ -18,12 +19,12 @@ export class WebViewFrameCommits {
     this.waitAsync = waitAsync;
   }
 
-  public start(frame: number, frames: readonly number[]): void {
+  public start(frame: number, load: IWebViewRequest, frames: readonly number[]): void {
     for (const known of [...this.commits.keys()].filter(t => !frames.includes(t)))
       this.end(known);
     const commit = this.commits.get(frame) ?? new WebViewCommit(this.waitAsync);
     this.commits.set(frame, commit);
-    commit.start();
+    commit.start(load);
   }
 
   public end(frame: number): void {
@@ -31,12 +32,22 @@ export class WebViewFrameCommits {
     this.commits.delete(frame);
   }
 
+  public endRequest(request: number, isAborted: boolean): void {
+    for (const commit of this.commits.values())
+      commit.endRequest(request, isAborted);
+  }
+
+  public endDownload(url: string): void {
+    for (const commit of this.commits.values())
+      commit.endDownload(url);
+  }
+
   public clear(): void {
     for (const frame of [...this.commits.keys()])
       this.end(frame);
   }
 
-  public isShownAsync(frame: number): Promise<boolean> {
-    return this.commits.get(frame)?.isShownAsync() ?? Promise.resolve(true);
+  public async isShownAsync(frame: number, request: IWebViewRequest): Promise<boolean> {
+    return await this.commits.get(frame)?.isShownAsync(request) ?? true;
   }
 }
