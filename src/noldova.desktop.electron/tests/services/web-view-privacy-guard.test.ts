@@ -201,6 +201,134 @@ export class WebViewPrivacyGuardTests {
   }
 
   @TestMethod
+  public async holdsASecondExemptPageUntilTheBlockingOfThePageBeforeIsLiftedAndLiftsItAgainWhenRefused(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const lifts = (): number => guest.debugger.sent.filter(t => t.method === "Network.setCookieControls" && Reflect.get(t.params, "enableThirdPartyCookieRestriction") === false).length;
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    const earlier = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set("Network.setCookieControls", () => earlier.promise);
+    let isLoaded = false;
+
+    const first = guard.prepareAsync(guest, "https://exempt.org/", false);
+    const second = guard.prepareAsync(guest, "https://www.exempt.org/", false).then(() => isLoaded = true);
+    await yieldTurn();
+    const isEarly = isLoaded;
+    guest.debugger.replies.delete("Network.setCookieControls");
+    earlier.reject(new Error("refused"));
+    await Promise.all([first, second]);
+
+    Assert.isFalse(isEarly);
+    Assert.areEqual(2, lifts());
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async addsARefusedSignalsScriptAgainForAPageWhoseCookieSettingChangesMeanwhile(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const replies: (() => Promise<unknown>)[] = [() => Promise.reject(new Error("refused"))];
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.ADD, () => replies.shift()?.() ?? Promise.resolve({ identifier: "script-2" }));
+    const earlier = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set("Network.setCookieControls", () => earlier.promise);
+
+    const older = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await Condition.waitAsync(() => this.logs.length === 1);
+    guest.debugger.replies.delete("Network.setCookieControls");
+    this.privacy = new WebViewPrivacy(undefined, undefined, undefined, true);
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    earlier.resolve({});
+    await older;
+
+    Assert.areEqual(2, guest.debugger.methods().filter(t => t === WebViewPrivacyGuardTests.ADD).length);
+    Assert.areEqual("Web view 1 loads a page without its module's script: Error: refused", this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async sendsTheNextPageOnlyTheNetworkCallTheEngineRefusedAndWaitsForNoAnswerToIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const prepareAsync = async (url: string): Promise<string> => {
+      const sent = guest.debugger.sent.length;
+      await guard.prepareAsync(guest, url, false);
+      await yieldTurn();
+      return guest.debugger.methods().slice(sent).join(",");
+    };
+    guest.debugger.replies.set("Network.enable", () => Promise.reject(new Error("no domain")));
+    await prepareAsync(WebViewPrivacyGuardTests.PAGE);
+    guest.debugger.replies.set("Network.enable", () => new Promise(() => undefined));
+
+    const enabled = await prepareAsync(WebViewPrivacyGuardTests.PAGE);
+    const again = await prepareAsync(WebViewPrivacyGuardTests.PAGE);
+    guest.debugger.replies.set("Network.disable", () => Promise.reject(new Error("no domain")));
+    await prepareAsync("https://exempt.org/");
+    const disabled = await prepareAsync("https://exempt.org/");
+
+    Assert.areEqual("Network.enable||Network.disable", [enabled, again, disabled].join("|"));
+    Assert.areEqual(0, this.clock.pending);
+  }
+
+  @TestMethod
+  public async removesTheSignalsScriptBeforeThePageLoadsWhenTheEngineRefusesTheCookieSetting(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const refusal = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set("Network.setCookieControls", () => refusal.promise);
+
+    const prepared = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await yieldTurn();
+    refusal.reject(new Error("refused"));
+    await prepared;
+
+    Assert.areEqual(JSON.stringify({ method: WebViewPrivacyGuardTests.REMOVE, params: { identifier: "script-1" } }), JSON.stringify(guest.debugger.sent.at(-1)));
+  }
+
+  @TestMethod
+  public async removesTheSignalsScriptAgainForTheNextPageWhenTheEngineRefusedToAndWaitsForNoAnswerToIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const exemptAsync = async (): Promise<string> => {
+      const sent = guest.debugger.sent.length;
+      await guard.prepareAsync(guest, "https://exempt.org/", false);
+      await yieldTurn();
+      return JSON.stringify(guest.debugger.sent.slice(sent));
+    };
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await yieldTurn();
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.REMOVE, () => Promise.reject(new Error("refused")));
+    await exemptAsync();
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.REMOVE, () => new Promise(() => undefined));
+
+    const next = await exemptAsync();
+    const last = await exemptAsync();
+
+    Assert.areEqual(JSON.stringify([{ method: WebViewPrivacyGuardTests.REMOVE, params: { identifier: "script-1" } }]), next);
+    Assert.areEqual("[]", last);
+  }
+
+  @TestMethod
+  public async keepsWaitingForANewerPageWhenTheLimitOfAnOlderOneWithTheSameSettingsPasses(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const reply = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set("Network.setCookieControls", () => reply.promise);
+
+    const older = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    this.clock.advance(1000);
+    const newer = guard.prepareAsync(guest, "https://example.net/", false);
+    this.clock.advance(1000);
+    await older;
+    reply.resolve({});
+    await newer;
+    const sent = guest.debugger.sent.length;
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+
+    Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, guest.debugger.methods().join(","));
+    Assert.areEqual(sent, guest.debugger.sent.length);
+    Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: the engine did not answer in time", this.logs.join("|"));
+  }
+
+  @TestMethod
   public async registersTheSignalsScriptAgainOnTheNextGuardedPageAfterTheEngineRefusedIt(): Promise<void> {
     const guard = this.create();
     const guest = this.createGuest();
