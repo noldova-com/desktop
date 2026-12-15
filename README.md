@@ -227,6 +227,7 @@ The end-to-end job installs `python3-gi`, with `gdbus` and `dbus-daemon`, and `l
 They run one at a time, with one Playwright worker, since every spec shares the machine's clipboard, focus, pointer and, on Windows, its notification history, which two specs at once would take from each other.
 Each run keeps its test folders in a temporary folder of its own, a `ui-run-*` folder that holds the run's id, so the specs of two runs on one machine at the same time never see each other's folders.
 On Linux and macOS that folder is in `/tmp`, since the runtime refuses a socket path over 103 bytes and the system's temporary folder can be long, such as macOS's `/var/folders/…/T/`; on Windows, where the runtime listens on TCP, it is in the system's temporary folder.
+A page checks its spelling only once it's idle, and a menu opened on a word before that leaves the word unmarked until the text changes again, so a spec that types a misspelled word waits with `SpellingCheckFixture.SETTLED` before it opens the menu.
 A child run that a spec starts keeps its folder inside its parent run's folder.
 The set-up stops the run before its tests when the longest socket path one of its tests would get is over the limit, and names that path and its length.
 A run removes that folder when it ends, and the next run's set-up stops what an ended run left there and removes its folder.
