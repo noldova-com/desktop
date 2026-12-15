@@ -152,6 +152,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The page leaves on Escape, in the page, where the engine takes it before the page or a declared key, or in Desktop's own content, when it navigates, when its view hides, closes, crashes or moves, when a part calls `leaveFullScreenAsync`, when the window leaves full screen or is asked to close, when the app asks before it quits, and on a press of one of the app's shortcuts, so that what the command opens isn't behind the page.
   If the window is visible and its document is still in full screen, the window asks the document to leave.
   It runs the shortcut, handles the close request or shows the quit question immediately, even if the request to leave never finishes.
+  While the window's document is in full screen, the engine can ignore a request to focus a control outside the page.
+  When the document reports that it has left full screen, the window gives focus to the newly opened Search field, Keep open button or Wait button unless focus has already moved.
 - Leaving never waits for the page: the host puts the window back at once, also when the page hangs.
   Only the page's own end waits as for a refused page, when the host ends a full screen the page hasn't entered yet.
   On macOS the system can then maximize the window by itself, when it goes back soon after it filled its display; so the host puts it back once more when that maximize ends.
