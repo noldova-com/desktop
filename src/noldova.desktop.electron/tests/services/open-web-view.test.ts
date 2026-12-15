@@ -2878,6 +2878,26 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("93.184.216.34", "Started", "load https://example.org/b")
+  @TestData("10.0.0.1", "Refused", "load https://example.com/a")
+  public async keepsTheAddressAskedForLastWhenAnEarlierOnesLookupEndsAfterItUnlessTheLastIsRefused(address: string, answer: string, calls: string): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("example.com", lookup.promise);
+    harness.session.addresses.set("example.org", [address]);
+
+    const earlier = harness.open.navigateAsync("https://example.com/a");
+    const last = await harness.open.navigateAsync("https://example.org/b");
+    lookup.resolve(["93.184.216.34"]);
+    const answered = await earlier;
+
+    Assert.areEqual(answer, last?.["kind"]);
+    Assert.areEqual("Started", answered?.["kind"]);
+    Assert.areEqual(calls, harness.contents.calls.filter(t => t.startsWith("load ")).join(","));
+  }
+
+  @TestMethod
   public async loadsItsAddressWhenItsRestoreFailsBeforeThePageCommittedAnythingButNotOnceItHas(): Promise<void> {
     const calls: string[] = [];
     for (const committed of [String.empty, "https://example.com/a"]) {

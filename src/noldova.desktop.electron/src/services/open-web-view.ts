@@ -145,6 +145,8 @@ export class OpenWebView {
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
   private navigationCount: number = 0;
+  private askedCount: number = 0;
+  private loadedAsk: number = 0;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
@@ -412,16 +414,19 @@ export class OpenWebView {
       return request.answered;
     }
     this.lookupCount += 1;
+    this.askedCount += 1;
+    const ask = this.askedCount;
     const allows = await this.allowsAsync(url, policy) && this.permits(url, policy);
     const guest = this.guest;
     if (!allows || this.isClosed || Object.isNull(guest)) {
       this.endLookup();
       return allows ? this.navigateAsync(url, isOpening, policy) : OpenWebView.refused(url);
     }
-    if (isOpening && this.isStarted) {
+    if (isOpening && this.isStarted || ask < this.loadedAsk) {
       this.endLookup();
       return OpenWebView.started();
     }
+    this.loadedAsk = ask;
     this.isStarted = true;
     this.isCrashed = false;
     this.navigationCount += 1;
