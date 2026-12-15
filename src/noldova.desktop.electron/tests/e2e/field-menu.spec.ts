@@ -11,6 +11,7 @@ import type { Locator } from "@playwright/test";
 
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
+import { SpellingCheckFixture } from "./fixtures/spelling-check.fixture.ts";
 import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 
 test.describe("text field menu", () => {
@@ -65,6 +66,7 @@ test.describe("text field menu", () => {
           await window.keyboard.press("Escape");
         await summary.fill(String.empty);
         await summary.fill(word);
+        await window.evaluate(SpellingCheckFixture.SETTLED);
         await summary.click({ button: "right", position: await middleOfTextAsync(summary) });
         await expect(ready).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: firstCheck });
