@@ -257,6 +257,29 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async appliesNoPrivacySettingsWhenItsViewClosesBeforeTheProtocolHasAttachedAgain(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const enabled = Promise.withResolvers<unknown>();
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block);
+    await open.allowsRequestAsync({ id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" });
+    contents.url = "https://example.com/";
+    contents.debugger.replies.set("Page.enable", () => enabled.promise);
+
+    contents.debugger.lose();
+    open.close();
+    enabled.resolve({});
+    await Condition.waitAsync(() => contents.debugger.methods().filter(t => t === "Page.setInterceptFileChooserDialog").length === 2);
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    Assert.areEqual(1, contents.debugger.methods().filter(t => t === "Network.setCookieControls").length);
+    Assert.isFalse(harness.isLost);
+    Assert.isNull(open.contents);
+  }
+
+  @TestMethod
   public async reportsTheViewLostWhenItsPageCantTakeTheProtocol(): Promise<void> {
     const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
     harness.contents.debugger.isRefusingAttach = true;
