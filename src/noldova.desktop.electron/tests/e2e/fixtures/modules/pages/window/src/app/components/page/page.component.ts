@@ -106,20 +106,9 @@ export class PageComponent {
   }
 
   private receive(id: string, event: WebViewEvent): void {
-    const title = event.kind === WebViewEventKind.State ? String(event.details["title"]) : null;
-    const shown = event.kind === WebViewEventKind.State ? String(event.details["address"]) : null;
     const key = event.kind === WebViewEventKind.Key ? String(event.details["name"]) : null;
     const address = event.kind === WebViewEventKind.NewWindowRequested ? String(event.details["address"]) : null;
-    const request = Object.isNull(address) ? String.empty : `${address} ${String(event.details["hadRecentInput"])} ${String(event.details["origin"])} ${String(event.details["disposition"])} ${String(event.details["fromPress"])}\n`;
-    const zoom = event.kind === WebViewEventKind.Zoom ? String(event.details["factor"]) : null;
-    const image = event.kind === WebViewEventKind.Favicon ? event.details["image"] : undefined;
-    const icon = Object.isUndefined(image) ? null : Object.isString(image) ? image : String.empty;
-    this.views.update(list => list.map(t => t.id === id
-      ? t.change({
-        event: event.kind, address: shown ?? t.address, title: title ?? t.title, keys: Object.isNull(key) ? t.keys : `${t.keys}${key} `, requests: `${t.requests}${request}`, zoom: zoom ?? t.zoom,
-        icons: Object.isNull(icon) ? t.icons : `${t.icons}${icon === String.empty ? "none" : "png"} `, icon: icon ?? t.icon
-      })
-      : t));
+    this.views.update(list => list.map(t => t.id === id ? t.receive(event) : t));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
     if (!Object.isNull(address))
@@ -144,6 +133,6 @@ export class PageComponent {
       return;
     const text = PageComponent.SEARCHES.get(key);
     const found = !Object.isUndefined(text) ? await handle.findAsync(text) : key === "next" ? await handle.findNextAsync() : await handle.findPreviousAsync();
-    this.views.update(list => list.map(t => t.id === id ? t.change({ found: `${found.matches} ${found.active}` }) : t));
+    this.views.update(list => list.map(t => t.id === id ? t.find(`${found.matches} ${found.active}`) : t));
   }
 }

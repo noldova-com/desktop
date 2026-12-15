@@ -35,7 +35,10 @@ export class FakeWebViewDebugger implements IWebViewDebugger {
 
   public detach(): void {
     this.detaches += 1;
+    if (!this.attached)
+      return;
     this.attached = false;
+    this.listeners.emit("detach", {}, "target closed");
   }
 
   public sendCommand(method: string, params: object, sessionId: string = String.empty): Promise<unknown> {

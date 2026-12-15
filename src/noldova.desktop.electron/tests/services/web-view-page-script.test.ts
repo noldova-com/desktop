@@ -41,6 +41,23 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
+  public async keepsTheScriptThatIsSetAndPutsAnotherInItsPlace(): Promise<void> {
+    const script = this.create();
+    const guest = WebViewPageScriptTests.createGuest(() => Promise.resolve({ identifier: "first" }));
+
+    script.ensure(guest, "1;");
+    await yieldTurn();
+    script.ensure(guest, "1;");
+    script.ensure(guest, "2;");
+
+    Assert.areEqual(JSON.stringify([
+      { method: WebViewPageScriptTests.ADD, params: { source: "1;" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "first" } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "2;" } }
+    ]), JSON.stringify(guest.debugger.sent));
+  }
+
+  @TestMethod
   public async removesAScriptDroppedBeforeItsIdentifierCameOnceItComes(): Promise<void> {
     const script = this.create();
     const added = Promise.withResolvers<unknown>();
@@ -101,7 +118,7 @@ export class WebViewPageScriptTests {
     const isRefused = script.isRefused;
     script.ensure(guest, "void 2;");
     await yieldTurn();
-    script.ensure(guest, "void 3;");
+    script.ensure(guest, "void 2;");
     script.forget();
     script.ensure(guest, "void 4;");
     await yieldTurn();
@@ -128,6 +145,12 @@ export class WebViewPageScriptTests {
     script.add(guest, "void 0;");
     await yieldTurn();
     script.drop(guest);
+    await yieldTurn();
+    const gone = script.hasLeftovers;
+    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("refused")));
+    script.add(guest, "void 0;");
+    await yieldTurn();
+    script.drop(guest);
     const early = script.hasLeftovers;
     await yieldTurn();
     const kept = script.hasLeftovers;
@@ -136,8 +159,38 @@ export class WebViewPageScriptTests {
     await yieldTurn();
     script.removeLeftovers(guest);
 
-    Assert.areEqual("false,true,false", [early, kept, script.hasLeftovers].join(","));
-    Assert.areEqual(2, removes());
+    Assert.areEqual("false,false,true,false", [gone, early, kept, script.hasLeftovers].join(","));
+    Assert.areEqual(3, removes());
+  }
+
+  @TestMethod
+  public async takesBackAScriptWantedAgainBeforeTheEngineNamedIt(): Promise<void> {
+    const script = this.create();
+    const named = Promise.withResolvers<unknown>();
+    const replies: Promise<unknown>[] = [named.promise, Promise.resolve({ identifier: "other" })];
+    const guest = WebViewPageScriptTests.createGuest(() => replies.shift() ?? Promise.resolve({}));
+    const keeps = (source: string | null): string => [script.mayKeepAnother(source, () => true), script.mayKeepAnother(source, () => false)].join(",");
+
+    const before = keeps(null);
+    script.ensure(guest, "void 0;");
+    const unanswered = [keeps("void 0;"), keeps("void 1;")].join(",");
+    script.ensure(guest, "void 1;");
+    await yieldTurn();
+    const dropped = [keeps("void 0;"), keeps("void 1;")].join(",");
+    script.ensure(guest, "void 0;");
+    named.resolve({ identifier: "back" });
+    await yieldTurn();
+    const answered = keeps("void 1;");
+    script.drop(guest);
+    await yieldTurn();
+
+    Assert.areEqual("false,false|false,false,true,false|false,false,true,false|false,false", [before, unanswered, dropped, answered].join("|"));
+    Assert.areEqual(JSON.stringify([
+      { method: WebViewPageScriptTests.ADD, params: { source: "void 0;" } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "void 1;" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "other" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "back" } }
+    ]), JSON.stringify(guest.debugger.sent));
   }
 
   @TestMethod
@@ -152,7 +205,7 @@ export class WebViewPageScriptTests {
   private static createGuest(reply: () => Promise<unknown>): FakeWebViewContents {
     const guest = new FakeWebViewContents(5);
     guest.debugger.replies.set(WebViewPageScriptTests.ADD, reply);
-    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("No script.")));
+    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("Script not found")));
     return guest;
   }
 

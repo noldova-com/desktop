@@ -24,7 +24,7 @@ export class WebViewPrivacyTests {
 
   @TestMethod
   public readsAndWritesEverySetting(): void {
-    const form = { thirdPartyCookies: "Block", referrer: "OriginAcrossOrigins", hyperlinkAuditing: false, globalPrivacyControl: true, exemptSites: ["example.com", "localhost"] };
+    const form = { thirdPartyCookies: "Block", referrer: "OriginAcrossOrigins", hyperlinkAuditing: false, globalPrivacyControl: true, exemptSites: ["example.com", "localhost"], script: "void 0;" };
 
     const privacy = WebViewPrivacy.fromJson(form);
 
@@ -34,8 +34,10 @@ export class WebViewPrivacyTests {
   }
 
   @TestMethod
-  public refusesASettingItDoesNotKnowAndASiteThatIsNotAHostName(): void {
+  public refusesASettingItDoesNotKnowASiteThatIsNotAHostNameAndATooLongScript(): void {
     Assert.areEqual("$.thirdPartyCookies", Assert.throws(() => WebViewPrivacy.fromJson({ thirdPartyCookies: "Some" }), JsonException).path);
+    Assert.areEqual("script", Assert.throws(() => new WebViewPrivacy(undefined, undefined, undefined, undefined, undefined, " ".repeat(1_048_577)), ArgumentException).parameterName);
+    Assert.areEqual(1_048_576, new WebViewPrivacy(undefined, undefined, undefined, undefined, undefined, " ".repeat(1_048_576)).script?.length);
     Assert.areEqual("$.webRtc", Assert.throws(() => WebViewPrivacy.fromJson({ webRtc: "Default" }), JsonException).path);
     for (const sites of [[String.empty], ["https://example.com"], ["Example.com"], ["example.com:80"], ["example..com"], ["a".repeat(254)], Array.from({ length: 1001 }, (_, index) => `site${index}.example`)])
       Assert.areEqual("exemptSites", Assert.throws(() => new WebViewPrivacy(undefined, undefined, undefined, undefined, sites), ArgumentException).parameterName);

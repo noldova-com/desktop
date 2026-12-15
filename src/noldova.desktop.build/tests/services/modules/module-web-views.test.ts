@@ -202,7 +202,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public async keepsThePrivacyTheModuleDeclares(): Promise<void> {
-    const privacy = { settings: true, partitionConnections: true };
+    const privacy = { settings: true, partitionConnections: true, script: true };
     await using tree = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ privacy }) });
 
     const read = await ModuleWebViews.readAsync(tree.path, ModuleWebViewsTests.FOLDER);
@@ -214,9 +214,10 @@ export class ModuleWebViewsTests {
   @TestData("{}")
   @TestData("{\"settings\":\"yes\"}")
   @TestData("{\"settings\":true,\"cookies\":false}")
+  @TestData("{\"partitionConnections\":true,\"script\":true}")
   public refusesPrivacyThatAsksForNothingOrIsNotTrueOrFalse(privacy: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ privacy: JSON.parse(privacy) },
-      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections or both as true or false, at least one of them true.\n`);
+      `${ModuleWebViewsTests.FILE}must give privacy settings, partitionConnections or script, each as true or false, at least one of the first two true, and script only with settings.\n`);
   }
 
   @TestMethod

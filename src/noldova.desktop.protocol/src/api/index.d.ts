@@ -3734,11 +3734,18 @@ export declare class WebViewPrivacyDeclaration {
   public readonly partitionConnections: boolean;
 
   /**
+   * Whether the module's privacy settings may hold a script, which runs in every frame of its views.
+   */
+  public readonly script: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param settings Whether the module sets its profiles' privacy.
    * @param partitionConnections Whether the app partitions its connections; `false` by default.
-   * @throws ArgumentException synchronously when the module asks for neither.
+   * @param script Whether its privacy settings may hold a script; `false` by default.
+   * @throws ArgumentException synchronously when the module asks for neither settings nor partitioned connections, or for a script
+   * without settings.
    *
    * @example
    * ```ts
@@ -3747,7 +3754,7 @@ export declare class WebViewPrivacyDeclaration {
    * export const privacy: WebViewPrivacyDeclaration = new WebViewPrivacyDeclaration(true);
    * ```
    */
-  public constructor(settings: boolean, partitionConnections?: boolean);
+  public constructor(settings: boolean, partitionConnections?: boolean, script?: boolean);
 
   /**
    * Reads the declaration from its wire form; a field left out is `false`.
@@ -3812,6 +3819,13 @@ export declare class WebViewPrivacy {
   public readonly exemptSites: readonly string[];
 
   /**
+   * The script that runs before a page's own scripts in the page, its frames of any site and their workers, except shared ones;
+   * `null` for none. It runs as the body of a function whose one parameter, `pageOrigin`, is the origin of the view's page.
+   * It must not read `self.location` in a worker, which ends the page's process.
+   */
+  public readonly script: string | null;
+
+  /**
    * Creates the settings.
    *
    * @param thirdPartyCookies Whether third parties' cookies are sent and kept; `Allow` by default.
@@ -3819,7 +3833,10 @@ export declare class WebViewPrivacy {
    * @param hyperlinkAuditing Whether a link's `ping` is sent; `true` by default.
    * @param globalPrivacyControl Whether pages are told of Global Privacy Control; `false` by default.
    * @param exemptSites The sites that keep the defaults, at most 1000; none by default.
-   * @throws ArgumentException synchronously when there are too many exempt sites, or one isn't a host name in lower case.
+   * @param script The script that runs in every frame, at most 1,048,576 characters; `null` by default. The module's `webViews.json`
+   * must declare `privacy.script` for it.
+   * @throws ArgumentException synchronously when there are too many exempt sites, one isn't a host name in lower case, or the script
+   * is too long.
    *
    * @example
    * ```ts
@@ -3828,7 +3845,7 @@ export declare class WebViewPrivacy {
    * export const privacy: WebViewPrivacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, WebViewReferrer.OriginAcrossOrigins, false, true, ["example.com"]);
    * ```
    */
-  public constructor(thirdPartyCookies?: WebViewThirdPartyCookies, referrer?: WebViewReferrer, hyperlinkAuditing?: boolean, globalPrivacyControl?: boolean, exemptSites?: readonly string[]);
+  public constructor(thirdPartyCookies?: WebViewThirdPartyCookies, referrer?: WebViewReferrer, hyperlinkAuditing?: boolean, globalPrivacyControl?: boolean, exemptSites?: readonly string[], script?: string | null);
 
   /**
    * Reads the settings from their wire form; a field left out keeps its default.
@@ -3850,7 +3867,7 @@ export declare class WebViewPrivacy {
   /**
    * Writes the settings in their wire form.
    *
-   * @returns The settings' JSON object, with every field.
+   * @returns The settings' JSON object, with every field, and the script only when there is one.
    *
    * @example
    * ```ts

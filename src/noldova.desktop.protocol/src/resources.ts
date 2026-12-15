@@ -542,6 +542,8 @@ export class Resources {
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
   public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
   public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network, or both.";
+  public static readonly webViewPrivacyScriptAlone: string = "A module's web view privacy script needs its settings too.";
+  public static readonly webViewPrivacyScriptTooLong: string = "A web view profile's script has at most 1,048,576 characters.";
   public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
   public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";
   public static readonly webViewInstanceInvalid: string = "A pane's instance, when given, must not be blank.";

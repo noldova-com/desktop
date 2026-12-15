@@ -18275,7 +18275,7 @@ export interface IRuntimeWebViews {
    * @param privacy The settings; `new WebViewPrivacy()` restores the engine's defaults.
    * @returns A promise that settles once the main process applied them, or at once while none is connected.
    * @throws {WebViewFailureException} The promise rejects as `NotAllowed` when the module's `webViews.json` declares no
-   * `privacy.settings`, and when the main process can't apply them.
+   * `privacy.settings`, or no `privacy.script` for settings that hold a script, and when the main process can't apply them.
    * @throws {ModuleDeactivatedException} The promise rejects once the part has
    * deactivated, and nothing is sent.
    * @example
