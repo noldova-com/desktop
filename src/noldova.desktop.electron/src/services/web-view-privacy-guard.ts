@@ -50,6 +50,8 @@ export class WebViewPrivacyGuard {
       this.applied = this.applyAsync(guest, blocksCookies, sendsSignal, isNetworkEnabled);
     else if (!this.isActive)
       return;
+    else if (this.sendsSignal)
+      this.script.restore(guest, Resources.globalPrivacyControlScript);
     const abort = new AbortController();
     const late = this.waitAsync(Resources.webViewPrivacyTimeout, abort.signal).then(() => Promise.reject(new Error(Resources.webViewPrivacyLate)), () => undefined);
     try {
@@ -57,6 +59,7 @@ export class WebViewPrivacyGuard {
     }
     catch (error) {
       this.log(Resources.formatWebViewPrivacyNotApplied(this.view, String(error)));
+      this.script.drop(guest);
       this.reset();
     }
     finally {

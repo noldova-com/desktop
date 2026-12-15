@@ -415,6 +415,7 @@ The main process applies them to every page of the profile's views; no setting c
 - A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
 - When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
 - `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
+  The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text.
   What the site stored inside other sites' pages, which the engine keeps apart for each of them, stays until the profile is cleared.
 - `"partitionConnections": true` beside `settings` keeps the connections that pages of one site use apart from those of another, so a third party can't recognise the person by a connection.
   The engine takes it only as the app starts and for the whole app, so it is a declaration and no setting, and one module that declares it is enough.

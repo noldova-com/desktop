@@ -81,7 +81,7 @@ export class WebViewCommand {
       case WebViewAction.SetPrivacy:
         return WebViewCommand.isOfProfile(value, Resources.webViewPrivacyField, t => WebViewCommand.isPrivacy(t));
       case WebViewAction.ClearSiteData:
-        return WebViewCommand.isOfProfile(value, Resources.originField, t => Object.isString(t) && Resources.webViewOriginPattern.test(t));
+        return WebViewCommand.isOfProfile(value, Resources.originField, t => Object.isString(t) && WebViewCommand.isOrigin(t));
       default:
         return Object.isNull(value);
     }
@@ -92,6 +92,11 @@ export class WebViewCommand {
       return false;
     const key: unknown = Reflect.get(value, Resources.profileKeyField);
     return Object.isString(key) && Resources.profileKeyPattern.test(key) && fits(Reflect.get(value, field));
+  }
+
+  private static isOrigin(value: string): boolean {
+    const match = Resources.webViewOriginPattern.exec(value);
+    return !Object.isNull(match) && Number(match[1] ?? 0) <= Resources.webViewPortLimit && !Resources.webViewDefaultPortPattern.test(value);
   }
 
   private static isPrivacy(value: unknown): boolean {

@@ -118,7 +118,7 @@ export class WebViewFilteringTests {
     Assert.areEqual("1 https://example.com/first,1 https://example.com/second,1 https://example.com/third", this.caller.documents.map(t => `${t.viewId} ${t.url}`).join(","));
     Assert.areEqual(JSON.stringify([
       { method: WebViewFilteringTests.ADD, params: { source: "if (self.origin === \"https://example.com\") (() => {\nglobalThis.fixed = 1; // first\n})();" } },
-      [WebViewFilteringTests.REMOVE, { identifier: "script-1" }]
+      { method: WebViewFilteringTests.REMOVE, params: { identifier: "script-1" } }
     ]), JSON.stringify(guest.debugger.sent));
     Assert.areEqual(String.empty, this.logs.join("|"));
   }

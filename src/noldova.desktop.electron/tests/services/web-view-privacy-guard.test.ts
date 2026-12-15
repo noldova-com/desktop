@@ -21,6 +21,7 @@ import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.
 export class WebViewPrivacyGuardTests {
   private static readonly PAGE: string = "https://example.com/";
   private static readonly ADD: string = "Page.addScriptToEvaluateOnNewDocument";
+  private static readonly REMOVE: string = "Page.removeScriptToEvaluateOnNewDocument";
 
   private readonly clock: FakeClock = new FakeClock();
   private readonly logs: string[] = [];
@@ -92,6 +93,48 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual(1, refused);
     Assert.areEqual(3, controls());
     Assert.areEqual([reason("refused"), reason("the engine did not answer in time"), reason("no domain")].join("|"), this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async removesTheSignalsScriptWhenTheCookieSetupFailsSoAnExemptPageLoadsWithoutIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const added = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.ADD, () => added.promise);
+    guest.debugger.replies.set("Network.setCookieControls", () => Promise.reject(new Error("refused")));
+
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await guard.prepareAsync(guest, "https://exempt.org/", false);
+    added.resolve({ identifier: "late" });
+    await Condition.waitAsync(() => guest.debugger.methods().includes(WebViewPrivacyGuardTests.REMOVE));
+
+    Assert.areEqual(JSON.stringify({ method: WebViewPrivacyGuardTests.REMOVE, params: { identifier: "late" } }), JSON.stringify(guest.debugger.sent.at(-1)));
+    Assert.areEqual(1, guest.debugger.methods().filter(t => t === WebViewPrivacyGuardTests.ADD).length);
+    Assert.areEqual("Web view 1 loads a page without its profile's privacy settings: Error: refused", this.logs.join("|"));
+  }
+
+  @TestMethod
+  public async registersTheSignalsScriptAgainOnTheNextGuardedPageAfterTheEngineRefusedIt(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const replies: (() => Promise<unknown>)[] = [() => Promise.reject(new Error("refused")), () => Promise.resolve({ identifier: "script-2" })];
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.ADD, () => replies.shift()?.() ?? Promise.resolve({}));
+    const adds = (): number => guest.debugger.methods().filter(t => t === WebViewPrivacyGuardTests.ADD).length;
+
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await yieldTurn();
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await yieldTurn();
+    const again = adds();
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await guard.prepareAsync(guest, "https://exempt.org/", false);
+    await yieldTurn();
+
+    Assert.areEqual(2, again);
+    Assert.areEqual(2, adds());
+    Assert.areEqual(JSON.stringify({ method: WebViewPrivacyGuardTests.REMOVE, params: { identifier: "script-2" } }),
+      JSON.stringify(guest.debugger.sent.find(t => t.method === WebViewPrivacyGuardTests.REMOVE)));
+    Assert.areEqual("Web view 1 loads a page without its module's script: Error: refused", this.logs.join("|"));
   }
 
   @TestMethod
