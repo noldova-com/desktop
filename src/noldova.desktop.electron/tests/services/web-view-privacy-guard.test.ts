@@ -198,7 +198,7 @@ export class WebViewPrivacyGuardTests {
     earlier.reject(new Error("refused"));
     await older;
 
-    Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, newer);
+    Assert.areEqual(`Network.enable,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, newer);
     Assert.isTrue(guard.absorbs("Network.disable"));
   }
 
@@ -412,7 +412,7 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual(["Target.setAutoAttach,Page.enable,Page.addScriptToEvaluateOnNewDocument,Runtime.runIfWaitingForDebugger",
       "Target.setAutoAttach,Runtime.evaluate,Runtime.runIfWaitingForDebugger", "Target.setAutoAttach,Runtime.runIfWaitingForDebugger"].join("|"), attached.join("|"));
     Assert.areEqual(JSON.stringify([["script-1"], [source("https://example.net")]]), other);
-    Assert.areEqual(JSON.stringify([[], ["script-1"]]), exempt);
+    Assert.areEqual(JSON.stringify([["script-1"], []]), exempt);
     Assert.areEqual("Runtime.runIfWaitingForDebugger", after);
     Assert.areEqual(String.empty, this.logs.join("|"));
   }
@@ -499,6 +499,7 @@ export class WebViewPrivacyGuardTests {
 
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
     const own = await readAsync("https://exempt.org/");
+    const isAttached = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").every(t => Reflect.get(t.params, "autoAttach") === true);
     await WebViewPrivacyGuardTests.showAsync(guard, guest, "https://exempt.org/");
     const exempt = await readAsync(WebViewPrivacyGuardTests.PAGE);
 
@@ -506,6 +507,7 @@ export class WebViewPrivacyGuardTests {
     const frame = Resources.formatPagePrivacyScript("void 0;", "https://example.com");
     Assert.areEqual([worker, frame, worker].join("|"), own.join("|"));
     Assert.isFalse(worker.includes("location"));
+    Assert.isTrue(isAttached);
     Assert.areEqual("none|none|none", exempt.join("|"));
   }
 
@@ -527,12 +529,14 @@ export class WebViewPrivacyGuardTests {
     await WebViewPrivacyGuardTests.showAsync(guard, guest, WebViewPrivacyGuardTests.PAGE);
     const own = await stayAsync("https://exempt.org/");
     const ownIsActive = guard.absorbs("Network.disable");
+    const ownAttachments = guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(Reflect.get(t.params, "autoAttach"))).join(",");
     await WebViewPrivacyGuardTests.showAsync(guard, guest, "https://exempt.org/");
     const exempt = await stayAsync(WebViewPrivacyGuardTests.PAGE);
     const sent = guest.debugger.sent.length;
     await guard.noteStopAsync(this.createGuest(), false);
 
-    Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, own);
+    Assert.areEqual(`Network.enable,Network.setCookieControls,${WebViewPrivacyGuardTests.ADD}`, own);
+    Assert.areEqual("true", ownAttachments);
     Assert.isTrue(ownIsActive);
     Assert.areEqual(`Target.setAutoAttach,Network.setCookieControls,${WebViewPrivacyGuardTests.REMOVE},Network.disable`, exempt);
     Assert.isFalse(guard.absorbs("Network.disable"));

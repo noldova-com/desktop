@@ -316,6 +316,13 @@ function readFirstViewAsync(mainProcess: MainProcessFixture, script: string): Pr
   }, script);
 }
 
+function readLoadingViewAsync(mainProcess: MainProcessFixture, script: string): Promise<unknown> {
+  return mainProcess.application.evaluate(({ webContents }, code) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    return first === undefined ? null : first.mainFrame.executeJavaScript(code);
+  }, script);
+}
+
 function readFirstFrameAsync(mainProcess: MainProcessFixture, script: string): Promise<{ address: string; value: unknown } | null> {
   return mainProcess.application.evaluate(async ({ webContents }, code) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -3250,7 +3257,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect and after a navigation that shows no page", async ({ mainProcess }) => {
+  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, runs once in each, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect, while another page loads and after a navigation that shows no page", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using server = await MarkedServerFixture.startAsync();
     const [first, second, exempt] = [server.originOf("a"), server.originOf("b"), server.originOf("c")];
@@ -3260,14 +3267,14 @@ test.describe("web views", () => {
     await window.keyboard.press("Enter");
     await expect(view(window, 1)).toHaveAttribute("data-view", /./);
     await requestAsync(window, "pages.allow", [first, second, exempt]);
-    await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script: "const hidden = 1; self.markedPage = pageOrigin + hidden;" });
+    await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script: "const hidden = (self.markedRuns ?? 0) + 1; self.markedRuns = hidden; self.markedPage = pageOrigin + hidden;" });
     const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
     const added = ["otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
     const navigateAsync = async (url: string): Promise<void> => {
       server.clear();
       expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
     };
-    const readAsync = async (names: readonly string[]): Promise<unknown> => {
+    const readAsync = async (names: readonly string[]): Promise<Record<string, string | undefined>> => {
       await expect.poll(() => names.filter(t => !server.places.has(t))).toEqual([]);
       return Object.fromEntries(names.map(t => [t, server.places.get(t)]));
     };
@@ -3275,23 +3282,33 @@ test.describe("web views", () => {
       await navigateAsync(`${site}/marked-${path}`);
       return await readAsync(places);
     };
+    const addAsync = async (names: readonly string[]): Promise<Record<string, string | undefined>> => {
+      server.clear();
+      await readLoadingViewAsync(mainProcess, `for (const address of ["/marked-frame?name=sameFrame", "${second}/marked-frame?name=otherFrame"]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
+      return await readAsync(names);
+    };
     const addAfterAsync = async (site: string, kind: string): Promise<unknown> => {
       await navigateAsync(`${site}/marked-${kind}`);
       await readAsync([kind]);
       await expect.poll(() => mainProcess.application.evaluate(({ webContents }) => webContents.getAllWebContents().some(t => t.getType() === "webview" && t.isLoading()))).toBe(false);
       server.clear();
-      await readFirstViewAsync(mainProcess, `for (const address of ["/marked-frame?name=sameFrame", "${second}/marked-frame?name=otherFrame"]) document.body.append(Object.assign(document.createElement("iframe"), { src: address })); new Worker("/marked-worker?name=worker"); null`);
-      return await readAsync(added);
+      await readFirstViewAsync(mainProcess, "for (let index = 0; index < frames.length; index += 1) frames[index].postMessage(null, \"*\"); null");
+      return { ...await readAsync(stayed), ...await addAsync(added) };
     };
+    const stayed = ["otherFrameAgain", "sameFrameAgain"];
+    const held = ["otherFrame", "otherFrameWorker", "sameFrameWorker", "worker"];
     const all = (names: readonly string[], value: string): Record<string, string> => Object.fromEntries(names.map(t => [t, value]));
     const without = " undefined undefined";
 
     expect(await showAsync(first, "moved?name=b")).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
     expect(await showAsync(first, "moved?name=c")).toEqual(all(places, without));
     expect(await showAsync(first)).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
-    expect(await addAfterAsync(exempt, "file")).toEqual(all(added, `${first}1 undefined undefined`));
+    expect(await addAfterAsync(exempt, "file")).toEqual(all([...added, ...stayed], `${first}1 undefined undefined`));
+    await navigateAsync(`${exempt}/marked-held`);
+    await readAsync(["held"]);
+    expect(await addAsync(held)).toEqual(all(held, `${first}1 undefined undefined`));
     expect(await showAsync(exempt)).toEqual(all(places, without));
-    expect(await addAfterAsync(first, "empty")).toEqual(all(added, without));
+    expect(await addAfterAsync(first, "empty")).toEqual(all([...added, ...stayed], without));
     expect(await showAsync(second)).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
   });
 

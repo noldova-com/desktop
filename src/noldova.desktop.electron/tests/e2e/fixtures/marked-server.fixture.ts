@@ -64,6 +64,10 @@ export class MarkedServerFixture implements AsyncDisposable {
       response.writeHead(302, { Location: `${this.originOf(name)}/marked-page` }).end();
       return;
     }
+    if (kind === "held") {
+      this.seen.set(kind, String.empty);
+      return;
+    }
     if (kind === "empty") {
       this.seen.set(kind, String.empty);
       response.writeHead(204).end();
@@ -79,7 +83,7 @@ export class MarkedServerFixture implements AsyncDisposable {
       return;
     }
     const inner = kind === "frame"
-      ? `<script>new Worker("/marked-worker?name=${name}Worker");</script>`
+      ? `<script>new Worker("/marked-worker?name=${name}Worker"); addEventListener("message", () => { ${tell(`${name}Again`)} });</script>`
       : `<iframe src="/marked-frame?name=sameFrame"></iframe><iframe src="http://b.localhost:${port}/marked-frame?name=otherFrame"></iframe><iframe srcdoc='${script("textFrame")}'></iframe>
         <script>new Worker("/marked-worker?name=worker"); new Worker(${held(tell("blobWorker"))}); new SharedWorker(${held(`onconnect = event => event.ports[0].postMessage(${read})`)}).port.onmessage = event => ${tell("sharedWorker", "event.data")}</script>`;
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Marked</title>${script(kind === "frame" ? name : "page")}${inner}`);

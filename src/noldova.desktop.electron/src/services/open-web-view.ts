@@ -143,7 +143,7 @@ export class OpenWebView {
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
-  private stopCount: number = 0;
+  private pageLoad: number | null = null;
   private navigationCount: number = 0;
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
@@ -521,10 +521,11 @@ export class OpenWebView {
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
     const guest = this.guest;
-    const stops = this.stopCount;
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
+    if (isPage && !isRedirect)
+      this.pageLoad = request.id;
     const policy = isPage && isRedirect
       ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
@@ -545,7 +546,7 @@ export class OpenWebView {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
-      isPage && !Object.isNull(guest) && (this.stopCount === stops || guest.isLoading()) ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad === request.id ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
@@ -947,7 +948,7 @@ export class OpenWebView {
       this.loadStop.end(guest);
       if (!this.isBound(guest))
         return;
-      this.stopCount += 1;
+      this.pageLoad = null;
       this.commit.end();
       this.frameCommits.clear();
       this.endNavigation();

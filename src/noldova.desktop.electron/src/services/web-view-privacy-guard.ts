@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { type WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -17,6 +17,8 @@ import { WebViewPageScript } from "./web-view-page-script.js";
 import { WebViewSite } from "./web-view-site.js";
 
 export class WebViewPrivacyGuard {
+  private static readonly DETACHED: string = JSON.stringify(Resources.createAttachment(false, false));
+
   private readonly view: string;
   private readonly readPrivacy: () => WebViewPrivacy | null;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -28,6 +30,7 @@ export class WebViewPrivacyGuard {
   private wantedOrigin: string | null = null;
   private shown: WebViewPrivacyControls = WebViewPrivacyControls.none;
   private confirmed: WebViewPrivacyControls | null = WebViewPrivacyControls.none;
+  private attached: string | null = WebViewPrivacyGuard.DETACHED;
   private isNetworkShared: boolean = false;
   private isNetworkRefused: boolean = false;
   private asked: number = 0;
@@ -45,8 +48,12 @@ export class WebViewPrivacyGuard {
   }
 
   private get isSettled(): boolean {
-    return this.wanted.equals(this.confirmed) && !this.isNetworkRefused && !this.signal.hasLeftovers && !this.script.hasLeftovers
+    return this.wanted.equals(this.confirmed) && this.attached === JSON.stringify(this.attachment) && !this.isNetworkRefused && !this.signal.hasLeftovers && !this.script.hasLeftovers
       && !this.signal.isRefused && !this.script.isRefused;
+  }
+
+  private get attachment(): JsonObject {
+    return Resources.createAttachment(this.shown.isActive || this.wanted.isActive, this.shown.reachesWorkers || this.wanted.reachesWorkers);
   }
 
   public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean): Promise<void> {
@@ -58,12 +65,17 @@ export class WebViewPrivacyGuard {
   public noteNavigation(guest: IWebViewContents): void {
     const url = guest.getURL();
     this.bind(guest);
+    const attachment = JSON.stringify(this.attachment);
     this.shown = this.wantedOrigin === WebViewPrivacyGuard.readOrigin(url) ? this.wanted : this.readControls(url);
+    if (JSON.stringify(this.attachment) !== attachment)
+      void this.useAsync(guest, this.wanted, this.isNetworkShared);
   }
 
   public async noteStopAsync(guest: IWebViewContents, isNetworkEnabled: boolean): Promise<void> {
-    if (this.guest === guest && !this.shown.equals(this.wanted))
-      await this.useAsync(guest, this.shown, isNetworkEnabled);
+    if (this.guest !== guest || this.shown.equals(this.wanted))
+      return;
+    this.wantedOrigin = null;
+    await this.useAsync(guest, this.shown, isNetworkEnabled);
   }
 
   public reset(): void {
@@ -75,6 +87,7 @@ export class WebViewPrivacyGuard {
     this.wantedOrigin = null;
     this.shown = WebViewPrivacyControls.none;
     this.confirmed = WebViewPrivacyControls.none;
+    this.attached = WebViewPrivacyGuard.DETACHED;
     this.isNetworkRefused = false;
   }
 
@@ -166,7 +179,7 @@ export class WebViewPrivacyGuard {
     do {
       asked = this.asked;
       const controls = this.wanted;
-      const applied = this.applyAsync(guest, controls, this.confirmed).then(() => controls);
+      const applied = this.applyAsync(guest, controls, this.confirmed, signal).then(() => controls);
       let confirmed: WebViewPrivacyControls | null = null;
       this.confirmed = null;
       this.changed = Promise.withResolvers<void>();
@@ -187,17 +200,22 @@ export class WebViewPrivacyGuard {
     this.running = null;
   }
 
-  private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
+  private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null, signal: AbortSignal): Promise<void> {
     this.signal.removeLeftovers(guest);
     this.script.removeLeftovers(guest);
     const sent: Promise<unknown>[] = [];
-    const changesActive = controls.isActive !== confirmed?.isActive;
-    const changesNetwork = (changesActive || this.isNetworkRefused) && !this.isNetworkShared;
+    const attachment = this.attachment;
+    const changesNetwork = (controls.isActive !== confirmed?.isActive || this.isNetworkRefused) && !this.isNetworkShared;
     this.isNetworkRefused = false;
     if (changesNetwork && controls.isActive)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
-    if (changesActive || controls.reachesWorkers !== confirmed?.reachesWorkers)
-      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(controls.isActive, controls.reachesWorkers)));
+    if (this.attached !== JSON.stringify(attachment)) {
+      this.attached = null;
+      sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, attachment).then(() => {
+        if (!signal.aborted)
+          this.attached = JSON.stringify(attachment);
+      }));
+    }
     if (controls.blocksCookies !== confirmed?.blocksCookies)
       sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies)));
     if (controls.sendsSignal)

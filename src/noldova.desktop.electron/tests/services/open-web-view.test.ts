@@ -311,6 +311,32 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsTheSettingsOfTheNewestPageWhenTheHostOfAnEarlierOneIsFoundLast(isStopped: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    const { contents, open } = harness;
+    const lookup = Promise.withResolvers<string[]>();
+    const page = (id: number, name: string): IWebViewRequest => ({ id, url: `https://${name}/`, webContentsId: 7, resourceType: "mainFrame" });
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    harness.session.lookups.set("exempt.org", lookup.promise);
+    open.setAllowedOrigins(["https://example.com", "https://exempt.org"]);
+    harness.privacy = new WebViewPrivacy(WebViewThirdPartyCookies.Block, undefined, undefined, undefined, ["exempt.org"]);
+
+    const earlier = OpenWebViewTests.allowsAsync(open, page(1, "exempt.org"));
+    if (isStopped)
+      contents.emit("did-stop-loading");
+    contents.loading = true;
+    await OpenWebViewTests.allowsAsync(open, page(2, "example.com"));
+    const sent = contents.debugger.sent.length;
+    lookup.resolve(["93.184.215.14"]);
+    await earlier;
+
+    Assert.areEqual(sent, contents.debugger.sent.length);
+    Assert.isTrue(contents.debugger.methods().includes("Network.setCookieControls"));
+  }
+
+  @TestMethod
   public async attachesAgainBeforeTheFirstPageHasAnAddressThoughItsProfileHasAScript(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;
