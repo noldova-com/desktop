@@ -23,6 +23,10 @@ export class WebViewPageScript {
     this.log = log;
   }
 
+  public get isRefused(): boolean {
+    return this.isFailed;
+  }
+
   public add(guest: IWebViewContents, source: string): void {
     const script = new WebViewScript();
     this.script = script;
@@ -38,15 +42,19 @@ export class WebViewPageScript {
     }, (error: unknown) => this.fail(script, String(error)));
   }
 
-  public restore(guest: IWebViewContents, source: string): void {
-    if (this.isFailed)
+  public ensure(guest: IWebViewContents, source: string): void {
+    if (Object.isNull(this.script) || this.isFailed)
       this.add(guest, source);
+  }
+
+  public forget(): void {
+    this.script = null;
+    this.isFailed = false;
   }
 
   public drop(guest: IWebViewContents): void {
     const script = this.script;
-    this.script = null;
-    this.isFailed = false;
+    this.forget();
     if (Object.isNull(script))
       return;
     script.isDropped = true;

@@ -88,27 +88,33 @@ export class WebViewPageScriptTests {
   }
 
   @TestMethod
-  public async addsAgainOnRestoreOnlyAScriptTheEngineRefusedThatNothingReplaced(): Promise<void> {
+  public async ensuresAScriptByAddingOnlyOneThatIsMissingOrTheEngineRefused(): Promise<void> {
     const script = this.create();
     const first = Promise.withResolvers<unknown>();
-    const replies: (() => Promise<unknown>)[] = [() => first.promise, () => Promise.reject(new Error("refused")), () => Promise.resolve({ identifier: "kept" })];
+    const replies: (() => Promise<unknown>)[] = [() => first.promise, () => Promise.reject(new Error("refused")), () => Promise.resolve({ identifier: "kept" }), () => Promise.resolve({ identifier: "new" })];
     const guest = WebViewPageScriptTests.createGuest(() => replies.shift()?.() ?? Promise.resolve({}));
 
     script.add(guest, "void 0;");
     script.add(guest, "void 1;");
     first.reject(new Error("replaced"));
     await Condition.waitAsync(() => this.logs.length === 2);
-    script.restore(guest, "void 2;");
+    const isRefused = script.isRefused;
+    script.ensure(guest, "void 2;");
     await yieldTurn();
-    script.restore(guest, "void 3;");
+    script.ensure(guest, "void 3;");
+    script.forget();
+    script.ensure(guest, "void 4;");
+    await yieldTurn();
     script.drop(guest);
-    script.restore(guest, "void 4;");
 
+    Assert.isTrue(isRefused);
+    Assert.isFalse(script.isRefused);
     Assert.areEqual(JSON.stringify([
       { method: WebViewPageScriptTests.ADD, params: { source: "void 0;" } },
       { method: WebViewPageScriptTests.ADD, params: { source: "void 1;" } },
       { method: WebViewPageScriptTests.ADD, params: { source: "void 2;" } },
-      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "kept" } }
+      { method: WebViewPageScriptTests.ADD, params: { source: "void 4;" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "new" } }
     ]), JSON.stringify(guest.debugger.sent));
     Assert.areEqual(`${WebViewPageScriptTests.NOT_SET}Error: refused|${WebViewPageScriptTests.NOT_SET}Error: replaced`, this.logs.join("|"));
   }

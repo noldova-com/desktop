@@ -462,6 +462,7 @@ The limits:
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
 - A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
   The host then can't tell which of them the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+  When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
 ## The relay
