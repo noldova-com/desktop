@@ -11,7 +11,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  WebViewAction, type WebViewAnswered, WebViewBlockedPorts, WebViewCommand, type WebViewDocument, WebViewEvent, WebViewEventKind, type WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewInfo, type WebViewInjection, WebViewPane,
+  WebViewAction, type WebViewAnswered, WebViewBlockedPorts, WebViewCommand, type WebViewCutAddress, type WebViewDocument, WebViewEvent, WebViewEventKind, type WebViewEvents, WebViewFailure, WebViewFailureKind, WebViewInfo, type WebViewInjection, WebViewPane,
   type WebViewPrivacy, type WebViewRequest, WebViewVerdict
 } from "@noldova/desktop.protocol";
 
@@ -90,7 +90,7 @@ export class WebViewCenter implements IPortBlocker {
       await this.sendAsync(this.target, command);
   }
 
-  public async judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict> {
+  public async judgeAsync(connection: number, request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress> {
     return await this.filterOf(connection, request.viewId)?.judgeAsync(request) ?? WebViewVerdict.Allow;
   }
 

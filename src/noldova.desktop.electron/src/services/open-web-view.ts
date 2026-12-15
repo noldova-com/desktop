@@ -35,6 +35,7 @@ import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { IWindowNavigation } from "../interfaces/i-window-navigation.js";
 import type { IWindowOpenDetails } from "../interfaces/i-window-open-details.js";
@@ -516,7 +517,7 @@ export class OpenWebView {
       this.askRefocus(guest);
   }
 
-  public async allowsRequestAsync(request: IWebViewRequest): Promise<boolean> {
+  public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
@@ -531,20 +532,21 @@ export class OpenWebView {
     if (!allows) {
       this.endRequest(request.id);
       this.refuseLoad(request, isRedirect);
-      return false;
+      return { cancel: true };
     }
     if (isPage) {
       this.pagePolicies.set(request.id, policy);
       this.filtering.startLoad(request);
-      const guest = this.guest;
-      if (!Object.isNull(guest))
-        await this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain));
     }
-    const passes = isAdmitted || await this.filtering.allowsAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId));
-    if (passes && (!isPage || this.permits(request.url, policy)))
-      return true;
+    const guest = this.guest;
+    const [answer] = await Promise.all([
+      isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
+      isPage && !Object.isNull(guest) ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
+    ]);
+    if (!answer.cancel && (!isPage || this.permits(request.url, policy)))
+      return answer;
     this.endRequest(request.id);
-    return false;
+    return { cancel: true };
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -610,6 +612,7 @@ export class OpenWebView {
   public endRequest(requestId: number): void {
     this.pagePolicies.delete(requestId);
     this.redirects.delete(requestId);
+    this.filtering.endRequest(requestId);
   }
 
   public async actOnMenuAsync(action: unknown, suggestion: unknown): Promise<boolean> {

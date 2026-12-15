@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WebViewFilterDeclaration, WebViewInjection } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewFilterDeclaration, WebViewInjection } from "@noldova/desktop.protocol";
 
 import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
@@ -57,7 +57,7 @@ export class WebViewFilteringTests {
     const allows: boolean[] = [];
 
     for (const request of requests)
-      allows.push(await filtering.allowsAsync(request, () => Promise.resolve(pages.get(request.id) ?? null), t => Promise.resolve(t !== moving)));
+      allows.push(!(await filtering.judgeAsync(request, () => Promise.resolve(pages.get(request.id) ?? null), t => Promise.resolve(t !== moving))).cancel);
 
     Assert.areEqual("true,true,false,true,true,true,true,true,true,true", allows.join(","));
     Assert.areEqual([
@@ -83,17 +83,58 @@ export class WebViewFilteringTests {
     const off = this.create(new WebViewFilterDeclaration(true, true));
     off.setFiltered(false);
 
-    const allows = [await injectOnly.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true)), await none.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true)), await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true))];
+    const answers = [await WebViewFilteringTests.judgeAsync(injectOnly, request), await WebViewFilteringTests.judgeAsync(none, request), await WebViewFilteringTests.judgeAsync(off, request)];
     for (const filtering of [requestsOnly, none, off])
       await WebViewFilteringTests.loadAsync(filtering, guest, 1, WebViewFilteringTests.PAGE);
     const asked = this.caller.requests.length + this.caller.documents.length;
     off.setFiltered(true);
-    await off.allowsAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true));
+    await WebViewFilteringTests.judgeAsync(off, request);
 
-    Assert.areEqual("true,true,true", allows.join(","));
+    Assert.areEqual("goes,goes,goes", answers.join(","));
     Assert.areEqual(0, asked);
     Assert.areEqual(0, guest.debugger.sent.length);
     Assert.areEqual(1, this.caller.requests.length);
+  }
+
+  @TestMethod
+  public async asksAboutThePagesOwnAddressOnlyWhenDeclaredAndForAGetRequestAndNeverBlocksIt(): Promise<void> {
+    const pages = this.create(new WebViewFilterDeclaration(false, false, true));
+    const requestsOnly = this.create(new WebViewFilterDeclaration(true));
+    const page = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
+    this.caller.blocked.add(page.url);
+
+    const answers = [
+      await WebViewFilteringTests.judgeAsync(pages, page),
+      await WebViewFilteringTests.judgeAsync(pages, { ...page, method: "POST" }),
+      await WebViewFilteringTests.judgeAsync(pages, { ...page, resourceType: "script" }),
+      await WebViewFilteringTests.judgeAsync(requestsOnly, page)
+    ];
+
+    Assert.areEqual("goes,goes,goes,goes", answers.join(","));
+    Assert.areEqual("https://example.com/?a=1 Page https://example.com null", this.caller.requests.map(t => `${t.url} ${t.resourceType} ${t.pageOrigin} ${t.frameOrigin}`).join("|"));
+  }
+
+  @TestMethod
+  public async sendsARequestToTheCutAddressOncePerAddressAndLeavesAnyOtherAnswerAndMethodAlone(): Promise<void> {
+    const filtering = this.create(new WebViewFilterDeclaration(true, false, true));
+    const page = { id: 1, url: "https://example.com/?a=1&b=2", resourceType: "mainFrame", method: "GET" };
+    const script = { id: 2, url: "https://example.com/a.js?a=1", resourceType: "script", method: "GET" };
+    this.caller.cuts.set(page.url, new WebViewCutAddress("https://example.com/?b=2"));
+    this.caller.cuts.set(script.url, new WebViewCutAddress("https://example.com/a.js"));
+    this.caller.cuts.set("https://example.com/other?a=1", new WebViewCutAddress("https://example.net/other"));
+
+    const answers = [
+      await WebViewFilteringTests.judgeAsync(filtering, page),
+      await WebViewFilteringTests.judgeAsync(filtering, page),
+      await WebViewFilteringTests.judgeAsync(filtering, { ...page, id: 3 }),
+      await WebViewFilteringTests.judgeAsync(filtering, script),
+      await WebViewFilteringTests.judgeAsync(filtering, { ...script, id: 4, method: "POST" }),
+      await WebViewFilteringTests.judgeAsync(filtering, { ...page, id: 5, url: "https://example.com/other?a=1" })
+    ];
+    filtering.endRequest(page.id);
+    answers.push(await WebViewFilteringTests.judgeAsync(filtering, page));
+
+    Assert.areEqual(["https://example.com/?b=2", "goes", "https://example.com/?b=2", "https://example.com/a.js", "goes", "goes", "https://example.com/?b=2"].join(","), answers.join(","));
   }
 
   @TestMethod
@@ -208,6 +249,11 @@ export class WebViewFilteringTests {
     const script = (reason: string): string => `Web view 1 loads a page without its module's script: ${reason}`;
     Assert.areEqual(["Web view 1 loads a page without its module's injection: Error: Not an injection.", script("Error: No target."), script("the engine gave it no identifier"), script("the engine gave it no identifier")].join("|"),
       this.logs.join("|"));
+  }
+
+  private static async judgeAsync(filtering: WebViewFiltering, request: IWebViewRequest): Promise<string> {
+    const answer = await filtering.judgeAsync(request, () => Promise.resolve(WebViewFilteringTests.PAGE), () => Promise.resolve(true));
+    return answer.redirectURL ?? (answer.cancel ? "stops" : "goes");
   }
 
   private static async loadAsync(filtering: WebViewFiltering, guest: FakeWebViewContents, id: number, url: string): Promise<void> {

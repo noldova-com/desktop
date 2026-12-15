@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { WebViewDocument, WebViewInjection, WebViewRequest } from "@noldova/desktop.protocol";
+import type { WebViewCutAddress, WebViewDocument, WebViewInjection, WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
 
 export interface IWebViewFilterCaller {
-  allowsAsync(request: WebViewRequest): Promise<boolean>;
+  judgeAsync(request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress>;
   readInjectionAsync(document: WebViewDocument): Promise<WebViewInjection | null>;
 }

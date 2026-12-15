@@ -43,10 +43,12 @@ const host = "127.0.0.1";
 const titles = new Map([["/first", "First page"], ["/second", "Second page"], ["/b", "Page b"], ["/k", "Page k"], ["/k/k", "Page k"], ["/k/K", "Page k"]]);
 const iconRequests: string[] = [];
 const filterRequests: string[] = [];
+const cutRequests: string[] = [];
 const privacyRequests: string[] = [];
 const privacySockets: Map<Socket, Set<string>> = new Map();
 const filteredPage = "<!doctype html><title>Filtered</title><style>#ad { display: block !important; }</style><script>globalThis.seen = String(globalThis.fixed);</script><p id=\"ad\">Ad</p><p id=\"text\">Text</p><script src=\"/ads/unwanted.js\" onerror=\"globalThis.failed = true\"></script><script src=\"/wanted.js\"></script><iframe src=\"/filtered-frame\"></iframe>";
 const filteredScript = "globalThis.seen === undefined ? null : [String(globalThis.seen), String(globalThis.failed === true), (globalThis.loaded ?? []).join(\" \"), getComputedStyle(document.getElementById(\"ad\")).display, getComputedStyle(document.getElementById(\"text\")).display, String(frames[0].seen)]";
+const cutPage = "<!doctype html><title>Cut</title><a id=\"link\" href=\"/cut?id=link&fbclid=2#part\">Link</a><form method=\"post\" action=\"/cut?id=form&fbclid=2\"><input name=\"field\" value=\"kept\"></form><iframe src=\"/cut-frame?f=1&fbclid=2\"></iframe>";
 const reboundName = "rebound.invalid";
 const proxiedRequests: string[] = [];
 const heldResponses: ServerResponse[] = [];
@@ -122,6 +124,20 @@ function readIconSizeAsync(window: Page): Promise<string> {
 
 function view(window: Page, index: number): Locator {
   return window.locator(`[data-fixture-content=pages-view-${index}]`);
+}
+
+function serveCut(request: IncomingMessage, response: ServerResponse): void {
+  const url = request.url ?? String.empty;
+  const moves = new Map([["/cut-moved", "/cut?id=moved&fbclid=3"], ["/cut-needed", "/cut-needed?fbclid=1"]]);
+  let body = String.empty;
+  request.setEncoding("utf8").on("data", (part: string) => body += part).on("end", () => {
+    cutRequests.push([request.method, url, body].filter(t => t !== String.empty).join(" "));
+    const move = moves.get(url);
+    if (Object.isUndefined(move))
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(url.startsWith("/cut?") ? cutPage : "<!doctype html><title>Cut</title>");
+    else
+      response.writeHead(302, { Location: move }).end();
+  });
 }
 
 function requestAsync(window: Page, method: string, payload: unknown): Promise<unknown> {
@@ -741,6 +757,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
     if (request.url?.startsWith("/no-content?") === true) {
       filterRequests.push(request.url);
       response.writeHead(204).end();
+      return;
+    }
+    if (request.url?.startsWith("/cut") === true) {
+      serveCut(request, response);
       return;
     }
     if (request.url === "/filtered-frame") {
@@ -3131,6 +3151,59 @@ test.describe("web views", () => {
       expect(await showAsync(`${origin}/moved-filtered`, `${origin}/filtered?moved`)).toEqual(filtered);
       expect(await showAsync(`${origin}/first`)).toBeNull();
       expect(await showAsync(`${origin}/filtered?moved`)).toEqual(filtered);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a module's filter cuts parameters from a page's own address, a link's, a redirect's, a frame's and a script's request, which back, forward and reload keep, leaves a form's POST as it is and cuts an address a site needs whole only once", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await requestAsync(window, "pages.filter", { blocked: [], cut: ["fbclid"], isFiltered: true });
+      const showsAsync = async (address: string, ...requests: string[]): Promise<void> => {
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}${address}`, isLoading: false });
+        await expect.poll(() => cutRequests.splice(0)).toEqual(requests);
+      };
+      const openAsync = async (path: string): Promise<void> => {
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}${path}` })).toEqual({ kind: "Started", origin: null });
+      };
+      const runAsync = (script: string): Promise<unknown> => readFirstViewAsync(mainProcess, `${script}; null`);
+      cutRequests.length = 0;
+
+      await openAsync("/cut?id=1&fbclid=1&text=a%20+b#part");
+      await showsAsync("/cut?id=1&text=a%20+b#part", "GET /cut?id=1&text=a%20+b", "GET /cut-frame?f=1");
+      const entries = Number(await readFirstViewAsync(mainProcess, "history.length"));
+      await runAsync("document.getElementById(\"link\").click()");
+      await showsAsync("/cut?id=link#part", "GET /cut?id=link", "GET /cut-frame?f=1");
+      await openAsync("/cut-moved?fbclid=1");
+      await showsAsync("/cut?id=moved", "GET /cut-moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+      expect(await readFirstViewAsync(mainProcess, "history.length")).toBe(entries + 2);
+      await runAsync("history.back()");
+      await showsAsync("/cut?id=link#part", "GET /cut?id=link", "GET /cut-frame?f=1");
+      await runAsync("history.forward()");
+      await showsAsync("/cut?id=moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+      await runAsync("location.reload()");
+      await showsAsync("/cut?id=moved", "GET /cut?id=moved", "GET /cut-frame?f=1");
+      await runAsync("void fetch(\"/cut-data?a=1&fbclid=1\")");
+      await showsAsync("/cut?id=moved", "GET /cut-data?a=1");
+      await runAsync("document.forms[0].submit()");
+      await showsAsync("/cut?id=form&fbclid=2", "POST /cut?id=form&fbclid=2 field=kept", "GET /cut-frame?f=1");
+      await openAsync("/cut-needed?fbclid=1");
+      await showsAsync("/cut-needed?fbclid=1", "GET /cut-needed", "GET /cut-needed?fbclid=1");
+
+      await requestAsync(window, "pages.filter", { blocked: [], cut: ["fbclid"], isFiltered: false });
+      await openAsync("/cut-whole?fbclid=1");
+      await showsAsync("/cut-whole?fbclid=1", "GET /cut-whole?fbclid=1");
+      expect(mainProcess.diagnostics).toEqual([]);
     }
     finally {
       await stopServerAsync(server);
