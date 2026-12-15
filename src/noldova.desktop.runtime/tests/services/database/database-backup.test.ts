@@ -7,7 +7,7 @@
  */
 
 import fs, { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -292,20 +292,17 @@ export class DatabaseBackupTests {
   @TestMethod
   public async removesTheLeftoversOfAnInterruptedBackupAndNothingElse(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old"];
+    const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old", "recovered.sqlite.tmp",
+      "notes-before-migration-3-20261003T080910Z.sqlite.tmp.sqlite.tmp", "my notes-before-update-20261003T080910Z.sqlite.tmp", "notes-before-update-20261003T080910Z.sqlite.tmp-clone"];
     const leftovers = ["notes-before-migration-3-20261003T080910Z.sqlite.tmp", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-journal",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp-shm", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-wal"];
-    const clone = "notes-before-migration-3-20261003T080910Z.sqlite.tmp-clone";
     for (const name of [...kept, ...leftovers])
       await writeFile(path.join(folder.path, name), "partial");
-
-    await mkdir(path.join(folder.path, clone));
-    await writeFile(path.join(folder.path, clone, "notes-before-migration-3-20261003T080910Z.sqlite.tmp"), "whole", { mode: 0o644 });
     const output = new TextOutputFixture();
 
     const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
 
-    Assert.areEqual([...leftovers, clone].sort().join(","), removed.join(","));
+    Assert.areEqual(leftovers.sort().join(","), removed.join(","));
     Assert.areEqual([".backup-guard", ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(0, (await DatabaseBackup.removeLeftoversAsync(path.join(folder.path, "missing"))).length);
     Assert.areEqual(String.empty, output.text);
@@ -484,9 +481,7 @@ export class DatabaseBackupTests {
 
       copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
 
-      Assert.areEqual(`${source.location()} > ${path.join(backups, "copy.sqlite.tmp-clone", "copy.sqlite.tmp")}`, clone.clones.join(","));
-      if (process.platform !== "win32")
-        Assert.areEqual("700", clone.folderModes.join(","));
+      Assert.areEqual(`${source.location()} > ${path.join(backups, "copy.sqlite.tmp")}`, clone.clones.join(","));
     }
     finally {
       source.close();
@@ -580,6 +575,7 @@ export class DatabaseBackupTests {
     try {
       source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text BLOB) STRICT; INSERT INTO notes VALUES (randomblob(8000000));");
       source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+      await chmod(file, 0o644);
 
       copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
     }
@@ -588,6 +584,7 @@ export class DatabaseBackupTests {
     }
     await writeFile(plain, await readFile(file), { flush: true });
 
+    Assert.areEqual("600,644", [(await stat(copy)).mode, (await stat(file)).mode].map(t => (t & 0o777).toString(8)).join());
     Assert.areEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(copy));
     Assert.areNotEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(plain));
   }
@@ -636,6 +633,22 @@ export class DatabaseBackupTests {
 
     Assert.areEqual("copied", DatabaseBackupTests.readText(copy));
     Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
+  }
+
+  @TestMethod
+  public async keepsAFileItDidNotMakeWhereItsTemporaryFileGoes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const foreign = path.join(folder.path, "copy.sqlite.tmp");
+    const output = new TextOutputFixture();
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT");
+    await writeFile(foreign, "foreign");
+    using _clone = new FileCloneFixture(true, new Error("EEXIST: the file exists"));
+
+    const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, folder.path, "copy.sqlite", 1000, null, output, StartProgress.none, true), Error);
+
+    Assert.isTrue(exception.message.startsWith("EEXIST"), exception.message);
+    Assert.areEqual("foreign", await readFile(foreign, "utf8"));
   }
 
   @TestMethod
