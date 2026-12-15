@@ -154,8 +154,8 @@ export class WebViewPrintFixture {
     return (await this.lines.jsonValue()).map(WebViewPrintFixture.describe).filter(t => t.length > 0);
   }
 
-  public printEverywhereAsync(): Promise<readonly string[]> {
-    return this.printAsync(`{
+  public async printEverywhereAsync(): Promise<readonly string[]> {
+    await this.menus.readAsync(`new Promise(resolve => {
       const ask = frame => {
         frame.print();
         frame.document.execCommand("print");
@@ -164,12 +164,14 @@ export class WebViewPrintFixture {
       const written = document.createElement("iframe");
       const inline = document.createElement("iframe");
       inline.srcdoc = "<p>Inline</p>";
+      inline.onload = () => resolve(true);
       document.body.append(blank, written, inline);
       written.contentDocument.open();
       written.contentDocument.write("<p>Written</p>");
       written.contentDocument.close();
       [globalThis, document.getElementById("own").contentWindow, blank.contentWindow, written.contentWindow, inline.contentWindow].forEach(ask);
-    }`);
+    })`);
+    return await this.printAsync("null");
   }
 
   public readRefusedRequestsAsync(): Promise<readonly string[]> {
