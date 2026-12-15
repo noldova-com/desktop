@@ -15,10 +15,11 @@ import { WebViewFilterDeclaration } from "@noldova/desktop.protocol";
 export class WebViewFilterDeclarationTests {
   @TestMethod
   public readsAndWritesWhatTheFilterDoes(): void {
-    const forms = [{ requests: true }, { inject: true }, { requests: true, inject: true }, { requests: false, inject: true }].map(t => WebViewFilterDeclaration.fromJson(t));
+    const forms = [{ requests: true }, { inject: true }, { requests: true, inject: true }, { requests: false, inject: true }, { pages: true }].map(t => WebViewFilterDeclaration.fromJson(t));
 
-    Assert.areEqual("true false,false true,true true,false true", forms.map(t => `${t.requests} ${t.inject}`).join(","));
-    Assert.areEqual("[{\"requests\":true},{\"inject\":true},{\"requests\":true,\"inject\":true},{\"inject\":true}]", JSON.stringify(forms.map(t => t.toJson())));
+    Assert.areEqual("true false,false true,true true,false true,false false", forms.map(t => `${t.requests} ${t.inject}`).join(","));
+    Assert.areEqual("false,false,false,false,true", forms.map(t => t.pages).join(","));
+    Assert.areEqual("[{\"requests\":true},{\"inject\":true},{\"requests\":true,\"inject\":true},{\"inject\":true},{\"pages\":true}]", JSON.stringify(forms.map(t => t.toJson())));
   }
 
   @TestMethod

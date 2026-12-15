@@ -19,6 +19,7 @@ import { Box } from "./box.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
+import { SpellingCheckFixture } from "./spelling-check.fixture.ts";
 
 export class WebViewMenuFixture {
   private static readonly HOST: string = "127.0.0.1";
@@ -121,10 +122,11 @@ export class WebViewMenuFixture {
       webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[index]?.focusedFrame?.url ?? null, view);
   }
 
-  public typeAsync(text: string): Promise<void> {
-    return this.mainProcess.application.evaluate(async ({ webContents }, typed) => {
+  public async typeAsync(text: string): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, typed) => {
       await webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.insertText(typed);
     }, text);
+    expect(await this.readAsync(SpellingCheckFixture.SETTLED)).toBe(true);
   }
 
   public pressAsync(x: number, y: number): Promise<void> {

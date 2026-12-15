@@ -24,12 +24,14 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import { BackupFileName } from "./backup-file-name.js";
 import { BackupVerification } from "./backup-verification.js";
 import { BackupGuard } from "./backup-guard.js";
 import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import { BackupSpace } from "./backup-space.js";
 import { DatabaseIo } from "./database-io.js";
+import { DatabaseSnapshot } from "./database-snapshot.js";
 
 export class DatabaseBackup {
   public static async createAsync(
@@ -48,7 +50,7 @@ export class DatabaseBackup {
     const guard = await BackupGuard.holdAsync(folder, waitMilliseconds);
     let target: string;
     try {
-      target = await DatabaseBackup.copyAsync(source, path.join(folder, name), progress, clone, diagnostics);
+      target = await DatabaseBackup.copyAsync(source, path.join(folder, name), progress, clone, diagnostics, waitMilliseconds);
       await BackupRecord.writeAsync(target, diagnostics);
     }
     finally {
@@ -131,14 +133,14 @@ export class DatabaseBackup {
     return ((await FilePresence.unlessMissingAsync(stat(`${file}${Resources.writeAheadLogSuffix}`)))?.size ?? 0) === 0 ? file : null;
   }
 
-  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress, isCloned: boolean): Promise<void> {
+  private static async prepareCopyAsync(source: DatabaseSync, temporary: string, progress: StartProgress, isCloned: boolean, waitMilliseconds: number): Promise<void> {
     if (Object.isNull(progress.file))
-      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null, isCloned);
+      return DatabaseBackup.copyAndCheckAsync(source, temporary, progress, String.empty, null, isCloned, waitMilliseconds);
     const id = randomUUID();
     const permit = `${progress.file}.${id}`;
     writeFileSync(permit, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
     try {
-      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit, isCloned);
+      await DatabaseBackup.copyAndCheckAsync(source, temporary, progress, id, permit, isCloned, waitMilliseconds);
     }
     finally {
       progress.report();
@@ -155,7 +157,7 @@ export class DatabaseBackup {
   }
 
   private static async copyAndCheckAsync(source: DatabaseSync, temporary: string, progress: StartProgress, id: string, permit: string | null,
-    isCloned: boolean): Promise<void> {
+    isCloned: boolean, waitMilliseconds: number): Promise<void> {
     const activity = `${Resources.copyActivity} ${id}`;
     const report = (): void => {
       progress.report(activity);
@@ -164,7 +166,7 @@ export class DatabaseBackup {
     };
     report();
     if (!isCloned)
-      await DatabaseIo.runAsync(temporary, () => backup(source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
+      await DatabaseBackup.copyOnlineAsync(source, temporary, waitMilliseconds, report);
     DatabaseIo.run(temporary, () => {
       const copy = new DatabaseSync(temporary);
       try {
@@ -177,6 +179,17 @@ export class DatabaseBackup {
     report();
     progress.report(`${Resources.verifyActivity} ${id}`);
     await BackupVerification.verifyAsync(temporary);
+  }
+
+  private static async copyOnlineAsync(source: DatabaseSync, temporary: string, waitMilliseconds: number, report: () => void): Promise<void> {
+    const file = source.location();
+    const snapshot = Object.isNull(file) ? null : await DatabaseSnapshot.openAsync(file, waitMilliseconds, report);
+    try {
+      await DatabaseIo.runAsync(temporary, () => backup(snapshot?.connection ?? source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
+    }
+    finally {
+      snapshot?.close();
+    }
   }
 
   private static async cloneAsync(file: string, temporary: string, diagnostics: Writable): Promise<boolean> {
@@ -222,7 +235,7 @@ export class DatabaseBackup {
 
   private static async removeEachAsync(folder: string, names: readonly string[], diagnostics: Writable): Promise<readonly string[]> {
     const removed: string[] = [];
-    for (const name of names.filter(t => Resources.backupLeftoverPattern.test(t)).sort())
+    for (const name of names.filter(t => BackupFileName.isLeftover(t)).sort())
       try {
         if (name.endsWith(Resources.cloneFolderSuffix)) {
           if (!await DatabaseBackup.removeCloneFolderAsync(path.join(folder, name)))
@@ -238,7 +251,8 @@ export class DatabaseBackup {
     return removed;
   }
 
-  private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable): Promise<string> {
+  private static async copyAsync(source: DatabaseSync, target: string, progress: StartProgress, clone: string | null, diagnostics: Writable,
+    waitMilliseconds: number): Promise<string> {
     const temporary = `${target}${Resources.temporarySuffix}`;
     const isCloned = !Object.isNull(clone) && await DatabaseBackup.cloneAsync(clone, temporary, diagnostics);
     if (!isCloned) {
@@ -247,7 +261,7 @@ export class DatabaseBackup {
       await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
     }
     try {
-      await DatabaseBackup.prepareCopyAsync(source, temporary, progress, isCloned);
+      await DatabaseBackup.prepareCopyAsync(source, temporary, progress, isCloned, waitMilliseconds);
       if (!await FilePresence.existsAsync(target))
         for (const suffix of Resources.backupSideSuffixes)
           await rm(`${target}${suffix}`, { force: true });

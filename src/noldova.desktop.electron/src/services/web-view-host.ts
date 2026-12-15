@@ -466,7 +466,7 @@ export class WebViewHost {
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) });
       else
-        void open.allowsRequestAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeRequestAsync(request).then(callback);
     });
     session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
     session.onHeadersReceived((request, callback) => {

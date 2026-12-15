@@ -502,6 +502,11 @@ export declare enum WebViewReferrer {
  */
 export declare enum WebViewResourceType {
   /**
+   * The view's own page, which only a filter that declares `pages` is asked about.
+   */
+  Page = "Page",
+
+  /**
    * A frame's document.
    */
   SubFrame = "SubFrame",
@@ -675,6 +680,14 @@ export declare enum WebViewEventKind {
    * An event without it is accepted until 0.1.0, read as `false`.
    */
   NavigationRefused = "NavigationRefused",
+
+  /**
+   * The person activated a same-tab link that starts a main-frame document navigation in public mode.
+   * In-page navigation, including fragment jumps and links handled with `intercept()`, raises no event.
+   * The sole detail is the clicked `address`. A module decides what this grants.
+   * Never treat the event as proof that the site was visited or apply it to a forwarding destination.
+   */
+  LinkPressed = "LinkPressed",
 
   /**
    * The origin check refused a navigation inside one of the page's frames, and the host shows its own refused page in that frame; its details are the `address`, its `origin`, `isRedirect` and `frameId`, a positive whole number that names the frame for as long as it exists in the view and is never used again.
@@ -3413,11 +3426,17 @@ export declare class WebViewFilterDeclaration {
   public readonly inject: boolean;
 
   /**
+   * Whether the filter is asked about its views' own pages, whose addresses it can cut.
+   */
+  public readonly pages: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param requests Whether the filter judges requests.
    * @param inject Whether the filter injects; `false` by default.
-   * @throws ArgumentException synchronously when the filter does neither.
+   * @param pages Whether the filter is asked about its views' own pages; `false` by default.
+   * @throws ArgumentException synchronously when the filter does none of them.
    *
    * @example
    * ```ts
@@ -3426,7 +3445,7 @@ export declare class WebViewFilterDeclaration {
    * export const filter: WebViewFilterDeclaration = new WebViewFilterDeclaration(true);
    * ```
    */
-  public constructor(requests: boolean, inject?: boolean);
+  public constructor(requests: boolean, inject?: boolean, pages?: boolean);
 
   /**
    * Reads the declaration from its wire form; a field left out is `false`.
@@ -3683,6 +3702,79 @@ export declare class WebViewRequest {
    * import { WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
    *
    * export const json = new WebViewRequest("1", "https://ads.example/ad.js", WebViewResourceType.Script, "https://example.com").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A request's own address without some of its query parameters, which a module's web view filter answers so that the request goes
+ * there instead.
+ */
+export declare class WebViewCutAddress {
+  /**
+   * The address.
+   */
+  public readonly url: string;
+
+  /**
+   * Creates the cut address.
+   *
+   * @param url The address.
+   * @throws ArgumentException synchronously when the address is blank.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const address: WebViewCutAddress = new WebViewCutAddress("https://example.com/?page=2");
+   * ```
+   */
+  public constructor(url: string);
+
+  /**
+   * Reads a cut address from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The cut address.
+   * @throws JsonException synchronously when the value is not a valid cut address.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const address: WebViewCutAddress = WebViewCutAddress.fromJson({ url: "https://example.com/" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewCutAddress;
+
+  /**
+   * Says whether this is another address without one or more of its query parameters and the same in everything else: the scheme,
+   * the host, the port, the path, the part after `#`, and the other parameters, as they are written and in their order.
+   *
+   * @param url The other address.
+   * @returns Whether only parameters are missing; `false` for an address that isn't `http:` or `https:`.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const isCut: boolean = new WebViewCutAddress("https://example.com/?page=2").isCutOf("https://example.com/?page=2&click=1");
+   * ```
+   */
+  public isCutOf(url: string): boolean;
+
+  /**
+   * Writes the cut address in its wire form.
+   *
+   * @returns The address's JSON object.
+   *
+   * @example
+   * ```ts
+   * import { WebViewCutAddress } from "@noldova/desktop.protocol";
+   *
+   * export const json = new WebViewCutAddress("https://example.com/").toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -6420,15 +6512,16 @@ export declare class ShellMethods {
 
   /**
    * `desktop.webViewFilterRequests`: the main process asks the filters of the modules that own web views about requests of their
-   * pages; its payload is a list of `WebViewRequest` and its answer a list as long, with each request's own `WebViewVerdict`:
-   * `Allow` for one the runtime can't read or whose view or filter it doesn't know. A number in a verdict's place names one the
+   * pages; its payload is a list of `WebViewRequest` and its answer a list as long, with each request's own `WebViewVerdict`, or
+   * the `WebViewCutAddress` it goes to instead: `Allow` for one the runtime can't read or whose view or filter it doesn't know. A number in a verdict's place names one the
    * filter hasn't given yet, so a slow one holds up no other; `desktop.webViewFilterAnswer` waits for it.
    */
   public static readonly webViewFilterRequests: QualifiedName;
 
   /**
    * `desktop.webViewFilterAnswer`: the main process waits for a verdict that `desktop.webViewFilterRequests` answered with a
-   * number; its payload is that number and its answer the `WebViewVerdict`, `Allow` for a number the runtime doesn't hold.
+   * number; its payload is that number and its answer the `WebViewVerdict` or `WebViewCutAddress`, `Allow` for a number the runtime
+   * doesn't hold.
    */
   public static readonly webViewFilterAnswer: QualifiedName;
 

@@ -7,12 +7,13 @@
  */
 
 import "@noldova/context.core";
-import { WebViewDocument, type WebViewFilterDeclaration, WebViewRequest, WebViewResourceType } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, WebViewDocument, type WebViewFilterDeclaration, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { IWebViewRequestAnswer } from "../interfaces/i-web-view-request-answer.js";
 import { WebViewLoad } from "../models/web-view-load.js";
 import { WebViewStyles } from "../models/web-view-styles.js";
 import { Resources } from "../resources.js";
@@ -23,6 +24,7 @@ export class WebViewFiltering {
   private readonly caller: IWebViewFilterCaller;
   private readonly log: (text: string) => void;
   private readonly script: WebViewPageScript;
+  private readonly cuts: Map<number, Set<string>> = new Map();
   private isFiltered: boolean = true;
   private load: WebViewLoad | null = null;
   private styles: WebViewStyles | null = null;
@@ -41,15 +43,29 @@ export class WebViewFiltering {
     this.isFiltered = isFiltered;
   }
 
-  public async allowsAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
-    isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<boolean> {
-    if (!this.isFiltered || this.declaration?.requests !== true || request.resourceType === Resources.mainFrameResource)
-      return true;
-    const frame = request.frame ?? null;
-    const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
-    const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
-    return await this.caller.allowsAsync(new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
-      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source)));
+  public async judgeAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
+    isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<IWebViewRequestAnswer> {
+    const isPage = request.resourceType === Resources.mainFrameResource;
+    const isAsked = isPage ? this.declaration?.pages === true && request.method === Resources.getMethod : this.declaration?.requests === true;
+    if (!this.isFiltered || !isAsked)
+      return { cancel: false };
+    const cuts = this.trackCuts(request);
+    const verdict = await this.caller.judgeAsync(isPage
+      ? new WebViewRequest(this.view, request.url, WebViewResourceType.Page, WebViewFiltering.originOf(request.url))
+      : await this.describeAsync(request, readPageAsync, isFrameShownAsync));
+    if (verdict instanceof WebViewCutAddress)
+      return this.takesCut(request, verdict, cuts) ? { cancel: false, redirectURL: verdict.url } : { cancel: false };
+    return { cancel: !isPage && verdict === WebViewVerdict.Block };
+  }
+
+  public endRequest(requestId: number): void {
+    this.cuts.delete(requestId);
+  }
+
+  public endRequests(): void {
+    this.cuts.clear();
+    this.load = null;
+    this.styles = null;
   }
 
   public startLoad(request: IWebViewRequest): void {
@@ -83,6 +99,36 @@ export class WebViewFiltering {
     this.styles = null;
     if (!Object.isNull(styles) && WebViewFiltering.originOf(guest.getURL()) === styles.origin)
       void guest.insertUserStylesAsync(styles.text).catch(() => undefined);
+  }
+
+  private async describeAsync(request: IWebViewRequest, readPageAsync: () => Promise<string | null>,
+    isFrameShownAsync: (frame: IWebViewFrame) => Promise<boolean>): Promise<WebViewRequest> {
+    const frame = request.frame ?? null;
+    const source = request.resourceType === Resources.subFrameResource ? frame?.parent ?? null : frame;
+    const [page, isShown] = await Promise.all([readPageAsync(), Object.isNull(source) ? false : isFrameShownAsync(source)]);
+    return new WebViewRequest(this.view, request.url, Resources.webViewResourceTypes.get(request.resourceType) ?? WebViewResourceType.Other,
+      WebViewFiltering.originOf(page ?? String.empty), Object.isNull(page) || !isShown ? null : WebViewFiltering.readOrigin(source));
+  }
+
+  private trackCuts(request: IWebViewRequest): Set<string> | null {
+    if (request.method !== Resources.getMethod)
+      return null;
+    const cuts = this.cuts.get(request.id) ?? new Set();
+    this.cuts.set(request.id, cuts);
+    return cuts;
+  }
+
+  private takesCut(request: IWebViewRequest, cut: WebViewCutAddress, cuts: Set<string> | null): boolean {
+    const place = WebViewFiltering.placeOf(request.url);
+    if (Object.isNull(cuts) || this.cuts.get(request.id) !== cuts || cuts.has(place) || !cut.isCutOf(request.url))
+      return false;
+    cuts.add(place);
+    return true;
+  }
+
+  private static placeOf(url: string): string {
+    const { origin, pathname } = new URL(url);
+    return `${origin}${pathname}`;
   }
 
   private static originOf(url: string): string {
