@@ -1963,7 +1963,10 @@ export declare class MigratedDatabase implements Disposable {
   public reclaimSpaceAsync(): Promise<void>;
 
   /**
-   * Closes the database; closing again does nothing.
+   * Closes the database; closing again does nothing. Once this returns, nothing of the runtime's uses the database or
+   * makes a file in its folder, so the folder can be moved or removed: the flush that the runtime starts after opening
+   * has ended, or never starts. It never waits for another connection, and for a step of that flush that a slow disk
+   * hasn't finished, it waits up to 5 seconds; the flush then ends on its own.
    *
    * @example
    * ```ts

@@ -129,8 +129,10 @@ export class MigratedDatabase implements Disposable {
   }
 
   public close(): void {
-    if (this.connection.isOpen)
-      MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
+    if (!this.connection.isOpen)
+      return;
+    this.flush?.background.stop();
+    MigratedDatabase.closeConnection(this.connection, !Object.isNull(this.flush) && !this.flush.isFileFlushed);
   }
 
   public [Symbol.dispose](): void {
@@ -191,7 +193,7 @@ export class MigratedDatabase implements Disposable {
       if (isNew)
         connection.exec(Resources.emptyLogAtTimesStatement);
       if (isNew || hasLog) {
-        const flush = new NewFileFlush(file, isNew);
+        const flush = new NewFileFlush(file, isNew, new DatabaseFlush(isNew ? Resources.databaseBusyTimeout : 0));
         MigratedDatabase.flushes.set(connection, flush);
         setImmediate(() => void MigratedDatabase.flushAsync(connection, flush, diagnostics));
       }
@@ -307,11 +309,11 @@ export class MigratedDatabase implements Disposable {
     if (flush.isFileFlushed || !connection.isOpen)
       return;
     try {
-      await new DatabaseFlush().runAsync(flush.file);
+      await flush.background.runAsync(flush.file, flush.isNew ? Resources.flushDatabaseStatement : Resources.flushWithoutWaitingStatement);
       flush.isFileFlushed = true;
     }
     catch (error) {
-      if (connection.isOpen && !flush.isFileFlushed)
+      if (connection.isOpen && !flush.isFileFlushed && (flush.isNew || !(error instanceof DatabaseBusyException)))
         diagnostics.write(Resources.formatNewDatabaseNotFlushed(flush.file, String(error)));
     }
   }
