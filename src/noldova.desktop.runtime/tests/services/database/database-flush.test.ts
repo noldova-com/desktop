@@ -116,6 +116,25 @@ export class DatabaseFlushTests {
   }
 
   @TestMethod
+  public async waitsNoLongerThanItsOwnLimitForAWriterThatFollowsABusyCheckpoint(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, DatabaseFlushTests.NAME);
+    using writer = DatabaseFlushTests.create(file);
+    using database = new DatabaseSync(file, { timeout: 30000 });
+    using flushes = new CheckpointFixture(() => DatabaseFlushTests.readBusyTimeout(database));
+    writer.exec("BEGIN IMMEDIATE");
+    flushes.stayBusyOnce();
+
+    const failure = Assert.throws(() => new DatabaseFlush(20).run(database, file), DatabaseBusyException);
+    const restored = DatabaseFlushTests.readBusyTimeout(database);
+
+    Assert.areEqual(file, failure.file);
+    Assert.isTrue(flushes.flushes.length > 1, String(flushes.flushes.length));
+    Assert.isTrue(flushes.flushes.every(t => t === "0"), flushes.flushes.join(","));
+    Assert.areEqual("30000", restored);
+  }
+
+  @TestMethod
   public async flushesOnItsOwnConnectionWhileAThreadFlushesToo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, DatabaseFlushTests.NAME);
@@ -133,6 +152,10 @@ export class DatabaseFlushTests {
 
   private static readFullFlush(database: DatabaseSync): string {
     return String(database.prepare("PRAGMA checkpoint_fullfsync").get()?.["checkpoint_fullfsync"]);
+  }
+
+  private static readBusyTimeout(database: DatabaseSync): string {
+    return String(database.prepare("PRAGMA busy_timeout").get()?.["timeout"]);
   }
 
   private static create(file: string): DatabaseSync {

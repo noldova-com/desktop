@@ -171,6 +171,8 @@ export class Resources {
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
   public static readonly emptyLogAtTimesStatement: string = "PRAGMA wal_autocheckpoint = 1000";
+  public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
+  public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly truncateLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
   public static readonly busyColumn: string = "busy";
   public static readonly checkpointBusy: number = 1;
@@ -1844,6 +1846,10 @@ export class Resources {
 
   public static formatMovedFolderName(root: string, timestamp: string): string {
     return `${root}${Resources.movedFolderInfix}${timestamp}`;
+  }
+
+  public static formatBusyTimeout(milliseconds: number): string {
+    return `${Resources.readBusyTimeoutStatement} = ${milliseconds}`;
   }
 
   public static formatTimestamp(moment: Date): string {
