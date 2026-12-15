@@ -18,7 +18,7 @@ export class WebViewFrameCommitsTests {
   private static readonly XHR: IWebViewRequest = { id: 9, url: "https://example.com/a", resourceType: "xhr" };
 
   private readonly clock: FakeClock = new FakeClock();
-  private readonly commits: WebViewFrameCommits = new WebViewFrameCommits((t, signal) => this.clock.waitAsync(t, signal));
+  private readonly commits: WebViewFrameCommits = new WebViewFrameCommits((t, signal) => this.clock.waitAsync(t, signal), true);
 
   @TestMethod
   public async holdsOnlyTheFrameThatMovesUntilItsDocumentOrThePagesIsShownAndSaysItIsntAtABlockingRequestsLimit(): Promise<void> {
@@ -46,21 +46,23 @@ export class WebViewFrameCommitsTests {
   }
 
   @TestMethod
-  public async endsOnlyTheFrameWhoseLoadIsGivenUpOrDownloads(): Promise<void> {
+  public async countsOnlyForTheFrameWhoseLoadEndedAndFindsEachFrameThatLoadsAnAddress(): Promise<void> {
     const { commits } = this;
     for (const frame of [1, 2, 3])
-      commits.start(frame, WebViewFrameCommitsTests.load(frame), [1, 2, 3]);
+      commits.start(frame, WebViewFrameCommitsTests.load(frame === 3 ? 2 : frame), [1, 2, 3]);
     const settled: string[] = [];
-    const asked = [1, 2, 3].map(async t => settled.push(`${t} ${await this.askAsync(t)}`));
+    const asked = [1, 2, 3].map(async t => settled.push(`${t} ${await this.askAsync(t, "image")}`));
 
-    commits.endRequest(1, true);
-    commits.endDownload("https://example.com/2");
-    await Promise.all(asked.slice(0, 2));
+    const found = ["1", "2", "4"].map(t => commits.findFrames(`https://example.com/${t}`).join(","));
+    commits.endRequest(1);
+    this.clock.advance(10_000);
+    await asked[0];
     const ended = settled.join(",");
     commits.clear();
     await Promise.all(asked);
 
-    Assert.areEqual("1 true,2 true|1 true,2 true,3 true", [ended, settled.join(",")].join("|"));
+    Assert.areEqual("1|2,3|", found.join("|"));
+    Assert.areEqual("1 false|1 false,2 true,3 true", [ended, settled.join(",")].join("|"));
     Assert.areEqual(0, this.clock.pending);
   }
 
@@ -70,7 +72,7 @@ export class WebViewFrameCommitsTests {
 
     for (const frame of [1, 2]) {
       commits.start(frame, WebViewFrameCommitsTests.load(frame), [1, 2]);
-      commits.endRequest(frame, false);
+      commits.endRequest(frame);
     }
     clock.advance(10_000);
     const before = [await this.askAsync(1), await this.askAsync(2)];
@@ -86,7 +88,7 @@ export class WebViewFrameCommitsTests {
     return { id, url: `https://example.com/${id}`, resourceType: "subFrame", statusCode: 200 };
   }
 
-  private async askAsync(frame: number): Promise<boolean> {
-    return await this.commits.isShownAsync(frame, WebViewFrameCommitsTests.XHR);
+  private async askAsync(frame: number, resourceType: string = "xhr"): Promise<boolean> {
+    return await this.commits.isShownAsync(frame, { ...WebViewFrameCommitsTests.XHR, resourceType });
   }
 }

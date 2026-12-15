@@ -22,7 +22,7 @@ export class WebViewCommitTests {
   private static readonly XHR: IWebViewRequest = { id: 9, url: "https://example.com/a", resourceType: "xhr" };
 
   private readonly clock: FakeClock = new FakeClock();
-  private readonly commit: WebViewCommit = new WebViewCommit((t, signal) => this.clock.waitAsync(t, signal));
+  private readonly commit: WebViewCommit = new WebViewCommit((t, signal) => this.clock.waitAsync(t, signal), true);
   private readonly settled: string[] = [];
 
   @TestMethod
@@ -63,26 +63,37 @@ export class WebViewCommitTests {
   }
 
   @TestMethod
-  public async endsOnceItsOwnLoadIsGivenUpOrDownloadsAndNotOnceAnotherDoes(): Promise<void> {
+  public countsOnlyFromTheEndOfItsOwnLoadAndFindsThatLoadByItsAddressUntilItEnds(): void {
+    const before = this.commit.findLoad("https://example.com/");
     this.commit.start(WebViewCommitTests.PAGE);
-    this.ask("given up");
-    this.commit.endRequest(2, true);
-    this.commit.endDownload("https://example.com/other");
-    const others = await this.readAsync();
-    this.commit.endRequest(1, true);
-    const ended = await this.readAsync();
-    this.commit.start(WebViewCommitTests.PAGE);
-    this.ask("downloaded");
-    this.commit.endDownload("https://example.com/");
+    this.commit.endRequest(2);
+    const other = this.clock.pending;
+    this.commit.endRequest(1);
+    const own = this.clock.pending;
+    const found = [this.commit.findLoad("https://example.com/"), this.commit.findLoad("https://example.com/other")];
+    this.commit.end();
 
-    Assert.areEqual([String.empty, "given up true", "downloaded true"].join("|"), [others, ended, await this.readAsync()].join("|"));
+    Assert.areEqual("null|0|1|1,null|null|0",
+      [String(before), other, own, found.map(String).join(","), String(this.commit.findLoad("https://example.com/")), this.clock.pending].join("|"));
+  }
+
+  @TestMethod
+  public async saysThePageIsUnknownTenSecondsAfterAnAnswerWhenItsSessionNeverReportsARequestsEnd(): Promise<void> {
+    const commit = new WebViewCommit((t, signal) => this.clock.waitAsync(t, signal), false);
+    commit.start(WebViewCommitTests.PAGE);
+    void commit.isShownAsync(WebViewCommitTests.IMAGE).then(isShown => this.settled.push(`image ${isShown}`));
+    this.clock.advance(9_999);
+    const early = await this.readAsync();
+    this.clock.advance(1);
+
+    Assert.areEqual("|image false", [early, await this.readAsync()].join("|"));
     Assert.areEqual(0, this.clock.pending);
   }
 
   @TestMethod
   public async saysThePageIsUnknownTenSecondsAfterAnAnswerThatEndedWithoutOneUntilTheEngineReportsOne(): Promise<void> {
     this.commit.start(WebViewCommitTests.PAGE);
-    this.commit.endRequest(1, false);
+    this.commit.endRequest(1);
     this.ask("waiting");
     this.clock.advance(9_999);
     const early = await this.readAsync();
@@ -94,7 +105,7 @@ export class WebViewCommitTests {
     this.ask("reported");
     const reported = await this.readAsync();
     this.commit.start(WebViewCommitTests.PAGE);
-    this.commit.endRequest(1, false);
+    this.commit.endRequest(1);
     this.commit.end();
     this.clock.advance(10_000);
     this.ask("shown in time");

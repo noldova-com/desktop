@@ -13,16 +13,18 @@ import { WebViewCommit } from "./web-view-commit.js";
 
 export class WebViewFrameCommits {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly hasRequestEnds: boolean;
   private readonly commits: Map<number, WebViewCommit> = new Map();
 
-  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, hasRequestEnds: boolean) {
     this.waitAsync = waitAsync;
+    this.hasRequestEnds = hasRequestEnds;
   }
 
   public start(frame: number, load: IWebViewRequest, frames: readonly number[]): void {
     for (const known of [...this.commits.keys()].filter(t => !frames.includes(t)))
       this.end(known);
-    const commit = this.commits.get(frame) ?? new WebViewCommit(this.waitAsync);
+    const commit = this.commits.get(frame) ?? new WebViewCommit(this.waitAsync, this.hasRequestEnds);
     this.commits.set(frame, commit);
     commit.start(load);
   }
@@ -32,14 +34,13 @@ export class WebViewFrameCommits {
     this.commits.delete(frame);
   }
 
-  public endRequest(request: number, isAborted: boolean): void {
+  public endRequest(request: number): void {
     for (const commit of this.commits.values())
-      commit.endRequest(request, isAborted);
+      commit.endRequest(request);
   }
 
-  public endDownload(url: string): void {
-    for (const commit of this.commits.values())
-      commit.endDownload(url);
+  public findFrames(url: string): readonly number[] {
+    return [...this.commits].filter(([, commit]) => !Object.isNull(commit.findLoad(url))).map(([frame]) => frame);
   }
 
   public clear(): void {

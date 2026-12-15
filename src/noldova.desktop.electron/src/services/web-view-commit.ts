@@ -13,13 +13,15 @@ import { Resources } from "../resources.js";
 
 export class WebViewCommit {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  private readonly hasRequestEnds: boolean;
   private load: IWebViewRequest | null = null;
   private shown: PromiseWithResolvers<boolean> | null = null;
   private clock: AbortController = new AbortController();
   private isUnknown: boolean = false;
 
-  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>) {
+  public constructor(waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, hasRequestEnds: boolean) {
     this.waitAsync = waitAsync;
+    this.hasRequestEnds = hasRequestEnds;
   }
 
   public start(load: IWebViewRequest): void {
@@ -27,6 +29,8 @@ export class WebViewCommit {
     this.load = load;
     this.isUnknown = false;
     this.shown ??= Promise.withResolvers<boolean>();
+    if (!this.hasRequestEnds)
+      this.startClock();
   }
 
   public end(): void {
@@ -36,24 +40,13 @@ export class WebViewCommit {
     this.settle(true);
   }
 
-  public endRequest(request: number, isAborted: boolean): void {
-    if (this.load?.id !== request)
-      return;
-    if (isAborted) {
-      this.end();
-      return;
-    }
-    this.clock.abort();
-    this.clock = new AbortController();
-    void this.waitAsync(Resources.webViewCommitTimeout, this.clock.signal).then(() => {
-      this.isUnknown = true;
-      this.settle(false);
-    }, () => undefined);
+  public endRequest(request: number): void {
+    if (this.load?.id === request)
+      this.startClock();
   }
 
-  public endDownload(url: string): void {
-    if (this.load?.url === url)
-      this.end();
+  public findLoad(url: string): number | null {
+    return this.load?.url === url ? this.load.id : null;
   }
 
   public async isShownAsync(request: IWebViewRequest): Promise<boolean> {
@@ -66,6 +59,15 @@ export class WebViewCommit {
     const isShown = await Promise.race([shown.promise, this.waitAsync(Resources.webViewBlockingRequestTimeout, limit.signal).then(() => false, () => false)]);
     limit.abort();
     return isShown;
+  }
+
+  private startClock(): void {
+    this.clock.abort();
+    this.clock = new AbortController();
+    void this.waitAsync(Resources.webViewCommitTimeout, this.clock.signal).then(() => {
+      this.isUnknown = true;
+      this.settle(false);
+    }, () => undefined);
   }
 
   private settle(isShown: boolean): void {

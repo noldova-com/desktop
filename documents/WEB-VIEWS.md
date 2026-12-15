@@ -434,13 +434,16 @@ The filter runs in the module's runtime part, so it works on while the window pa
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
 - A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then they wait, however long the engine takes, and the filter is told their own page's origin.
-  A load that shows no page, such as a link to a file that downloads, an answer with no content or a load that is given up, ends the wait too: the page on screen stays, and the filter is told its origin.
+  A load that shows no page, such as a link to a file that downloads or an answer with no content, ends the wait too, and so does the engine's report that the load failed or that the view stopped loading: the page on screen stays, and the filter is told its origin.
   So does the end of the view, of its page's process or of its module.
+  A download ends the wait of the one load with its address; when a page and a frame, or two frames, load that address at once, the host can't tell whose it is, so each waits on.
 - Only a request of the type `Xhr` waits a second at most, since a page's script can make it block the page until it is answered.
   When the page on screen sends such a request just before a new page of its site shows, both wait for each other: the new page can't show until that script goes on.
   At the limit the filter is told no page for that one request, `"null"` as the page's origin and `null` as the document's, and never the last page's.
 - The engine reports nothing when it refuses a download of a sandboxed page or frame that is still loading.
-  So once a page's answer has arrived in full and the engine reports nothing for 10 seconds, the filter is told no page in the same way, until the engine shows a page, gives the load up or stops loading.
+  It can also give up the rest of an answer whose page it shows all the same, as it does for a link to a video, so a request that was given up doesn't say which page is on screen.
+  So once a page's answer has arrived in full or was given up, and the engine reports nothing for 10 seconds, the filter is told no page in the same way, until the engine shows a page, reports that the load failed or stops loading.
+  When the app's own `IWebViewSession` has no `onRequestEnded`, the 10 seconds count from the start of the page's answer.
 - A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, with the same limits, and at a limit only the document's origin is `null`, while the page's is told as always.
 - A view's own page is asked about only for [a cut address](#a-cut-address), since the person or the module opened it, and never is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
 - A redirect is asked about again, with its new address.
@@ -728,7 +731,7 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 | A filter's verdict | Within 250 ms, or the request goes on. |
 | A cut address | Once for each address in one load; only a `GET` request's. |
 | A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
-| A new page's first requests | Held until the engine shows the page, at most 250 ms; only for a view whose filter is asked. |
+| A new page's first requests | Held until the engine shows the page, with no limit while its answer arrives and at most 10 seconds once the answer ended; an `Xhr` request at most 1 second; only for a view whose filter is asked. |
 | A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |
 | Recent input | The person's input in the last 5 seconds, for `hadRecentInput`. |
 | A press's activation | One per press of the person's in a view, used within 5 seconds by one new window or page navigation, for a new window's `fromPress`. |

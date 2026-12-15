@@ -753,6 +753,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"sent.bin\"" }).end("sent");
       return;
     }
+    if (request.url === "/film.mp4") {
+      response.writeHead(200, { "Content-Type": "video/mp4", "Cache-Control": "no-store" }).end(Buffer.alloc(1_048_576));
+      return;
+    }
     if (request.url?.startsWith("/no-content?") === true) {
       filterRequests.push(request.url);
       response.writeHead(204).end();
@@ -3554,6 +3558,17 @@ test.describe("web views", () => {
       await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${first}/filtered?9`, isLoading: false });
       const restored = await requestAsync(window, "pages.filtered", null);
       expect(restored).toEqual(expect.arrayContaining([`Script ${first}/ads/unwanted.js ${first} ${first}`, `Script ${first}/wanted.js ${first} ${first}`]));
+
+      for (let round = 0; round < 3; round += 1)
+        for (const [index, origin] of origins.entries()) {
+          const url = `${origin}/film.mp4`;
+          expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origins.at(index - 1) ?? String.empty}/filtered?film-${round}` })).toEqual({ kind: "Started", origin: null });
+          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origins.at(index - 1) ?? String.empty}/filtered?film-${round}`, isLoading: false });
+          await requestAsync(window, "pages.filtered", null);
+          expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
+          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: url, isLoading: false });
+          expect([...new Set(await requestAsync(window, "pages.filtered", null) as string[])]).toEqual([`Media ${url} ${origin} ${origin}`]);
+        }
     }
     finally {
       await stopServerAsync(server);
