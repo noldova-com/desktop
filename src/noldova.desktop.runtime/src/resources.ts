@@ -167,6 +167,7 @@ export class Resources {
   public static readonly freePagesColumn: string = "freelist_count";
   public static readonly reclaimPagesPerStep: number = 1_024;
   public static readonly flushDatabaseStatement: string = "PRAGMA wal_checkpoint(FULL)";
+  public static readonly flushWithoutWaitingStatement: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly fullFlushStatement: string = "PRAGMA checkpoint_fullfsync = ON";
   public static readonly plainFlushStatement: string = "PRAGMA checkpoint_fullfsync = OFF";
   public static readonly keepLogStatement: string = "PRAGMA wal_autocheckpoint = 0";
@@ -293,17 +294,41 @@ export class Resources {
   ].join("\n");
   public static readonly openModeParameter: string = "mode";
   public static readonly existingFileMode: string = "rw";
+  public static readonly flushStopLimit: number = 5_000;
+  public static readonly flushStateIndex: number = 0;
+  public static readonly flushStopIndex: number = 1;
+  public static readonly flushWaiting: number = 0;
+  public static readonly flushRunning: number = 1;
+  public static readonly flushEnded: number = 2;
+  public static readonly flushStopped: number = 3;
   public static readonly databaseFlushScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const { parentPort, workerData } = require('node:worker_threads');",
-    "const database = new DatabaseSync(new URL(workerData.location), { timeout: workerData.timeout });",
-    "try {",
-    "  database.exec(workerData.synchronous);",
-    "  database.exec(workerData.fullFlush);",
-    "  parentPort.postMessage(database.prepare(workerData.statement).get()[workerData.column]);",
-    "} finally {",
-    "  database.close();",
-    "}"
+    "const { state } = workerData;",
+    "if (Atomics.compareExchange(state, workerData.stateIndex, workerData.waiting, workerData.running) === workerData.waiting) {",
+    "  try {",
+    "    const database = new DatabaseSync(new URL(workerData.location), { timeout: 0 });",
+    "    try {",
+    "      const deadline = performance.now() + workerData.timeout;",
+    "      const flush = () => {",
+    "        const row = database.prepare(workerData.statement).get();",
+    "        return row.log === row.checkpointed ? row[workerData.column] : workerData.busy;",
+    "      };",
+    "      database.exec(workerData.synchronous);",
+    "      database.exec(workerData.fullFlush);",
+    "      let answer = flush();",
+    "      while (answer === workerData.busy && performance.now() < deadline && Atomics.wait(state, workerData.stopIndex, 0, workerData.pause) === 'timed-out')",
+    "        answer = flush();",
+    "      parentPort.postMessage(answer);",
+    "    } finally {",
+    "      database.close();",
+    "    }",
+    "  } finally {",
+    "    Atomics.store(state, workerData.stateIndex, workerData.ended);",
+    "    Atomics.notify(state, workerData.stateIndex);",
+    "  }",
+    "} else",
+    "  parentPort.postMessage(workerData.busy);"
   ].join("\n");
   public static readonly windowStateWriterScript: string = [
     "const { DatabaseSync } = require('node:sqlite');",
@@ -2312,7 +2337,7 @@ export class Resources {
   }
 
   public static formatNewDatabaseNotFlushed(file: string, reason: string): string {
-    return `The runtime could not flush the new database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
+    return `The runtime could not flush the database ${file} to disk in the background, so its first write flushes it: ${reason}\n`;
   }
 
   public static formatLeftoverNotRemoved(file: string, reason: string): string {
