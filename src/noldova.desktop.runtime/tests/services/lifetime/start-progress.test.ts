@@ -98,6 +98,25 @@ export class StartProgressTests {
   }
 
   @TestMethod
+  public async saysSoWhenItCannotRemoveAPermitAndRemovesTheOthers(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const unremovable = `${file}.c3994db9-7889-4859-b422-6dd2c2e32025`;
+    const removable = `${file}.d3994db9-7889-4859-b422-6dd2c2e32025`;
+    await mkdir(unremovable);
+    await writeFile(path.join(unremovable, "inside.txt"), "kept");
+    await writeFile(removable, String.empty);
+    const output = new TextOutputFixture();
+
+    await new StartProgress(file, output).clearAsync();
+
+    Assert.isTrue(output.text.startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
+    Assert.areEqual(2, output.text.split("\n").length);
+    Assert.isTrue(existsSync(path.join(unremovable, "inside.txt")));
+    Assert.isFalse(existsSync(removable));
+  }
+
+  @TestMethod
   public async reportsAnUnreadablePermitDirectoryAndContinues(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const file = path.join(folder.path, "missing", "start-progress.txt");
