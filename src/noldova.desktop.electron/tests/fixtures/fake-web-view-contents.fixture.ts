@@ -42,6 +42,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public index: number = -1;
   public rtcPolicy: string | null = null;
   public loadFailure: Error | null = null;
+  public historyFailure: Error | null = null;
   public restoreAnswer: () => Promise<void> = () => Promise.resolve();
   public restoredUrl: string | null = null;
   public findRequest: number = 0;
@@ -111,6 +112,8 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public readHistory(): WebViewHistory {
+    if (!Object.isNull(this.historyFailure))
+      throw this.historyFailure;
     return new WebViewHistory(this.history.map(t => ({ url: t, title: String.empty, pageState: `state of ${t}` })), this.index);
   }
 
@@ -315,10 +318,18 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public show(url: string, title: string = String.empty): void {
+    this.commit(url, title);
+    this.emit("did-navigate");
+  }
+
+  public showError(url: string): void {
+    this.commit(url, url);
+  }
+
+  private commit(url: string, title: string): void {
     this.url = url;
     this.title = title;
     this.history = [...this.history.slice(0, this.index + 1), url];
     this.index = this.history.length - 1;
-    this.emit("did-navigate");
   }
 }

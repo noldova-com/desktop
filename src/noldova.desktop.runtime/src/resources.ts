@@ -79,6 +79,8 @@ export class Resources {
   public static readonly optionalDependencyAbsent: string = "the app doesn't include it.";
   public static readonly webViewPaneField: string = "pane";
   public static readonly webViewProfileKeyField: string = "profileKey";
+  public static readonly webViewPrivacyField: string = "privacy";
+  public static readonly webViewOriginField: string = "origin";
   public static readonly webViewMethodField: string = "method";
   public static readonly webViewParamsField: string = "params";
   public static readonly webViewTimeoutField: string = "timeoutMilliseconds";
@@ -385,7 +387,7 @@ export class Resources {
   public static readonly backupGuardFileName: string = ".backup-guard";
   public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
-  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
+  public static readonly backupLeftoverPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-(?:[2-9]|[1-9]\d+)|update)-\d{8}T\d{6}Z\.sqlite\.tmp(?:-journal|-wal|-shm|-clone)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
   public static readonly declarationsFormatVersion: number = 2;
@@ -2059,6 +2061,10 @@ export class Resources {
 
   public static formatWebViewFailed(kind: string): string {
     return `The web view call failed: ${kind}.`;
+  }
+
+  public static formatWebViewPrivacyNotRestored(moduleId: string, profileKey: string, reason: string): string {
+    return `The main process did not take the privacy settings of the module ${moduleId}'s web view profile ${profileKey}: ${reason}\n`;
   }
 
   public static formatWebViewsNotListed(moduleId: string, reason: string): string {

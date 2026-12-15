@@ -14,7 +14,7 @@ import { Resources } from "../resources.js";
 export class WindowStorageRecord {
   private readonly store: IDeviceFileStore;
   private readonly log: (text: string) => void;
-  private hasChecked: boolean = false;
+  private hasReported: boolean = false;
   private hasKept: boolean = false;
   private recorded: Promise<boolean> | null = null;
 
@@ -24,11 +24,11 @@ export class WindowStorageRecord {
   }
 
   public async checkAsync(): Promise<void> {
-    if (this.hasChecked)
+    const isRecorded = await this.readOnceAsync();
+    if (!isRecorded || this.hasReported)
       return;
-    this.hasChecked = true;
-    if (await this.readOnceAsync())
-      this.log(Resources.windowStorageNotKept);
+    this.hasReported = true;
+    this.log(Resources.windowStorageNotKept);
   }
 
   public async keepAsync(): Promise<void> {

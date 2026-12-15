@@ -473,14 +473,15 @@ describe("WindowPartContext", () => {
   });
 
   it("gives the host the look a document opens or updates with, and refuses a look its tab can't show", () => {
-    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    context.openDocument("notes.note", "1", "Note 1", { image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     context.updateDocument("notes.note", "1", { title: "Note one" });
     context.updateDocument("notes.note", "1", { status: { glyph: "error", description: "Gone" } });
 
     expect(() => context.openDocument("notes.note", "2", "Note 2", { image: "https://example.com/a.png" })).toThrowError(ArgumentException);
     expect(() => context.updateDocument("notes.note", "1", { imageGlyph: " " })).toThrowError(ArgumentException);
+    expect(() => context.updateDocument("notes.note", "1", { tooltip: " " })).toThrowError(ArgumentException);
     expect(host.looks.map(t => t.call)).toEqual(["open notes notes.note 1", "update notes.note 1"]);
-    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public" });
+    expect(host.looks[0]?.change).toEqual({ image: "data:image/png;base64,AA==", imageGlyph: "public", tooltip: "Note 1, in Garden" });
     expect(host.looks[1]?.change).toEqual({ status: { glyph: "error", description: "Gone" } });
     expect(host.calls.filter(t => t.startsWith("open"))).toEqual(["open notes notes.note 1 Note 1"]);
   });
@@ -1151,7 +1152,7 @@ describe("WindowPartContext", () => {
   it("opens web views for its own views and documents through the host, refuses another module's or an undeclared pane, and closes the ones it holds when withdrawn", async () => {
     const list = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-1");
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.note"), "plan"), "workspace-2",
-      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads });
+      { name: "Notes' browser", downloads: WebViewDownloads.ToDownloads, sessionKey: "tab-1" });
     list.close();
     await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("notes.list")), "workspace-3");
     const foreign = await context.webViews.openAsync(new WebViewPane(QualifiedName.parse("tasks.list")), "workspace-1").catch((error: unknown) => error);
@@ -1160,11 +1161,11 @@ describe("WindowPartContext", () => {
 
     expect(host.calls.filter(t => t.startsWith("openWebView"))).toEqual([
       `openWebView notes ${new ViewTab("notes.list").key} workspace-1`,
-      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads`,
+      `openWebView notes ${new DocumentTab("notes.note", "plan").key} workspace-2 as Notes' browser downloads ToDownloads session tab-1`,
       `openWebView notes ${new ViewTab("notes.list").key} workspace-3`
     ]);
     expect([foreign, undeclared].map(t => t instanceof WindowPartAccessException)).toEqual([true, true]);
-    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close", "close", "close"]);
+    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close", "withdraw", "withdraw"]);
   });
 
   it("closes a web view that opens after it was withdrawn, and rejects the open", async () => {
@@ -1173,7 +1174,7 @@ describe("WindowPartContext", () => {
     const error = await opening.catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WebViewClosedException);
-    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["close"]);
+    expect(host.webViews.map(t => t.calls.join(","))).toEqual(["withdraw"]);
   });
 
   it("asks for a folder through the host, from the starting folder given or where the system starts it", async () => {

@@ -15,6 +15,21 @@ export class WebViewOriginCheckTests {
   private static readonly ALLOWED: readonly string[] = ["https://example.com", "https://*.example.org", "http://localhost:4200", "http://192.168.1.2:8080", "https://local.test"];
 
   @TestMethod
+  public publicNavigationOnlyRelaxesThePageOriginMatch(): void {
+    const check = new WebViewOriginCheck(["https://local.test"], [4200]);
+
+    Assert.isTrue(check.allowsNavigation("https://example.com/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("https://example.com/", [], true, true));
+    Assert.isFalse(check.allowsNavigation("https://local.test/", [], false, true));
+    Assert.isTrue(check.allowsNavigation("https://local.test/", ["https://local.test"], false, true));
+    Assert.isFalse(check.allowsNavigation("http://localhost:4200/", ["http://localhost:4200"], false, true));
+    Assert.isFalse(check.allowsNavigation("http://192.168.1.2/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("https://user@example.com/", [], false, true));
+    Assert.isFalse(check.allowsNavigation("file:///page", [], false, true));
+    Assert.isFalse(check.allowsNavigation(`https://example.com/${"a".repeat(32768)}`, [], false, true));
+  }
+
+  @TestMethod
   @TestData("93.184.216.34", WebAddressKind.Public)
   @TestData("127.0.0.1", WebAddressKind.Loopback)
   @TestData("127.9.9.9", WebAddressKind.Loopback)
@@ -66,6 +81,22 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
+  @TestData("https://example.com", true)
+  @TestData("http://localhost:4200", true)
+  @TestData("https://[::1]:8443", true)
+  @TestData("https://127.0.0.1", true)
+  @TestData("https://[abc]", false)
+  @TestData("https://127.1", false)
+  @TestData("https://0x7f.0.0.1", false)
+  @TestData("https://[0:0::1]", false)
+  @TestData("https://example.com:443", false)
+  @TestData("ws://example.com", false)
+  @TestData("example.com", false)
+  public readsOnlyAnOriginAsItsUrlWritesItAsASitesOrigin(text: string, isSiteOrigin: boolean): void {
+    Assert.areEqual(isSiteOrigin, WebViewOriginCheck.isSiteOrigin(text));
+  }
+
+  @TestMethod
   @TestData("https://example.com/a.png", true)
   @TestData("https://cdn.example.net/a.js", true)
   @TestData("data:image/png;base64,AA==", true)
@@ -109,6 +140,8 @@ export class WebViewOriginCheckTests {
     Assert.isFalse(check.allowsRequest(`https://example.com/${"a".repeat(32768 - 19)}`, allowed));
     Assert.isTrue(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}com`));
     Assert.isFalse(WebViewOriginCheck.isEntry(`https://${"ab.".repeat(10919)}coms`));
+    Assert.isTrue(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}com`));
+    Assert.isFalse(WebViewOriginCheck.isSiteOrigin(`https://${"ab.".repeat(10919)}coms`));
   }
 
   @TestMethod

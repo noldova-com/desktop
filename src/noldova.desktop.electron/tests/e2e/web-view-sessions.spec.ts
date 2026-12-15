@@ -1,0 +1,118 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
+
+const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
+const failedLoad = /Failed to load URL: \S+\/broken with error|--trace-warnings/u;
+
+test.describe("web view sessions", () => {
+  test.use({ mainProcessArguments: process.platform === "linux" ? ["--password-store=gnome-libsecret"] : [] });
+
+  let sessions: WebViewSessionsFixture;
+
+  test.beforeEach(async ({ mainProcess }) => {
+    sessions = await WebViewSessionsFixture.startAsync(mainProcess);
+  });
+
+  test.afterEach(async () => {
+    await sessions.stopAsync();
+  });
+
+  test("a web view that keeps its session comes back after a restart with its history, its scroll position and its form's text, and one whose system protects no secrets loads the asked page", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const isKept = await sessions.isProtectedAsync();
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.focus", { view: 0, id: "note" });
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.type", { view: 0, text: "half a thought" });
+    await sessions.runAsync<null>("scrollTo(0, 900), null");
+    await expect.poll(async () => (await sessions.readStateAsync()).scroll).toBe(900);
+    await expect.poll(() => sessions.listAsync()).toHaveLength(isKept ? 1 : 0);
+    await expect.poll(() => mainProcess.application.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id)[0]?.navigationHistory.getAllEntries().at(-1)?.pageState !== undefined)).toBe(true);
+
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+    await sessions.openAsync("first");
+
+    await expect(sessions.title).toHaveText(isKept ? "Second" : "First");
+    if (isKept) {
+      await expect.poll(() => sessions.readStateAsync()).toEqual({ title: "Second", scroll: 900, text: "half a thought" });
+      expect(await sessions.readPagesAsync()).toEqual(["/first", "/second"]);
+      await sessions.runAsync<null>("history.back(), null");
+      await expect(sessions.title).toHaveText("First");
+    }
+    expect(await PageBridgeFixture.evaluateAsync(mainProcess.window, t => Object.keys(t).filter(u => /session/iu.test(u)))).toEqual([]);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+  });
+
+  test("a web view's kept session goes when its document closes and when its profile is cleared, and stays gone after a restart", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const count = await sessions.isProtectedAsync() ? 1 : 0;
+    await expect.poll(() => sessions.listAsync()).toHaveLength(count);
+
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.clear", "main");
+    expect(await sessions.listAsync()).toEqual([]);
+    await mainProcess.reopenAsync();
+    expect(await sessions.listAsync()).toEqual([]);
+
+    await sessions.waitForViewsAsync();
+    await sessions.openAsync("second");
+    await expect(sessions.title).toHaveText("Second");
+    await expect.poll(() => sessions.listAsync()).toHaveLength(count);
+    await mainProcess.window.getByRole("tab", { name: "Keeping page" }).click({ button: "middle" });
+    await expect(sessions.title).toHaveCount(0);
+    await expect.poll(() => sessions.listAsync()).toEqual([]);
+    await mainProcess.reopenAsync();
+    expect(await sessions.listAsync()).toEqual([]);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(count === 0 ? 2 : 0);
+  });
+
+  test("a profile cleared while a failed page shows keeps no page from before the clear, also after a restart", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const isKept = await sessions.isProtectedAsync();
+    const count = isKept ? 1 : 0;
+    await expect.poll(() => sessions.listAsync()).toHaveLength(count);
+    await sessions.failToLoadAsync();
+
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.clear", "main");
+    expect(await sessions.listAsync()).toEqual([]);
+    await sessions.navigateAsync("third");
+    await expect(sessions.title).toHaveText("Third");
+    await expect.poll(() => sessions.listAsync()).toHaveLength(count);
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+    await sessions.openAsync("first");
+
+    await expect(sessions.title).toHaveText(isKept ? "Third" : "First");
+    expect(await sessions.readPagesAsync()).toEqual([isKept ? "/third" : "/first"]);
+    expect(mainProcess.acceptFailures(failedLoad).length).toBeGreaterThan(0);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+  });
+
+  test("an address asked for after an agent's call restored a kept session loads on top of it, and a late opening navigation changes nothing", async ({ mainProcess }) => {
+    await sessions.showTwoPagesAsync();
+    const isKept = await sessions.isProtectedAsync();
+    await expect.poll(() => sessions.listAsync()).toHaveLength(isKept ? 1 : 0);
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+    if (isKept) {
+      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.capture", 0);
+      await expect(sessions.title).toHaveText("Second");
+    }
+
+    await sessions.navigateAsync("third");
+    await expect(sessions.title).toHaveText("Third");
+    await sessions.openAsync("first");
+
+    expect((await sessions.readStateAsync()).title).toBe("Third");
+    expect(await sessions.readPagesAsync()).toEqual(isKept ? ["/first", "/second", "/third"] : ["/third"]);
+    expect(mainProcess.acceptFailures(unprotected)).toHaveLength(isKept ? 0 : 2);
+  });
+});

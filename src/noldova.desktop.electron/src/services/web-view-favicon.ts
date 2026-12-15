@@ -74,6 +74,10 @@ export class WebViewFavicon {
 
   public close(): void {
     this.defaultIcon = null;
+    this.cancel();
+  }
+
+  public cancel(): void {
     this.needsLinks = false;
     this.drop();
   }

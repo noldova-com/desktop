@@ -8,6 +8,8 @@
 
 import type { Locator, Page } from "@playwright/test";
 
+import "@noldova/context.core";
+
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
 
@@ -48,12 +50,12 @@ async function turnPreviewTabsOnAsync(window: Page): Promise<void> {
 async function expectPreviewAsync(locator: Locator, isPreview: boolean): Promise<void> {
   if (isPreview) {
     await expect(locator).toHaveClass(/nol-tab-preview/);
-    await expect(locator).toHaveAttribute("aria-description", "Preview");
+    await expect(locator).toHaveAccessibleDescription("Preview");
     await expect(locator.locator(".nol-tab-label")).toHaveCSS("font-style", "italic");
   }
   else {
     await expect(locator).not.toHaveClass(/nol-tab-preview/);
-    await expect(locator).not.toHaveAttribute("aria-description");
+    await expect(locator).toHaveAccessibleDescription(String.empty);
     await expect(locator.locator(".nol-tab-label")).toHaveCSS("font-style", "normal");
   }
 }
