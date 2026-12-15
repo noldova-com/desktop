@@ -548,6 +548,21 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async copiesOnlineAndAsksForNoCloneWhereTheSystemHasNone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const output = new TextOutputFixture();
+    using source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('copied')");
+    using clone = new FileCloneFixture(false, null, false);
+
+    const copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, output, StartProgress.none, true);
+
+    Assert.areEqual(0, clone.clones.length);
+    Assert.areEqual("copied", DatabaseBackupTests.readText(copy));
+    Assert.areEqual(String.empty, output.text);
+  }
+
+  @TestMethod
   public async copiesOnlineWhenTheFileSystemRefusesTheClone(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const backups = path.join(folder.path, "backups");
