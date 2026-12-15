@@ -182,8 +182,13 @@ export class DatabaseBackup {
 
   private static async copyOnlineAsync(source: DatabaseSync, temporary: string, waitMilliseconds: number, report: () => void): Promise<void> {
     const file = source.location();
-    using snapshot = Object.isNull(file) ? null : await DatabaseSnapshot.openAsync(file, waitMilliseconds, report);
-    await DatabaseIo.runAsync(temporary, () => backup(snapshot?.connection ?? source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
+    const snapshot = Object.isNull(file) ? null : await DatabaseSnapshot.openAsync(file, waitMilliseconds, report);
+    try {
+      await DatabaseIo.runAsync(temporary, () => backup(snapshot?.connection ?? source, temporary, { rate: Resources.backupPagesPerStep, progress: report }));
+    }
+    finally {
+      snapshot?.close();
+    }
   }
 
   private static async cloneAsync(file: string, temporary: string, diagnostics: Writable): Promise<boolean> {

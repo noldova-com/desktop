@@ -841,6 +841,20 @@ export class DatabaseBackupTests {
     Assert.areEqual("Kept", DatabaseBackupTests.readText(copy));
   }
 
+  @TestMethod
+  public async refusesAFileThatIsNoDatabaseAndLeavesNoCopy(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const backups = path.join(folder.path, "backups");
+    await writeFile(file, "no database".repeat(1000));
+    using source = new DatabaseSync(file);
+
+    const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite"), Error);
+
+    Assert.areEqual("file is not a database", exception.message);
+    Assert.areEqual(".backup-guard", (await readdir(backups)).join(","));
+  }
+
   private static async backUpAsync(folder: string, name: string, series: string, output: TextOutputFixture): Promise<string> {
     const source = new DatabaseSync(":memory:");
     try {

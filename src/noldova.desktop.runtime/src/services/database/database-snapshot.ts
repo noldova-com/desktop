@@ -15,7 +15,7 @@ import { DatabaseBusyException } from "../../exceptions/database-busy.exception.
 import { Resources } from "../../resources.js";
 import { DatabaseIo } from "./database-io.js";
 
-export class DatabaseSnapshot implements Disposable {
+export class DatabaseSnapshot {
   public readonly connection: DatabaseSync;
 
   private constructor(connection: DatabaseSync) {
@@ -41,7 +41,7 @@ export class DatabaseSnapshot implements Disposable {
     return new DatabaseSnapshot(connection);
   }
 
-  public [Symbol.dispose](): void {
+  public close(): void {
     this.connection.close();
   }
 
