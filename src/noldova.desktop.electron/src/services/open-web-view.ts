@@ -108,6 +108,7 @@ export class OpenWebView {
   private lastInput: number | undefined;
   private lastPress: number | undefined;
   private lastLinkPress: number | undefined;
+  private pressedLink: string | null = null;
   private relays: number = 0;
   private linkAnswers: Promise<void> = Promise.resolve();
   private pendingAnswers: number = 0;
@@ -336,6 +337,7 @@ export class OpenWebView {
     this.admittedPages = new Map();
     this.navigationWaits = new Set();
     this.mainFrameId = null;
+    this.pressedLink = null;
     this.pagePolicies.clear();
     this.redirects.clear();
     this.loadingPolicy = null;
@@ -369,6 +371,7 @@ export class OpenWebView {
     this.policy = new WebViewNavigationPolicy(origins, allowPublicNavigation ? previous.permission ?? Symbol() : null);
     const guest = this.guest;
     if (!allowPublicNavigation && !Object.isNull(previous.permission)) {
+      this.pressedLink = null;
       this.pagePolicies.clear();
       this.loadingPolicy = null;
       if (!Object.isNull(guest) && !guest.isDestroyed() && (guest.isLoading() || this.isNavigating))
@@ -759,6 +762,7 @@ export class OpenWebView {
     if (!Object.isNull(release))
       this.relayedReleases = [...this.relayedReleases, release];
     if (isInput) {
+      this.pressedLink = null;
       this.lastLinkPress = undefined;
       this.relays += 1;
     }
@@ -927,6 +931,7 @@ export class OpenWebView {
     guest.on(Resources.didNavigateEvent, () => {
       if (!this.isBound(guest))
         return;
+      this.pressedLink = null;
       this.documentCount += 1;
       this.sizeWait.end(guest);
       this.commit.end();
@@ -954,9 +959,11 @@ export class OpenWebView {
       if (this.isBound(guest))
         void this.favicon.updateAsync(guest, favicons);
     });
-    guest.on(Resources.didNavigateInPageEvent, (_event, _url, _isMainFrame, processId, routingId) => {
+    guest.on(Resources.didNavigateInPageEvent, (_event, url, isMainFrame, processId, routingId) => {
       if (!this.isBound(guest))
         return;
+      if (isMainFrame && url === this.pressedLink)
+        this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
       this.noteCommitted(guest);
     });
@@ -1485,11 +1492,17 @@ export class OpenWebView {
       return navigation.preventDefault();
     if (!navigation.isMainFrame && this.takesRefusedPage(navigation))
       return;
-    if (navigation.isMainFrame)
+    const pressed = this.pressedLink;
+    if (navigation.isMainFrame) {
       this.lastPress = undefined;
+      this.pressedLink = null;
+    }
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy) : this.check.allowsNavigation(navigation.url, this.policy.origins, true)) {
-      if (navigation.isMainFrame)
+      if (navigation.isMainFrame) {
         this.loadingPolicy = this.policy;
+        if (pressed === navigation.url && this.hasLinkPress() && !Object.isNull(navigation.frame) && navigation.initiator?.frameTreeNodeId === navigation.frame.frameTreeNodeId)
+          this.emit(WebViewEventKind.LinkPressed, { [Resources.addressField]: pressed });
+      }
       return;
     }
     navigation.preventDefault();
@@ -1565,8 +1578,11 @@ export class OpenWebView {
   }
 
   private readLink(guest: IWebViewContents, address: string): Promise<boolean> | null {
-    const isLinkPressed = !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
-    return isLinkPressed ? this.takeLinkAsync(guest, address) : null;
+    return this.hasLinkPress() ? this.takeLinkAsync(guest, address) : null;
+  }
+
+  private hasLinkPress(): boolean {
+    return !Object.isUndefined(this.lastLinkPress) && this.now() - this.lastLinkPress <= Resources.recentInputMilliseconds;
   }
 
   private answerInOrder(guest: IWebViewContents | null, link: Promise<boolean> | null, answer: (isFromLink: boolean) => void): void {
@@ -1705,6 +1721,7 @@ export class OpenWebView {
       }
       if (Object.isUndefined(input.key) || !Resources.nonActivatingKeys.includes(input.key)) {
         this.lastPress = now;
+        this.pressedLink = null;
         this.lastLinkPress = now;
       }
     }
@@ -1788,6 +1805,11 @@ export class OpenWebView {
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;
+    if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.linkBinding) {
+      const address = fields[Resources.payloadField];
+      this.pressedLink = !Object.isNull(this.policy.permission) && this.hasLinkPress() && Object.isString(address) ? address : null;
+      return;
+    }
     if (method === Resources.frameNavigatedEvent)
       this.mainFrameId = OpenWebView.readMainFrameId(fields) ?? this.mainFrameId;
     const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
