@@ -412,6 +412,20 @@ describe("PreloadBridgeService", () => {
     expect(bridge.cancelledIds).toEqual([]);
   });
 
+  it("stops listening to a request's signal once it aborts, while the answer is still to come", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const cancellation = new AbortController();
+    bridge.responses.set("notes.read", new Promise<unknown>(() => undefined));
+
+    const read = TestBed.inject(PreloadBridgeService).requestAsync("notes.read", null, cancellation.signal).catch((error: unknown) => error);
+    cancellation.abort();
+    const failure = await read;
+    cancellation.signal.dispatchEvent(new Event("abort"));
+
+    expect(FailureFixture.of(failure, RuntimeRequestException).code).toBe("Cancelled");
+    expect(bridge.cancelledIds).toEqual([bridge.requestIds[0]]);
+  });
+
   it("refuses an answer that is not a JSON object, or has no payload", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);

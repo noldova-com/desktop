@@ -150,7 +150,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       signal?.addEventListener(Resources.abortEvent, () => {
         this.bridge.cancelRequest(id);
         reject(new RuntimeRequestException(FailureCode.Cancelled, Resources.requestCancelled));
-      }, { signal: settled.signal });
+      }, { once: true, signal: settled.signal });
       this.readRequestAsync(method, payload, id).then(answer => {
         settled.abort();
         resolve(answer);
