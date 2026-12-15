@@ -21,9 +21,11 @@ import { BackupGuard, BackupSpaceException, BackupVerificationException, Databas
 import { BackupHolderFixture } from "../../fixtures/backup-holder.fixture.js";
 import { BackupVerification } from "../../../src/services/database/backup-verification.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { DiskPlaceFixture } from "../../fixtures/disk-place.fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { FileSystemPatchFixture } from "../../fixtures/file-system-patch.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -541,24 +543,45 @@ export class DatabaseBackupTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const backups = path.join(folder.path, "backups");
     const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
-    const copies: string[] = [];
+    let copy: string;
     try {
       source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('copied');");
-      for (const code of ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL", "ENOSPC"]) {
-        using clone = new FileCloneFixture(code);
+      using clone = new FileCloneFixture(false);
 
-        copies.push(await DatabaseBackup.createAsync(source, backups, `${code}.sqlite`, 1000, null, process.stderr, StartProgress.none, true));
+      copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
 
-        Assert.areEqual(1, clone.clones.length);
-      }
+      Assert.areEqual(1, clone.clones.length);
     }
     finally {
       source.close();
     }
 
-    Assert.areEqual("copied,copied,copied,copied,copied,copied", copies.map(t => DatabaseBackupTests.readText(t)).join(","));
+    Assert.areEqual("copied", DatabaseBackupTests.readText(copy));
     if (process.platform !== "win32")
-      Assert.areEqual("600", ((await stat(path.join(backups, "EXDEV.sqlite"))).mode & 0o777).toString(8));
+      Assert.areEqual("600", ((await stat(copy)).mode & 0o777).toString(8));
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async sharesTheDatabasesDiskBlocksAsNoPlainCopyDoesOnMacOs(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source.sqlite");
+    const plain = path.join(folder.path, "plain.sqlite");
+    const source = new DatabaseSync(file);
+    let copy: string;
+    try {
+      source.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (text BLOB) STRICT; INSERT INTO notes VALUES (randomblob(8000000));");
+      source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
+
+      copy = await DatabaseBackup.createAsync(source, path.join(folder.path, "backups"), "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+    }
+    finally {
+      source.close();
+    }
+    await writeFile(plain, await readFile(file), { flush: true });
+
+    Assert.areEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(copy));
+    Assert.areNotEqual(DiskPlaceFixture.read(file), DiskPlaceFixture.read(plain));
   }
 
   @TestMethod
@@ -570,7 +593,7 @@ export class DatabaseBackupTests {
     try {
       source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('kept');");
       using _space = new DriveSpaceFixture(folder.path, () => 2);
-      using _clone = new FileCloneFixture("EXDEV");
+      using _clone = new FileCloneFixture(false);
 
       const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true),
         BackupSpaceException);
@@ -590,11 +613,11 @@ export class DatabaseBackupTests {
     const backups = path.join(folder.path, "backups");
     const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
     try {
-      using _clone = new FileCloneFixture("EACCES");
+      using _clone = new FileCloneFixture(true, new Error("EACCES: the clone was refused"));
 
       const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true), Error);
 
-      Assert.isTrue(exception.message.startsWith("EACCES: the clone was refused"), exception.message);
+      Assert.areEqual("EACCES: the clone was refused", exception.message);
     }
     finally {
       source.close();

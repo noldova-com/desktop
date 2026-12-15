@@ -6784,6 +6784,27 @@ export interface IPosixProcessAddon {
    * ```
    */
   readVolume?(folder: string): unknown;
+
+  /**
+   * Clones a file with `clonefile`, since Node.js can't clone on macOS; macOS
+   * builds only. It never replaces a file.
+   *
+   * @param file The file.
+   * @param target The clone's path, where no file may be.
+   * @returns Whether it made the clone: false when the file system can't clone
+   * files, the target is on another volume or the drive is full.
+   * @throws {Error} When `clonefile` fails in another way, with its `errno` and
+   * `syscall`.
+   * @example
+   * ```ts
+   * import type { IPosixProcessAddon } from "@noldova/desktop.runtime";
+   *
+   * export function cloneFile(addon: IPosixProcessAddon): unknown {
+   *   return addon.cloneFile?.("/Users/person/notes.sqlite", "/Users/person/notes-copy.sqlite");
+   * }
+   * ```
+   */
+  cloneFile?(file: string, target: string): unknown;
 }
 
 /**

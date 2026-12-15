@@ -312,6 +312,7 @@ SQLite holds every durable record.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
   A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
+  On macOS the runtime's own addon clones with `clonefile`, since Node.js has no clone there: its `COPYFILE_FICLONE_FORCE` fails and its `COPYFILE_FICLONE` makes a full copy without saying so.
   Where the file system refuses the clone, or the log couldn't be emptied, the migration copies the database with SQLite's online backup, as an update always does; both copies get the same integrity check.
   Before every online backup, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.

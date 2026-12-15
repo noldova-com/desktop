@@ -1282,6 +1282,7 @@ export class Resources {
   public static readonly readProcessPathFunction: "readProcessPath" = "readProcessPath";
   public static readonly readEnvironmentFunction: "readEnvironment" = "readEnvironment";
   public static readonly readVolumeFunction: "readVolume" = "readVolume";
+  public static readonly cloneFileFunction: "cloneFile" = "cloneFile";
   public static readonly readResponsibleProcessIdFunction: "readResponsibleProcessId" = "readResponsibleProcessId";
   public static readonly disclaimSystemFunction: string = "responsibility_spawnattrs_setdisclaim";
   public static readonly responsibleSystemFunction: string = "responsibility_get_pid_responsible_for_pid";

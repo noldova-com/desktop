@@ -38,6 +38,7 @@
 #include <libproc.h>
 #include <mach/message.h>
 #include <spawn.h>
+#include <sys/clonefile.h>
 #include <sys/mount.h>
 #include <sys/param.h>
 #include <sys/proc_info.h>
@@ -792,6 +793,35 @@ static napi_value read_volume(napi_env env, napi_callback_info info) {
     return fail(env);
   return result;
 }
+
+static napi_value clone_file(napi_env env, napi_callback_info info) {
+  napi_value values[2];
+  size_t given = 2;
+  napi_value result;
+  char *file;
+  char *target;
+  int error;
+  if (napi_get_cb_info(env, info, &given, values, NULL, NULL) != napi_ok)
+    return fail(env);
+  if (given < 2) {
+    napi_throw_type_error(env, NULL, "The POSIX process addon expects strings.");
+    return NULL;
+  }
+  file = read_string(env, values[0]);
+  if (file == NULL)
+    return NULL;
+  target = read_string(env, values[1]);
+  if (target == NULL) {
+    free(file);
+    return NULL;
+  }
+  error = clonefile(file, target, 0) == 0 ? 0 : errno;
+  free(file);
+  free(target);
+  if (error != 0 && error != ENOTSUP && error != EOPNOTSUPP && error != ENOSYS && error != EXDEV && error != EINVAL && error != ENOSPC)
+    return fail_system(env, "clonefile", error);
+  return napi_get_boolean(env, error == 0, &result) == napi_ok ? result : fail(env);
+}
 #endif
 
 static napi_value peer_user_id(napi_env env, napi_callback_info info) {
@@ -838,7 +868,8 @@ NAPI_MODULE_INIT() {
       || !export_function(env, exports, "readProcessPath", read_process_path)
       || !export_function(env, exports, "readResponsibleProcessId", read_responsible_process_id)
       || !export_function(env, exports, "readEnvironment", read_environment)
-      || !export_function(env, exports, "readVolume", read_volume))
+      || !export_function(env, exports, "readVolume", read_volume)
+      || !export_function(env, exports, "cloneFile", clone_file))
     return fail(env);
 #endif
   return exports;

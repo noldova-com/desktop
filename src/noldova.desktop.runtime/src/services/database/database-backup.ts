@@ -7,8 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { constants, existsSync, unlinkSync, writeFileSync } from "node:fs";
-import { chmod, copyFile, link, open, readdir, rm, stat } from "node:fs/promises";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmod, link, open, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { Writable } from "node:stream";
@@ -19,6 +19,7 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 import { StartupCancelledException } from "../../exceptions/startup-cancelled.exception.js";
 import { BackupVerificationException } from "../../exceptions/backup-verification.exception.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
+import { FileClone } from "../files/file-clone.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
@@ -180,12 +181,7 @@ export class DatabaseBackup {
 
   private static async cloneAsync(file: string, temporary: string): Promise<boolean> {
     await rm(temporary, { force: true });
-    try {
-      await copyFile(file, temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE_FORCE);
-    }
-    catch (error) {
-      if (!SystemErrorCode.isAny(error, Resources.cloneUnsupportedCodes))
-        throw error;
+    if (!await FileClone.create().cloneAsync(file, temporary)) {
       await rm(temporary, { force: true });
       await (await open(temporary, Resources.exclusiveWriteFlag, Resources.privateFileMode)).close();
       await BackupSpace.requireAsync(file, path.dirname(temporary));
