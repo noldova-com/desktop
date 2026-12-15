@@ -28,9 +28,10 @@ export class DatabaseSnapshot {
       connection.exec(Resources.beginStatement);
       const deadline = performance.now() + waitMilliseconds;
       while (!DatabaseSnapshot.tryRead(connection)) {
-        if (performance.now() >= deadline)
+        const remaining = deadline - performance.now();
+        if (remaining <= 0)
           throw new DatabaseBusyException(file);
-        await delay(Resources.snapshotRetryPause);
+        await delay(Math.min(Resources.snapshotRetryPause, remaining));
         report();
       }
     }

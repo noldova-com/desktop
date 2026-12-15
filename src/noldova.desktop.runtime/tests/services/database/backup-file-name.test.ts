@@ -29,6 +29,19 @@ export class BackupFileNameTests {
   }
 
   @TestMethod
+  public takesOnlyATemporaryFileWithATimeTheRuntimeCanWriteForALeftover(): void {
+    const times = ["20261003T080910Z", "20280229T235959Z", "20260229T080910Z", "20260230T080910Z", "20261303T080910Z", "20260003T080910Z", "20261000T080910Z",
+      "20261003T240000Z", "20261003T086010Z", "20261003T080960Z"];
+
+    for (const suffix of ["", "-journal", "-wal", "-shm", "-clone"])
+      Assert.areEqual(
+        "20261003T080910Z,20280229T235959Z",
+        times.filter(t => BackupFileName.isLeftover(`notes-before-update-${t}.sqlite.tmp${suffix}`)).join(","),
+        suffix);
+    Assert.isFalse(BackupFileName.isLeftover("notes-before-update-20261003T080910Z.sqlite"));
+  }
+
+  @TestMethod
   public ordersByTimeAndThenByPositionAsANumber(): void {
     const earliest = BackupFileNameTests.parse("desktop-before-migration-2-20261001T080910Z.sqlite");
     const ninth = BackupFileNameTests.parse("desktop-before-migration-9-20261011T080910Z.sqlite");

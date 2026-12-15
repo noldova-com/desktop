@@ -295,11 +295,13 @@ export class DatabaseBackupTests {
     const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old", "recovered.sqlite.tmp",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp.sqlite.tmp", "my notes-before-update-20261003T080910Z.sqlite.tmp",
       "notes--before-update-20261003T080910Z.sqlite.tmp", "my--notes-before-update-20261003T080910Z.sqlite.tmp", "-notes-before-update-20261003T080910Z.sqlite.tmp",
-      "notes-before-migration-003-20261003T080910Z.sqlite.tmp", "notes-before-migration-0-20261003T080910Z.sqlite.tmp", "notes-before-migration-1-20261003T080910Z.sqlite.tmp"];
+      "notes-before-migration-003-20261003T080910Z.sqlite.tmp", "notes-before-migration-0-20261003T080910Z.sqlite.tmp", "notes-before-migration-1-20261003T080910Z.sqlite.tmp",
+      "notes-before-update-20260230T080910Z.sqlite.tmp", "notes-before-update-20261003T240000Z.sqlite.tmp"];
+    const undated = "notes-before-update-20260230T080910Z.sqlite.tmp-clone";
     const padded = "notes-before-migration-003-20261003T080910Z.sqlite.tmp-clone";
     const leftovers = ["notes-before-migration-3-20261003T080910Z.sqlite.tmp", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-journal",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp-shm", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-wal",
-      "notes-before-migration-10-20261003T080910Z.sqlite.tmp"];
+      "notes-before-migration-10-20261003T080910Z.sqlite.tmp", "notes-before-update-20280229T080910Z.sqlite.tmp"];
     const clone = "notes-before-migration-3-20261003T080910Z.sqlite.tmp-clone";
     const empty = "my-notes-before-update-20261003T080910Z.sqlite.tmp-clone";
     for (const name of [...kept, ...leftovers])
@@ -308,14 +310,17 @@ export class DatabaseBackupTests {
     await mkdir(path.join(folder.path, empty));
     await mkdir(path.join(folder.path, padded));
     await writeFile(path.join(folder.path, padded, "notes-before-migration-003-20261003T080910Z.sqlite.tmp"), "kept");
+    await mkdir(path.join(folder.path, undated));
+    await writeFile(path.join(folder.path, undated, "notes-before-update-20260230T080910Z.sqlite.tmp"), "kept");
     await writeFile(path.join(folder.path, clone, "notes-before-migration-3-20261003T080910Z.sqlite.tmp"), "whole", { mode: 0o644 });
     const output = new TextOutputFixture();
 
     const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
 
     Assert.areEqual([...leftovers, clone, empty].sort().join(","), removed.join(","));
-    Assert.areEqual([".backup-guard", padded, ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual([".backup-guard", padded, undated, ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual("notes-before-migration-003-20261003T080910Z.sqlite.tmp", (await readdir(path.join(folder.path, padded))).join(","));
+    Assert.areEqual("notes-before-update-20260230T080910Z.sqlite.tmp", (await readdir(path.join(folder.path, undated))).join(","));
     Assert.areEqual(0, (await DatabaseBackup.removeLeftoversAsync(path.join(folder.path, "missing"))).length);
     Assert.areEqual(String.empty, output.text);
   }
