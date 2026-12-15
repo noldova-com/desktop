@@ -24,7 +24,8 @@ export class RuntimePart implements IRuntimePart {
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     const views = context.webViews;
     this.release = views.onViewEvent(t => {
-      this.events.push(`${t.view} ${t.kind}`);
+      const link = t.kind === Resources.linkPressedKind ? ` ${String(t.details[Resources.addressField])}` : String.empty;
+      this.events.push(`${t.view} ${t.kind}${link}`);
       if (t.kind === Resources.navigationRefusedKind)
         this.refusals.push(`${t.view} ${String(t.details[Resources.addressField])} ${String(t.details[Resources.fromPressField])}`);
       if (t.kind === Resources.newWindowRequestedKind)
@@ -33,8 +34,10 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.allowMethod, {
       handleAsync: async request => {
         const payload = request.payload;
-        const origins = Array.isArray(payload) ? payload.filter(Object.isString) : [];
-        await Promise.all(views.list().map(t => views.setAllowedOriginsAsync(t.id, origins)));
+        const publicOrigins = RuntimePart.field(payload, Resources.publicOriginsField);
+        const list = Array.isArray(publicOrigins) ? publicOrigins : payload;
+        const origins = Array.isArray(list) ? list.filter(Object.isString) : [];
+        await Promise.all(views.list().map(t => views.setAllowedOriginsAsync(t.id, origins, Array.isArray(publicOrigins))));
         return null;
       }
     });

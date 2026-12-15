@@ -579,6 +579,10 @@ async function startServerAsync(hasDefaultIcon: boolean = false): Promise<Server
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Rebound page</title><p>Rebound page</p>");
       return;
     }
+    if (request.url === "/forward") {
+      response.writeHead(302, { Location: `http://localhost:${request.socket.localPort}/second` }).end();
+      return;
+    }
     if (request.url === "/access") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(accessPage);
       return;
@@ -1978,6 +1982,48 @@ test.describe("web views", () => {
     }
   });
 
+  test("LinkPressed reports the link before a redirect, never a scripted click or a restricted press", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      const origins = [origin, `http://localhost:${port}`];
+      const pressed = async (): Promise<string[]> => (await eventsAsync(window)).filter(t => t.startsWith(`${id} LinkPressed`));
+      const openLinksAsync = async (): Promise<void> => {
+        await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
+        await expect(view(window, 0)).toHaveText("Links");
+        expect(await runInFirstViewAsync(mainProcess, 'void (document.getElementById("l").href = "/forward")')).toBe(true);
+      };
+      await requestAsync(window, "pages.allow", { publicOrigins: origins });
+      await openLinksAsync();
+      expect(await clickInFirstViewAsync(mainProcess, 75, 25)).toBe(true);
+      expect(await runInFirstViewAsync(mainProcess, 'void document.getElementById("l").click()')).toBe(true);
+      await expect(view(window, 0)).toHaveText("Second page");
+      expect(await pressed()).toEqual([]);
+
+      await openLinksAsync();
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect(view(window, 0)).toHaveText("Second page");
+      await expect.poll(pressed).toEqual([`${id} LinkPressed ${origin}/forward`]);
+
+      await requestAsync(window, "pages.allow", origins);
+      await openLinksAsync();
+      expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+      await expect(view(window, 0)).toHaveText("Second page");
+      expect(await pressed()).toEqual([`${id} LinkPressed ${origin}/forward`]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a module's web view reports the person's own click on a link to an origin it doesn't allow as a refused navigation from a press, and a script's navigation right after the person's click on plain text, or after the link, as not", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -2317,7 +2363,7 @@ test.describe("web views", () => {
       await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
       await window.keyboard.press("Enter");
       await expect(view(window, 1)).toHaveAttribute("data-view", /./);
-      await requestAsync(window, "pages.allow", [origin, frameOrigin]);
+      await requestAsync(window, "pages.allow", { publicOrigins: [origin, frameOrigin] });
       expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
       await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
       await expect(view(window, 0)).toHaveText("Framed");
@@ -2331,6 +2377,7 @@ test.describe("web views", () => {
       await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
 
       await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
+      expect((await eventsAsync(window)).some(t => t.includes(" LinkPressed "))).toBe(false);
     }
     finally {
       await stopServerAsync(server);
