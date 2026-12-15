@@ -17,6 +17,7 @@ import { BackupSpaceException, DataDirectory, Migration, MigrationException, Mig
 import { MigrationSpace } from "../../../src/services/database/migration-space.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -37,6 +38,7 @@ export class MigrationSpaceTests {
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     const file = directory.locateModuleDatabase("notes");
     const logs: boolean[] = [];
+    using _clone = new FileCloneFixture(false);
     using _drive = new DriveSpaceFixture(folder.path, target => {
       const isLogged = (statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0) > MigrationSpaceTests.LOGGED;
       logs.push(isLogged);
@@ -112,6 +114,7 @@ export class MigrationSpaceTests {
     const [update] = await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
     const migrations = [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL];
     const used = Math.ceil((await stat(file)).size * 1.1);
+    using _clone = new FileCloneFixture(false);
     {
       using _full = new DriveSpaceFixture(folder.path, () => MigrationSpaceTests.FREE);
       const error = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "notes", migrations), BackupSpaceException);

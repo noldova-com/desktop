@@ -37,6 +37,11 @@ export class FileCloneTests {
   }
 
   @TestMethod
+  public async neverAsksNodeForACloneOnMacOs(): Promise<void> {
+    await Assert.throwsAsync(() => FileCloneTests.cloneWithAsync("darwin", null), Error);
+  }
+
+  @TestMethod
   @TestData("ENOTSUP")
   @TestData("EOPNOTSUPP")
   @TestData("ENOSYS")
