@@ -148,6 +148,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   Until then the idle grace doesn't count, so a first connect that comes late on a busy machine still reaches it; a runtime that no client reaches within its launcher's launch timeout of publishing its discovery file, 20 seconds by default, stops instead, writes why to its standard error and exits with code 1.
 - A launcher waits 20 seconds for a runtime it can attach to, and up to 60 while the data directory is owned, so a busy machine isn't reported as a failed start; a runtime that exits first is reported at once, with the reason from its start log.
   During startup the runtime writes its process id, a count and the current operation to `logs/start-progress.txt`, and removes the file after publishing discovery or stopping.
+  It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   The launcher checks at least once a second.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary copy.
@@ -311,10 +312,21 @@ SQLite holds every durable record.
   Before changing a database, the runtime checks that its migration history is one it knows, and backs the database up, verified, to the data directory's `backups` folder.
   A migration always makes its own copy, even after an update.
   It reserves the SQLite writer before the copy, reads the committed data through a separate read-only connection and holds the writer through the first pending migration.
-  Before every copy, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
+  A migration first moves the write-ahead log into the database file and then, with the writer reserved, clones the file on macOS where the file system can, as APFS does, so the copy takes no time and no space until either file changes.
+  The runtime's own addon clones with `clonefile`, which takes paths, so the copy never opens the database's file outside SQLite: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included.
+  Node.js's own copy opens the file, so Linux, where a clone needs it open too, keeps the online backup, as Windows does.
+  The clone is made in a folder only the owner can open, `<name>.tmp-clone`, gets the owner-only mode there and only then gets its name in the `backups` folder, since a clone starts with the mode of the database, which keeps its own mode.
+  The next start removes what an interrupted backup left, and only that: files with exactly the names the runtime gives its own backups, `<name>.tmp` with its `-journal`, `-wal` and `-shm`, and in `<name>.tmp-clone` the one file `<name>.tmp`, then that folder when nothing else is in it.
+  A name whose date or time doesn't exist, such as February 30, isn't one of them.
+  Every other file and folder in `backups` stays, and the removal follows no link.
+  Where the clone fails for any reason, or the log couldn't be emptied, a drive too full for it included, the migration copies the database with SQLite's online backup, as an update always does; both copies get the same integrity check.
+  A clone that fails with an error other than a file system's refusal is also written to the runtime's log.
+  The online backup reads through a connection of its own in one read transaction, so it copies the database as it was when the copy started: without it, SQLite starts over whenever another connection saves, and may never finish.
+  It waits a second for another connection that locked the database against reading and then fails with `DatabaseBusyException`, since Node.js retries a locked database without end.
+  Before every online backup, a migration's or an update's, the runtime checks the free space of the `backups` folder's drive: when it holds less than the database and its write-ahead log, plus a tenth, it copies nothing and fails with `BackupSpaceException`, whose message names the space needed and the space free, and leaves the database as it was; a migration then never runs, so the module fails to start until there is room, and an update stops before it installs.
   A migration that runs out of disk space is rolled back and fails with `MigrationSpaceException`, and the next start runs it again.
   The runtime closes the database before it measures the free space, since the failed migration's write-ahead log fills the drive until then.
-  Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too.
+  Its message asks for the same space as a copy needs, and at least 100 MB more than is free, since SQLite doesn't say how much was missing; when the next start has to copy the database again to the same drive, it asks for that copy's space too, even where that copy will be a clone and take none.
   SQLite sorts in the system's temporary folder while it builds an index, so when that folder is on another drive and the database's drive had at least 100 MB left, the message names the temporary folder's drive.
   Both messages are the failed module's cause, so the person sees how much space to free and where; the migration's id goes to the log.
   Opening a database first removes the files a backup interrupted by a crash left there, unless a backup still running, in this or another process, holds the folder's guard.
@@ -335,8 +347,11 @@ SQLite holds every durable record.
   The thread writes in the order the runtime got them, and the runtime waits for every write before it stops.
   A write it can't save is logged, with the window, and the window opens next time as it was last saved; that write's failure ends the thread with the writes queued behind it, and the next write starts a new one.
   A power loss while a database opens can roll back a migration, which the next start backs up for and applies again.
-  A new database's file and log are flushed off the event loop right after it opens, and the open doesn't wait for that flush.
-  The new database's first statement waits for its file's flush if that flush hasn't ended, whichever of `run`, `read` and `readAll` runs it, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
+  A new database's file and log are flushed right after it opens, and the open doesn't wait for that flush: a thread of the runtime's runs a `FULL` checkpoint through its own connection, which flushes the log, moves it into the file and flushes the file.
+  SQLite moves none of the log into the file while it creates the database, since it doesn't flush then, and a checkpoint that finds the whole log moved flushes nothing.
+  On macOS both checkpoints also empty the drive's own cache (`checkpoint_fullfsync`), which SQLite doesn't ask for by itself.
+  Nothing in the runtime opens a database's file outside SQLite while one of its connections to it is open, not even to flush it: on Linux and macOS, closing any descriptor of a file drops all of the process's locks on it, SQLite's included, and another program that then closes the database can delete the log the runtime still writes to.
+  If that flush hasn't ended, the new database's first statement or transaction runs the same checkpoint itself first, waiting up to 30 seconds for one that another connection runs, whichever of `run`, `read`, `readAll` and `transaction` it goes through, so no commit is on disk before the file it belongs to, even one through `read` such as `INSERT ... RETURNING`; only that first statement can wait, and a power loss before it can lose only the new database, which was empty.
   A missing or empty database file with no log beside it is created where it is.
   A file that holds only zero bytes, up to 64 KiB, as such a power loss can leave it, moves with its log to `<file>-unreadable-<timestamp>` beside it, and the database is created anew, unless SQLite reads it with its log as a database: then it opens with its data where it is.
   An empty or missing file with a log beside it moves aside with that log the same way, since SQLite would delete the log of an empty file.

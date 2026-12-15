@@ -19,6 +19,7 @@ export class WebViewEventTests {
     [WebViewEventKind.Closed, {}],
     [WebViewEventKind.State, { address: "https://example.com/", title: "Example", isLoading: false, canGoBack: true, canGoForward: false }],
     [WebViewEventKind.LoadFailed, { address: "https://example.com/", code: -105, description: "ERR_NAME_NOT_RESOLVED" }],
+    [WebViewEventKind.LinkPressed, { address: "https://example.net/" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false }],
     [WebViewEventKind.FrameNavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: false, frameId: 7 }],
     [WebViewEventKind.Crashed, {}],
@@ -142,6 +143,7 @@ export class WebViewEventTests {
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: 1 },
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" }
       ]],
+      [WebViewEventKind.LinkPressed, [{}, { address: false }, { address: "x", origin: "x" }]],
       [WebViewEventKind.NavigationRefused, [
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: null },
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: "yes" }

@@ -13,6 +13,7 @@ export interface IWebViewRequest {
   readonly url: string;
   readonly webContentsId?: number;
   readonly resourceType: string;
+  readonly method?: string;
   readonly frame?: IWebViewFrame | null;
   readonly requestHeaders?: Readonly<Record<string, string>>;
   readonly ip?: string;

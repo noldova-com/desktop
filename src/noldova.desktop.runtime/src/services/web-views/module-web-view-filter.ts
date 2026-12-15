@@ -9,7 +9,7 @@
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { type WebViewDocument, WebViewFailure, WebViewFailureKind, WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewCutAddress, type WebViewDocument, WebViewFailure, WebViewFailureKind, WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import { RuntimeException } from "../../exceptions/runtime.exception.js";
 import { WebViewFailureException } from "../../exceptions/web-view-failure.exception.js";
@@ -35,11 +35,12 @@ export class ModuleWebViewFilter {
     this.injectTimeout = injectTimeout;
   }
 
-  public async judgeAsync(request: WebViewRequest): Promise<WebViewVerdict> {
+  public async judgeAsync(request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress> {
     try {
       const answer = this.filter.judge(request);
-      const verdict = answer instanceof Promise ? await ModuleWebViewFilter.withinAsync(answer, this.requestTimeout) : answer;
-      if (!ModuleWebViewFilter.VERDICTS.includes(verdict))
+      const given = answer instanceof Promise ? await ModuleWebViewFilter.withinAsync(answer, this.requestTimeout) : answer;
+      const verdict = Object.isString(given) ? given : WebViewCutAddress.fromJson(given.toJson());
+      if (verdict instanceof WebViewCutAddress ? !verdict.isCutOf(request.url) : !ModuleWebViewFilter.VERDICTS.includes(verdict))
         throw new RuntimeException(Resources.webViewVerdictInvalid);
       this.hasRequestFailed = false;
       return verdict;

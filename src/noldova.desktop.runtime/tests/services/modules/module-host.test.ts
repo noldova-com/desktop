@@ -22,6 +22,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
+import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { RuntimePartFixture } from "../../fixtures/runtime-part.fixture.js";
@@ -469,6 +470,7 @@ export class ModuleHostTests {
       ModuleHostFixture.declare("backup", [], "backup-runtime"),
       ModuleHostFixture.declare("full", [], "full-runtime")
     ], parts, new MethodRegistry(), new TextOutputFixture(), folder.path);
+    using _clone = new FileCloneFixture(false);
     const measuring = mock.method(fs.promises, "statfs", (): Promise<fs.StatsFs> =>
       Promise.resolve({ type: 0, bsize: 1_000, frsize: 1_000, blocks: 10, bfree: 3, bavail: 2, files: 10, ffree: 5 }));
     syncBuiltinESMExports();

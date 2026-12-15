@@ -7,6 +7,7 @@
  */
 
 export enum WebViewResourceType {
+  Page = "Page",
   SubFrame = "SubFrame",
   Stylesheet = "Stylesheet",
   Script = "Script",

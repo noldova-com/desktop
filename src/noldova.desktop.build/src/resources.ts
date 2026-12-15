@@ -1167,7 +1167,7 @@ export class Resources {
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField];
-  public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField];
+  public static readonly webViewFilterFields: readonly string[] = [Resources.requestsField, Resources.injectField, Resources.pagesField];
   public static readonly webViewPrivacyFields: readonly string[] = [Resources.webViewSettingsField, Resources.partitionConnectionsField];
   public static readonly webViewMethodFields: readonly string[] = [Resources.nameField, Resources.parametersField];
   public static readonly webViewKeyFields: readonly string[] = [Resources.nameField, Resources.keysField, Resources.macKeysField];
@@ -1183,7 +1183,7 @@ export class Resources {
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
   public static readonly webViewNewWindowsNotBoolean: string = `must say ${Resources.newWindowsField} as true or false`;
-  public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or both as true or false, at least one of them true`;
+  public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField} or both as true or false, at least one of them true`;
   public static readonly webViewKeysInvalid: string = `must name each of its keys and loading keys once, with at most ${Resources.webViewKeysLimit} names in all`;
   public static readonly webViewWatchedKeysInvalid: string = `must name at most ${Resources.webViewWatchedKeysLimit} watched keys, each with a name no other key has`;

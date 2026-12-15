@@ -7,6 +7,8 @@
  */
 
 export class Resources {
+  public static readonly publicOriginsField: string = "publicOrigins";
+  public static readonly linkPressedKind: string = "LinkPressed";
   public static readonly allowMethod: string = "pages.allow";
   public static readonly navigateMethod: string = "pages.navigate";
   public static readonly clearMethod: string = "pages.clear";
@@ -39,6 +41,7 @@ export class Resources {
   public static readonly privacyMethod: string = "pages.privacy";
   public static readonly clearSiteMethod: string = "pages.clearSite";
   public static readonly blockedField: string = "blocked";
+  public static readonly cutField: string = "cut";
   public static readonly stylesField: string = "styles";
   public static readonly scriptField: string = "script";
   public static readonly isFilteredField: string = "isFiltered";

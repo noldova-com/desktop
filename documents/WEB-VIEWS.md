@@ -214,7 +214,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. |
-| `setAllowedOriginsAsync(id, origins)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
+| `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden; closing the view ends it. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
 | `filter(filter)` | Registers the module's [filter](#the-filter) for its views' pages, in place of any it had, and returns a release. |
@@ -243,6 +243,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`; sent when the view binds a page already at an address and whenever any of them changes. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
 | `LoadFailed` | The address, the engine's code and its description. |
+| `LinkPressed` | The clicked `address` of a same-tab link in public mode, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, and `fromPress`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
 | `FrameNavigationRefused` | The same for one of the page's frames, with its `frameId`, as [A frame's refused navigation](#a-frames-refused-navigation) says. |
 | `Download` | A [download](#downloads) the view's page started, as it starts, moves on, pauses, resumes and ends; only the window part gets it. |
@@ -252,6 +253,25 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
 | `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission`, `fileChooser`, `authentication`, `certificate` or `nestedView`, and the origin that asked; one a second for the same request and origin, however many the page makes. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress` and `fromLink`. |
+
+### A link the person pressed
+
+In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+Its only detail is the clicked `address`, even if the link forwards elsewhere.
+Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event.
+An in-page navigation clears the pending match only when the main frame reaches the pressed address.
+A page can save its scroll position with `history.replaceState` at its own address during `beforeunload` or `pagehide` without losing a press on a link to another address.
+The isolated world checks the same trusted link record as `NavigationRefused.fromPress` when the person’s link starts a navigation.
+It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.
+The host matches the address against the next main-frame navigation and checks that the main frame initiated it.
+Navigation proceeds without waiting for this event.
+Ending public mode discards a pending match.
+A load by itself, a script, a redirect, a link in a child frame and input sent by the runtime part never supply this signal.
+Restricted views keep the existing refusal events.
+
+The module decides what the press grants.
+It must never read the event as proof that the site was visited.
+The load can still fail, and the event gives no permission to any destination along the way.
 
 ### A refused page navigation
 
@@ -396,26 +416,43 @@ When the person right-clicks in a view, or presses the context menu key or Shift
 
 ## The filter
 
-A module whose `webViews.json` says `"filter": { "requests": true, "inject": true }`, either or both, registers one filter for all its views with `context.webViews.filter`, such as a browser's ad blocker.
+A module whose `webViews.json` says `"filter": { "requests": true, "inject": true, "pages": true }`, any of the three, registers one filter for all its views with `context.webViews.filter`, such as a browser's ad blocker.
 The filter runs in the module's runtime part, so it works on while the window part is gone, and the main process never runs a module's code.
 
 ### Requests
 
-- For each request a view's page makes, the main process asks the filter's `judge`, which answers `Allow` or `Block`, at once or as a promise; the request waits for the answer.
+- For each request a view's page makes, the main process asks the filter's `judge`, which answers `Allow`, `Block` or [a cut address](#a-cut-address), at once or as a promise; the request waits for the answer.
 - Requests that arrive in the same turn of the main process's event loop go to the runtime in one message, so a page with hundreds of them costs few.
   The first of a turn goes at once, and the rest at the turn's end; nothing waits on a timer to fill a message.
   A message holds at most 64 requests and 256 KB of addresses: the request that would pass either sends what was gathered at once and starts the next message, and a longer address goes in a message of its own.
   Each request keeps its own answer, time limit and let-through: an unreadable one is allowed alone, and one whose filter answers with a promise that is still open gets its answer later, while the others go on.
-- The host asks only after its own origin and address checks let the request through, so a filter blocks more and never allows more.
+- The host asks only after its own origin and address checks let the request through, so a filter blocks or cuts more and never allows more.
 - The question holds the view's id, the address, the kind of resource, the origin of the view's page and the origin of the document that asks, the page's or a frame's; a frame's own document is asked about with the origin of the document that holds the frame.
   It holds no headers, cookies, body or network address, and goes only to the module that owns the view.
 - A new page's first requests can reach the main process before the engine reports the page, so from the page's answer until then, 250 ms at most, they wait, and the filter is told their own page's origin.
   At the limit it is told none, `"null"` as the page's and `null` as the document's, until the engine shows the page, gives the load up or stops loading, and never the last page's.
   A load that shows no page, such as a link to a file that downloads or an answer with no content, ends so: the page on screen stays, and once the engine stops loading the filter is told its origin again.
   A frame that moves to another document is treated the same: its requests wait for the engine's report that the frame moved, 250 ms at most, and at the limit the document's origin is `null`, unknown, until the engine reports it, gives the load up or stops loading, and never the origin of the document the frame showed before; the page's origin is told as always.
-- A view's own page is never asked about, since the person or the module opened it, and neither is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
+- A view's own page is asked about only for [a cut address](#a-cut-address), since the person or the module opened it, and never is a [refused page](#a-frames-refused-navigation) or a page's icon, which the host loads itself.
 - A redirect is asked about again, with its new address.
 - A blocked request fails in the page as the engine's `ERR_BLOCKED_BY_CLIENT`, and raises no event.
+
+### A cut address
+
+A filter can answer a request with a `WebViewCutAddress`, the request's own address without some of its query parameters, such as a click ID that follows a person from site to site.
+
+- The request then goes to that address, as if the server had redirected it there, and the host makes its own checks and asks the filter again.
+- The host takes the answer only when parameters are all that is missing.
+  The scheme, the host, the port, the path and the part after `#` stay as they were, and so do the other parameters, their order and the way each is written, so an address written again with `URLSearchParams` can differ.
+  Any other answer is a failed one: the request goes on unchanged, and the runtime's log says why.
+- With `"pages": true` in `webViews.json`, the filter is also asked about the address of each page a view loads and of each of its redirects, with `Page` as the kind of resource, that address's own origin as the page's, and no document.
+  It can cut a page's address and not block the page: `Block` lets the page load.
+  A module that doesn't declare it is never asked about them.
+- The page's address is the cut one everywhere: in the view's events, in its history, which gets no entry for the uncut one, and when the person goes back or forward or reloads.
+- Only a `GET` request is cut, so a form's `POST` goes on with its address, method and body as they are, and a WebSocket's address stays too.
+- One load cuts an address of the same site and path once.
+  A site that needs a parameter redirects the cut address back to one with the parameter, whatever its value and the other parameters, and then gets that one whole instead of an endless round of redirects.
+- An address changed by the page's own script, without a load, isn't asked about.
 
 ### Injection
 
@@ -427,7 +464,7 @@ The filter runs in the module's runtime part, so it works on while the window pa
 
 ### The switch and failures
 
-- `setFilteredAsync(id, false)` turns both off for one view until it is turned on again or the view closes; what the page already loaded stays as it is, so the module reloads the view.
+- `setFilteredAsync(id, false)` turns all of it off for one view until it is turned on again or the view closes; what the page already loaded stays as it is, so the module reloads the view.
 - A filter that fails never holds a page: a request goes on when `judge` throws, answers anything else or takes over 250 ms, and a page loads without its injection when `injectAsync` throws, answers anything else or takes over a second.
   The runtime's log names the module once for each of the two, and again only after it has answered in between.
 - A request goes on, too, while no runtime is connected, before the module registers its filter, and when the runtime doesn't answer within 500 ms, or 1.5 seconds for an injection, which the main process logs the same way.
@@ -460,8 +497,13 @@ The limits:
 
 - For a WebSocket's cookies the main process takes a host's site from the public suffix list that `tldts` brings, private suffixes such as `github.io` included, so `one.co.uk` and `two.co.uk` are two sites; a socket to another host whose site it can't tell, an IP address or a name without a known suffix, such as `intranet` or `a.localhost`, goes without them.
 - A page's script reads `document.referrer` as the page before it allowed, uncut.
-- A page loads without the cookie setting and `navigator.globalPrivacyControl` when the engine doesn't take them within 2 seconds, which the main process logs.
-  The host then can't tell which of them the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+- Before a page loads, the host waits up to 2 seconds for the engine to answer two requests: the page's own cookie setting, and to attach the host to each frame of another process as it starts.
+  When the engine refuses one or doesn't answer in time, the page loads anyway, and the main process logs it.
+  Such a page can have some of the settings and not the others, and the host can't tell which the engine took, so the view's next page sends the engine each setting again, turning off what that page goes without, such as on an exempt site.
+  When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
+  The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
+- The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
+  When the engine refuses to add or remove that script, the page loads as it is, and the view's next page asks for it again.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
 ## The relay
@@ -508,7 +550,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }` or both; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, has the app partition its connections, `{ "partitionConnections": true }`, or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
+The file is an object with eight optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, has the app partition its connections, `{ "partitionConnections": true }`, or both; and `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default.
 
 ```json
 {
@@ -532,7 +574,7 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
     { "name": "Page.handleJavaScriptDialog", "parameters": { "accept": { "required": true, "values": [false] } } }
   ],
   "events": ["Page.loadEventFired"],
-  "filter": { "requests": true, "inject": true },
+  "filter": { "requests": true, "inject": true, "pages": true },
   "privacy": { "settings": true, "partitionConnections": true }
 }
 ```
@@ -588,7 +630,21 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 - The host refuses, without asking: device and media access, notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers, authentication prompts, certificate errors and nested web views; and it keeps real-time media to proxied routes.
   So a page in a view can't download a file unless the view takes downloads, upload one, use the camera, microphone, location or notifications, or sign in through a browser prompt: each such request raises `RequestRefused`, and the module tells the person and offers to open the page in their own browser.
 - The origin check runs on every navigation, whoever starts it, history and redirects included, and on every request of the profile, of every kind.
-  An address passes only when its origin is one of the view's allowed origins.
+  By default a page or frame may navigate only to one of the view's allowed origins.
+  Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone.
+  An unlisted destination must resolve to public addresses.
+  The list and mode change together.
+  This adds no origin to the list and changes no other view, even one sharing the profile.
+  Frames, pop-ups, permissions and downloads keep their own checks.
+  A restricted navigation keeps its restrictions through pending lookups, deferred steps and redirects when the view switches to public navigation.
+  Omitting the argument or passing `false` returns to the list, revokes pending public navigation and stops a public load.
+  For every module, including one that never allows public navigation, a malformed origin list clears the view's previous list and turns off public navigation.
+  The call rejects with a `WebViewFailureException` of kind `NotAllowed` so the module knows to send a valid list and wait for success before navigating again.
+  Keeping the old list could leave a site accessible after the person revoked it.
+  If the main process cannot be reached, the module cannot assume the list was cleared.
+  If the runtime disconnects, each view returns to its explicit list until the runtime grants public navigation again.
+  The module must wait for the restricted call to succeed before an agent acts.
+  If the call fails, block the action.
   An address on the machine itself or its local network passes only when the allowed origins name it exactly, and the module takes such origins only from the app's settings.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
@@ -625,6 +681,7 @@ The file is an object with eight optional fields: `methods`, each `{ "name": "<D
 | A downloaded file's name | At most 255 bytes; a longer one is cut before its extension. |
 | `RequestRefused` | One a second per view for each request and origin; the host refuses the rest without the event. |
 | A filter's verdict | Within 250 ms, or the request goes on. |
+| A cut address | Once for each address in one load; only a `GET` request's. |
 | A message of requests to judge | At most 64 requests and 256 KB of addresses; more go in further messages in the same turn. |
 | A new page's first requests | Held until the engine shows the page, at most 250 ms; only for a view whose filter is asked. |
 | A page's injection | Within a second; its styles and its script at most 1,048,576 characters each. |

@@ -8,16 +8,20 @@
 
 import type { JsonObject } from "@noldova/context.json";
 
+import type { WebViewNavigationPolicy } from "./web-view-navigation-policy.js";
+
 export class WebViewNavigationRequest {
   private readonly answer: PromiseWithResolvers<JsonObject | null> = Promise.withResolvers();
   private isSettled: boolean = false;
 
   public readonly url: string;
   public readonly isOpening: boolean;
+  public readonly policy: WebViewNavigationPolicy;
 
-  public constructor(url: string, isOpening: boolean) {
+  public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy) {
     this.url = url;
     this.isOpening = isOpening;
+    this.policy = policy;
   }
 
   public get answered(): Promise<JsonObject | null> {

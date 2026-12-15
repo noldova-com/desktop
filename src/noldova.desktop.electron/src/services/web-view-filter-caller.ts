@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { FailureCode, type QualifiedName, type Response, ShellMethods, type WebViewDocument, WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
+import { FailureCode, type QualifiedName, type Response, ShellMethods, WebViewCutAddress, type WebViewDocument, WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import type { IWebViewFilterCaller } from "../interfaces/i-web-view-filter-caller.js";
 import { WaitingRequest } from "../models/waiting-request.js";
@@ -28,8 +28,8 @@ export class WebViewFilterCaller implements IWebViewFilterCaller {
     this.log = log;
   }
 
-  public allowsAsync(request: WebViewRequest): Promise<boolean> {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
+  public judgeAsync(request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress> {
+    const { promise, resolve } = Promise.withResolvers<WebViewVerdict | WebViewCutAddress>();
     if (this.isGathering && (this.waiting.length === Resources.maximumFilterBatch || this.waitingLength + request.url.length > Resources.maximumFilterBatchLength))
       this.sendWaiting();
     this.waiting.push(new WaitingRequest(request, resolve));
@@ -61,12 +61,12 @@ export class WebViewFilterCaller implements IWebViewFilterCaller {
       answer(this.readAnswerAsync(response, index));
   }
 
-  private async readAnswerAsync(response: Promise<Response>, index: number): Promise<boolean> {
+  private async readAnswerAsync(response: Promise<Response>, index: number): Promise<WebViewVerdict | WebViewCutAddress> {
     const { payload } = await response;
     const verdict: unknown = Array.isArray(payload) ? payload[index] : undefined;
-    if (!Number.isInteger(verdict))
-      return verdict !== WebViewVerdict.Block;
-    return (await this.callAsync(ShellMethods.webViewFilterAnswer, Number(verdict), Resources.webViewFilterTimeout)).payload !== WebViewVerdict.Block;
+    return WebViewFilterCaller.readVerdict(Number.isInteger(verdict)
+      ? (await this.callAsync(ShellMethods.webViewFilterAnswer, Number(verdict), Resources.webViewFilterTimeout)).payload
+      : verdict);
   }
 
   private async callAsync(method: QualifiedName, payload: JsonValue, timeout: number): Promise<Response> {
@@ -80,5 +80,16 @@ export class WebViewFilterCaller implements IWebViewFilterCaller {
       this.log(Resources.formatWebViewFilterNotAnswered(method.text, response.failure.message));
     }
     return response;
+  }
+
+  private static readVerdict(value: unknown): WebViewVerdict | WebViewCutAddress {
+    if (!Object.isObject(value))
+      return value === WebViewVerdict.Block ? WebViewVerdict.Block : WebViewVerdict.Allow;
+    try {
+      return WebViewCutAddress.fromJson(value);
+    }
+    catch {
+      return WebViewVerdict.Allow;
+    }
   }
 }

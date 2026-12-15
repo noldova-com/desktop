@@ -317,6 +317,17 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public revokePublicNavigation(): void {
+    for (const open of this.views.values()) {
+      try {
+        open.revokePublicNavigation();
+      }
+      catch (error) {
+        this.log(Resources.formatWebViewStopFailed(open.info.id, String(error)));
+      }
+    }
+  }
+
   public closeWindow(windowId: number): void {
     for (const open of [...this.views.values()].filter(t => t.windowId === windowId))
       this.end(open);
@@ -341,11 +352,14 @@ export class WebViewHost {
         const navigation = await open.navigateAsync(String(command.value));
         return Object.isNull(navigation) ? WebViewHost.fail(command.call, WebViewFailureKind.ViewClosed) : new WebViewAnswered(command.call, navigation);
       }
-      case WebViewAction.SetAllowedOrigins: {
+      case WebViewAction.SetAllowedOrigins:
+      case WebViewAction.SetPublicNavigation: {
         const origins = WebViewHost.readStrings(command.value);
-        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t)))
+        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t))) {
+          open.setAllowedOrigins([]);
           return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
-        open.setAllowedOrigins(origins);
+        }
+        open.setAllowedOrigins(origins, command.action === WebViewAction.SetPublicNavigation);
         return new WebViewAnswered(command.call);
       }
       case WebViewAction.SetControlled:
@@ -448,7 +462,7 @@ export class WebViewHost {
       if (Object.isNull(open))
         callback({ cancel: !this.allowsIconRequest(partition, request) });
       else
-        void open.allowsRequestAsync(request).then(allows => callback({ cancel: !allows }));
+        void open.judgeRequestAsync(request).then(callback);
     });
     session.onBeforeSendHeaders((request, callback) => callback(this.judgeHeaders(partition, request)));
     session.onHeadersReceived((request, callback) => {
@@ -459,6 +473,7 @@ export class WebViewHost {
         void open.allowsResponseAsync(request).then(allows => callback({ cancel: !allows }));
     });
     session.onBeforeRedirect(redirect => this.findByContents(redirect.webContentsId)?.noteRedirect(redirect));
+    session.onRequestEnded?.((contentsId, requestId) => this.findByContents(contentsId)?.endRequest(requestId));
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       const choice = Object.isNull(open) ? undefined : this.downloadChoices.get(open);

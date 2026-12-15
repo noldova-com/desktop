@@ -217,6 +217,9 @@ export class ElectronWebViewContents implements IWebViewContents {
     const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
     const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: tree.frameTree.frame.id, [Resources.worldNameField]: worldName });
+    if (worldName === Resources.linkRecordWorld && code === Resources.linkRecordScript)
+      await this.page.debugger.sendCommand(Resources.addBindingMethod,
+        { [Resources.nameField]: Resources.linkBinding, [Resources.executionContextNameField]: worldName }).catch(() => undefined);
     const evaluated = await this.page.debugger.sendCommand(Resources.evaluateMethod,
       { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true });
     return evaluated.result.value;

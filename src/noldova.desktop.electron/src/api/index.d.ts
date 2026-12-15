@@ -4810,6 +4810,21 @@ export interface IWebViewDownloadItem {
 }
 
 /**
+ * What becomes of a request before it goes out.
+ */
+export interface IWebViewRequestAnswer {
+  /**
+   * Whether the request is cancelled.
+   */
+  readonly cancel: boolean;
+
+  /**
+   * The address the request goes to instead, as if the server had redirected it there; left out, it goes to its own.
+   */
+  readonly redirectURL?: string;
+}
+
+/**
  * What becomes of a request whose headers are known.
  */
 export interface IWebViewHeadersAnswer {
@@ -4883,7 +4898,7 @@ export interface IWebViewSession extends ISpellCheckHost {
   /**
    * Judges every request of the session before it goes out.
    *
-   * @param listener Receives the request and the callback that lets it go or cancels it.
+   * @param listener Receives the request and the callback that lets it go, sends it to another address or cancels it.
    * @example
    * ```ts
    * import type { IWebViewSession } from "@noldova/desktop.electron";
@@ -4893,7 +4908,7 @@ export interface IWebViewSession extends ISpellCheckHost {
    * }
    * ```
    */
-  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: { readonly cancel: boolean }) => void) => void): void;
+  onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void;
 
   /**
    * Judges every request of the session once its headers are known.
@@ -4915,6 +4930,13 @@ export interface IWebViewSession extends ISpellCheckHost {
    * @param listener Receives the redirect, with the address the response came from when the engine knows it.
    */
   onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void;
+
+  /**
+   * Reports the end of a request after its redirects, including a cancellation or network error.
+   *
+   * @param listener Receives the page's id when known and the request's id.
+   */
+  onRequestEnded?(listener: (webContentsId: number | undefined, requestId: number) => void): void;
 
   /**
    * Listens for a download, which the listener may cancel.
@@ -5076,6 +5098,11 @@ export interface IWebViewRequest {
    * What it loads, such as `mainFrame`, `subFrame`, `script` or `image`.
    */
   readonly resourceType: string;
+
+  /**
+   * Its method, such as `GET`.
+   */
+  readonly method?: string;
 
   /**
    * The frame that asked, which for a `subFrame` load is the frame that navigates; `null` once it is gone.
@@ -9556,6 +9583,7 @@ export declare class WebViewOriginCheck {
    * @param url The address it loads.
    * @param allowed The view's allowed origins.
    * @param isFrame Whether a frame, rather than the page, loads it.
+   * @param allowPublicNavigation Whether public HTTP(S) pages may also pass the origin check. The caller must still check resolved addresses.
    * @returns True when it may load.
    * @example
    * ```ts
@@ -9564,7 +9592,7 @@ export declare class WebViewOriginCheck {
    * export const isAllowed: boolean = new WebViewOriginCheck().allowsNavigation("https://a.example.com/", ["https://*.example.com"], false);
    * ```
    */
-  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean): boolean;
+  public allowsNavigation(url: string, allowed: readonly string[], isFrame: boolean, allowPublicNavigation?: boolean): boolean;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

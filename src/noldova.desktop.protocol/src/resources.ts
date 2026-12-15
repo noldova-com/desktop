@@ -359,6 +359,12 @@ export class Resources {
   public static readonly filterField: string = "filter";
   public static readonly requestsField: string = "requests";
   public static readonly injectField: string = "inject";
+  public static readonly filteredPagesField: string = "pages";
+  public static readonly webAddressPattern: RegExp = /^(?<address>https?:\/\/[^?#]*)(?:\?(?<query>[^#]*))?(?<fragment>#.*)?$/su;
+  public static readonly addressGroup: string = "address";
+  public static readonly queryGroup: string = "query";
+  public static readonly fragmentGroup: string = "fragment";
+  public static readonly parameterSeparator: string = "&";
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
@@ -533,7 +539,7 @@ export class Resources {
   public static readonly webViewParameterNameInvalid: string = "A parameter's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewRuleInvalid: string = "A parameter's rule gives at most one of values, a minimum and maximum, a maxLength and fields.";
   public static readonly webViewValuesInvalid: string = "A parameter's values must be distinct texts, finite numbers or booleans, at least one.";
-  public static readonly webViewFilterEmpty: string = "A web view's filter takes requests, injects, or both.";
+  public static readonly webViewFilterEmpty: string = "A web view's filter judges requests, judges pages, injects, or does more than one of them.";
   public static readonly webViewPrivacyEmpty: string = "A module's web view privacy sets settings, partitions the network, or both.";
   public static readonly webViewExemptSitesInvalid: string = `A profile's exempt sites are at most ${Resources.webViewExemptSitesLimit} host names in lower case, without a scheme or a port.`;
   public static readonly webViewInjectionTooLong: string = "A web view's injected styles and script have at most 1,048,576 characters each.";

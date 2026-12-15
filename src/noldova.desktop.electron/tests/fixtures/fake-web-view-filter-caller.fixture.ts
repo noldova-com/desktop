@@ -7,13 +7,15 @@
  */
 
 import "@noldova/context.core";
-import type { WebViewDocument, WebViewInjection, WebViewRequest } from "@noldova/desktop.protocol";
+import { type WebViewCutAddress, type WebViewDocument, type WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
 
 import type { IWebViewFilterCaller } from "../../src/interfaces/i-web-view-filter-caller.js";
 
 export class FakeWebViewFilterCaller implements IWebViewFilterCaller {
   public readonly requests: WebViewRequest[] = [];
   public readonly blocked: Set<string> = new Set();
+  public readonly cuts: Map<string, WebViewCutAddress> = new Map();
+  public answered: Promise<void> = Promise.resolve();
 
   public readonly documents: WebViewDocument[] = [];
   public injection: (document: WebViewDocument) => Promise<WebViewInjection | null> = () => Promise.resolve(null);
@@ -23,8 +25,8 @@ export class FakeWebViewFilterCaller implements IWebViewFilterCaller {
     return this.injection(document);
   }
 
-  public allowsAsync(request: WebViewRequest): Promise<boolean> {
+  public judgeAsync(request: WebViewRequest): Promise<WebViewVerdict | WebViewCutAddress> {
     this.requests.push(request);
-    return Promise.resolve(!this.blocked.has(request.url));
+    return this.answered.then(() => this.cuts.get(request.url) ?? (this.blocked.has(request.url) ? WebViewVerdict.Block : WebViewVerdict.Allow));
   }
 }
