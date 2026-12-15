@@ -91,7 +91,21 @@ export class WebViewPrintFixture {
   }
 
   public async loadAsync(path: string, state: string = "complete", origin: string = this.origin): Promise<void> {
-    await this.menus.readAsync(`void (location.href = ${JSON.stringify(`${origin}${path}`)})`);
+    await this.mainProcess.application.evaluate(async ({ webContents }, [address, isWhole]) => {
+      const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (guest === undefined)
+        return;
+      const loaded = new Promise<void>(resolve => {
+        guest.once("did-navigate", () => {
+          if (isWhole)
+            guest.once("did-finish-load", () => resolve());
+          else
+            guest.once("dom-ready", () => resolve());
+        });
+      });
+      void guest.mainFrame.executeJavaScript(`void (location.href = ${JSON.stringify(address)})`).catch(() => undefined);
+      await loaded;
+    }, [`${origin}${path}`, state === "complete"] as const);
     await expect.poll(() => this.menus.readAsync("`${location.pathname} ${document.readyState}`")).toBe(`${path} ${state}`);
   }
 
@@ -125,8 +139,10 @@ export class WebViewPrintFixture {
   }
 
   public async pressAsync(x: number, y: number, frame: string | null = null): Promise<void> {
-    await this.mainProcess.window.locator("webview").first().click({ position: { x, y } });
-    await expect.poll(() => this.menus.readAsync("navigator.userActivation.hasBeenActive", frame)).toBe(true);
+    await expect(async () => {
+      await this.mainProcess.window.locator("webview").first().click({ position: { x, y } });
+      expect(await this.menus.readAsync("navigator.userActivation.hasBeenActive", frame)).toBe(true);
+    }).toPass({ timeout: 20_000 });
   }
 
   public async printAsync(script: string, frame: string | null = null): Promise<readonly string[]> {
