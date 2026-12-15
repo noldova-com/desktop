@@ -32,6 +32,7 @@ export interface IWebViewContents {
   readonly debugger: IWebViewDebugger;
 
   loadURL(url: string): Promise<void>;
+  startProcess(): void;
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;

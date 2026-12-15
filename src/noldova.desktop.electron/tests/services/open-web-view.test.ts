@@ -2901,6 +2901,61 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async startsANewPagesProcessAndRestoresItsHistoryOnlyOnceTheEngineHasThePrintRule(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    const added = Promise.withResolvers<unknown>();
+    fresh.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => added.promise);
+    await harness.open.keepAsync();
+    OpenWebViewTests.destroy(harness);
+
+    const binding = harness.open.bindAsync(fresh, true);
+    await OpenWebViewTests.drainAsync();
+    const before = fresh.calls.join(",");
+    const starts = fresh.processStarts;
+    added.resolve({ identifier: "1" });
+    await binding;
+
+    Assert.areEqual(String.empty, before);
+    Assert.areEqual(1, starts);
+    Assert.areEqual(0, harness.contents.processStarts);
+    Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", fresh.calls.join(","));
+  }
+
+  @TestMethod
+  public async leavesTheHistoryToTheNextPageWhenThePageThatWaitedForThePrintRuleIsReplaced(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const first = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+    const second = new FakeWebView(9, 3, OpenWebViewHarness.PARTITION).contents;
+    const added = Promise.withResolvers<unknown>();
+    first.debugger.replies.set("Page.addScriptToEvaluateOnNewDocument", () => added.promise);
+    await harness.open.keepAsync();
+    OpenWebViewTests.destroy(harness);
+
+    const replaced = harness.open.bindAsync(first, true);
+    const bound = harness.open.bindAsync(second, true);
+    added.resolve({ identifier: "1" });
+    await Promise.all([replaced, bound]);
+
+    Assert.areEqual(String.empty, first.calls.join(","));
+    Assert.areEqual("restore 0 https://example.com/a state of https://example.com/a", second.calls.join(","));
+  }
+
+  @TestMethod
+  public async refusesTheRequestThatStartsAPagesProcessWithoutReportingIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const before = harness.describe();
+
+    const answer = await harness.open.judgeRequestAsync({ ...OpenWebViewTests.CUT_PAGE, url: "http://start.invalid/" });
+    const after = harness.describe();
+    const other = await harness.open.judgeRequestAsync({ ...OpenWebViewTests.CUT_PAGE, url: "http://other.invalid/" });
+
+    Assert.areEqual(JSON.stringify([{ cancel: true }, { cancel: true }]), JSON.stringify([answer, other]));
+    Assert.areEqual(before, after);
+    Assert.areNotEqual(after, harness.describe());
+  }
+
+  @TestMethod
   public async loadsItsAddressWhenItsRestoreFailsBeforeThePageCommittedAnythingButNotOnceItHas(): Promise<void> {
     const calls: string[] = [];
     for (const committed of [String.empty, "https://example.com/a"]) {

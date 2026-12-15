@@ -122,6 +122,17 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public async waitsForNoAnswerForAPageItDoesntHold(): Promise<void> {
+    this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => new Promise(() => undefined));
+    this.guard.start(this.guest);
+
+    await this.guard.settleAsync(new FakeWebViewContents(99));
+
+    Assert.areEqual(0, this.clock.waits.length);
+    Assert.areEqual(String.empty, this.logs.join("|"));
+  }
+
+  @TestMethod
   public async removesNothingWhenTheEngineGaveTheEarlierJudgeNoName(): Promise<void> {
     this.guest.debugger.replies.set(WebViewPrintGuardTests.ADD, () => Promise.resolve({}));
     this.guard.start(this.guest);

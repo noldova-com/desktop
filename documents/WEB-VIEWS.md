@@ -677,6 +677,7 @@ The print dialog blocks its page until the person answers it, so the host decide
 - A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
 - The host replaces both calls in each page and frame before its scripts run, and judges them in a world of its own, which the page can't read or change.
+  A view that gets its kept session back has no page process yet, so the host starts one first, by a load of `http://start.invalid/` that it stops at once and whose request it refuses, and restores the session once the engine has the rule, at most 2 seconds later.
   For this, the engine gives each frame of another process a debugging session, which starts the frame a little later.
 - Known limits: a script that runs in an isolated world, such as a module's own, calls the engine's `print` itself, and so does the print button of the engine's PDF viewer.
   A page can write the console's line itself and so raise a `RequestRefused` of `print` that nobody refused; it opens nothing.

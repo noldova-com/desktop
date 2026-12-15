@@ -82,6 +82,14 @@ export class WebViewPrintFixture {
     await expect.poll(() => this.menus.readAsync("`${location.pathname} ${document.readyState}`")).toBe(`${path} ${state}`);
   }
 
+  public async addOtherFrameAsync(): Promise<string> {
+    return await this.addUnpressedFrameAsync("/other", `${this.otherOrigin}/other`);
+  }
+
+  public async addNestedFrameAsync(): Promise<string> {
+    return await this.addUnpressedFrameAsync("/holder", `${this.origin}/nested`);
+  }
+
   public releaseImage(): void {
     for (const response of this.held.splice(0))
       response.writeHead(204).end();
@@ -149,6 +157,18 @@ export class WebViewPrintFixture {
     return JSON.stringify(await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.events", null));
   }
 
+  private async addUnpressedFrameAsync(path: string, unpressed: string): Promise<string> {
+    await this.menus.readAsync(`new Promise(resolve => {
+      const frame = document.createElement("iframe");
+      frame.src = ${JSON.stringify(`${this.otherOrigin}${path}`)};
+      frame.style = "position:absolute;left:120px;top:0;width:200px;height:120px;border:0";
+      frame.onload = () => resolve(true);
+      document.body.append(frame);
+    })`);
+    expect(await this.menus.readAsync("navigator.userActivation.hasBeenActive", unpressed)).toBe(false);
+    return unpressed;
+  }
+
   private static describe(this: void, line: string): string {
     if (line.startsWith("Ignored call to 'print()'"))
       return WebViewPrintFixture.PASSED;
@@ -156,15 +176,13 @@ export class WebViewPrintFixture {
   }
 
   private static createPage(path: string, host: string): string {
-    const other = `http://${host.replace(WebViewPrintFixture.HOST, "localhost")}`;
     const own = `http://${host.replace("localhost", WebViewPrintFixture.HOST)}`;
     if (path === "/page")
       return "<!doctype html><title>Prints</title><body style=\"margin:0;background:white\">"
         + "<button style=\"position:absolute;left:0;top:0;width:100px;height:40px\" onclick=\"print(); console.log('asked')\">Print</button>"
-        + "<iframe id=\"own\" src=\"/empty\" style=\"position:absolute;left:0;top:60px;width:60px;height:40px;border:0\"></iframe>"
-        + `<iframe src="${other}/other" style="position:absolute;left:120px;top:0;width:200px;height:120px;border:0"></iframe></body>`;
-    if (path === "/other")
-      return `<!doctype html><title>Other</title><body style="margin:0;background:white"><iframe src="${own}/nested" style="position:absolute;left:0;top:60px;width:60px;height:40px;border:0"></iframe></body>`;
+        + "<iframe id=\"own\" src=\"/empty\" style=\"position:absolute;left:0;top:60px;width:60px;height:40px;border:0\"></iframe></body>";
+    if (path === "/holder")
+      return `<!doctype html><title>Holder</title><body style="margin:0;background:white"><iframe src="${own}/nested" style="position:absolute;left:0;top:60px;width:60px;height:40px;border:0"></iframe></body>`;
     if (path === "/early")
       return "<!doctype html><title>Early</title><script>document.execCommand(\"print\"); console.log(\"asked\");</script>";
     if (path === "/slow")

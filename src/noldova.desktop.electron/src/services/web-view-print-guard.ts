@@ -57,6 +57,12 @@ export class WebViewPrintGuard {
       return;
     for (const [session, judge] of this.judges)
       this.renew(guest, judge, session);
+    await this.settleAsync(guest);
+  }
+
+  public async settleAsync(guest: IWebViewContents): Promise<void> {
+    if (this.guest !== guest)
+      return;
     const abort = new AbortController();
     const late = this.waitAsync(Resources.webViewPrintTimeout, abort.signal).then(() => this.noteFailure(Resources.webViewEngineLate), () => undefined);
     await Promise.race([Promise.all([...this.judges.values()].map(t => t.script)), late]);

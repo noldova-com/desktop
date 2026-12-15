@@ -4085,6 +4085,21 @@ export interface IWebViewContents {
   loadURL(url: string): Promise<void>;
 
   /**
+   * Starts the process of a page that has loaded nothing, so the page's debugger answers before its first load.
+   * The page keeps its empty address and gets no history entry, so a kept history can still be restored into it.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function prepare(contents: IWebViewContents): void {
+   *   contents.startProcess();
+   * }
+   * ```
+   */
+  startProcess(): void;
+
+  /**
    * Reads the page's address.
    *
    * @returns The address, or empty text before anything loads.

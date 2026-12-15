@@ -352,6 +352,8 @@ export class OpenWebView {
     this.isRequested = false;
     if (!Object.isNull(previous) && !previous.isDestroyed() && previous.debugger.isAttached())
       previous.debugger.detach();
+    if (isPristine)
+      guest.startProcess();
     this.listen(guest);
     const details = this.readState(guest);
     this.state = JSON.stringify(details);
@@ -360,7 +362,7 @@ export class OpenWebView {
     this.restoreZoom();
     const count = this.navigationCount;
     const policy = this.policy;
-    const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startAsync(guest, true, count, policy) : null]);
+    const [failure] = await Promise.all([this.attachAsync(guest), isPristine ? this.startPristineAsync(guest, count, policy) : null]);
     if (!Object.isNull(failure)) {
       if (this.guest === guest)
         this.loseUnlessEnding(guest, failure);
@@ -534,6 +536,8 @@ export class OpenWebView {
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
+    if (isPage && !isRedirect && request.url === Resources.processStartPage)
+      return { cancel: true };
     const policy = isPage && isRedirect
       ? this.pagePolicies.get(request.id) ?? this.loadingPolicy ?? new WebViewNavigationPolicy(this.policy.origins)
       : isPage ? this.loadingPolicy ?? this.policy : this.policy;
@@ -1317,6 +1321,12 @@ export class OpenWebView {
     }
     for (const request of waiting)
       request.settle(answer);
+  }
+
+  private async startPristineAsync(guest: IWebViewContents, count: number, policy: WebViewNavigationPolicy): Promise<void> {
+    await this.printGuard.settleAsync(guest);
+    if (this.guest === guest)
+      await this.startAsync(guest, true, count, policy);
   }
 
   private async startAsync(guest: IWebViewContents, isPristine: boolean, count: number, policy: WebViewNavigationPolicy): Promise<void> {

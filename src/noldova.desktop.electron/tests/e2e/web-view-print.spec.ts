@@ -12,17 +12,17 @@ import { WebViewPrintFixture } from "./fixtures/web-view-print.fixture.ts";
 test("a page and the frames of its own site print without a press, while a frame of another site prints only after a press in that frame, not after one in the page", async ({ mainProcess }) => {
   await using prints = await WebViewPrintFixture.openAsync(mainProcess);
   await prints.loadAsync("/page");
-  const other = `${prints.otherOrigin}/other`;
+  const other = await prints.addOtherFrameAsync();
   const both = "print(); document.execCommand(\"PRINT\")";
 
   expect(await prints.printEverywhereAsync()).toEqual(new Array(10).fill("shown"));
-  expect(await prints.printAsync("print()", `${prints.origin}/nested`)).toEqual(["shown"]);
   expect(await prints.printAsync(both, other)).toEqual(["refused", "refused"]);
   await expect.poll(() => prints.readRefusedRequestsAsync()).toEqual([`print ${prints.otherOrigin}`]);
   await prints.pressAsync(90, 80);
   expect(await prints.printAsync(both, other)).toEqual(["refused", "refused"]);
   await prints.pressAsync(220, 20, other);
   expect(await prints.printAsync(both, other)).toEqual(["shown", "shown"]);
+  expect(await prints.printAsync(both, await prints.addNestedFrameAsync())).toEqual(["shown", "shown"]);
 });
 
 test("a view an agent controls opens no print dialog, from a script or the agent's click, on this page or the next, tells the window part and the runtime part, and prints again once the agent lets go", async ({ mainProcess }) => {
