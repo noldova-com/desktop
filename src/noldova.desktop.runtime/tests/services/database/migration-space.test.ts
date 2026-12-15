@@ -20,6 +20,7 @@ import { MigrationSpace } from "../../../src/services/database/migration-space.j
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { DriveSpaceFixture } from "../../fixtures/drive-space.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
+import { FileSizeFixture } from "../../fixtures/file-size.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { SqliteIoFailureFixture } from "../../fixtures/sqlite-io-failure.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -29,6 +30,7 @@ export class MigrationSpaceTests {
   private static readonly MINIMUM: number = 100_000_000;
   private static readonly FREE: number = 1_000_000;
   private static readonly ROOMY: number = 5_000_000_000;
+  private static readonly LARGE: number = 120_000_000;
   private static readonly LOGGED: number = 1_000_000;
   private static readonly TAGS: Migration = new Migration("create-tags", ["CREATE TABLE tags (note INTEGER NOT NULL) STRICT"]);
   private static readonly FULL: Migration = new Migration("fill", ["PRAGMA max_page_count = 1", "CREATE TABLE filler (value BLOB) STRICT"]);
@@ -142,12 +144,9 @@ export class MigrationSpaceTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = await MigrationSpaceTests.createAsync(folder.path);
     const file = directory.locateModuleDatabase("notes");
-    {
-      using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
-      database.run("INSERT INTO notes (title) VALUES (hex(zeroblob(60000000)))");
-    }
     const [update] = await UpdateBackup.createAsync(directory, new Date(), new TextOutputFixture());
     const migrations = [ModuleDatabaseFixture.NOTES, MigrationSpaceTests.FULL];
+    using _size = new FileSizeFixture(file, MigrationSpaceTests.LARGE);
     const used = Math.ceil((await stat(file)).size * 1.1);
     using _clone = new FileCloneFixture(false);
     {
