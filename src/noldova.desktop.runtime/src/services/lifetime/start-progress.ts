@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
+import { readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
+import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 
 export class StartProgress {
@@ -37,7 +39,7 @@ export class StartProgress {
   public async clearAsync(): Promise<void> {
     if (Object.isNull(this.file))
       return;
-    await this.removeAsync(this.file);
+    await this.retireAsync(this.file);
     const directory = path.dirname(this.file);
     const name = path.basename(this.file);
     try {
@@ -70,7 +72,19 @@ export class StartProgress {
     if (Object.isNull(this.file) || this.isEnded)
       return;
     this.isEnded = true;
-    await this.removeAsync(this.file);
+    await this.retireAsync(this.file);
+  }
+
+  private async retireAsync(file: string): Promise<void> {
+    const retired = `${file}.${randomUUID()}`;
+    try {
+      await rename(file, retired);
+      await rm(retired, { force: true });
+    }
+    catch (error) {
+      if (!SystemErrorCode.isAny(error, Resources.missingPathCodes))
+        this.diagnostics.write(Resources.formatStartProgressNotWritten(file, String(error)));
+    }
   }
 
   private async removeAsync(file: string): Promise<void> {

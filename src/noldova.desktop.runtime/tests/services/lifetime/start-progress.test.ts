@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -150,6 +150,41 @@ export class StartProgressTests {
     Assert.isTrue(String(lines[0]).startsWith(`The runtime could not write its start progress to ${unwritable}, so a launcher waits only its usual limit: Error: ENOENT`), output.text);
     Assert.isTrue(String(lines[1]).startsWith(`The runtime could not write its start progress to ${unremovable}, so a launcher waits only its usual limit: `), output.text);
     Assert.areEqual(3, lines.length);
-    Assert.isTrue(existsSync(path.join(unremovable, "inside.txt")));
+    const left = await readdir(folder.path, { recursive: true });
+    Assert.isTrue(left.some(t => path.basename(t) === "inside.txt"), left.join(", "));
+  }
+
+  @TestMethod
+  public async isThereOrMissingForALauncherThatOpensItsFileWhileItGoes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "start-progress.txt");
+    const output = new TextOutputFixture();
+    const ending = new AbortController();
+    const reading = StartProgressTests.openUntilAsync(file, ending.signal);
+
+    for (let round = 0; round < 500; round++) {
+      const progress = new StartProgress(file, output, 0);
+      progress.report();
+      await progress.endAsync();
+    }
+    ending.abort();
+    const failures = await reading;
+
+    Assert.areEqual(String.empty, [...failures].filter(t => !t.startsWith("Error: ENOENT")).join("\n"));
+    Assert.areEqual(String.empty, output.text);
+    Assert.areEqual(0, (await readdir(folder.path)).length);
+  }
+
+  private static async openUntilAsync(file: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
+    const failures = new Set<string>();
+    while (!signal.aborted)
+      try {
+        const handle = await open(file, "r");
+        await handle.close();
+      }
+      catch (error) {
+        failures.add(String(error));
+      }
+    return failures;
   }
 }

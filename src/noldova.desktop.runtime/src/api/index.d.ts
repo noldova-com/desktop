@@ -12483,7 +12483,9 @@ export declare class StartProgress {
   /**
    * Ends the progress once the runtime has published its discovery file or
    * stopped: it removes the file and reports nothing more. Ending again does
-   * nothing.
+   * nothing. The file is renamed before it is deleted, since Windows refuses
+   * with `EPERM` to open a file that is being deleted, so a launcher that
+   * opens it finds it there or missing.
    *
    * @returns A promise that settles once the file is removed, or the failure
    * to remove it is written to the diagnostics.
