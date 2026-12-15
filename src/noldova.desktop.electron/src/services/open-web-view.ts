@@ -546,12 +546,20 @@ export class OpenWebView {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
-      isPage && !Object.isNull(guest) && this.pageLoad === request.id ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad === request.id ? this.preparePageAsync(guest, request.url, isRedirect) : undefined
     ]);
     if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
     this.endRequest(request.id);
     return { cancel: true };
+  }
+
+  private async preparePageAsync(guest: IWebViewContents, url: string, isRedirect: boolean): Promise<void> {
+    if (this.privacyGuard.mayRunOldScript(guest, url, isRedirect)) {
+      this.log(Resources.formatWebViewSessionRenewed(this.info.id));
+      guest.debugger.detach();
+    }
+    await this.privacyGuard.prepareAsync(guest, url, this.enabledDomains.has(Resources.networkDomain), isRedirect);
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
@@ -1761,6 +1769,7 @@ export class OpenWebView {
 
   private detach(guest: IWebViewContents): void {
     this.privacyGuard.reset();
+    this.filtering.forgetScripts();
     this.releaseWatchedKeys();
     this.isAttached = false;
     this.isReady = false;

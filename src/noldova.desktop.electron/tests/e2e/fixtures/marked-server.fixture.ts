@@ -15,6 +15,7 @@ export class MarkedServerFixture implements AsyncDisposable {
 
   private readonly server: Server;
   private readonly seen: Map<string, string> = new Map();
+  private readonly paused: Map<string, () => void> = new Map();
 
   private constructor() {
     this.server = createServer((request, response) => this.serve(request, response));
@@ -40,6 +41,11 @@ export class MarkedServerFixture implements AsyncDisposable {
     this.seen.clear();
   }
 
+  public release(site: string): void {
+    this.paused.get(this.originOf(site))?.();
+    this.paused.delete(this.originOf(site));
+  }
+
   public async [Symbol.asyncDispose](): Promise<void> {
     this.server.closeAllConnections();
     this.server.close();
@@ -61,7 +67,13 @@ export class MarkedServerFixture implements AsyncDisposable {
       return;
     }
     if (kind === "moved") {
-      response.writeHead(302, { Location: `${this.originOf(name)}/marked-page` }).end();
+      const last = url.searchParams.get("last");
+      response.writeHead(302, { Location: `${this.originOf(name)}/${Object.isNull(last) ? "marked-page" : `marked-moved?name=${last}`}` }).end();
+      return;
+    }
+    if (kind === "paused") {
+      this.paused.set(url.origin, () => response.writeHead(302, { Location: "/marked-page" }).end());
+      this.seen.set(kind, String.empty);
       return;
     }
     if (kind === "held") {

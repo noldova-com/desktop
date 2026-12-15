@@ -31,8 +31,10 @@ export class WebViewPrivacyGuard {
   private shown: WebViewPrivacyControls = WebViewPrivacyControls.none;
   private confirmed: WebViewPrivacyControls | null = WebViewPrivacyControls.none;
   private attached: string | null = WebViewPrivacyGuard.DETACHED;
+  private attaching: symbol | null = null;
   private isNetworkShared: boolean = false;
   private isNetworkRefused: boolean = false;
+  private readonly loading: Map<string | null, WebViewPrivacyControls> = new Map();
   private asked: number = 0;
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private stopping: AbortController = new AbortController();
@@ -56,10 +58,19 @@ export class WebViewPrivacyGuard {
     return Resources.createAttachment(this.shown.isActive || this.wanted.isActive, this.shown.reachesWorkers || this.wanted.reachesWorkers);
   }
 
-  public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean): Promise<void> {
+  public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean, isRedirect: boolean = false): Promise<void> {
     this.bind(guest);
     this.wantedOrigin = WebViewPrivacyGuard.readOrigin(url);
-    return this.useAsync(guest, this.readControls(url), isNetworkEnabled);
+    return this.useAsync(guest, this.readLoadControls(url, isRedirect), isNetworkEnabled);
+  }
+
+  public mayRunOldScript(guest: IWebViewContents, url: string, isRedirect: boolean): boolean {
+    const origin = WebViewPrivacyGuard.readOrigin(url);
+    if (this.guest !== guest || Object.isNull(origin))
+      return false;
+    const controls = this.readLoadControls(url, isRedirect);
+    const isInPage = (source: string): boolean => source.startsWith(Resources.formatPagePrivacyCheck(origin));
+    return this.signal.mayKeepAnother(controls.signal, isInPage) || this.script.mayKeepAnother(controls.script, isInPage);
   }
 
   public noteNavigation(guest: IWebViewContents): void {
@@ -88,6 +99,7 @@ export class WebViewPrivacyGuard {
     this.shown = WebViewPrivacyControls.none;
     this.confirmed = WebViewPrivacyControls.none;
     this.attached = WebViewPrivacyGuard.DETACHED;
+    this.attaching = null;
     this.isNetworkRefused = false;
   }
 
@@ -114,14 +126,24 @@ export class WebViewPrivacyGuard {
     return URL.parse(url)?.origin ?? null;
   }
 
+  private readLoadControls(url: string, isRedirect: boolean): WebViewPrivacyControls {
+    if (!isRedirect)
+      this.loading.clear();
+    const origin = WebViewPrivacyGuard.readOrigin(url);
+    const controls = this.loading.get(origin) ?? this.readControls(url);
+    this.loading.set(origin, controls);
+    return controls;
+  }
+
   private readControls(url: string): WebViewPrivacyControls {
     const privacy = this.readPrivacy();
     const origin = WebViewPrivacyGuard.readOrigin(url);
     if (Object.isNull(privacy) || WebViewSite.isExempt(url, privacy.exemptSites))
       return WebViewPrivacyControls.none;
     const blocksCookies = privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block;
-    return Object.isNull(privacy.script) || Object.isNull(origin) ? new WebViewPrivacyControls(blocksCookies, privacy.globalPrivacyControl, null, null)
-      : new WebViewPrivacyControls(blocksCookies, privacy.globalPrivacyControl, Resources.formatPagePrivacyScript(privacy.script, origin), Resources.formatPrivacyScript(privacy.script, origin));
+    const signal = !privacy.globalPrivacyControl ? null : Object.isNull(origin) ? Resources.globalPrivacyControlScript : Resources.formatPageSignalScript(origin);
+    return Object.isNull(privacy.script) || Object.isNull(origin) ? new WebViewPrivacyControls(blocksCookies, signal, null, null)
+      : new WebViewPrivacyControls(blocksCookies, signal, Resources.formatPagePrivacyScript(privacy.script, origin), Resources.formatPrivacyScript(privacy.script, origin));
   }
 
   private bind(guest: IWebViewContents): void {
@@ -179,7 +201,7 @@ export class WebViewPrivacyGuard {
     do {
       asked = this.asked;
       const controls = this.wanted;
-      const applied = this.applyAsync(guest, controls, this.confirmed, signal).then(() => controls);
+      const applied = this.applyAsync(guest, controls, this.confirmed).then(() => controls);
       let confirmed: WebViewPrivacyControls | null = null;
       this.confirmed = null;
       this.changed = Promise.withResolvers<void>();
@@ -200,7 +222,7 @@ export class WebViewPrivacyGuard {
     this.running = null;
   }
 
-  private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null, signal: AbortSignal): Promise<void> {
+  private async applyAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, confirmed: WebViewPrivacyControls | null): Promise<void> {
     this.signal.removeLeftovers(guest);
     this.script.removeLeftovers(guest);
     const sent: Promise<unknown>[] = [];
@@ -210,18 +232,20 @@ export class WebViewPrivacyGuard {
     if (changesNetwork && controls.isActive)
       this.send(guest, Resources.networkEnableMethod, Resources.quietNetworkBuffers);
     if (this.attached !== JSON.stringify(attachment)) {
+      const attaching = Symbol(Resources.setAutoAttachMethod);
       this.attached = null;
+      this.attaching = attaching;
       sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, attachment).then(() => {
-        if (!signal.aborted)
+        if (this.attaching === attaching)
           this.attached = JSON.stringify(attachment);
       }));
     }
     if (controls.blocksCookies !== confirmed?.blocksCookies)
       sent.push(guest.debugger.sendCommand(Resources.setCookieControlsMethod, Resources.createCookieControls(controls.blocksCookies)));
-    if (controls.sendsSignal)
-      this.signal.ensure(guest, Resources.globalPrivacyControlScript);
-    else
+    if (Object.isNull(controls.signal))
       this.signal.drop(guest);
+    else
+      this.signal.ensure(guest, controls.signal);
     if (Object.isNull(controls.script))
       this.script.drop(guest);
     else

@@ -10,7 +10,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 import { createContext, runInContext } from "node:vm";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPrivacy, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../src/resources.js";
@@ -45,7 +45,8 @@ export class WebViewPrivacyGuardTests {
     this.privacy = settings;
 
     const first = await prepareAsync(WebViewPrivacyGuardTests.PAGE);
-    const again = await prepareAsync("https://example.net/");
+    const again = await prepareAsync(`${WebViewPrivacyGuardTests.PAGE}next`);
+    const other = await prepareAsync("https://example.net/");
     const holds = [guard.hides("Network.requestWillBeSent", false), guard.hides("Network.requestWillBeSent", true), guard.hides("Page.loadEventFired", false), guard.absorbs("Network.disable"), guard.absorbs("Network.enable")];
     const exempt = await prepareAsync("https://www.exempt.org/");
     const released = [guard.hides("Network.requestWillBeSent", false), guard.absorbs("Network.disable")];
@@ -60,6 +61,7 @@ export class WebViewPrivacyGuardTests {
     Assert.areEqual(String.empty, without);
     Assert.areEqual(`Network.enable,Target.setAutoAttach,Network.setCookieControls true,${add}`, first);
     Assert.areEqual(String.empty, again);
+    Assert.areEqual(`${remove},${add}`, other);
     Assert.areEqual("true,false,false,true,false", holds.join(","));
     Assert.areEqual(`Target.setAutoAttach,Network.setCookieControls false,${remove},Network.disable`, exempt);
     Assert.areEqual("false,false", released.join(","));
@@ -317,7 +319,7 @@ export class WebViewPrivacyGuardTests {
 
     const older = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
     this.clock.advance(1000);
-    const newer = guard.prepareAsync(guest, "https://example.net/", false);
+    const newer = guard.prepareAsync(guest, `${WebViewPrivacyGuardTests.PAGE}next`, false);
     this.clock.advance(1000);
     await older;
     reply.resolve({});
@@ -462,6 +464,114 @@ export class WebViewPrivacyGuardTests {
       Assert.areEqual("https://example.com", runs("https://example.com"));
     }
     Assert.areEqual("Web view 1 keeps a script its next page has no use for, and tries to remove it again then: Error: refused", [...new Set(this.logs)].join("|"));
+  }
+
+  @TestMethod
+  public async tellsWhetherTheEngineMayStillRunAScriptOfTheSameOriginThatCantBeRemovedInTime(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const set = (script: string | null, sites: readonly string[] = []): void => {
+      this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, sites, script);
+    };
+    const may = (url: string = WebViewPrivacyGuardTests.PAGE, isRedirect: boolean = false): boolean => guard.mayRunOldScript(guest, url, isRedirect);
+    const added = Promise.withResolvers<unknown>();
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.ADD, () => added.promise);
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.REMOVE, () => Promise.reject(new Error("refused")));
+
+    set("1;");
+    const before = may();
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    const same = [may(), may(String.empty), guard.mayRunOldScript(this.createGuest(), WebViewPrivacyGuardTests.PAGE, false)];
+    set("2;");
+    const changed = [may("https://example.net/"), may()];
+    set("1;", ["example.com"]);
+    const exempt = may();
+    added.resolve({ identifier: "1" });
+    await yieldTurn();
+    const named = may();
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await yieldTurn();
+    const refused = may();
+
+    Assert.areEqual("false|false,false,false|false,true|true|false|true", [before, same.join(","), changed.join(","), exempt, named, refused].map(String).join("|"));
+  }
+
+  @TestMethod
+  public async setsTheSignalForAViewWithoutAnAddressAndOnlyForItsOwnPageOnceItHasOne(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    this.privacy = new WebViewPrivacy(undefined, undefined, undefined, true);
+    const read = (origin: string): boolean => {
+      const source = String(Reflect.get(guest.debugger.sent.findLast(t => t.method === WebViewPrivacyGuardTests.ADD)?.params ?? {}, "source"));
+      const page = createContext({ location: { origin, ancestorOrigins: [] } });
+      runInContext("class Navigator {} globalThis.self = globalThis; globalThis.Navigator = Navigator;", page);
+      runInContext(source, page);
+      return runInContext("new Navigator().globalPrivacyControl === true", page) as boolean;
+    };
+
+    await guard.prepareAsync(guest, String.empty, false);
+    const without = read("https://example.net");
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    const own = read("https://example.com");
+    const other = read("https://example.net");
+
+    Assert.areEqual("true,true,false", [without, own, other].join(","));
+  }
+
+  @TestMethod
+  public async keepsTheSettingsALoadBeganWithThroughItsRedirects(): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const added = (): string => guest.debugger.sent.filter(t => t.method === WebViewPrivacyGuardTests.ADD).map(t => String(Reflect.get(t.params, "source")).split("\n")[1]).join(",");
+    const set = (script: string, sites: readonly string[]): void => {
+      this.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, sites, script);
+    };
+    guest.debugger.replies.set(WebViewPrivacyGuardTests.ADD, () => new Promise(() => undefined));
+
+    set("1;", []);
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    set("2;", ["example.com"]);
+    await guard.prepareAsync(guest, "https://example.net/", false, true);
+    const isKept = !guard.mayRunOldScript(guest, WebViewPrivacyGuardTests.PAGE, true);
+    await guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false, true);
+    const isOver = guard.mayRunOldScript(guest, WebViewPrivacyGuardTests.PAGE, false);
+
+    Assert.areEqual("1;,2;", added());
+    Assert.isTrue(isKept && isOver);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async takesAnAttachmentAsSetOnlyFromTheLatestCommandAlsoWhenItsAnswerIsLate(isLate: boolean): Promise<void> {
+    const guard = this.create();
+    const guest = this.createGuest();
+    const replies: PromiseWithResolvers<unknown>[] = [];
+    const attachments = (): string => guest.debugger.sent.filter(t => t.method === "Target.setAutoAttach").map(t => String(Reflect.get(t.params, "autoAttach"))).join(",");
+    guest.debugger.replies.set("Target.setAutoAttach", () => {
+      const reply = Promise.withResolvers<unknown>();
+      replies.push(reply);
+      return reply.promise;
+    });
+
+    const first = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    const exempt = guard.prepareAsync(guest, "https://exempt.org/", false);
+    await Condition.waitAsync(() => replies.length === 2);
+    replies[0]?.resolve({});
+    await yieldTurn();
+    if (isLate) {
+      this.clock.advance(2000);
+      await Promise.all([first, exempt]);
+      replies[1]?.resolve({});
+      await yieldTurn();
+    }
+    const last = guard.prepareAsync(guest, WebViewPrivacyGuardTests.PAGE, false);
+    await Condition.waitAsync(() => replies.length === 3);
+    for (const reply of replies)
+      reply.resolve({});
+    await Promise.all([first, exempt, last]);
+
+    Assert.areEqual("true,false,true", attachments());
   }
 
   @TestMethod

@@ -145,6 +145,12 @@ export class WebViewPageScriptTests {
     script.add(guest, "void 0;");
     await yieldTurn();
     script.drop(guest);
+    await yieldTurn();
+    const gone = script.hasLeftovers;
+    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("refused")));
+    script.add(guest, "void 0;");
+    await yieldTurn();
+    script.drop(guest);
     const early = script.hasLeftovers;
     await yieldTurn();
     const kept = script.hasLeftovers;
@@ -153,8 +159,38 @@ export class WebViewPageScriptTests {
     await yieldTurn();
     script.removeLeftovers(guest);
 
-    Assert.areEqual("false,true,false", [early, kept, script.hasLeftovers].join(","));
-    Assert.areEqual(2, removes());
+    Assert.areEqual("false,false,true,false", [gone, early, kept, script.hasLeftovers].join(","));
+    Assert.areEqual(3, removes());
+  }
+
+  @TestMethod
+  public async takesBackAScriptWantedAgainBeforeTheEngineNamedIt(): Promise<void> {
+    const script = this.create();
+    const named = Promise.withResolvers<unknown>();
+    const replies: Promise<unknown>[] = [named.promise, Promise.resolve({ identifier: "other" })];
+    const guest = WebViewPageScriptTests.createGuest(() => replies.shift() ?? Promise.resolve({}));
+    const keeps = (source: string | null): string => [script.mayKeepAnother(source, () => true), script.mayKeepAnother(source, () => false)].join(",");
+
+    const before = keeps(null);
+    script.ensure(guest, "void 0;");
+    const unanswered = [keeps("void 0;"), keeps("void 1;")].join(",");
+    script.ensure(guest, "void 1;");
+    await yieldTurn();
+    const dropped = [keeps("void 0;"), keeps("void 1;")].join(",");
+    script.ensure(guest, "void 0;");
+    named.resolve({ identifier: "back" });
+    await yieldTurn();
+    const answered = keeps("void 1;");
+    script.drop(guest);
+    await yieldTurn();
+
+    Assert.areEqual("false,false|false,false,true,false|false,false,true,false|false,false", [before, unanswered, dropped, answered].join("|"));
+    Assert.areEqual(JSON.stringify([
+      { method: WebViewPageScriptTests.ADD, params: { source: "void 0;" } },
+      { method: WebViewPageScriptTests.ADD, params: { source: "void 1;" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "other" } },
+      { method: WebViewPageScriptTests.REMOVE, params: { identifier: "back" } }
+    ]), JSON.stringify(guest.debugger.sent));
   }
 
   @TestMethod

@@ -3257,7 +3257,7 @@ test.describe("web views", () => {
     }
   });
 
-  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, runs once in each, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect, while another page loads and after a navigation that shows no page", async ({ mainProcess }) => {
+  test("an exempt site a first load is redirected to doesn't see Global Privacy Control, and the page shown after it does", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using server = await MarkedServerFixture.startAsync();
     const [first, second, exempt] = [server.originOf("a"), server.originOf("b"), server.originOf("c")];
@@ -3267,9 +3267,37 @@ test.describe("web views", () => {
     await window.keyboard.press("Enter");
     await expect(view(window, 1)).toHaveAttribute("data-view", /./);
     await requestAsync(window, "pages.allow", [first, second, exempt]);
-    await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script: "const hidden = (self.markedRuns ?? 0) + 1; self.markedRuns = hidden; self.markedPage = pageOrigin + hidden;" });
+    await requestAsync(window, "pages.privacy", { globalPrivacyControl: true, exemptSites: ["c.localhost"] });
+    const showAsync = async (path: string, address: string): Promise<unknown> => {
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${first}/marked-${path}` })).toEqual({ kind: "Started", origin: null });
+      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${address}/marked-page`, isLoading: false });
+      return await readFirstViewAsync(mainProcess, "String(navigator.globalPrivacyControl)");
+    };
+
+    const seen = [await showAsync("moved?name=c", exempt), await showAsync("moved?name=b", second), await showAsync("moved?name=c", exempt), await showAsync("page", first)];
+
+    expect(seen).toEqual(["undefined", "true", "undefined", "true"]);
+  });
+
+  test("a profile's script runs before a page's own scripts in the page, its frames of any site and their workers but a shared one, runs once in each, is told the page's origin, hides its own names, and stays out of an exempt site with everything in it, also after a redirect or a change of the settings, while another page loads and after a navigation that shows no page", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await using server = await MarkedServerFixture.startAsync();
+    const [first, second, exempt] = [server.originOf("a"), server.originOf("b"), server.originOf("c")];
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+    await requestAsync(window, "pages.allow", [first, second, exempt]);
+    await mainProcess.application.evaluate(({ webContents }) => {
+      Reflect.set(globalThis, "renewedSessions", 0);
+      for (const guest of webContents.getAllWebContents().filter(t => t.getType() === "webview"))
+        guest.debugger.on("detach", () => Reflect.set(globalThis, "renewedSessions", Number(Reflect.get(globalThis, "renewedSessions")) + 1));
+    });
+    const script = "const hidden = (self.markedRuns ?? 0) + 1; self.markedRuns = hidden; self.markedPage = pageOrigin + hidden;";
+    await requestAsync(window, "pages.privacy", { exemptSites: ["c.localhost"], script });
     const places = ["blobWorker", "nestedWorker", "otherFrame", "otherFrameWorker", "page", "sameFrame", "sameFrameWorker", "sharedWorker", "textFrame", "worker"];
-    const added = ["otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
+    const added = ["nestedWorker", "otherFrame", "otherFrameWorker", "sameFrame", "sameFrameWorker", "worker"];
     const navigateAsync = async (url: string): Promise<void> => {
       server.clear();
       expect(await requestAsync(window, "pages.navigate", { view: 0, url })).toEqual({ kind: "Started", origin: null });
@@ -3296,20 +3324,38 @@ test.describe("web views", () => {
       return { ...await readAsync(stayed), ...await addAsync(added) };
     };
     const stayed = ["otherFrameAgain", "sameFrameAgain"];
-    const held = ["otherFrame", "otherFrameWorker", "sameFrameWorker", "worker"];
+    const held = added.filter(t => t !== "sameFrame");
     const all = (names: readonly string[], value: string): Record<string, string> => Object.fromEntries(names.map(t => [t, value]));
     const without = " undefined undefined";
 
     expect(await showAsync(first, "moved?name=b")).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
     expect(await showAsync(first, "moved?name=c")).toEqual(all(places, without));
+    expect(await showAsync(first, "moved?name=b&last=a")).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
     expect(await showAsync(first)).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
     expect(await addAfterAsync(exempt, "file")).toEqual(all([...added, ...stayed], `${first}1 undefined undefined`));
     await navigateAsync(`${exempt}/marked-held`);
     await readAsync(["held"]);
-    expect(await addAsync(held)).toEqual(all(held, `${first}1 undefined undefined`));
+    expect(await addAsync(added)).toMatchObject(all(held, `${first}1 undefined undefined`));
     expect(await showAsync(exempt)).toEqual(all(places, without));
     expect(await addAfterAsync(first, "empty")).toEqual(all([...added, ...stayed], without));
     expect(await showAsync(second)).toEqual({ ...all(places, `${second}1 undefined undefined`), sharedWorker: without });
+    await requestAsync(window, "pages.privacy", { exemptSites: ["b.localhost"], script });
+    expect(await showAsync(second)).toEqual(all(places, without));
+    await navigateAsync(`${first}/marked-held`);
+    await readAsync(["held"]);
+    await requestAsync(window, "pages.privacy", { exemptSites: ["a.localhost"], script });
+    expect(await showAsync(first)).toEqual(all(places, without));
+    await requestAsync(window, "pages.privacy", { script });
+    expect(await showAsync(first)).toEqual({ ...all(places, `${first}1 undefined undefined`), sharedWorker: without });
+    await requestAsync(window, "pages.privacy", { script: script.replace("pageOrigin +", "\"new \" + pageOrigin +") });
+    expect(await showAsync(first)).toEqual({ ...all(places, `new ${first}1 undefined undefined`), sharedWorker: without });
+    await navigateAsync(`${first}/marked-paused`);
+    await readAsync(["paused"]);
+    await requestAsync(window, "pages.privacy", { exemptSites: ["a.localhost"], script });
+    server.release("a");
+    expect(await readAsync(places)).toEqual({ ...all(places, `new ${first}1 undefined undefined`), sharedWorker: without });
+    expect(await showAsync(first)).toEqual(all(places, without));
+    expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "renewedSessions") as number)).toBe(0);
   });
 
   test("a module's filter is told the page and the document each request belongs to from a page's first request on, while the view goes from one site to another", async ({ mainProcess }) => {

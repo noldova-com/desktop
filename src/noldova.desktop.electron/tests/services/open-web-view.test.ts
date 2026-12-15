@@ -337,6 +337,50 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async runsNoOldScriptOnTheSameAddressOnceItsSettingsChangeThoughTheEngineNamesItLateOrRefusedToRemoveIt(isLate: boolean): Promise<void> {
+    const harness = await new OpenWebViewHarness(WebViewDeclaration.fromJson({ methods: [{ name: "Network.enable" }] })).startAsync();
+    const { contents, open } = harness;
+    const { replies, sent } = contents.debugger;
+    const page = { id: 1, url: "https://example.com/", webContentsId: 7, resourceType: "mainFrame" };
+    const set = (script: string, sites: readonly string[]): void => {
+      harness.privacy = new WebViewPrivacy(undefined, undefined, undefined, undefined, sites, script);
+    };
+    const scripts = (from: number): string => sent.slice(from).filter(t => t.method === "Page.addScriptToEvaluateOnNewDocument")
+      .map(t => /old;|new;/.exec(String(Reflect.get(t.params, "source")))?.[0] ?? "host").join(",");
+    const renewals = (): number => harness.logs.filter(t => t.includes("starts its debugger session again")).length;
+    let begun = 0;
+    contents.debugger.on("detach", () => {
+      begun = sent.length;
+    });
+    replies.set("Page.addScriptToEvaluateOnNewDocument", params => String(Reflect.get(params, "source")).includes("old;") && isLate
+      ? new Promise(() => undefined) : Promise.resolve({ identifier: "1" }));
+    replies.set("Page.removeScriptToEvaluateOnNewDocument", () => Promise.reject(new Error("refused")));
+    harness.session.addresses.set("example.com", ["93.184.215.14"]);
+    open.setAllowedOrigins(["https://example.com"]);
+    const showAsync = async (id: number): Promise<number> => {
+      await OpenWebViewTests.allowsAsync(open, { ...page, id });
+      contents.show(page.url);
+      await OpenWebViewTests.drainAsync();
+      return renewals();
+    };
+
+    set("old;", []);
+    const same = [await showAsync(1), await showAsync(2)].join(",");
+    set("old;", ["example.com"]);
+    const first = await showAsync(3);
+    const second = await showAsync(4);
+    const exempt = scripts(begun);
+    set("new;", []);
+    await showAsync(5);
+
+    Assert.areEqual("0,0", same);
+    Assert.areEqual(isLate ? "1,1" : "0,1", [first, second].join(","));
+    Assert.areEqual("host|host,new;", [exempt, scripts(begun)].join("|"));
+  }
+
+  @TestMethod
   public async attachesAgainBeforeTheFirstPageHasAnAddressThoughItsProfileHasAScript(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;

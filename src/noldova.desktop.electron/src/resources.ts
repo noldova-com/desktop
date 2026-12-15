@@ -2539,8 +2539,16 @@ export class Resources {
     return `((pageOrigin) => {\n${script}\n})(${JSON.stringify(page)});`;
   }
 
+  public static formatPagePrivacyCheck(page: string): string {
+    return `if ([${JSON.stringify(page)}, "null"].includes([self.location.origin, ...self.location.ancestorOrigins].at(-1))) `;
+  }
+
   public static formatPagePrivacyScript(script: string, page: string): string {
-    return `if ([${JSON.stringify(page)}, "null"].includes([self.location.origin, ...self.location.ancestorOrigins].at(-1))) ${Resources.formatPrivacyScript(script, page)}`;
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.formatPrivacyScript(script, page)}`;
+  }
+
+  public static formatPageSignalScript(page: string): string {
+    return `${Resources.formatPagePrivacyCheck(page)}${Resources.globalPrivacyControlScript}`;
   }
 
   public static formatOriginReferrer(origin: string): string {
@@ -2549,6 +2557,10 @@ export class Resources {
 
   public static formatWebViewPrivacyNotApplied(view: string, reason: string): string {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
+  }
+
+  public static formatWebViewSessionRenewed(view: string): string {
+    return `Web view ${view} starts its debugger session again, since the engine may still run a script its next page has no use for.`;
   }
 
   public static formatPartitionUnread(reason: string): string {

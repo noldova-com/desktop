@@ -465,6 +465,7 @@ The main process applies them to every page of the profile's views; no setting c
 
 - The runtime keeps the settings while the module is active and gives them to each main process that connects, so a module sets them once, as it activates, and again when the person changes one; they are never stored.
 - A page that is already open takes the cookie setting and `navigator.globalPrivacyControl` at its next load, so the module reloads the view.
+  An exempt page sees no `navigator.globalPrivacyControl`, also when another site redirects to it.
 - When the host attaches to a view's page again, such as after something else detached it, it applies the settings to that page again at once, without waiting for its next load.
 - `clearSiteDataAsync(profileKey, origin)` clears the cookies of the origin's whole site and the origin's own storage, cache and service workers, such as for bounce-tracking protection.
   The origin is `http:` or `https:` written as a URL's `origin` gives it, such as `https://example.com` or `http://sub.example.com:8080`, lower-case and without a default port; the call refuses any other text, such as a malformed IPv6 address or another spelling of a host, as `https://127.1` is of `https://127.0.0.1`.
@@ -503,7 +504,9 @@ A module that has to change what any script of a page reads, such as the reading
   The text of a function it puts in the page's reach is readable there, with `toString`, so it holds no secret and no way to call the module.
 - It runs on no page of an exempt site, nor in anything inside that page.
 - It runs only in the page it was made for and what that page shows, also when the engine removes it late or refuses to.
-  After a profile's script changes, the next page of the same origin can then run the old one as well as the new one.
+  A load keeps the settings it began with through all its redirects, and a change of the settings takes effect with the next load, also of the same address.
+  Should the engine not have named the old script of the same origin by then, or have refused to remove it, the host starts the view's debugger session again, which drops it for certain.
+  Calls the module has running in the view then end as `Unavailable`, the host's log says so, and that one page can load without the new script.
 - The host logs when the engine refuses it or it fails in a worker, and the page, frame or worker loads without it.
 
 What it doesn't reach, or can't change, since the engine works that way:
