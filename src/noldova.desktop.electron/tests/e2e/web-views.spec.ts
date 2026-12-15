@@ -1625,6 +1625,43 @@ test.describe("web views", () => {
     }
   });
 
+  test("a web view reports the default icon again when its page crashes and is loaded or reloaded", async ({ mainProcess }) => {
+    await mainProcess.stopTracingAsync();
+    const window = mainProcess.window;
+    const server = await startServerAsync(true);
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png ");
+      await expect.poll(() => isFirstViewLoadingAsync(mainProcess)).toBe(false);
+
+      expect(await crashFirstViewAsync(mainProcess)).toBe(true);
+      await expect(view(window, 0)).toHaveAttribute("data-event", "Crashed");
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png png ");
+      await expect.poll(() => isFirstViewLoadingAsync(mainProcess)).toBe(false);
+
+      expect(await crashFirstViewAsync(mainProcess)).toBe(true);
+      await expect(view(window, 0)).toHaveAttribute("data-event", "Crashed");
+      await mainProcess.application.evaluate(({ webContents }, url) => {
+        const guest = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === url);
+        if (!guest)
+          throw new Error("The first page has no guest.");
+        guest.reload();
+      }, `${origin}/first`);
+      await expect(view(window, 0)).toHaveAttribute("data-icons", "png png png ");
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a web view resolves a relative icon link when Chromium sends no icon report", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();

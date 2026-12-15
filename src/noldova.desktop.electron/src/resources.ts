@@ -79,6 +79,7 @@ export class Resources {
   public static readonly webViewNavigateChannel: string = "desktop:webViewNavigate";
   public static readonly webViewActChannel: string = "desktop:webViewAct";
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
+  public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
   public static readonly fileOriginStorageFile: string = "./file-origin-storage.js";
@@ -397,6 +398,25 @@ export class Resources {
     + "'hidden', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type); })()";
   public static readonly menuFocusTimeout: number = 1000;
   public static readonly webViewScrollReadTimeout: number = 500;
+  public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
+  public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
+  public static readonly webViewSessionExtension: string = ".session";
+  public static readonly webViewSessionSeparator: string = "-";
+  public static readonly webViewSessionDigest: string = "sha256";
+  public static readonly webViewSessionDigestLength: number = 32;
+  public static readonly webViewSessionEntryLimit: number = 50;
+  public static readonly webViewSessionByteLimit: number = 1024 * 1024;
+  public static readonly webViewSessionLimit: number = 200;
+  public static readonly webViewSessionSaveInterval: number = 2000;
+  public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
+  public static readonly sessionDataPath: "sessionData" = "sessionData";
+  public static readonly partitionsFolder: string = "Partitions";
+  public static readonly entriesField: string = "entries";
+  public static readonly indexField: string = "index";
+  public static readonly scrollField: string = "scroll";
+  public static readonly pageStateField: string = "pageState";
+  public static readonly webViewSessionsUnprotected: string =
+    "This system protects no secrets, so no web view's session is kept for the next start.";
   public static readonly webViewScrollUnread: string = "its restored page did not answer where it was scrolled";
   public static readonly webViewScrollUnbound: string = "its page was replaced or closed while it loaded";
   public static readonly webViewScrollNavigated: string = "a navigation came while its page loaded";
@@ -955,6 +975,7 @@ export class Resources {
     webViewAct: Resources.webViewActChannel,
     webViewAttach: Resources.webViewAttachChannel,
     webViewClose: Resources.webViewCloseChannel,
+    webViewPanes: Resources.webViewPanesChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewKeep: Resources.webViewKeepChannel,
@@ -1738,6 +1759,30 @@ export class Resources {
 
   public static formatWebViewNotKept(module: string, view: string, message: string): string {
     return `Web view ${view} of ${module} could not keep its history, so its page will not be restored once it moves and loads its address again: ${message}`;
+  }
+
+  public static formatWebViewSessionUnread(module: string, error: string): string {
+    return `A web view session of ${module} could not be read, so it was dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionCut(module: string, limit: number): string {
+    return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
+  }
+
+  public static formatWebViewSessionFailed(owner: string, error: string): string {
+    return `A web view session of ${owner} could not be written or dropped: ${error}`;
+  }
+
+  public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not read its history to keep its session, so a restart brings back what was saved before: ${error}`;
+  }
+
+  public static formatWebViewSessionRefused(module: string, view: string): string {
+    return `Web view ${view} of ${module} did not restore its kept session, as its page is not one the view may open now.`;
+  }
+
+  public static formatWebViewSessionNotRestored(module: string, view: string, error: string): string {
+    return `Web view ${view} of ${module} could not restore its history, so it loads its last address instead: ${error}`;
   }
 
   public static formatWebViewScrollNotKept(module: string, view: string): string {

@@ -222,7 +222,7 @@ export class MainProcess {
     });
     this.services = new MainProcessServices(options, this.windows, this.runtime, this.device);
     this.webViews = new WebViewBridge(options, this.windows, this.runtime, this.services.shellOpener,
-      () => this.phase.isReady && !Object.isNull(this.startup.connection));
+      this.services.protectedStorage, () => this.phase.isReady && !Object.isNull(this.startup.connection));
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t));
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
@@ -649,6 +649,7 @@ export class MainProcess {
       this.controls.focusWindow(contentsId);
     });
     window.on(Resources.pageTitleUpdatedEvent, (_event, title) => describe(title));
+    window.on(Resources.closeEvent, () => this.webViews.host.saveSessions(contentsId));
     window.once(Resources.closedEvent, () => {
       this.updates.restart.dismiss(open);
       this.windows.remove(contentsId);
@@ -660,6 +661,8 @@ export class MainProcess {
       this.windows.endPage(contentsId);
       this.webViews.host.closeWindow(contentsId);
       this.webViews.downloads.closeWindow(contentsId);
+      if (isForgotten)
+        this.webViews.sessions.dropWindow(key);
       void this.runtime.callAsync(ShellMethods.windowClosed, new WindowClosed(contentsId, key, isForgotten).toJson());
       this.closeToBackground();
       this.followDock();
@@ -723,6 +726,7 @@ export class MainProcess {
   }
 
   private async sendWindowKeysAsync(): Promise<void> {
+    this.webViews.sessions.keepWindows(this.list.all);
     const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
     if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)
       this.options.log.write(Resources.formatWindowKeysNotSent(failure.message));
@@ -775,9 +779,12 @@ export class MainProcess {
     this.phase.isExiting = true;
     this.startup.close();
     this.webViews.downloads.cancelAll();
-    for (const open of this.windows.all)
-      open.closeNow();
-    this.options.electron.app.quit();
+    this.webViews.host.saveSessions();
+    this.webViews.sessions.settle(() => {
+      for (const open of this.windows.all)
+        open.closeNow();
+      this.options.electron.app.quit();
+    });
   }
 
   private openNotification(id: string): void {
@@ -787,9 +794,12 @@ export class MainProcess {
   private exitNow(): void {
     this.phase.isExiting = true;
     this.startup.close();
+    this.webViews.host.saveSessions();
     this.release();
-    this.options.log.flush();
-    void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));
+    this.webViews.sessions.settle(() => {
+      this.options.log.flush();
+      void this.options.log.closeAsync().then(() => this.options.electron.app.exit(Resources.quitExitCode));
+    });
   }
 
   private release(): void {

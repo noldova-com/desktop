@@ -45,7 +45,7 @@ import type { IViewDialogOptions } from "../interfaces/i-view-dialog-options.js"
 import type { IViewCloseOptions } from "../interfaces/i-view-close-options.js";
 import type { IViewInstanceOptions } from "../interfaces/i-view-instance-options.js";
 import type { IViewUpdate } from "../interfaces/i-view-update.js";
-import type { IWebViewHandle } from "../interfaces/i-web-view-handle.js";
+import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import type { CommandContribution } from "./command-contribution.js";
@@ -127,7 +127,7 @@ export class WindowPartContext implements IWindowPartContext {
     this.source = source;
     this.host = host;
     this.webViews = new WindowWebViews(this.moduleId, this.host,
-      (pane, profileKey, name, downloads) => untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads)));
+      (pane, profileKey, name, downloads, sessionKey) => untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads, sessionKey)));
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
@@ -1079,9 +1079,10 @@ export class WindowPartContext implements IWindowPartContext {
       this.requireAllowed(command.name.text);
   }
 
-  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads): Promise<IWebViewHandle> {
+  private async openWebViewAsync(pane: WebViewPane, profileKey: string, name: string | null, downloads: WebViewDownloads,
+    sessionKey: string | null): Promise<IOwnedWebView> {
     const tab = this.findOwnTab(pane.name.text, pane.instance ?? undefined);
-    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads);
+    return await this.host.openWebViewAsync(this, this.moduleId, pane, tab, profileKey, name, downloads, sessionKey);
   }
 
   private markTab(name: string, instance: string | undefined, tabs: Map<string, Set<object>>, show: (tabKey: string, isMarked: boolean) => void): () => void {

@@ -56,6 +56,19 @@ export class WindowStorageRecordTests {
   }
 
   @TestMethod
+  public async logsOnceThatAProfileLostItsKeysLaterInItsFirstRun(): Promise<void> {
+    const logged: string[] = [];
+    const record = new WindowStorageRecord(new FakeDeviceFileStore(), t => logged.push(t));
+
+    await record.checkAsync();
+    await record.keepAsync();
+    await Promise.all([record.checkAsync(), record.checkAsync()]);
+    await record.checkAsync();
+
+    Assert.areEqual(JSON.stringify([WindowStorageRecordTests.LOST]), JSON.stringify(logged));
+  }
+
+  @TestMethod
   public async logsWhyTheRecordCannotBeReadOrWrittenAndReportsNoLoss(): Promise<void> {
     const store = new FakeDeviceFileStore();
     store.readFailure = new Error("Not JSON.");
