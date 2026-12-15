@@ -23,7 +23,7 @@ export class FileCloneFixture implements Disposable {
   public readonly clones: string[] = [];
   public readonly folderModes: string[] = [];
 
-  public constructor(isSupported: boolean = true, failure: Error | null = null) {
+  public constructor(isSupported: boolean = true, failure: Error | null = null, isOffered: boolean = true) {
     const cloning = mock.method(FileClone.prototype, "clone", (file: string, target: string): boolean => {
       this.clones.push(`${file} > ${target}`);
       this.folderModes.push((statSync(path.dirname(target)).mode & 0o777).toString(8));
@@ -33,7 +33,7 @@ export class FileCloneFixture implements Disposable {
         throw failure;
       return isSupported;
     });
-    const supporting = mock.getter(FileClone.prototype, "isSupported", () => true);
+    const supporting = mock.getter(FileClone.prototype, "isSupported", () => isOffered);
     this.restore = () => {
       supporting.mock.restore();
       cloning.mock.restore();
