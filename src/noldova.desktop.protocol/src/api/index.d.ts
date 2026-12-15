@@ -3574,6 +3574,7 @@ export declare class WebViewPrivacy {
   /**
    * The script that runs before a page's own scripts in the page, its frames of any site and their workers, except shared ones;
    * `null` for none. It runs as the body of a function whose one parameter, `pageOrigin`, is the origin of the view's page.
+   * It must not read `self.location` in a worker, which ends the page's process.
    */
   public readonly script: string | null;
 

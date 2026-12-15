@@ -20,7 +20,7 @@ export class WebViewPrivacyControlsTests {
   @TestData(false, false, "void 0;", true)
   @TestData(true, true, "void 0;", true)
   public isActiveWithAnySettingAndReachesWorkersWithAScript(blocksCookies: boolean, sendsSignal: boolean, script: string | null, isActive: boolean): void {
-    const controls = new WebViewPrivacyControls(blocksCookies, sendsSignal, script);
+    const controls = new WebViewPrivacyControls(blocksCookies, sendsSignal, script, script);
 
     Assert.areEqual(isActive, controls.isActive);
     Assert.areEqual(!Object.isNull(script), controls.reachesWorkers);
@@ -32,19 +32,19 @@ export class WebViewPrivacyControlsTests {
   @TestData(false, true)
   @TestData(true, true)
   public equalsOnlyControlsWithAllSettingsTheSameAndNeverNull(blocksCookies: boolean, sendsSignal: boolean): void {
-    const controls = new WebViewPrivacyControls(blocksCookies, sendsSignal, null);
+    const controls = new WebViewPrivacyControls(blocksCookies, sendsSignal, null, null);
 
-    Assert.isTrue(controls.equals(new WebViewPrivacyControls(blocksCookies, sendsSignal, null)));
-    Assert.isFalse(controls.equals(new WebViewPrivacyControls(!blocksCookies, sendsSignal, null)));
-    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, !sendsSignal, null)));
-    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, sendsSignal, "void 0;")));
+    Assert.isTrue(controls.equals(new WebViewPrivacyControls(blocksCookies, sendsSignal, null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(!blocksCookies, sendsSignal, null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, !sendsSignal, null, null)));
+    Assert.isFalse(controls.equals(new WebViewPrivacyControls(blocksCookies, sendsSignal, "void 0;", "void 0;")));
     Assert.isFalse(controls.equals(null));
   }
 
   @TestMethod
   public noneHasNoSettingAndIsNotNull(): void {
     Assert.isFalse(WebViewPrivacyControls.none.isActive);
-    Assert.isTrue(WebViewPrivacyControls.none.equals(new WebViewPrivacyControls(false, false, null)));
+    Assert.isTrue(WebViewPrivacyControls.none.equals(new WebViewPrivacyControls(false, false, null, null)));
     Assert.isFalse(WebViewPrivacyControls.none.equals(null));
   }
 }

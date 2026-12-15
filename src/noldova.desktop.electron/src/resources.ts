@@ -517,6 +517,9 @@ export class Resources {
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly userCssOrigin: "user" = "user";
   public static readonly removeScriptMethod: string = "Page.removeScriptToEvaluateOnNewDocument";
+  public static readonly exceptionDetailsField: string = "exceptionDetails";
+  public static readonly workerScriptFailed: string = "the profile's script failed in a worker";
+  public static readonly scriptNotFound: string = "Script not found";
   public static readonly scriptUnidentified: string = "the engine gave it no identifier";
   public static readonly identifierField: string = "identifier";
   public static readonly webViewResourceTypes: ReadonlyMap<string, WebViewResourceType> = new Map([
@@ -1730,6 +1733,10 @@ export class Resources {
     return `Web view ${view} loads a page without its module's script: ${reason}`;
   }
 
+  public static formatWebViewScriptNotRemoved(view: string, reason: string): string {
+    return `Web view ${view} keeps a script its next page has no use for, and tries to remove it again then: ${reason}`;
+  }
+
   public static formatWebViewInjectionNotRead(view: string, reason: string): string {
     return `Web view ${view} loads a page without its module's injection: ${reason}`;
   }
@@ -2530,6 +2537,10 @@ export class Resources {
 
   public static formatPrivacyScript(script: string, page: string): string {
     return `((pageOrigin) => {\n${script}\n})(${JSON.stringify(page)});`;
+  }
+
+  public static formatPagePrivacyScript(script: string, page: string): string {
+    return `if ([${JSON.stringify(page)}, "null"].includes([self.location.origin, ...self.location.ancestorOrigins].at(-1))) ${Resources.formatPrivacyScript(script, page)}`;
   }
 
   public static formatOriginReferrer(origin: string): string {

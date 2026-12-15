@@ -86,6 +86,11 @@ export class WebViewPageScript {
 
   private remove(guest: IWebViewContents, id: string): void {
     const leftovers = this.leftovers;
-    void guest.debugger.sendCommand(Resources.removeScriptMethod, { [Resources.identifierField]: id }).catch(() => leftovers.push(id));
+    void guest.debugger.sendCommand(Resources.removeScriptMethod, { [Resources.identifierField]: id }).catch((error: unknown) => {
+      leftovers.push(id);
+      const reason = String(error);
+      if (![Resources.scriptNotFound, ...Resources.goneFrameErrors].some(t => reason.includes(t)))
+        this.log(Resources.formatWebViewScriptNotRemoved(this.view, reason));
+    });
   }
 }

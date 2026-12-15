@@ -484,7 +484,9 @@ The limits:
   When one navigation follows another before the engine answered, the view takes the settings of the newer one, and each page waits for them within its own 2 seconds.
   The wait doesn't cover the settings of those frames: the host sends them to each frame once it is attached, before the frame runs, and logs a refusal.
 - The host sends the engine the script behind `navigator.globalPrivacyControl` before the page loads too, but doesn't wait for the answer, since the engine gives it only once the page loads.
-  When the engine refuses to add or remove that script, the page loads as it is, and the view's next page asks for it again.
+  When the engine refuses to add or remove that script, the page loads as it is, the main process logs it, and the view's next page asks for it again.
+- The settings change as another page's request starts, and when that load shows no page, such as a download, a `204` answer or one the person stops, the page that stays has its own back once loading stops.
+  Until then it has the cookie setting and the signal of the page that loads, and its new frames of the same site can go without its script, but never run another page's.
 - The engine holds each new frame until the host has sent its settings, except a sandboxed `srcdoc` frame without `allow-same-origin`, which starts at once and takes them a moment later, so its first scripts can run without them.
 - Names a module looks up itself aren't part of this, such as for a check of its own.
 
@@ -494,11 +496,15 @@ A [filter's script](#the-filter) runs in a page and its frames of the same origi
 A module that has to change what any script of a page reads, such as the readings that tell one browser from another, declares `"script": true` beside `settings` and gives its `WebViewPrivacy` a `script`, at most 1,048,576 characters.
 
 - It runs before the page's own scripts in the page, in its frames of any site, and in the workers these start, except shared ones, so it can't count on `window` or `document`.
+  In a worker it must not read `self.location`: the worker has no address yet, and the engine ends the page's whole process.
+  `self.origin` and `self.navigator` work there.
 - It runs as the body of a function with one parameter, `pageOrigin`, the origin of the view's page, such as `https://example.com`; the frame's own is `self.origin`.
   A page sees none of its names, only what it changes or sets on an object the page can reach.
   The text of a function it puts in the page's reach is readable there, with `toString`, so it holds no secret and no way to call the module.
 - It runs on no page of an exempt site, nor in anything inside that page.
-- The host logs when the engine refuses it, and the page or frame loads without it.
+- It runs only in the page it was made for and what that page shows, also when the engine removes it late or refuses to.
+  After a profile's script changes, the next page of the same origin can then run the old one as well as the new one.
+- The host logs when the engine refuses it or it fails in a worker, and the page, frame or worker loads without it.
 
 What it doesn't reach, or can't change, since the engine works that way:
 

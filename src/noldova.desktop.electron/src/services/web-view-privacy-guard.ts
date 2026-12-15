@@ -25,6 +25,8 @@ export class WebViewPrivacyGuard {
   private readonly script: WebViewPageScript;
   private guest: IWebViewContents | null = null;
   private wanted: WebViewPrivacyControls = WebViewPrivacyControls.none;
+  private wantedOrigin: string | null = null;
+  private shown: WebViewPrivacyControls = WebViewPrivacyControls.none;
   private confirmed: WebViewPrivacyControls | null = WebViewPrivacyControls.none;
   private isNetworkShared: boolean = false;
   private isNetworkRefused: boolean = false;
@@ -47,13 +49,78 @@ export class WebViewPrivacyGuard {
       && !this.signal.isRefused && !this.script.isRefused;
   }
 
-  public async prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean): Promise<void> {
+  public prepareAsync(guest: IWebViewContents, url: string, isNetworkEnabled: boolean): Promise<void> {
+    this.bind(guest);
+    this.wantedOrigin = WebViewPrivacyGuard.readOrigin(url);
+    return this.useAsync(guest, this.readControls(url), isNetworkEnabled);
+  }
+
+  public noteNavigation(guest: IWebViewContents): void {
+    const url = guest.getURL();
+    this.bind(guest);
+    this.shown = this.wantedOrigin === WebViewPrivacyGuard.readOrigin(url) ? this.wanted : this.readControls(url);
+  }
+
+  public async noteStopAsync(guest: IWebViewContents, isNetworkEnabled: boolean): Promise<void> {
+    if (this.guest === guest && !this.shown.equals(this.wanted))
+      await this.useAsync(guest, this.shown, isNetworkEnabled);
+  }
+
+  public reset(): void {
+    this.stop();
+    this.signal.forget();
+    this.script.forget();
+    this.guest = null;
+    this.wanted = WebViewPrivacyControls.none;
+    this.wantedOrigin = null;
+    this.shown = WebViewPrivacyControls.none;
+    this.confirmed = WebViewPrivacyControls.none;
+    this.isNetworkRefused = false;
+  }
+
+  public receive(guest: IWebViewContents, method: string, params: unknown): void {
+    if (method !== Resources.attachedToTargetEvent)
+      return;
+    const controls = this.shown;
+    const reader = JsonReader.fromValue(params);
+    const session = reader.readString(Resources.sessionIdField);
+    const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
+    const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
+    setImmediate(() => void (isWorker ? this.startWorkerAsync(guest, controls.workerScript, session, isWaiting) : this.startFrameAsync(guest, controls, session)).catch((error: unknown) => this.noteFailure(String(error))));
+  }
+
+  public hides(method: string, isNetworkEnabled: boolean): boolean {
+    return this.wanted.isActive && !isNetworkEnabled && method.startsWith(Resources.networkDomainPrefix);
+  }
+
+  public absorbs(method: string): boolean {
+    return this.wanted.isActive && method === Resources.networkDisableMethod;
+  }
+
+  private static readOrigin(url: string): string | null {
+    return URL.parse(url)?.origin ?? null;
+  }
+
+  private readControls(url: string): WebViewPrivacyControls {
+    const privacy = this.readPrivacy();
+    const origin = WebViewPrivacyGuard.readOrigin(url);
+    if (Object.isNull(privacy) || WebViewSite.isExempt(url, privacy.exemptSites))
+      return WebViewPrivacyControls.none;
+    const blocksCookies = privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block;
+    return Object.isNull(privacy.script) || Object.isNull(origin) ? new WebViewPrivacyControls(blocksCookies, privacy.globalPrivacyControl, null, null)
+      : new WebViewPrivacyControls(blocksCookies, privacy.globalPrivacyControl, Resources.formatPagePrivacyScript(privacy.script, origin), Resources.formatPrivacyScript(privacy.script, origin));
+  }
+
+  private bind(guest: IWebViewContents): void {
     if (this.guest !== guest)
       this.reset();
     this.guest = guest;
+  }
+
+  private async useAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, isNetworkEnabled: boolean): Promise<void> {
     this.isNetworkShared = isNetworkEnabled;
     this.asked += 1;
-    this.want(this.readControls(url));
+    this.want(controls);
     if (Object.isNull(this.running) && this.isSettled)
       return;
     const asked = this.asked;
@@ -73,41 +140,6 @@ export class WebViewPrivacyGuard {
     finally {
       abort.abort();
     }
-  }
-
-  public reset(): void {
-    this.stop();
-    this.signal.forget();
-    this.script.forget();
-    this.guest = null;
-    this.wanted = WebViewPrivacyControls.none;
-    this.confirmed = WebViewPrivacyControls.none;
-    this.isNetworkRefused = false;
-  }
-
-  public receive(guest: IWebViewContents, method: string, params: unknown): void {
-    if (method !== Resources.attachedToTargetEvent)
-      return;
-    const reader = JsonReader.fromValue(params);
-    const session = reader.readString(Resources.sessionIdField);
-    const isWorker = reader.hasField(Resources.targetInfoField) && reader.readObject(Resources.targetInfoField).readString(Resources.typeField) !== Resources.frameTarget;
-    const isWaiting = reader.hasField(Resources.waitingForDebuggerField) && reader.readBoolean(Resources.waitingForDebuggerField);
-    setImmediate(() => void (isWorker ? this.startWorkerAsync(guest, session, isWaiting) : this.startFrameAsync(guest, session)).catch((error: unknown) => this.noteFailure(String(error))));
-  }
-
-  public hides(method: string, isNetworkEnabled: boolean): boolean {
-    return this.wanted.isActive && !isNetworkEnabled && method.startsWith(Resources.networkDomainPrefix);
-  }
-
-  public absorbs(method: string): boolean {
-    return this.wanted.isActive && method === Resources.networkDisableMethod;
-  }
-
-  private readControls(url: string): WebViewPrivacyControls {
-    const privacy = this.readPrivacy();
-    return Object.isNull(privacy) || WebViewSite.isExempt(url, privacy.exemptSites) ? WebViewPrivacyControls.none
-      : new WebViewPrivacyControls(privacy.thirdPartyCookies === WebViewThirdPartyCookies.Block, privacy.globalPrivacyControl,
-        Object.isNull(privacy.script) ? null : Resources.formatPrivacyScript(privacy.script, new URL(url).origin));
   }
 
   private dropScripts(guest: IWebViewContents): void {
@@ -181,8 +213,7 @@ export class WebViewPrivacyGuard {
     await Promise.all(sent);
   }
 
-  private async startFrameAsync(guest: IWebViewContents, session: string): Promise<void> {
-    const controls = this.wanted;
+  private async startFrameAsync(guest: IWebViewContents, controls: WebViewPrivacyControls, session: string): Promise<void> {
     const scripts = [controls.sendsSignal ? Resources.globalPrivacyControlScript : null, controls.script].filter(t => !Object.isNull(t));
     const sent: Promise<unknown>[] = [];
     if (controls.isActive)
@@ -198,13 +229,12 @@ export class WebViewPrivacyGuard {
     await Promise.all(sent);
   }
 
-  private async startWorkerAsync(guest: IWebViewContents, session: string, isWaiting: boolean): Promise<void> {
-    const script = this.wanted.script;
+  private async startWorkerAsync(guest: IWebViewContents, script: string | null, session: string, isWaiting: boolean): Promise<void> {
     const sent: Promise<unknown>[] = [];
     if (!Object.isNull(script))
       sent.push(guest.debugger.sendCommand(Resources.setAutoAttachMethod, Resources.createAttachment(true, true), session));
     if (!Object.isNull(script) && isWaiting)
-      sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session));
+      sent.push(guest.debugger.sendCommand(Resources.evaluateMethod, { [Resources.expressionField]: script, [Resources.silentField]: true }, session).then(t => this.noteEvaluation(t)));
     sent.push(guest.debugger.sendCommand(Resources.runIfWaitingMethod, {}, session));
     await Promise.all(sent);
   }
@@ -214,6 +244,11 @@ export class WebViewPrivacyGuard {
       this.isNetworkRefused ||= this.guest === guest;
       this.noteFailure(String(error));
     });
+  }
+
+  private noteEvaluation(reply: unknown): void {
+    if (Object.isPlainObject(reply) && Object.hasOwn(reply, Resources.exceptionDetailsField))
+      this.noteFailure(Resources.workerScriptFailed);
   }
 
   private noteFailure(reason: string): void {

@@ -169,7 +169,7 @@ export class WebViewPageScriptTests {
   private static createGuest(reply: () => Promise<unknown>): FakeWebViewContents {
     const guest = new FakeWebViewContents(5);
     guest.debugger.replies.set(WebViewPageScriptTests.ADD, reply);
-    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("No script.")));
+    guest.debugger.replies.set(WebViewPageScriptTests.REMOVE, () => Promise.reject(new Error("Script not found")));
     return guest;
   }
 
