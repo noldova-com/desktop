@@ -12,7 +12,7 @@ import { setImmediate } from "node:timers/promises";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { type IWindowStateStore, OpenWindow, QuitQuestion, WindowStateNotConnectedException, WindowStateRefusedException } from "@noldova/desktop.electron";
-import { Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Failure, FailureCode, QualifiedName } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
@@ -213,19 +213,39 @@ export class OpenWindowTests {
   }
 
   @TestMethod
-  @TestData(true, "minimize,restore,hide,show,focus")
-  @TestData(false, "minimize,restore,focus")
-  public bringsAMinimizedWindowBackOnWaylandByShowingItAgainSinceTheCompositorRefusesToRestoreItWithoutAnActivationToken(isWayland: boolean, expected: string): void {
-    const window = new HidingWindow({}, 1);
-    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", isWayland);
-    open.markPainted();
-    open.settle();
-    window.minimize();
-    window.calls.splice(0, window.calls.length - 1);
+  @TestData(true, true, false, "restore,hide,show,focus")
+  @TestData(true, false, false, "hide,show,focus")
+  @TestData(true, false, true, "focus")
+  @TestData(false, true, false, "restore,focus")
+  @TestData(false, false, false, "focus")
+  public comesForwardOnWaylandByShowingItAgainUnlessFocusedSinceTheCompositorRefusesItWithoutAnActivationToken(isWayland: boolean, isMinimized: boolean, isFocused: boolean, expected: string): void {
+    const { open, window } = OpenWindowTests.openOn(isWayland);
+    window.isMinimizedNow = isMinimized;
+    window.isFocusedNow = isFocused;
+
+    open.comeForward();
+
+    Assert.areEqual(expected, window.calls.join(","));
+  }
+
+  @TestMethod
+  public focusesAMinimizedWindowOnWaylandWithoutShowingItAgainForAClickWithAnActivationToken(): void {
+    const { open, window } = OpenWindowTests.openOn(true);
+    window.isMinimizedNow = true;
 
     open.focus();
 
-    Assert.areEqual(expected, window.calls.join(","));
+    Assert.areEqual("restore,focus", window.calls.join(","));
+  }
+
+  @TestMethod
+  public neitherHidesNorShowsAWindowThatIsNotReadyWhenAskedToComeForward(): void {
+    const window = new HidingWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", true);
+
+    open.comeForward();
+
+    Assert.areEqual(String.empty, window.calls.join(","));
   }
 
   @TestMethod
@@ -367,6 +387,19 @@ export class OpenWindowTests {
     Assert.areEqual("Ask,Ask", window.webContents.sent.filter(t => t[0] === "desktop:closeRequest").map(t => t[2]).join(","));
   }
 
+  @TestMethod
+  public givesThePageEachCommandOnceInTheOrderTheyCame(): void {
+    const window = new FakeMainProcessWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "win32");
+
+    open.giveCommand(new CommandRun(new QualifiedName("notes", "open"), { note: "7" }));
+    open.giveCommand(new CommandRun(new QualifiedName("notes", "open"), { note: "8" }));
+    const taken = [open.takeCommand(), open.takeCommand(), open.takeCommand()];
+
+    Assert.areEqual(JSON.stringify([{ note: "7" }, { note: "8" }, null]), JSON.stringify(taken.map(t => Object.isNull(t) ? null : t.commandArguments)));
+    Assert.areEqual(2, window.webContents.sent.filter(t => t[0] === "desktop:commandWaiting").length);
+  }
+
   private static async settleHeldAskAsync(open: OpenWindow, window: FakeMainProcessWindow, leave: () => void): Promise<readonly string[]> {
     const steps: string[] = [];
     const asking = open.askAsync().then(t => steps.push(String(t)));
@@ -378,6 +411,15 @@ export class OpenWindowTests {
     leave();
     await asking;
     return steps;
+  }
+
+  private static openOn(isWayland: boolean): { open: OpenWindow; window: HidingWindow } {
+    const window = new HidingWindow({}, 1);
+    const open = new OpenWindow(window, new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", isWayland);
+    open.markPainted();
+    open.settle();
+    window.calls.splice(0);
+    return { open, window };
   }
 
   private static closeRequests(window: FakeMainProcessWindow): unknown[] {

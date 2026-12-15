@@ -772,7 +772,7 @@ export class MainProcess {
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
     if (this.isReleased)
       return null;
-    const open = this.focus() ?? this.restore();
+    const open = this.comeForward() ?? this.restore();
     return await open.whenPaintedAsync() ? open : null;
   }
 
@@ -789,13 +789,15 @@ export class MainProcess {
   }
 
   private openNotification(id: string): void {
-    this.focus()?.window.webContents.send(Resources.notificationOpenedChannel, id);
+    const open = this.windows.last;
+    open?.focus();
+    open?.window.webContents.send(Resources.notificationOpenedChannel, id);
   }
 
   private openFromTray(notification: Notification): void {
     const command = notification.post.open;
     if (!Object.isNull(this.windows.last))
-      this.openNotification(notification.id);
+      this.comeForward()?.window.webContents.send(Resources.notificationOpenedChannel, notification.id);
     else if (Object.isNull(command))
       this.reopen();
     else
@@ -832,7 +834,7 @@ export class MainProcess {
   }
 
   private reopen(): void {
-    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.focus()) && !this.quits.flow.isQuitting)
+    if (this.phase.hasPassedBarrier && !this.phase.isExiting && !this.isReleased && Object.isNull(this.comeForward()) && !this.quits.flow.isQuitting)
       this.restore();
   }
 
@@ -853,9 +855,9 @@ export class MainProcess {
     return problems.flat();
   }
 
-  private focus(): OpenWindow | null {
+  private comeForward(): OpenWindow | null {
     const open = this.windows.last;
-    open?.focus();
+    open?.comeForward();
     return open;
   }
 

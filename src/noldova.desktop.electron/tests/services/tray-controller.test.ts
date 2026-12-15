@@ -177,11 +177,12 @@ export class TrayControllerTests {
     fixture.send("work", { descriptions: [], sequence: 1, waiting: ["1", "2", "3", "4", "5", "6"].map(t => TrayFixture.waiting(t)) });
     fixture.click("1");
     fixture.click("2");
-    const taken = [await TrayControllerTests.takeAsync(fixture.electron, 1), await TrayControllerTests.takeAsync(fixture.electron, 1)];
+    const taken = [await TrayControllerTests.takeAsync(fixture.electron, 1), await TrayControllerTests.takeAsync(fixture.electron, 1),
+      await TrayControllerTests.takeAsync(fixture.electron, 1)];
     fixture.click("and 1 more waiting");
     const untrusted = await fixture.electron.ipcMain.invoke("desktop:takeCommand", { sender: { id: 1 }, senderFrame: null });
 
-    Assert.areEqual(JSON.stringify([{ name: "clock.open", arguments: { alarm: "2" } }, null]), JSON.stringify(taken));
+    Assert.areEqual(JSON.stringify([{ name: "clock.open", arguments: { alarm: "1" } }, { name: "clock.open", arguments: { alarm: "2" } }, null]), JSON.stringify(taken));
     Assert.areEqual(2, window.webContents.sent.filter(t => t[0] === "desktop:commandWaiting").length);
     Assert.areEqual(3, window.calls.filter(t => t === "focus").length);
     Assert.isNull(untrusted);

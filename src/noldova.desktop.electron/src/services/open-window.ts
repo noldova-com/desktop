@@ -43,7 +43,7 @@ export class OpenWindow implements IQuitPrompt {
   private paintTimer: NodeJS.Timeout | undefined;
   private openPath: string | null = null;
   private readonly isWayland: boolean;
-  private command: CommandRun | null = null;
+  private readonly commands: CommandRun[] = [];
 
   public readonly window: IMainProcessWindow;
   public readonly key: string;
@@ -133,14 +133,13 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public giveCommand(command: CommandRun): void {
-    this.command = command;
+    this.commands.push(command);
     this.window.webContents.send(Resources.commandWaitingChannel);
   }
 
   public takeCommand(): CommandRun | null {
-    const command = this.command;
-    this.command = null;
-    return command;
+    const command = this.commands.shift();
+    return Object.isUndefined(command) ? null : command;
   }
 
   public whenPagePaintedAsync(): Promise<boolean> {
@@ -169,16 +168,11 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public focus(): void {
-    if (!this.isReady)
-      return;
-    if (this.window.isMinimized()) {
-      this.window.restore();
-      if (this.isWayland) {
-        this.window.hide();
-        this.window.show();
-      }
-    }
-    this.window.focus();
+    this.bringForward(false);
+  }
+
+  public comeForward(): void {
+    this.bringForward(this.isWayland && !this.window.isFocused());
   }
 
   public show(question: QuitQuestion | null): boolean {
@@ -211,6 +205,18 @@ export class OpenWindow implements IQuitPrompt {
       return;
     this.canClose = true;
     this.window.close();
+  }
+
+  private bringForward(isShownAgain: boolean): void {
+    if (!this.isReady)
+      return;
+    if (this.window.isMinimized())
+      this.window.restore();
+    if (isShownAgain) {
+      this.window.hide();
+      this.window.show();
+    }
+    this.window.focus();
   }
 
   private hasComeBack(input: IWebViewInput): boolean {

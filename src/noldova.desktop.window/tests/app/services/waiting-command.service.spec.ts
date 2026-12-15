@@ -36,9 +36,13 @@ describe("WaitingCommandService", () => {
     ]);
   });
 
+  afterEach(() => {
+    PreloadBridgeFixture.remove();
+  });
+
   it("runs the command given before the window's modules were ready once they are", async () => {
     const service = TestBed.inject(WaitingCommandService);
-    bridge.command = { name: "notes.open", arguments: { note: "7" } };
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } });
 
     bridge.publishCommandWaiting();
     const before = bridge.commandTakes;
@@ -46,25 +50,42 @@ describe("WaitingCommandService", () => {
 
     await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }]));
     expect(before).toBe(0);
-    expect(bridge.commandTakes).toBe(1);
     expect(errors).toEqual([]);
   });
 
   it("runs a command given later at once, and does nothing for one no module offers any more", async () => {
     TestBed.inject(WaitingCommandService).start();
 
-    bridge.command = { name: "notes.gone", arguments: null };
+    bridge.waitingCommands.push({ name: "notes.gone", arguments: null });
     bridge.publishCommandWaiting();
-    bridge.command = { name: "notes.open", arguments: { note: "8" } };
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "8" } });
     bridge.publishCommandWaiting();
 
     await vi.waitFor(() => expect(ran).toEqual([{ note: "8" }]));
-    expect(bridge.commandTakes).toBe(3);
     expect(errors).toEqual([]);
   });
 
+  it("runs every command given before the window's modules were ready, in order, also after one that fails", async () => {
+    const service = TestBed.inject(WaitingCommandService);
+    const failure = new Error("The note is gone.");
+    TestBed.inject(CommandService).setCommands([
+      new CommandContribution("notes.open", "Open", "note", null, t => {
+        ran.push(t);
+        return ran.length === 1 ? Promise.reject(failure) : Promise.resolve(null);
+      })
+    ]);
+    bridge.waitingCommands.push({ name: "notes.open", arguments: { note: "7" } }, { name: "notes.open", arguments: { note: "8" } });
+    bridge.publishCommandWaiting();
+    bridge.publishCommandWaiting();
+
+    service.start();
+
+    await vi.waitFor(() => expect(ran).toEqual([{ note: "7" }, { note: "8" }]));
+    expect(errors).toEqual([failure]);
+  });
+
   it("reports a command it can't read", async () => {
-    bridge.command = { name: 7 };
+    bridge.waitingCommands.push({ name: 7 });
 
     TestBed.inject(WaitingCommandService).start();
 

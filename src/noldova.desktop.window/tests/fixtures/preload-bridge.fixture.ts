@@ -59,7 +59,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public maximized: Promise<unknown> = Promise.resolve(false);
   public windowAnswer: unknown = true;
   public openPath: unknown = null;
-  public command: unknown = null;
+  public readonly waitingCommands: unknown[] = [];
   public commandTakes: number = 0;
   public readonly openPathTakes: boolean[] = [];
   public layout: unknown = null;
@@ -452,9 +452,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public takeCommand(): Promise<unknown> {
     this.commandTakes++;
-    const command = this.command;
-    this.command = null;
-    return Promise.resolve(command);
+    const command = this.waitingCommands.shift();
+    return Promise.resolve(Object.isUndefined(command) ? null : command);
   }
 
   public takeOpenPath(hasOpener: boolean): Promise<unknown> {

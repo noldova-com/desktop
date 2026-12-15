@@ -8,6 +8,8 @@
 
 import { DestroyRef, ErrorHandler, Injectable, inject } from "@angular/core";
 
+import type { CommandRun } from "@noldova/desktop.protocol";
+
 import { CommandService } from "./command.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 
@@ -21,22 +23,29 @@ export class WaitingCommandService {
   public constructor() {
     inject(DestroyRef).onDestroy(this.bridge.onCommandWaiting(() => {
       if (this.isStarted)
-        this.take();
+        this.runWaiting();
     }));
   }
 
   public start(): void {
     this.isStarted = true;
-    this.take();
+    this.runWaiting();
   }
 
-  private take(): void {
-    this.runAsync().catch((error: unknown) => this.errors.handleError(error));
+  private runWaiting(): void {
+    this.runAllAsync().catch((error: unknown) => this.errors.handleError(error));
   }
 
-  private async runAsync(): Promise<void> {
-    const command = await this.bridge.takeCommandAsync();
-    if (!Object.isNull(command) && this.commands.isAvailable(command.name.text, command.commandArguments))
+  private async runAllAsync(): Promise<void> {
+    let command = await this.bridge.takeCommandAsync();
+    while (!Object.isNull(command)) {
+      await this.runAsync(command).catch((error: unknown) => this.errors.handleError(error));
+      command = await this.bridge.takeCommandAsync();
+    }
+  }
+
+  private async runAsync(command: CommandRun): Promise<void> {
+    if (this.commands.isAvailable(command.name.text, command.commandArguments))
       await this.commands.runAsync(command.name.text, command.commandArguments);
   }
 }

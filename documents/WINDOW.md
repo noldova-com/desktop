@@ -568,12 +568,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The icon shows whether work is running and whether notifications are unread, and its menu lists what waits for the person, how much work is running, the newest unread notifications, Stop agents, opening the app, Turn on or Turn off Do not disturb for this device, and quitting.
   Stop agents runs `desktop.stopAgentControl`, and is disabled while the runtime is away; while agent control is stopped, Resume agents takes its place and runs `desktop.resumeAgentControl`.
   What waits for the person comes first, above every other item, the oldest first: five rows at most, then one that says how many more wait and opens the app.
-  A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open.
+  A module reports each with a title and a command through its runtime context's `reportWaiting`, and a click runs that command in the window focused last, or in a new window once its modules are ready when none is open; clicks that come before that run in their order.
   The row goes as soon as the module takes it back; a click that comes later than that runs the command all the same, so the command only shows something and answers nothing, and one that no module offers any more does nothing.
   The running work is one disabled row that counts it by kind, such as "35 commands and 2 replies running", and while none is counted the menu has no such row.
   A module names the kind when it begins the work; work without one counts as a task, and work begun with `null` isn't counted in the row, the icon or the tooltip, while the question asked before quitting still lists it.
   A click on an unread notification opens it the same way, in a new window when none is open.
-  A minimized window comes back in front with the keyboard focus; on a Wayland desktop, which lets an app bring back its own minimized window only with an activation token that the tray's click doesn't carry, the main process shows the window again to bring it back, with its size or maximized as it was, in the place the compositor gives a new window.
+  The window comes to the front with the keyboard focus, whether it was behind another app's, hidden or minimized.
+  A Wayland desktop lets an app bring its own window forward only with an activation token, which the tray's click doesn't carry, so there the main process hides the window and shows it again unless it's focused: it keeps its size or stays maximized, and the compositor places it as it does a new window.
+  The question asked before quitting and another start of the app bring the window forward the same way, while a click on a system notification carries the token, so there the window isn't shown again.
   The menu has no check or radio items, so Windows leaves no empty column for a check mark.
 - An app lists the menu's items in its build's `desktop.product.tray`, as [BUILD.md](BUILD.md) says, and without a list its menu is the one above.
   A built-in item keeps its behaviour, and its `text` replaces the label of Open, New window and Quit, and the work item's `text` is the row shown while none is counted, which the menu otherwise leaves out.
