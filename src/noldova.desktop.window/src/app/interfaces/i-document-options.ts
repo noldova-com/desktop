@@ -17,6 +17,7 @@ export interface IDocumentOptions {
   readonly imageGlyph?: string;
   readonly status?: IDocumentStatus;
   readonly marker?: IDocumentMarker;
+  readonly tooltip?: string;
   readonly underline?: string;
   readonly after?: string;
   readonly activate?: boolean;
