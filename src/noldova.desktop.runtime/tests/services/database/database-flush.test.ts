@@ -10,6 +10,7 @@ import { once } from "node:events";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
@@ -121,16 +122,21 @@ export class DatabaseFlushTests {
     const file = path.join(folder.path, DatabaseFlushTests.NAME);
     using writer = DatabaseFlushTests.create(file);
     using database = new DatabaseSync(file, { timeout: 30000 });
-    using flushes = new CheckpointFixture(() => DatabaseFlushTests.readBusyTimeout(database));
+    let time = 0;
+    using flushes = new CheckpointFixture(() => {
+      time += 10;
+      return DatabaseFlushTests.readBusyTimeout(database);
+    });
     writer.exec("BEGIN IMMEDIATE");
     flushes.stayBusyOnce();
+    const now = mock.method(performance, "now", () => time);
 
     const failure = Assert.throws(() => new DatabaseFlush(20).run(database, file), DatabaseBusyException);
+    now.mock.restore();
     const restored = DatabaseFlushTests.readBusyTimeout(database);
 
     Assert.areEqual(file, failure.file);
-    Assert.isTrue(flushes.flushes.length > 1, String(flushes.flushes.length));
-    Assert.isTrue(flushes.flushes.every(t => t === "0"), flushes.flushes.join(","));
+    Assert.areEqual("0,0", flushes.flushes.join(","));
     Assert.areEqual("30000", restored);
   }
 
