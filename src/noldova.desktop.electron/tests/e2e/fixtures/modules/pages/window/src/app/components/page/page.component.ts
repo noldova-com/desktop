@@ -15,6 +15,7 @@ import { QualifiedName, type WebViewDownload, WebViewDownloads, type WebViewEven
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { MarkComponent } from "../mark/mark.component";
+import { ShownView } from "./shown-view";
 
 @Component({
   selector: "nol-pages-page",
@@ -34,7 +35,7 @@ export class PageComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input.required<string>();
 
-  protected readonly views: WritableSignal<readonly { id: string; event: string; address: string; title: string; keys: string; requests: string; zoom: string; found: string; icons: string; icon: string }[]> = signal([]);
+  protected readonly views: WritableSignal<readonly ShownView[]> = signal([]);
   protected readonly downloads: WritableSignal<readonly WebViewDownload[]> = signal([]);
   protected readonly acts: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string> = signal(String.empty);
@@ -98,7 +99,7 @@ export class PageComponent {
       }
       this.handles.push(handle);
       handle.mount(this.content().nativeElement);
-      this.views.update(t => [...t, { id: handle.id, event: String.empty, address: String.empty, title: String.empty, keys: String.empty, requests: String.empty, zoom: String.empty, found: String.empty, icons: String.empty, icon: String.empty }]);
+      this.views.update(t => [...t, new ShownView(handle.id)]);
       handle.subscribe(t => this.receive(handle.id, t));
     }
     this.handles[0]?.show();
@@ -114,10 +115,10 @@ export class PageComponent {
     const image = event.kind === WebViewEventKind.Favicon ? event.details["image"] : undefined;
     const icon = Object.isUndefined(image) ? null : Object.isString(image) ? image : String.empty;
     this.views.update(list => list.map(t => t.id === id
-      ? {
-        ...t, event: event.kind, address: shown ?? t.address, title: title ?? t.title, keys: Object.isNull(key) ? t.keys : `${t.keys}${key} `, requests: `${t.requests}${request}`, zoom: zoom ?? t.zoom,
+      ? t.change({
+        event: event.kind, address: shown ?? t.address, title: title ?? t.title, keys: Object.isNull(key) ? t.keys : `${t.keys}${key} `, requests: `${t.requests}${request}`, zoom: zoom ?? t.zoom,
         icons: Object.isNull(icon) ? t.icons : `${t.icons}${icon === String.empty ? "none" : "png"} `, icon: icon ?? t.icon
-      }
+      })
       : t));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))
       this.findAsync(id, key).catch((error: unknown) => this.failure.set(`The search failed: ${String(error)}`));
@@ -143,6 +144,6 @@ export class PageComponent {
       return;
     const text = PageComponent.SEARCHES.get(key);
     const found = !Object.isUndefined(text) ? await handle.findAsync(text) : key === "next" ? await handle.findNextAsync() : await handle.findPreviousAsync();
-    this.views.update(list => list.map(t => t.id === id ? { ...t, found: `${found.matches} ${found.active}` } : t));
+    this.views.update(list => list.map(t => t.id === id ? t.change({ found: `${found.matches} ${found.active}` }) : t));
   }
 }

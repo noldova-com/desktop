@@ -64,6 +64,8 @@ export class WebViewFiltering {
 
   public endRequests(): void {
     this.cuts.clear();
+    this.load = null;
+    this.styles = null;
   }
 
   public startLoad(request: IWebViewRequest): void {

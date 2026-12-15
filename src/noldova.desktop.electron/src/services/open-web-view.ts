@@ -519,6 +519,7 @@ export class OpenWebView {
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
+    const guest = this.guest;
     const isRedirect = this.redirects.has(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
@@ -530,43 +531,45 @@ export class OpenWebView {
       || (isPage ? this.permits(request.url, policy)
         : isFrame ? this.check.allowsNavigation(request.url, policy.origins, true) : this.check.allowsRequest(request.url, policy.origins))
       && await this.connectsAsync(request.url, policy, isPage) && (!isPage || this.permits(request.url, policy));
-    if (!allows) {
+    if (this.guest !== guest || !allows) {
       this.endRequest(request.id);
-      this.refuseLoad(request, isRedirect);
+      if (this.guest === guest)
+        this.refuseLoad(request, isRedirect);
       return { cancel: true };
     }
     if (isPage) {
       this.pagePolicies.set(request.id, policy);
       this.filtering.startLoad(request);
     }
-    const guest = this.guest;
     const [answer] = await Promise.all([
-      isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
+      isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest), t => this.frameCommits.isShownAsync(t.frameTreeNodeId)),
       isPage && !Object.isNull(guest) ? this.privacyGuard.prepareAsync(guest, request.url, this.enabledDomains.has(Resources.networkDomain)) : undefined
     ]);
-    if (!answer.cancel && (!isPage || this.permits(request.url, policy)))
+    if (!answer.cancel && this.guest === guest && (!isPage || this.permits(request.url, policy)))
       return answer;
     this.endRequest(request.id);
     return { cancel: true };
   }
 
   public async allowsResponseAsync(request: IWebViewRequest): Promise<boolean> {
+    const guest = this.guest;
     const policy = this.pagePolicies.get(request.id);
     const isRedirect = this.redirects.delete(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isCurrent = (): boolean => !isPage || (Object.isUndefined(policy)
       ? this.check.allowsNavigation(request.url, this.policy.origins, false)
       : this.permits(request.url, policy));
-    if (!await this.reachesAllowedAsync(request) || !isCurrent()) {
+    const reaches = await this.reachesAllowedAsync(request);
+    if (this.guest !== guest || !reaches || !isCurrent()) {
       this.pagePolicies.delete(request.id);
-      this.refuseLoad(request, isRedirect);
+      if (this.guest === guest)
+        this.refuseLoad(request, isRedirect);
       return false;
     }
-    const guest = this.guest;
     if (!Object.isNull(guest))
       await this.filtering.injectAsync(guest, request);
     const isForward = Resources.redirectStatuses.includes(request.statusCode ?? 0);
-    const allowed = isCurrent();
+    const allowed = this.guest === guest && isCurrent();
     if (!allowed || !isForward)
       this.pagePolicies.delete(request.id);
     if (allowed && !isForward)
@@ -596,8 +599,8 @@ export class OpenWebView {
       this.frameCommits.end(frame);
   }
 
-  private async readPageAsync(): Promise<string | null> {
-    return await this.commit.isShownAsync() ? this.guest?.getURL() ?? String.empty : null;
+  private async readPageAsync(guest: IWebViewContents | null): Promise<string | null> {
+    return await this.commit.isShownAsync() && this.guest === guest ? guest?.getURL() ?? String.empty : null;
   }
 
   private async reachesAllowedAsync(request: IWebViewRequest): Promise<boolean> {
