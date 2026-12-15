@@ -2943,6 +2943,31 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("93.184.216.34", "Started", "load https://example.com/earlier,load https://example.org/last")
+  @TestData("10.0.0.1", "Refused", "load https://example.com/earlier")
+  public async loadsTheAddressAskedForWhileThePageWasGoneAfterAnEarlierOneThatLoadedInTheNextPageUnlessItIsRefused(address: string, answer: string, calls: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);
+    const lookup = Promise.withResolvers<readonly string[]>();
+    harness.session.lookups.set("example.com", lookup.promise);
+    harness.session.addresses.set("example.org", [address]);
+    const fresh = new FakeWebView(8, 3, OpenWebViewHarness.PARTITION).contents;
+
+    const earlier = harness.open.navigateAsync("https://example.com/earlier");
+    OpenWebViewTests.destroy(harness);
+    const last = harness.open.navigateAsync("https://example.org/last");
+    const binding = harness.open.bindAsync(fresh);
+    await OpenWebViewTests.drainAsync();
+    const before = fresh.calls.filter(t => t.startsWith("load ")).length;
+    lookup.resolve(["93.184.216.34"]);
+
+    Assert.areEqual(`Started,${answer}`, [await earlier, await last].map(t => t?.["kind"]).join(","));
+    Assert.isTrue(await binding);
+    Assert.areEqual(0, before);
+    Assert.areEqual(calls, fresh.calls.filter(t => t.startsWith("load ")).join(","));
+  }
+
+  @TestMethod
   public async loadsAnAskedAddressWhoseLookupEndsAfterAnOpeningOneAskedLaterHasLoaded(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com", "https://example.org"]);

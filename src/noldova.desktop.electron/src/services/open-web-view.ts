@@ -1281,6 +1281,11 @@ export class OpenWebView {
     return Object.isUndefined(target) ? Promise.resolve(null) : this.loadAskedAsync(target.url, target.isOpening, target.policy, target.ask);
   }
 
+  private async goToNewerAsync(requests: readonly WebViewNavigationRequest[]): Promise<JsonObject> {
+    const newer = requests.filter(t => t.ask > this.loadedAsk);
+    return await this.goToRequestAsync(await this.findAllowedAsync(newer), newer) ?? OpenWebView.started();
+  }
+
   private async startSavedAsync(guest: IWebViewContents, count: number): Promise<void> {
     const policy = await this.asked.promise;
     const url = Object.isNull(this.saved) ? null : this.saved.history.currentUrl;
@@ -1326,7 +1331,7 @@ export class OpenWebView {
     this.keptScroll = null;
     if (this.lookupCount > 0)
       await this.lookupsAsync();
-    const answer = this.navigationCount !== count ? OpenWebView.started()
+    const answer = this.navigationCount !== count ? await this.goToNewerAsync(waiting)
       : waiting.length > 0 ? await this.goToRequestAsync(await this.findAllowedAsync(waiting), waiting)
         : Object.isNull(kept) ? await this.goToAsync(this.committedUrl, policy) : await this.restoreAsync(guest, kept, scroll, policy);
     for (const request of waiting)
