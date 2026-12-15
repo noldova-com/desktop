@@ -256,7 +256,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 ### A link the person pressed
 
-In public mode a permitted same-tab link in the main frame can raise `LinkPressed`.
+In public mode a permitted same-tab link in the main frame can raise `LinkPressed` when it starts a document navigation.
+Links that stay in the current document, including fragment jumps and links the page handles with the Navigation API’s `intercept()`, raise no event and leave no pending match after the in-page navigation.
 Its only detail is the clicked `address`, even if the link forwards elsewhere.
 The isolated world checks the same trusted link record as `NavigationRefused.fromPress` when the person’s link starts a navigation.
 It reports the address only for a user-initiated navigation from that link, before a redirect can replace the document.

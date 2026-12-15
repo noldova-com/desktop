@@ -1982,6 +1982,42 @@ test.describe("web views", () => {
     }
   });
 
+  test("LinkPressed skips a fragment and an intercepted link before a document navigation", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const server = await startServerAsync();
+    try {
+      const port = portOf(server);
+      const origin = `http://${host}:${port}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      const id = await view(window, 0).getAttribute("data-view");
+      const pressed = async (): Promise<string[]> => (await eventsAsync(window)).filter(t => t.startsWith(`${id} LinkPressed`));
+      await requestAsync(window, "pages.allow", { publicOrigins: [origin] });
+      await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
+      await expect(view(window, 0)).toHaveText("Links");
+      const followAsync = async (path: string): Promise<void> => {
+        expect(await runInFirstViewAsync(mainProcess, `void (document.getElementById("l").href = ${JSON.stringify(path)})`)).toBe(true);
+        expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: origin + path, isLoading: false });
+      };
+
+      await followAsync("/links#section");
+      expect(await pressed()).toEqual([]);
+      expect(await runInFirstViewAsync(mainProcess, 'navigation.addEventListener("navigate", e => e.intercept(), { once: true })')).toBe(true);
+      await followAsync("/handled");
+      await expect(view(window, 0)).toHaveText("Links");
+      expect(await pressed()).toEqual([]);
+      await followAsync("/first");
+      await expect.poll(pressed).toEqual([`${id} LinkPressed ${origin}/first`]);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("LinkPressed reports the link before a redirect, never a scripted click or a restricted press", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const server = await startServerAsync();
@@ -2351,38 +2387,54 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module's web view takes one click on a link in a frame of another site once that frame shows its text, the page around it has painted and the frame has seen the pointer, and the frame follows the link", async ({ mainProcess }) => {
-    const window = mainProcess.window;
-    const server = await startServerAsync();
-    try {
-      const origin = `http://${host}:${portOf(server)}`;
-      const frameOrigin = `http://localhost:${portOf(server)}`;
-      const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
-      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-      await CommandSearchFixture.searchAsync(window, "Open the page");
-      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-      await window.keyboard.press("Enter");
-      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
-      await requestAsync(window, "pages.allow", { publicOrigins: [origin, frameOrigin] });
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
-      await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
-      await expect(view(window, 0)).toHaveText("Framed");
-      let moves = 0;
-      await expect(async () => {
-        moves += 1;
-        await requestAsync(window, "pages.move", { view: 0, x: 30 + moves % 2, y: 70 });
-        expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
-      }).toPass({ timeout: 20000 });
+  for (const targetsTop of [false, true])
+    test(`LinkPressed excludes a cross-site frame’s ${targetsTop ? "personal click targeting the top frame" : "relayed click within the frame"}`, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const origin = `http://${host}:${portOf(server)}`;
+        const frameOrigin = `http://localhost:${portOf(server)}`;
+        const page = `${origin}/framed?${encodeURIComponent(`${frameOrigin}/link-frame`)}`;
+        await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+        await CommandSearchFixture.searchAsync(window, "Open the page");
+        await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+        await window.keyboard.press("Enter");
+        await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+        await requestAsync(window, "pages.allow", { publicOrigins: [origin, frameOrigin] });
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: page })).toEqual({ kind: "Started", origin: null });
+        await expect.poll(() => mainProcess.readFrameInViewAtAsync(page, "document.body.innerText")).toEqual({ address: `${frameOrigin}/link-frame`, value: "Out" });
+        await expect(view(window, 0)).toHaveText("Framed");
+        let moves = 0;
+        await expect(async () => {
+          moves += 1;
+          await requestAsync(window, "pages.move", { view: 0, x: 30 + moves % 2, y: 70 });
+          expect((await mainProcess.readFrameInViewAtAsync(page, "globalThis.isPointed === true"))?.value).toBe(true);
+        }).toPass({ timeout: 20000 });
 
-      await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
-
-      await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
-      expect((await eventsAsync(window)).some(t => t.includes(" LinkPressed "))).toBe(false);
-    }
-    finally {
-      await stopServerAsync(server);
-    }
-  });
+        if (targetsTop) {
+          expect((await readFirstFrameAsync(mainProcess, 'document.querySelector("a").target = "_top"'))?.value).toBe("_top");
+          expect(await clickInFirstViewAsync(mainProcess, 30, 70)).toBe(true);
+          await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${frameOrigin}/first`, isLoading: false });
+        }
+        else {
+          await requestAsync(window, "pages.click", { view: 0, x: 30, y: 70 });
+          await expect.poll(() => mainProcess.readFrameAddressInViewAtAsync(page)).toBe(`${frameOrigin}/first`);
+        }
+        const links = async (): Promise<string[]> => (await eventsAsync(window)).filter(t => t.includes(" LinkPressed "));
+        expect(await links()).toEqual([]);
+        if (targetsTop) {
+          const id = await view(window, 0).getAttribute("data-view");
+          await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/links` });
+          await expect(view(window, 0)).toHaveText("Links");
+          expect(await clickInFirstViewAsync(mainProcess, 20, 25)).toBe(true);
+          await expect(view(window, 0)).toHaveText("First page");
+          await expect.poll(links).toEqual([`${id} LinkPressed ${origin}/first`]);
+        }
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
 
   test("a person's middle click in a frame of another site counts as their recent input for both new windows its handler asks for, and as their press for the first", async ({ mainProcess }) => {
     const window = mainProcess.window;

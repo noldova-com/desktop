@@ -2067,6 +2067,37 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async dropsThePressedLinkOnTheNextPressOrDocumentOrMainFrameFragmentChange(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const main = new FakeWebViewFrame(1, "https://example.com");
+    const url = "https://example.com/a#section";
+    harness.open.setAllowedOrigins([main.origin], true);
+    const press = (): void => {
+      harness.contents.inputInPage("mouseDown");
+      harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: url });
+    };
+    const follow = (): void => {
+      Assert.isFalse(harness.contents.navigateFrame(url, true, main));
+    };
+
+    press();
+    harness.contents.inputInPage("mouseDown");
+    follow();
+    press();
+    harness.contents.show("https://example.com/next");
+    follow();
+    press();
+    harness.contents.emit("did-navigate-in-page", {}, url, true, 1, 1);
+    follow();
+    Assert.isFalse(harness.describe().includes("LinkPressed"), harness.describe());
+
+    press();
+    harness.contents.emit("did-navigate-in-page", {}, url, false, 1, 2);
+    follow();
+    Assert.isTrue(harness.describe().endsWith(`LinkPressed {"address":"${url}"}`), harness.describe());
+  }
+
+  @TestMethod
   public async dropsThePressedLinkWhenControlChangesEvenIfTheViewIsPublicAgain(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const main = new FakeWebViewFrame(1, "https://example.com");
