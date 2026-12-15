@@ -293,14 +293,17 @@ export class DatabaseBackupTests {
     const kept = ["notes-before-migration-2-20261002T080910Z.sqlite", "notes.tmp", "notes.sqlite.tmp-old"];
     const leftovers = ["notes-before-migration-3-20261003T080910Z.sqlite.tmp", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-journal",
       "notes-before-migration-3-20261003T080910Z.sqlite.tmp-shm", "notes-before-migration-3-20261003T080910Z.sqlite.tmp-wal"];
+    const clone = "notes-before-migration-3-20261003T080910Z.sqlite.tmp-clone";
     for (const name of [...kept, ...leftovers])
       await writeFile(path.join(folder.path, name), "partial");
 
+    await mkdir(path.join(folder.path, clone));
+    await writeFile(path.join(folder.path, clone, "notes-before-migration-3-20261003T080910Z.sqlite.tmp"), "whole", { mode: 0o644 });
     const output = new TextOutputFixture();
 
     const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
 
-    Assert.areEqual(leftovers.join(","), removed.join(","));
+    Assert.areEqual([...leftovers, clone].sort().join(","), removed.join(","));
     Assert.areEqual([".backup-guard", ...kept].sort().join(","), (await readdir(folder.path)).sort().join(","));
     Assert.areEqual(0, (await DatabaseBackup.removeLeftoversAsync(path.join(folder.path, "missing"))).length);
     Assert.areEqual(String.empty, output.text);
@@ -479,7 +482,9 @@ export class DatabaseBackupTests {
 
       copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true);
 
-      Assert.areEqual(`${source.location()} > ${path.join(backups, "copy.sqlite.tmp")}`, clone.clones.join(","));
+      Assert.areEqual(`${source.location()} > ${path.join(backups, "copy.sqlite.tmp-clone", "copy.sqlite.tmp")}`, clone.clones.join(","));
+      if (process.platform !== "win32")
+        Assert.areEqual("700", clone.folderModes.join(","));
     }
     finally {
       source.close();
@@ -525,6 +530,7 @@ export class DatabaseBackupTests {
 
       copy = await DatabaseBackup.createAsync(source, backups, "logged.sqlite", 1000, null, process.stderr, StartProgress.none, true);
       await DatabaseBackup.createAsync(memory, backups, "memory.sqlite", 1000, null, process.stderr, StartProgress.none, true);
+      source.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
       await DatabaseBackup.createAsync(source, backups, "unlocked.sqlite");
 
       Assert.areEqual(0, clone.clones.length);
@@ -608,22 +614,26 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
-  public async publishesNothingWhenTheCloneFailsForAnotherReason(): Promise<void> {
+  public async copiesOnlineAndSaysWhyWhenTheCloneFails(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const backups = path.join(folder.path, "backups");
     const source = new DatabaseSync(path.join(folder.path, "source.sqlite"));
+    const output = new TextOutputFixture();
+    let copy: string;
     try {
-      using _clone = new FileCloneFixture(true, new Error("EACCES: the clone was refused"));
+      source.exec("CREATE TABLE notes (text TEXT) STRICT; INSERT INTO notes VALUES ('copied');");
+      using _clone = new FileCloneFixture(true, new Error("EPERM: the clone was refused"));
 
-      const exception = await Assert.throwsAsync(() => DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, process.stderr, StartProgress.none, true), Error);
+      copy = await DatabaseBackup.createAsync(source, backups, "copy.sqlite", 1000, null, output, StartProgress.none, true);
 
-      Assert.areEqual("EACCES: the clone was refused", exception.message);
+      Assert.areEqual(`The runtime could not clone ${String(source.location())} for its backup, so it copies it: Error: EPERM: the clone was refused\n`, output.text);
     }
     finally {
       source.close();
     }
 
-    Assert.areEqual(".backup-guard", (await readdir(backups)).join(","));
+    Assert.areEqual("copied", DatabaseBackupTests.readText(copy));
+    Assert.areEqual(".backup-guard,copy.sqlite,copy.sqlite-record", (await readdir(backups)).sort().join(","));
   }
 
   @TestMethod

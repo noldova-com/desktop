@@ -184,7 +184,6 @@ export class Resources {
   public static readonly bytesPerMegabyte: number = 1_000_000;
   public static readonly megabytesLocale: string = "en-US";
   public static readonly backupPagesPerStep: number = 1024;
-  public static readonly cloneUnsupportedCodes: readonly string[] = ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL", "ENOSPC"];
   public static readonly startProgressFileName: string = "start-progress.txt";
   public static readonly startProgressInterval: number = 1_000;
   public static readonly unmeasuredStepLimit: number = 900_000;
@@ -362,13 +361,14 @@ export class Resources {
   public static readonly temporaryFolderRemoveDelay: number = 25;
   public static readonly exclusiveWriteFlag: string = "wx";
   public static readonly temporarySuffix: string = ".tmp";
+  public static readonly cloneFolderSuffix: string = "-clone";
   public static readonly removalIntentSuffix: string = ".removing";
   public static readonly removalAttempts: number = 20;
   public static readonly backupInfix: string = "-before-migration-";
   public static readonly updateBackupInfix: string = "-before-update-";
   public static readonly backupExtension: string = ".sqlite";
   public static readonly backupGuardFileName: string = ".backup-guard";
-  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source)?$/u;
+  public static readonly shellBackupEntryPattern: RegExp = /^(?:\.backup-guard|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-before-(?:migration-\d+|update)-\d{8}T\d{6}Z\.sqlite(?:\.tmp)?)(?:-wal|-shm|-journal|-record|-source|-clone)?$/u;
   public static readonly backupSeriesPattern: RegExp = /^([a-z][a-z0-9-]*-before-(?:migration|update)-)(?:\d+-)?\d{8}T\d{6}Z\.sqlite(?:-[a-z]+)?$/u;
   public static readonly backupTailPattern: RegExp = /^(?:(\d+)-)?(\d{8}T\d{6}Z)\.sqlite$/;
   public static readonly discoveryFormatVersion: number = 1;
@@ -2311,6 +2311,10 @@ export class Resources {
 
   public static formatUnmeasuredStartProgress(processId: number, count: number, wait: number): string {
     return `${processId} ${count} ${wait}`;
+  }
+
+  public static formatDatabaseNotCloned(file: string, reason: string): string {
+    return `The runtime could not clone ${file} for its backup, so it copies it: ${reason}\n`;
   }
 
   public static formatBackupNotRecorded(file: string, reason: string): string {

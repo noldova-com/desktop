@@ -1611,9 +1611,11 @@ export declare class DatabaseBackup {
    * Copies a database and verifies the copy with SQLite's integrity check.
    * When the caller holds the database's write lock and its `-wal` is empty
    * or missing, it clones the database file, which takes no time and no space
-   * until either file changes; that needs a file system that clones files,
-   * such as APFS, Btrfs or XFS, with the folder on the same volume.
-   * Otherwise, or when the file system refuses the clone, it copies the
+   * until either file changes; that needs macOS and a file system that clones
+   * files, such as APFS, with the folder on the same volume. Nothing opens the
+   * database file outside SQLite, since closing it would drop SQLite's locks.
+   * Otherwise, or when the clone fails, which it writes to the diagnostics
+   * unless the file system only refused it, it copies the
    * database with SQLite's online backup. Before that copy it checks the free
    * space of the folder's drive: when it holds less than the database file
    * and its `-wal` together, plus a tenth, it copies nothing; a clone skips

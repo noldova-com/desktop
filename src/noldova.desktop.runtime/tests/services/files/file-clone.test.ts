@@ -6,12 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { constants } from "node:fs";
-import type { PathLike } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -30,33 +26,18 @@ export class FileCloneTests {
   @TestMethod
   @TestData("linux")
   @TestData("win32")
-  public async asksNodeForACloneOrNothingOutsideMacOs(platform: string): Promise<void> {
-    const calls = await FileCloneTests.cloneWithAsync(platform, null);
+  public async makesNothingOutsideMacOs(platform: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "source");
+    await writeFile(file, "held");
 
-    Assert.areEqual(`true a b ${constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE_FORCE}`, calls);
+    Assert.isFalse(FileClone.create(platform).clone(file, path.join(folder.path, "target")));
+    Assert.areEqual("source", (await readdir(folder.path)).join());
   }
 
   @TestMethod
-  public async neverAsksNodeForACloneOnMacOs(): Promise<void> {
-    await Assert.throwsAsync(() => FileCloneTests.cloneWithAsync("darwin", null), Error);
-  }
-
-  @TestMethod
-  @TestData("ENOTSUP")
-  @TestData("EOPNOTSUPP")
-  @TestData("ENOSYS")
-  @TestData("EXDEV")
-  @TestData("EINVAL")
-  @TestData("ENOSPC")
-  public async saysWhenTheFileSystemRefusesTheClone(code: string): Promise<void> {
-    Assert.isTrue((await FileCloneTests.cloneWithAsync("linux", code)).startsWith("false a b "));
-  }
-
-  @TestMethod
-  public async passesOnAnyOtherFailure(): Promise<void> {
-    const exception = await Assert.throwsAsync(() => FileCloneTests.cloneWithAsync("linux", "EACCES"), Error);
-
-    Assert.areEqual("EACCES: refused", exception.message);
+  public asksTheAddonOnMacOs(): void {
+    Assert.throws(() => FileClone.create("darwin").clone("missing", "target"), Error);
   }
 
   @TestMethod
@@ -65,7 +46,7 @@ export class FileCloneTests {
   public async answersWhatTheAddonDoesOnMacOs(answer: string): Promise<void> {
     await using module = await AddonModuleFixture.createAsync(`{ cloneFile(file, target) { return file === "a" && target === "b" && ${answer}; } }`);
 
-    Assert.areEqual(answer, String(await new FileClone(new NativeAddon<IPosixProcessAddon>(module.file, ["cloneFile"])).cloneAsync("a", "b")));
+    Assert.areEqual(answer, String(new FileClone(new NativeAddon<IPosixProcessAddon>(module.file, ["cloneFile"])).clone("a", "b")));
   }
 
   @TestMethod
@@ -73,8 +54,8 @@ export class FileCloneTests {
     await using without = await AddonModuleFixture.createAsync("{}");
     await using other = await AddonModuleFixture.createAsync("{ cloneFile() { return 0; } }");
 
-    await Assert.throwsAsync(() => new FileClone(new NativeAddon<IPosixProcessAddon>(without.file, [])).cloneAsync("a", "b"), AddonIncompleteException);
-    await Assert.throwsAsync(() => new FileClone(new NativeAddon<IPosixProcessAddon>(other.file, ["cloneFile"])).cloneAsync("a", "b"), AddonUnexpectedValueException);
+    Assert.throws(() => new FileClone(new NativeAddon<IPosixProcessAddon>(without.file, [])).clone("a", "b"), AddonIncompleteException);
+    Assert.throws(() => new FileClone(new NativeAddon<IPosixProcessAddon>(other.file, ["cloneFile"])).clone("a", "b"), AddonUnexpectedValueException);
   }
 
   @TestMethod
@@ -85,27 +66,11 @@ export class FileCloneTests {
     const target = path.join(folder.path, "target");
     await writeFile(file, "held");
 
-    Assert.isTrue(await FileClone.create().cloneAsync(file, target));
+    Assert.isTrue(FileClone.create().clone(file, target));
     await writeFile(file, "changed");
-    const exception = await Assert.throwsAsync(() => FileClone.create().cloneAsync(file, target), Error);
+    const exception = Assert.throws(() => FileClone.create().clone(file, target), Error);
 
     Assert.areEqual("held", await readFile(target, "utf8"));
     Assert.areEqual("clonefile failed: File exists", exception.message);
-  }
-
-  private static async cloneWithAsync(platform: string, code: string | null): Promise<string> {
-    const calls: string[] = [];
-    const copying = mock.method(fs.promises, "copyFile", (file: PathLike, target: PathLike, mode: number): Promise<void> => {
-      calls.push(`${String(file)} ${String(target)} ${mode}`);
-      return Object.isNull(code) ? Promise.resolve() : Promise.reject(Object.assign(new Error(`${code}: refused`), { code }));
-    });
-    syncBuiltinESMExports();
-    try {
-      return `${await FileClone.create(platform).cloneAsync("a", "b")} ${calls.join()}`;
-    }
-    finally {
-      copying.mock.restore();
-      syncBuiltinESMExports();
-    }
   }
 }

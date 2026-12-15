@@ -6,19 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, renameSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, openSync, renameSync, unlinkSync } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DatabaseBackup, DataDirectory, Migration, MigrationException, MigrationSpaceException, ModuleDatabase, StartProgress, UnknownSchemaException, UpdateBackup } from "@noldova/desktop.runtime";
 
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
+import { DatabaseLockFixture } from "../../fixtures/database-lock.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -321,6 +323,34 @@ export class ModuleDatabaseTests {
     finally {
       open.close();
     }
+  }
+
+  @TestMethod
+  @TestData("the system's clone")
+  @TestData("a clone")
+  @TestData("a refused clone")
+  @PlatformFixture.posixOnly()
+  public async keepsItsLockOnTheDatabaseThroughTheMigrationBackup(way: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = directory.locateModuleDatabase("notes");
+    const migrations = [ModuleDatabaseFixture.NOTES, ModuleDatabaseTests.TAGS];
+    (await ModuleDatabase.openAsync(directory, "older", [ModuleDatabaseFixture.NOTES])).close();
+    await mkdir(path.dirname(file), { recursive: true });
+    await copyFile(directory.locateModuleDatabase("older"), file);
+    using _clone = way === "the system's clone" ? null : new FileCloneFixture(way === "a clone");
+    {
+      using database = await ModuleDatabase.openAsync(directory, "notes", migrations, ModuleDatabaseTests.MOMENT);
+      const kept = DatabaseLockFixture.read(file);
+      database.run("INSERT INTO tags (note, tag) VALUES (1, 'kept')");
+      closeSync(openSync(file, "r"));
+
+      Assert.areEqual("held", kept);
+      Assert.areEqual("free", DatabaseLockFixture.read(file));
+    }
+
+    using reopened = await ModuleDatabase.openAsync(directory, "notes", migrations);
+    Assert.areEqual("kept", reopened.read("SELECT tag FROM tags")?.["tag"]);
   }
 
   @TestMethod
