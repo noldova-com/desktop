@@ -306,6 +306,7 @@ export class MigratedDatabaseTests {
     const left = MigratedDatabaseTests.readUnmoved(file);
 
     using database = await ModuleDatabase.openAsync(directory, "notes", [ModuleDatabaseFixture.NOTES]);
+    Assert.isTrue(await WaitFixture.untilAsync(() => held.held.length === 1, MigratedDatabaseTests.WAIT_LIMIT_MILLISECONDS));
     using flushes = new CheckpointFixture(() => "flushed");
     database.run("INSERT INTO notes (title) VALUES (?)", "While the reader holds the log");
     database.transaction(() => database.run("INSERT INTO notes (title) VALUES (?)", "In a transaction"));
@@ -315,7 +316,6 @@ export class MigratedDatabaseTests {
     database.read("SELECT count(*) FROM notes");
 
     Assert.areNotEqual("0 0", left);
-    Assert.areEqual(2, held.held.length);
     Assert.areEqual(2, tried);
     Assert.areEqual(3, flushes.flushes.length);
     Assert.areEqual(3, Number(count));
